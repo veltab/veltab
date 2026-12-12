@@ -8,11 +8,11 @@ if [ ! -f .env ]; then
   {
     echo "ADMIN_PASSWORD=$(openssl rand -base64 24)"
     echo "API_KEY=$(openssl rand -base64 32)"
-    echo "FARPANE_BIND=127.0.0.1"
+    echo "VELTAB_BIND=127.0.0.1"
   } > .env
   echo "Generated .env with random credentials (keep it secret)."
 fi
 docker compose --profile build-only build
 docker compose up -d
-echo "Farpane is up on http://127.0.0.1:8080 (loopback only)."
+echo "Veltab is up on http://127.0.0.1:8080 (loopback only)."
 echo "Front it with Cloudflare Tunnel, Tailscale Serve, or an SSH tunnel."

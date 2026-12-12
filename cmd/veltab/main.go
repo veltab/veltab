@@ -1,4 +1,4 @@
-// Command farpane is the Farpane node agent: management UI, REST
+// Command veltab is the Veltab node agent: management UI, REST
 // API, MCP server, takeover/CDP proxy, and profile watchdog in one
 // binary. See docs/specs/0001-node-agent.md.
 package main
@@ -13,32 +13,32 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ExporAI/farpane/internal/audit"
-	"github.com/ExporAI/farpane/internal/auth"
-	"github.com/ExporAI/farpane/internal/config"
-	"github.com/ExporAI/farpane/internal/dockerapi"
-	"github.com/ExporAI/farpane/internal/geo"
-	"github.com/ExporAI/farpane/internal/httpapi"
-	"github.com/ExporAI/farpane/internal/lease"
-	"github.com/ExporAI/farpane/internal/profile"
-	"github.com/ExporAI/farpane/internal/store"
-	"github.com/ExporAI/farpane/internal/watchdog"
-	"github.com/ExporAI/farpane/internal/webui"
+	"github.com/ExporAI/veltab/internal/audit"
+	"github.com/ExporAI/veltab/internal/auth"
+	"github.com/ExporAI/veltab/internal/config"
+	"github.com/ExporAI/veltab/internal/dockerapi"
+	"github.com/ExporAI/veltab/internal/geo"
+	"github.com/ExporAI/veltab/internal/httpapi"
+	"github.com/ExporAI/veltab/internal/lease"
+	"github.com/ExporAI/veltab/internal/profile"
+	"github.com/ExporAI/veltab/internal/store"
+	"github.com/ExporAI/veltab/internal/watchdog"
+	"github.com/ExporAI/veltab/internal/webui"
 )
 
 var version = "dev"
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "version" {
-		fmt.Println("farpane", version)
+		fmt.Println("veltab", version)
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] != "serve" {
-		fmt.Fprintf(os.Stderr, "usage: farpane [serve|version]\n")
+		fmt.Fprintf(os.Stderr, "usage: veltab [serve|version]\n")
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
-		log.Fatalf("farpane: %v", err)
+		log.Fatalf("veltab: %v", err)
 	}
 }
 
@@ -90,7 +90,7 @@ func run() error {
 		defer cancel()
 		_ = httpServer.Shutdown(shutdownCtx)
 	}()
-	log.Printf("farpane %s listening on %s, image=%s network=%s",
+	log.Printf("veltab %s listening on %s, image=%s network=%s",
 		version, cfg.ListenAddr, cfg.BrowserImage, cfg.DockerNetwork)
 	if err := httpServer.ListenAndServe(); err != http.ErrServerClosed {
 		return err

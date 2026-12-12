@@ -31,7 +31,7 @@ func FromEnv() (Config, error) {
 		ListenAddr:      envOr("LISTEN_ADDR", ":8080"),
 		AdminPassword:   os.Getenv("ADMIN_PASSWORD"),
 		APIKey:          os.Getenv("API_KEY"),
-		BrowserImage:    envOr("BROWSER_IMAGE", "farpane-browser:latest"),
+		BrowserImage:    envOr("BROWSER_IMAGE", "veltab-browser:latest"),
 		BrowserPlatform: envOr("BROWSER_PLATFORM", "linux/amd64"),
 		DockerNetwork:   envOr("DOCKER_NETWORK", "fp-net"),
 		DockerSocket:    envOr("DOCKER_SOCKET", "/var/run/docker.sock"),

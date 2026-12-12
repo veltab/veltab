@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ExporAI/farpane/internal/cdp"
-	"github.com/ExporAI/farpane/internal/profile"
-	"github.com/ExporAI/farpane/internal/store"
+	"github.com/ExporAI/veltab/internal/cdp"
+	"github.com/ExporAI/veltab/internal/profile"
+	"github.com/ExporAI/veltab/internal/store"
 )
 
 type mcpTool struct {
@@ -34,41 +34,41 @@ func intProp() map[string]any  { return map[string]any{"type": "integer"} }
 func boolProp() map[string]any { return map[string]any{"type": "boolean"} }
 
 var mcpTools = []mcpTool{
-	{"farpane_list_profiles", "List profiles with status.", schema(nil, map[string]any{})},
-	{"farpane_create_profile", "Create a profile. timezone/lang 'auto' detects from exit IP (through proxy if set).",
+	{"veltab_list_profiles", "List profiles with status.", schema(nil, map[string]any{})},
+	{"veltab_create_profile", "Create a profile. timezone/lang 'auto' detects from exit IP (through proxy if set).",
 		schema([]string{"name"}, map[string]any{"name": strProp(), "timezone": strProp(), "lang": strProp(), "proxy": strProp(), "seed": intProp(), "start": boolProp()})},
-	{"farpane_start_profile", "Start a profile.", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"farpane_stop_profile", "Stop a profile (login state persists).", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"farpane_delete_profile", "Delete a profile.", schema([]string{"id"}, map[string]any{"id": strProp(), "delete_data": boolProp()})},
-	{"farpane_calibrate_profile", "Calibrate timezone/language to exit IP.", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"farpane_geo", "Detect exit IP geo, optionally through a proxy.", schema(nil, map[string]any{"proxy": strProp()})},
-	{"farpane_takeover_url", "Human takeover URL path. mode watch (default, view-only) or control (lease).",
+	{"veltab_start_profile", "Start a profile.", schema([]string{"id"}, map[string]any{"id": strProp()})},
+	{"veltab_stop_profile", "Stop a profile (login state persists).", schema([]string{"id"}, map[string]any{"id": strProp()})},
+	{"veltab_delete_profile", "Delete a profile.", schema([]string{"id"}, map[string]any{"id": strProp(), "delete_data": boolProp()})},
+	{"veltab_calibrate_profile", "Calibrate timezone/language to exit IP.", schema([]string{"id"}, map[string]any{"id": strProp()})},
+	{"veltab_geo", "Detect exit IP geo, optionally through a proxy.", schema(nil, map[string]any{"proxy": strProp()})},
+	{"veltab_takeover_url", "Human takeover URL path. mode watch (default, view-only) or control (lease).",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "mode": strProp()})},
-	{"farpane_cdp_url", "CDP endpoint path for Playwright connectOverCDP.", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"farpane_lease", "Check or release the human control lease.",
+	{"veltab_cdp_url", "CDP endpoint path for Playwright connectOverCDP.", schema([]string{"id"}, map[string]any{"id": strProp()})},
+	{"veltab_lease", "Check or release the human control lease.",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "action": strProp()})},
-	{"farpane_screenshot", "Screenshot current page (JPEG).", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"farpane_snapshot", "List interactive elements with refs for click/type.",
+	{"veltab_screenshot", "Screenshot current page (JPEG).", schema([]string{"id"}, map[string]any{"id": strProp()})},
+	{"veltab_snapshot", "List interactive elements with refs for click/type.",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "tab_id": strProp()})},
-	{"farpane_click", "Click by ref, selector, or x/y.",
+	{"veltab_click", "Click by ref, selector, or x/y.",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "ref": intProp(), "selector": strProp(), "x": map[string]any{"type": "number"}, "y": map[string]any{"type": "number"}, "tab_id": strProp()})},
-	{"farpane_type", "Type into element by ref or selector.",
+	{"veltab_type", "Type into element by ref or selector.",
 		schema([]string{"id", "text"}, map[string]any{"id": strProp(), "ref": intProp(), "selector": strProp(), "text": strProp(), "submit": boolProp(), "clear": boolProp(), "tab_id": strProp()})},
-	{"farpane_scroll", "Scroll by dy or element into view.",
+	{"veltab_scroll", "Scroll by dy or element into view.",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "dy": map[string]any{"type": "number"}, "ref": intProp(), "selector": strProp(), "tab_id": strProp()})},
-	{"farpane_wait_for", "Wait for text or selector.",
+	{"veltab_wait_for", "Wait for text or selector.",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "text": strProp(), "selector": strProp(), "timeout_ms": intProp(), "tab_id": strProp()})},
-	{"farpane_tabs", "List/new/close/activate tabs.",
+	{"veltab_tabs", "List/new/close/activate tabs.",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "action": strProp(), "url": strProp(), "tab_id": strProp()})},
-	{"farpane_downloads", "List downloads or fetch one as base64.",
+	{"veltab_downloads", "List downloads or fetch one as base64.",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "filename": strProp()})},
-	{"farpane_upload", "Upload base64 file into a file input.",
+	{"veltab_upload", "Upload base64 file into a file input.",
 		schema([]string{"id", "filename", "content_base64"}, map[string]any{"id": strProp(), "filename": strProp(), "content_base64": strProp(), "selector": strProp(), "ref": intProp(), "tab_id": strProp()})},
-	{"farpane_navigate", "Navigate current tab and wait for load.",
+	{"veltab_navigate", "Navigate current tab and wait for load.",
 		schema([]string{"id", "url"}, map[string]any{"id": strProp(), "url": strProp(), "tab_id": strProp()})},
-	{"farpane_evaluate", "Evaluate JavaScript in current page.",
+	{"veltab_evaluate", "Evaluate JavaScript in current page.",
 		schema([]string{"id", "expression"}, map[string]any{"id": strProp(), "expression": strProp(), "tab_id": strProp()})},
-	{"farpane_page_text", "Visible page text, truncated.",
+	{"veltab_page_text", "Visible page text, truncated.",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "max_chars": intProp(), "tab_id": strProp()})},
 }
 
@@ -110,7 +110,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		reply(map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "farpane", "version": "1.0.0"},
+			"serverInfo":      map[string]any{"name": "veltab", "version": "1.0.0"},
 		})
 	case "ping":
 		reply(map[string]any{})
@@ -216,7 +216,7 @@ func targetExpr(args map[string]any) string {
 
 func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) (map[string]any, error) {
 	switch name {
-	case "farpane_list_profiles":
+	case "veltab_list_profiles":
 		var out []profile.Status
 		for _, p := range s.Store.Profiles() {
 			out = append(out, s.Profiles.Status(ctx, p))
@@ -225,13 +225,13 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			out = []profile.Status{}
 		}
 		return textResult(map[string]any{"profiles": out}), nil
-	case "farpane_geo":
+	case "veltab_geo":
 		detected, err := s.Geo.Detect(ctx, argString(args, "proxy"), true)
 		if err != nil {
 			return nil, err
 		}
 		return textResult(map[string]any{"geo": detected}), nil
-	case "farpane_create_profile":
+	case "veltab_create_profile":
 		p, err := s.Profiles.Create(ctx, profile.CreateSpec{
 			Name: argString(args, "name"), Timezone: argString(args, "timezone"),
 			Language: argString(args, "lang"), Proxy: argString(args, "proxy"),
@@ -250,20 +250,20 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 	tabID := argString(args, "tab_id")
 
 	switch name {
-	case "farpane_start_profile":
+	case "veltab_start_profile":
 		if err := s.Profiles.Start(ctx, p); err != nil {
 			return nil, err
 		}
 		return textResult(map[string]any{"profile": s.Profiles.Status(ctx, p)}), nil
-	case "farpane_stop_profile":
+	case "veltab_stop_profile":
 		_ = s.Profiles.Stop(ctx, p)
 		return textResult(map[string]any{"profile": s.Profiles.Status(ctx, p)}), nil
-	case "farpane_delete_profile":
+	case "veltab_delete_profile":
 		if err := s.Profiles.Delete(ctx, p, argBool(args, "delete_data", false)); err != nil {
 			return nil, err
 		}
 		return textResult(map[string]any{"ok": true, "deleted": p.Name}), nil
-	case "farpane_calibrate_profile":
+	case "veltab_calibrate_profile":
 		detected, changed, err := s.Profiles.Calibrate(ctx, p)
 		if err != nil {
 			return nil, err
@@ -271,7 +271,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 		return textResult(map[string]any{
 			"profile": s.Profiles.Status(ctx, p), "geo": detected, "changed": changed,
 		}), nil
-	case "farpane_takeover_url":
+	case "veltab_takeover_url":
 		mode := argString(args, "mode")
 		if mode != "control" {
 			mode = "watch"
@@ -285,12 +285,12 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 				"/takeover/%s/vnc.html?autoconnect=true&resize=remote&viewOnly=%v&path=takeover%%2F%s%%2Fwebsockify%%3Fmode%%3D%s&password=%s",
 				p.ID, mode == "watch", p.ID, mode, p.VNCPassword),
 		}), nil
-	case "farpane_cdp_url":
+	case "veltab_cdp_url":
 		return textResult(map[string]any{
 			"cdp_path": "/cdp/" + p.ID,
 			"note":     "chromium.connectOverCDP(gatewayOrigin + cdp_path, { headers: { Authorization: 'Bearer <API_KEY>' } })",
 		}), nil
-	case "farpane_lease":
+	case "veltab_lease":
 		if argString(args, "action") == "release" {
 			s.Lease.Release(p.ID, "", true)
 		}
@@ -299,7 +299,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			"profile": p.Name, "controller": state.Controller,
 			"leaseHolder": state.LeaseHolder, "viewers": state.Viewers,
 		}), nil
-	case "farpane_screenshot":
+	case "veltab_screenshot":
 		img, err := s.screenshot(ctx, p)
 		if err != nil {
 			return nil, err
@@ -308,7 +308,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			"type": "image", "data": base64.StdEncoding.EncodeToString(img),
 			"mimeType": "image/jpeg",
 		}}}, nil
-	case "farpane_snapshot":
+	case "veltab_snapshot":
 		return s.withPage(ctx, p, tabID, func(session *cdp.Session) (map[string]any, error) {
 			value, err := session.Evaluate(ctx, snapshotJS)
 			if err != nil {
@@ -316,7 +316,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			}
 			return textResult(value), nil
 		})
-	case "farpane_click":
+	case "veltab_click":
 		return s.withPage(ctx, p, tabID, func(session *cdp.Session) (map[string]any, error) {
 			var x, y float64
 			if expr := targetExpr(args); expr != "" {
@@ -345,7 +345,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			pageURL, _ := session.Evaluate(ctx, "location.href")
 			return textResult(map[string]any{"ok": true, "url": pageURL}), nil
 		})
-	case "farpane_type":
+	case "veltab_type":
 		return s.withPage(ctx, p, tabID, func(session *cdp.Session) (map[string]any, error) {
 			expr := targetExpr(args)
 			if expr == "" {
@@ -377,7 +377,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			pageURL, _ := session.Evaluate(ctx, "location.href")
 			return textResult(map[string]any{"ok": true, "url": pageURL}), nil
 		})
-	case "farpane_scroll":
+	case "veltab_scroll":
 		return s.withPage(ctx, p, tabID, func(session *cdp.Session) (map[string]any, error) {
 			if expr := targetExpr(args); expr != "" {
 				_, _ = session.Evaluate(ctx, fmt.Sprintf(
@@ -393,7 +393,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			scrollY, _ := session.Evaluate(ctx, "window.scrollY")
 			return textResult(map[string]any{"ok": true, "scrollY": scrollY}), nil
 		})
-	case "farpane_wait_for":
+	case "veltab_wait_for":
 		timeout := 15000
 		if v, ok := args["timeout_ms"].(float64); ok {
 			timeout = int(v)
@@ -417,13 +417,13 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			}
 			return textResult(map[string]any{"ok": false, "found": false, "timeout_ms": timeout}), nil
 		})
-	case "farpane_tabs":
+	case "veltab_tabs":
 		return s.mcpTabs(ctx, p, args)
-	case "farpane_downloads":
+	case "veltab_downloads":
 		return s.mcpDownloads(ctx, p, args)
-	case "farpane_upload":
+	case "veltab_upload":
 		return s.mcpUpload(ctx, p, args)
-	case "farpane_navigate":
+	case "veltab_navigate":
 		return s.withPage(ctx, p, tabID, func(session *cdp.Session) (map[string]any, error) {
 			_ = session.Call(ctx, "Page.enable", nil, nil)
 			loaded := session.On("Page.loadEventFired")
@@ -446,7 +446,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 				"ok": true, "url": argString(args, "url"), "title": title,
 			}), nil
 		})
-	case "farpane_evaluate":
+	case "veltab_evaluate":
 		return s.withPage(ctx, p, tabID, func(session *cdp.Session) (map[string]any, error) {
 			value, err := session.Evaluate(ctx, argString(args, "expression"))
 			if err != nil {
@@ -454,7 +454,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			}
 			return textResult(map[string]any{"result": value}), nil
 		})
-	case "farpane_page_text":
+	case "veltab_page_text":
 		maxChars := 8000
 		if v, ok := args["max_chars"].(float64); ok {
 			maxChars = int(v)

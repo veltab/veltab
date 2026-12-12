@@ -1,4 +1,4 @@
-# Farpane web UI
+# Veltab web UI
 
 Vite + React + shadcn/ui (components generated with the shadcn CLI
 into src/components/ui, then restyled). Dark-first console.

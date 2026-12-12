@@ -20,9 +20,9 @@ jobs:
             os=${target%/*}; arch=${target#*/}
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
               -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
-              -o dist/farpane-${GITHUB_REF_NAME}-$os-$arch ./cmd/farpane
+              -o dist/veltab-${GITHUB_REF_NAME}-$os-$arch ./cmd/veltab
           done
-          cd dist && sha256sum farpane-* > SHA256SUMS
+          cd dist && sha256sum veltab-* > SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
@@ -38,13 +38,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push agent image
         run: |
-          image=ghcr.io/exporai/farpane
+          image=ghcr.io/exporai/veltab
           docker build -f deploy/Dockerfile -t $image:${GITHUB_REF_NAME} -t $image:latest .
           docker push $image:${GITHUB_REF_NAME}
           docker push $image:latest
       - name: Build and push browser image
         run: |
-          image=ghcr.io/exporai/farpane-browser
+          image=ghcr.io/exporai/veltab-browser
           docker build --platform linux/amd64 -t $image:${GITHUB_REF_NAME} -t $image:latest image/browser
           docker push $image:${GITHUB_REF_NAME}
           docker push $image:latest

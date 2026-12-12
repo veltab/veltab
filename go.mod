@@ -1,4 +1,4 @@
-module github.com/ExporAI/farpane
+module github.com/ExporAI/veltab
 
 go 1.25
 

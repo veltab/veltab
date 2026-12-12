@@ -1,4 +1,7 @@
-# Farpane
+# Veltab
+
+
+**Every tab, a world apart. 一页一世界，彼此零关联。**
 
 Remote fingerprint browsers, open source: persistent profiles run
 on your server, AI agents operate them over MCP/CDP, humans watch
@@ -8,7 +11,7 @@ One profile = one container = one fingerprint identity. Login
 state lives in a volume and survives restarts, upgrades, and
 snapshot rollback.
 
-![Farpane console](docs/assets/console.jpg)
+![Veltab console](docs/assets/console.jpg)
 
 ## Quick start
 
@@ -49,7 +52,7 @@ The agent exposes an MCP server (Streamable HTTP) at `POST /mcp`,
 authenticated with the API key from `deploy/.env`:
 
 ```bash
-claude mcp add --transport http farpane \
+claude mcp add --transport http veltab \
   https://your-host.example.com/mcp \
   --header "Authorization: Bearer <API_KEY>"
 ```

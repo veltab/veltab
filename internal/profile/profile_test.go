@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/ExporAI/farpane/internal/store"
+	"github.com/ExporAI/veltab/internal/store"
 )
 
 func TestPublicMasksSecrets(t *testing.T) {

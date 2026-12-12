@@ -1,9 +1,9 @@
 services:
-  farpane:
+  veltab:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: farpane:latest
+    image: veltab:latest
     restart: unless-stopped
     logging:
       driver: json-file
@@ -11,7 +11,7 @@ services:
     environment:
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:?set in .env}"
       API_KEY: "${API_KEY:?set in .env}"
-      BROWSER_IMAGE: "farpane-browser:latest"
+      BROWSER_IMAGE: "veltab-browser:latest"
       DOCKER_NETWORK: "fp-net"
       DATA_DIR: "/data"
       IDLE_STOP_MINUTES: "${IDLE_STOP_MINUTES:-30}"
@@ -21,9 +21,9 @@ services:
     ports:
       # Loopback only: front with Cloudflare Tunnel / Tailscale /
       # SSH tunnel. The agent holds Docker socket access.
-      - "${FARPANE_BIND:-127.0.0.1}:8080:8080"
+      - "${VELTAB_BIND:-127.0.0.1}:8080:8080"
     volumes:
-      - farpane-data:/data
+      - veltab-data:/data
       - /var/run/docker.sock:/var/run/docker.sock
     networks: [fp-net]
 
@@ -31,7 +31,7 @@ services:
     profiles: ["build-only"]
     build:
       context: ../image/browser
-    image: farpane-browser:latest
+    image: veltab-browser:latest
     platform: linux/amd64
 
 networks:
@@ -39,4 +39,4 @@ networks:
     name: fp-net
 
 volumes:
-  farpane-data:
+  veltab-data:

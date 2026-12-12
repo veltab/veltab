@@ -1,6 +1,6 @@
 .env
 *.log
-/farpane
+/veltab
 dist/
 !internal/webui/dist/
 !internal/webui/dist/**

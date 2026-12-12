@@ -15,12 +15,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ExporAI/farpane/internal/audit"
-	"github.com/ExporAI/farpane/internal/config"
-	"github.com/ExporAI/farpane/internal/dockerapi"
-	"github.com/ExporAI/farpane/internal/lease"
-	"github.com/ExporAI/farpane/internal/profile"
-	"github.com/ExporAI/farpane/internal/store"
+	"github.com/ExporAI/veltab/internal/audit"
+	"github.com/ExporAI/veltab/internal/config"
+	"github.com/ExporAI/veltab/internal/dockerapi"
+	"github.com/ExporAI/veltab/internal/lease"
+	"github.com/ExporAI/veltab/internal/profile"
+	"github.com/ExporAI/veltab/internal/store"
 )
 
 // Run ticks every minute until ctx is done.
@@ -97,7 +97,7 @@ func notify(cfg config.Config, event, profileName string) {
 		return
 	}
 	body, _ := json.Marshal(map[string]any{
-		"source": "farpane", "event": event, "profile": profileName,
+		"source": "veltab", "event": event, "profile": profileName,
 		"at": time.Now().UTC().Format(time.RFC3339),
 	})
 	client := &http.Client{Timeout: 8 * time.Second}
@@ -121,7 +121,7 @@ func scheduledBackup(ctx context.Context, cfg config.Config,
 	var backups []string
 	var last time.Time
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "farpane-backup-") {
+		if strings.HasPrefix(entry.Name(), "veltab-backup-") {
 			backups = append(backups, entry.Name())
 			if info, err := entry.Info(); err == nil && info.ModTime().After(last) {
 				last = info.ModTime()
@@ -137,7 +137,7 @@ func scheduledBackup(ctx context.Context, cfg config.Config,
 		notify(cfg, "backup_failed", "")
 		return
 	}
-	filename := "farpane-backup-" +
+	filename := "veltab-backup-" +
 		time.Now().UTC().Format("2006-01-02T15-04-05Z") + ".tar.gz"
 	if cfg.BackupPassword != "" {
 		filename += ".enc"

@@ -15,15 +15,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ExporAI/farpane/internal/audit"
-	"github.com/ExporAI/farpane/internal/auth"
-	"github.com/ExporAI/farpane/internal/cdp"
-	"github.com/ExporAI/farpane/internal/config"
-	"github.com/ExporAI/farpane/internal/dockerapi"
-	"github.com/ExporAI/farpane/internal/geo"
-	"github.com/ExporAI/farpane/internal/lease"
-	"github.com/ExporAI/farpane/internal/profile"
-	"github.com/ExporAI/farpane/internal/store"
+	"github.com/ExporAI/veltab/internal/audit"
+	"github.com/ExporAI/veltab/internal/auth"
+	"github.com/ExporAI/veltab/internal/cdp"
+	"github.com/ExporAI/veltab/internal/config"
+	"github.com/ExporAI/veltab/internal/dockerapi"
+	"github.com/ExporAI/veltab/internal/geo"
+	"github.com/ExporAI/veltab/internal/lease"
+	"github.com/ExporAI/veltab/internal/profile"
+	"github.com/ExporAI/veltab/internal/store"
 )
 
 // Server wires all HTTP surfaces.
@@ -378,7 +378,7 @@ func (s *Server) handleEngineCheck(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet,
 		"https://api.github.com/repos/adryfish/fingerprint-chromium/releases/latest", nil)
-	req.Header.Set("User-Agent", "farpane")
+	req.Header.Set("User-Agent", "veltab")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
@@ -417,7 +417,7 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request, id auth.Id
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	filename := "farpane-backup-" + time.Now().UTC().Format("2006-01-02") + ".tar.gz"
+	filename := "veltab-backup-" + time.Now().UTC().Format("2006-01-02") + ".tar.gz"
 	if password != "" {
 		filename += ".enc"
 	}

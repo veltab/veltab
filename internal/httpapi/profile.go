@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ExporAI/farpane/internal/auth"
-	"github.com/ExporAI/farpane/internal/cdp"
-	"github.com/ExporAI/farpane/internal/profile"
-	"github.com/ExporAI/farpane/internal/store"
+	"github.com/ExporAI/veltab/internal/auth"
+	"github.com/ExporAI/veltab/internal/cdp"
+	"github.com/ExporAI/veltab/internal/profile"
+	"github.com/ExporAI/veltab/internal/store"
 )
 
 func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.Identity, parts []string) {

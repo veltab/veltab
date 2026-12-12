@@ -1,4 +1,7 @@
-# Farpane — Product
+# Veltab — Product
+
+
+**Every tab, a world apart. 一页一世界，彼此零关联。**
 
 Open-source remote fingerprint browsers: persistent profiles run on
 your server, AI agents operate them over MCP/CDP, humans watch

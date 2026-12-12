@@ -101,23 +101,23 @@ const drawerWidth = 224;
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [dark, setDark] = useState(
-    () => localStorage.getItem("farpane-theme") !== "light",
+    () => localStorage.getItem("veltab-theme") !== "light",
   );
   const theme = useMemo(
     () =>
       createTheme({
         palette: {
           mode: dark ? "dark" : "light",
-          primary: { main: dark ? "#7dd3fc" : "#0284c7" },
-          secondary: { main: "#34d399" },
+          primary: { main: "#5e6ad2", light: "#6c7bff" },
+          secondary: { main: "#38bdf8" },
           background: dark
-            ? { default: "#0b1220", paper: "#111a2e" }
+            ? { default: "#090b0f", paper: "#12151c" }
             : { default: "#f4f6fb", paper: "#ffffff" },
         },
-        shape: { borderRadius: 14 },
+        shape: { borderRadius: 12 },
         typography: {
           fontFamily:
-            'Roboto, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
+            'Geist, Inter, "HarmonyOS Sans SC", "PingFang SC", sans-serif',
         },
         components: {
           MuiButton: { styleOverrides: { root: { textTransform: "none" } } },
@@ -125,7 +125,7 @@ export default function App() {
             styleOverrides: {
               root: {
                 border: "1px solid",
-                borderColor: dark ? "rgba(148,163,184,.16)" : "rgba(15,23,42,.08)",
+                borderColor: dark ? "rgba(255,255,255,.06)" : "rgba(15,23,42,.08)",
                 boxShadow: "none",
               },
             },
@@ -144,7 +144,7 @@ export default function App() {
 
   const toggleTheme = () => {
     setDark((value) => {
-      localStorage.setItem("farpane-theme", value ? "light" : "dark");
+      localStorage.setItem("veltab-theme", value ? "light" : "dark");
       return !value;
     });
   };
@@ -173,9 +173,12 @@ export default function App() {
 
 function Wordmark({ size = 22 }: { size?: number }) {
   return (
-    <Typography sx={{ fontSize: size, fontWeight: 700, letterSpacing: -0.5 }}>
-      Far<Box component="span" sx={{ color: "primary.main" }}>pane</Box>
-    </Typography>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+      <img src="/logo.svg" width={size + 6} height={size + 6} alt="" />
+      <Typography sx={{ fontSize: size, fontWeight: 700, letterSpacing: -0.5 }}>
+        Veltab
+      </Typography>
+    </Box>
   );
 }
 
@@ -315,7 +318,7 @@ function Console({
   const [filter, setFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [view, setViewState] = useState<"list" | "grid">(() =>
-    localStorage.getItem("farpane-view") === "list" ? "list" : "grid",
+    localStorage.getItem("veltab-view") === "list" ? "list" : "grid",
   );
   const [selected, setSelected] = useState<Profile | null>(null);
   const [creating, setCreating] = useState(false);
@@ -325,7 +328,7 @@ function Console({
   const canOperate = user.role !== "viewer";
 
   const setView = (next: "list" | "grid") => {
-    localStorage.setItem("farpane-view", next);
+    localStorage.setItem("veltab-view", next);
     setViewState(next);
   };
 
@@ -390,7 +393,7 @@ function Console({
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = password ? "farpane-backup.tar.gz.enc" : "farpane-backup.tar.gz";
+      link.download = password ? "veltab-backup.tar.gz.enc" : "veltab-backup.tar.gz";
       link.click();
       URL.revokeObjectURL(url);
       toast.show(t.backupDone);

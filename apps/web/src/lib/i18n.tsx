@@ -352,7 +352,7 @@ const en: Messages = {
 const catalogs: Record<Locale, Messages> = { "zh-CN": zh, en };
 
 function initialLocale(): Locale {
-  const saved = localStorage.getItem("farpane-locale");
+  const saved = localStorage.getItem("veltab-locale");
   if (saved === "zh-CN" || saved === "en") return saved;
   return navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
 }
@@ -360,7 +360,7 @@ function initialLocale(): Locale {
 export function useLocale() {
   const [locale, setLocale] = useState<Locale>(initialLocale);
   useEffect(() => {
-    localStorage.setItem("farpane-locale", locale);
+    localStorage.setItem("veltab-locale", locale);
     document.documentElement.lang = locale;
   }, [locale]);
   return {
