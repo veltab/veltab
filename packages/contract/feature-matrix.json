@@ -517,6 +517,18 @@
         "status": "done",
         "evidence": "@veltab/contract"
       }
+    },
+    {
+      "id": "cross-backend-migration",
+      "name": "Migrate profile between Containers and node (data export+restore)",
+      "oss": {
+        "status": "done",
+        "evidence": "data-tar"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "profile_migrate"
+      }
     }
   ]
 }

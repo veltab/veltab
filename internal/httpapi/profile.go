@@ -222,6 +222,48 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 			"rm -rf /data/Default/Cache /data/Default/Code\\ Cache /data/GrShaderCache /data/ShaderCache /data/Default/GPUCache"})
 		s.Audit.Record(id.Username, "clean_cache", map[string]any{"profile": p.Name})
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	case action == "data-tar":
+		// Single-profile data export/import for cross-backend
+		// migration (Cloud Containers <-> node). Admin only: the
+		// tar carries the full browser profile (cookies included),
+		// unlike the whole-node /api/backup it is scoped to one
+		// profile so shared nodes never leak other tenants' data.
+		if id.Role != "admin" {
+			writeError(w, http.StatusForbidden, "admin only")
+			return
+		}
+		switch r.Method {
+		case http.MethodGet:
+			data, err := s.Profiles.DataTar(ctx, p)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			s.Audit.Record(id.Username, "profile_data_export",
+				map[string]any{"profile": p.Name, "bytes": len(data)})
+			w.Header().Set("Content-Type", "application/x-tar")
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+			_, _ = w.Write(data)
+		case http.MethodPut:
+			data, err := io.ReadAll(io.LimitReader(r.Body, 2<<30))
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			if len(data) == 0 {
+				writeError(w, http.StatusBadRequest, "empty data tar")
+				return
+			}
+			if err := s.Profiles.PutDataTar(ctx, p, data); err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			s.Audit.Record(id.Username, "profile_data_import",
+				map[string]any{"profile": p.Name, "bytes": len(data)})
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		default:
+			writeError(w, http.StatusNotFound, "not found")
+		}
 	case action == "extensions":
 		s.handleExtensions(w, r, id, p, parts)
 	default:

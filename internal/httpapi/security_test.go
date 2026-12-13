@@ -136,3 +136,25 @@ func TestCloudSignedLeaseConflictBetweenActors(t *testing.T) {
 		t.Fatalf("expected 409 for bob while alice holds lease, got %d", rec2.Code)
 	}
 }
+
+func TestDataTarAdminOnly(t *testing.T) {
+	srv, h := newTestServer(t)
+	user := srv.Store.UserByName("viewer1")
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		req := httptest.NewRequest(method, "/api/profiles/p1/data-tar", strings.NewReader("tar"))
+		req.AddCookie(&http.Cookie{Name: "fp_session", Value: srv.Auth.MakeSessionForUser("viewer1", user.PasswordHash)})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 for viewer %s data-tar, got %d", method, rec.Code)
+		}
+	}
+	// Admin passes the role gate (fails later on Docker, not 403).
+	req := httptest.NewRequest(http.MethodPut, "/api/profiles/p1/data-tar", strings.NewReader(""))
+	req.Header.Set("Authorization", "Bearer vtn_cloud_node_key")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 empty tar for admin, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
