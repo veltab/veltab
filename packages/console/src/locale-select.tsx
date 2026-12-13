@@ -165,8 +165,6 @@ export function TimezoneSelect({
 }: {
   id?: string;
   triggerClassName?: string;
-  id?: string;
-  triggerClassName?: string;
   value: string;
   onChange: (next: string) => void;
   locale: Locale;
@@ -200,6 +198,8 @@ export function LanguageSelect({
   locale,
   disabled,
 }: {
+  id?: string;
+  triggerClassName?: string;
   value: string;
   onChange: (next: string) => void;
   locale: Locale;
