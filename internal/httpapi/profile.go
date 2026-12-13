@@ -30,7 +30,7 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 		action = parts[3]
 	}
 	readOnly := r.Method == http.MethodGet &&
-		(action == "screenshot" || action == "logs" || action == "takeover-url" ||
+		(action == "" || action == "screenshot" || action == "logs" || action == "takeover-url" ||
 			action == "snapshots" || action == "disk" || action == "extensions")
 	if !readOnly && !id.CanOperate() {
 		writeError(w, http.StatusForbidden, "viewer role is read-only")
@@ -44,6 +44,8 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 	}
 
 	switch {
+	case r.Method == http.MethodGet && action == "":
+		status()
 	case r.Method == http.MethodPost && action == "start":
 		if err := s.Profiles.Start(ctx, p); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -208,6 +210,17 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *store.Profile) {
 	var body map[string]json.RawMessage
 	readJSON(r, &body)
+	// Accept Cloud v1 field aliases alongside OSS field names.
+	if _, ok := body["lang"]; !ok {
+		if raw, exists := body["language"]; exists {
+			body["lang"] = raw
+		}
+	}
+	if _, ok := body["proxy"]; !ok {
+		if raw, exists := body["proxyUri"]; exists {
+			body["proxy"] = raw
+		}
+	}
 	if raw, ok := body["proxy"]; ok {
 		var proxy string
 		if json.Unmarshal(raw, &proxy) == nil && strings.TrimSpace(proxy) != "" {

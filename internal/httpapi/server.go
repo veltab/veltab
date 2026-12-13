@@ -254,7 +254,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	// Static UI assets and the SPA shell are public; data APIs below
 	// require authentication.
-	isAPI := len(parts) > 0 && (parts[0] == "api" || parts[0] == "mcp" ||
+	isAPI := len(parts) > 0 && (parts[0] == "api" || parts[0] == "v1" || parts[0] == "mcp" ||
 		parts[0] == "takeover" || parts[0] == "cdp")
 	if !isAPI && s.UI != nil {
 		if r.URL.Path == "/" || strings.Contains(parts[len(parts)-1], ".") {
@@ -307,7 +307,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.handleRestore(w, r, id)
 	case r.URL.Path == "/api/profiles/batch":
 		s.handleBatch(w, r, id)
-	case r.URL.Path == "/api/profiles" && r.Method == http.MethodGet:
+	case (r.URL.Path == "/api/profiles" || r.URL.Path == "/v1/profiles") && r.Method == http.MethodGet:
 		var out []profile.Status
 		for _, p := range s.Store.Profiles() {
 			if id.CanAccess(p.ID) {
@@ -318,10 +318,12 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 			out = []profile.Status{}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"profiles": out})
-	case r.URL.Path == "/api/profiles" && r.Method == http.MethodPost:
+	case (r.URL.Path == "/api/profiles" || r.URL.Path == "/v1/profiles") && r.Method == http.MethodPost:
 		s.handleCreateProfile(w, r, id)
 	case len(parts) >= 3 && parts[0] == "api" && parts[1] == "profiles":
 		s.handleProfile(w, r, id, parts)
+	case len(parts) >= 3 && parts[0] == "v1" && parts[1] == "profiles":
+		s.handleV1Profile(w, r, id, parts)
 	case len(parts) >= 2 && parts[0] == "takeover":
 		s.handleTakeoverProxy(w, r, id, parts)
 	case len(parts) >= 3 && parts[0] == "cdp":
@@ -590,16 +592,32 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	var body struct {
-		Name     string          `json:"name"`
-		Timezone string          `json:"timezone"`
-		Language string          `json:"lang"`
-		Proxy    string          `json:"proxy"`
-		Tags     json.RawMessage `json:"tags"`
-		StartURL string          `json:"startUrl"`
-		Seed     int64           `json:"seed"`
-		Start    *bool           `json:"start"`
+		Name            string          `json:"name"`
+		DisplayName     string          `json:"displayName"`
+		Timezone        string          `json:"timezone"`
+		Language        string          `json:"lang"`
+		LanguageV1      string          `json:"language"`
+		Proxy           string          `json:"proxy"`
+		ProxyURI        string          `json:"proxyUri"`
+		Tags            json.RawMessage `json:"tags"`
+		StartURL        string          `json:"startUrl"`
+		Seed            int64           `json:"seed"`
+		FingerprintSeed int64           `json:"fingerprintSeed"`
+		Start           *bool           `json:"start"`
 	}
 	readJSON(r, &body)
+	if body.Name == "" {
+		body.Name = body.DisplayName
+	}
+	if body.Language == "" {
+		body.Language = body.LanguageV1
+	}
+	if body.Proxy == "" {
+		body.Proxy = body.ProxyURI
+	}
+	if body.Seed == 0 {
+		body.Seed = body.FingerprintSeed
+	}
 	var tags []string
 	if json.Unmarshal(body.Tags, &tags) != nil {
 		var tagString string
@@ -611,7 +629,13 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 			}
 		}
 	}
-	start := body.Start == nil || *body.Start
+	// /v1/profiles defaults to stopped (matching Veltab Cloud); /api/profiles
+	// keeps its historical auto-start default unless start=false is passed.
+	defaultStart := !strings.HasPrefix(r.URL.Path, "/v1/")
+	start := defaultStart
+	if body.Start != nil {
+		start = *body.Start
+	}
 	p, err := s.Profiles.Create(r.Context(), profile.CreateSpec{
 		Name: body.Name, Timezone: body.Timezone, Language: body.Language,
 		Proxy: body.Proxy, Tags: tags, StartURL: body.StartURL,
@@ -625,6 +649,63 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"profile": s.Profiles.Status(r.Context(), p),
 	})
+}
+
+// handleV1Profile maps Veltab Cloud's flat /v1/profiles/{id} and
+// /v1/profiles/{id}:{verb} routes onto the OSS profile handlers so
+// scripts can switch between self-hosted OSS and Cloud by changing
+// BASE_URL and API_KEY.
+func (s *Server) handleV1Profile(w http.ResponseWriter, r *http.Request, id auth.Identity, parts []string) {
+	if profID, verb, hasColon := strings.Cut(parts[2], ":"); hasColon {
+		if r.Method != http.MethodPost || profID == "" {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
+		switch verb {
+		case "start", "stop", "lease", "clone", "calibrate", "selfcheck":
+			s.handleProfile(w, r, id, []string{"api", "profiles", profID, verb})
+		case "proxyCheck":
+			s.handleProfile(w, r, id, []string{"api", "profiles", profID, "proxy-check"})
+		case "takeoverUrl":
+			var body struct {
+				Mode string `json:"mode"`
+			}
+			readJSON(r, &body)
+			cloned := r.Clone(r.Context())
+			cloned.Method = http.MethodGet
+			q := cloned.URL.Query()
+			if body.Mode != "" {
+				q.Set("mode", body.Mode)
+			}
+			cloned.URL.RawQuery = q.Encode()
+			s.handleProfile(w, cloned, id, []string{"api", "profiles", profID, "takeover-url"})
+		case "snapshot":
+			s.handleProfile(w, r, id, []string{"api", "profiles", profID, "snapshots"})
+		case "restore":
+			var body struct {
+				SnapshotID string `json:"snapshotId"`
+				Snapshot   string `json:"snapshot"`
+			}
+			readJSON(r, &body)
+			snapID := body.SnapshotID
+			if snapID == "" {
+				snapID = body.Snapshot
+			}
+			if idx := strings.LastIndex(snapID, "/"); idx >= 0 {
+				snapID = snapID[idx+1:]
+			}
+			if snapID == "" {
+				writeError(w, http.StatusBadRequest, "snapshotId is required")
+				return
+			}
+			s.handleProfile(w, r, id, []string{"api", "profiles", profID, "snapshots", snapID, "restore"})
+		default:
+			writeError(w, http.StatusNotFound, "not found")
+		}
+		return
+	}
+	mapped := append([]string{"api"}, parts[1:]...)
+	s.handleProfile(w, r, id, mapped)
 }
 
 var _ = url.URL{}
