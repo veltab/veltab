@@ -1,7 +1,13 @@
 import {
+  Check,
+  ChevronRight,
+  Copy,
   Download,
   Eye,
+  Globe,
   Hand,
+  LayoutGrid,
+  List,
   LogOut,
   Monitor,
   Moon,
@@ -17,12 +23,13 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { messages as consoleMessages } from "@veltab/console/i18n";
 import { AuditView, UsersView } from "@/components/admin-views";
 import { BrandMark } from "@/components/brand";
 import { BrowserDetail, type ToastFn } from "@/components/browser-detail";
 import { LanguageSelect, LocaleSwitcher, TimezoneSelect } from "@/components/locale-select";
 import { api, ApiError, type Profile, type User } from "@/lib/api";
-import { isLocale, messages, resolveLocale, type Locale } from "@/lib/i18n";
+import { isLocale, LOCALE_OPTIONS, messages, resolveLocale, type Locale } from "@/lib/i18n";
 
 type ToastState = { message: string; severity: "success" | "error" | "info" } | null;
 
@@ -207,9 +214,25 @@ export default function App() {
     return resolveLocale(navigator.language);
   });
   const t = messages(locale);
+  const ct = consoleMessages(locale);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [page, setPage] = useState<"browsers" | "users" | "audit">("browsers");
+  const [page, setPageState] = useState<"browsers" | "users" | "audit">("browsers");
+  const [visited, setVisited] = useState<Record<"browsers" | "users" | "audit", boolean>>({
+    browsers: true,
+    users: false,
+    audit: false,
+  });
+  const setPage = (next: "browsers" | "users" | "audit") => {
+    setPageState(next);
+    setVisited((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
+  };
+  const [viewMode, setViewMode] = useState<"grid" | "list">(() =>
+    localStorage.getItem("veltab-view") === "list" ? "list" : "grid",
+  );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "running" | "automation" | "human" | "stopped">("all");
@@ -217,6 +240,32 @@ export default function App() {
   const [toastState, setToastState] = useState<ToastState>(null);
   const [thumbTick, setThumbTick] = useState(0);
   const restoreRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    localStorage.setItem("veltab-view", viewMode);
+  }, [viewMode]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+        setLangMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        setLangMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     if (explicitTheme || !window.matchMedia) return;
@@ -326,349 +375,574 @@ export default function App() {
     }
   };
 
-  return (
-    <div className="min-h-screen">
-      {/* Unified Stitch v2 Topbar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--vt-border)] bg-[var(--vt-surface)]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
-          <button
-            type="button"
-            className="flex items-center gap-2 font-semibold tracking-tight"
-            onClick={() => {
-              setSelectedId(null);
-              setPage("browsers");
-            }}
-          >
-            <BrandMark size={24} />
-            <span>Veltab</span>
-            <span className="vt-pill text-[11px]">Self-hosted</span>
-          </button>
+  const nav = (
+    isAdmin
+      ? [
+          ["browsers", t.browsers, Globe],
+          ["users", t.users, Users],
+          ["audit", t.audit, Shield],
+        ]
+      : [["browsers", t.browsers, Globe]]
+  ) as ReadonlyArray<["browsers" | "users" | "audit", string, typeof Globe]>;
 
-          <nav className="ml-4 flex items-center gap-1">
+  const initials = (user.username.slice(0, 2) || "VT").toUpperCase();
+  const runningCount = profiles.filter((p) => p.running).length;
+
+  return (
+    <div className="vt-shell">
+      <aside className="vt-sidebar">
+        <div className="vt-brand">
+          <BrandMark size={26} />
+          <span>Veltab</span>
+          <span className="vt-brand-badge">OSS</span>
+        </div>
+        <nav aria-label={t.browsers}>
+          {nav.map(([key, label, Icon]) => (
             <button
+              key={key}
               type="button"
-              className={`vt-btn h-8 px-3 text-xs ${page === "browsers" ? "vt-btn-outline" : "vt-btn-ghost"}`}
+              aria-current={page === key ? "page" : undefined}
+              className={`vt-nav-item ${page === key ? "active" : ""}`}
               onClick={() => {
                 setSelectedId(null);
-                setPage("browsers");
+                setPage(key);
               }}
             >
-              <Monitor className="h-3.5 w-3.5" /> {t.browsers}
+              <Icon /> {label}
             </button>
-            {isAdmin && (
-              <>
-                <button
-                  type="button"
-                  className={`vt-btn h-8 px-3 text-xs ${page === "users" ? "vt-btn-outline" : "vt-btn-ghost"}`}
-                  onClick={() => {
-                    setSelectedId(null);
-                    setPage("users");
-                  }}
-                >
-                  <Users className="h-3.5 w-3.5" /> {t.users}
-                </button>
-                <button
-                  type="button"
-                  className={`vt-btn h-8 px-3 text-xs ${page === "audit" ? "vt-btn-outline" : "vt-btn-ghost"}`}
-                  onClick={() => {
-                    setSelectedId(null);
-                    setPage("audit");
-                  }}
-                >
-                  <Shield className="h-3.5 w-3.5" /> {t.audit}
-                </button>
-              </>
-            )}
-          </nav>
+          ))}
+        </nav>
 
-          <span className="flex-1" />
-
-          <div className="flex items-center gap-1.5">
-            {isAdmin && (
-              <>
-                <button type="button" className="vt-btn vt-btn-ghost h-8 px-2.5 text-xs" onClick={downloadBackup}>
-                  <Download className="h-3.5 w-3.5" /> {t.backup}
-                </button>
-                <input
-                  ref={restoreRef}
-                  type="file"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    const pwd = window.prompt(t.restorePrompt) ?? "";
-                    try {
-                      await api.restore(f, pwd);
-                      await refresh();
-                      toast(t.backupRestored, "success");
-                    } catch (err) {
-                      toast(err instanceof Error ? err.message : "Restore failed", "error");
-                    }
-                    e.target.value = "";
-                  }}
-                />
-                <button type="button" className="vt-btn vt-btn-ghost h-8 px-2.5 text-xs" onClick={() => restoreRef.current?.click()}>
-                  <Upload className="h-3.5 w-3.5" /> {t.restore}
-                </button>
-              </>
-            )}
-            <LocaleSwitcher locale={locale} onChange={setLocale} />
-            <button
-              type="button"
-              className="vt-btn vt-btn-ghost h-8 w-8 p-0"
-              onClick={() => {
-                setExplicitTheme(true);
-                setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+        {isAdmin && (
+          <div className="mt-4 space-y-1 border-t border-[var(--vt-border)] pt-4">
+            <button type="button" className="vt-nav-item" onClick={downloadBackup}>
+              <Download /> {t.backup}
+            </button>
+            <input
+              ref={restoreRef}
+              type="file"
+              className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                const pwd = window.prompt(t.restorePrompt) ?? "";
+                try {
+                  await api.restore(f, pwd);
+                  await refresh();
+                  toast(t.backupRestored, "success");
+                } catch (err) {
+                  toast(err instanceof Error ? err.message : "Restore failed", "error");
+                }
+                e.target.value = "";
               }}
-              title="Theme"
-            >
-              {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            />
+            <button type="button" className="vt-nav-item" onClick={() => restoreRef.current?.click()}>
+              <Upload /> {t.restore}
             </button>
-            <span className="hidden font-mono text-xs text-[var(--vt-text-3)] sm:inline">{user.username}</span>
-            <button
-              type="button"
-              className="vt-btn vt-btn-ghost h-8 w-8 p-0"
-              onClick={async () => {
-                await api.logout();
-                setUser(null);
-              }}
-              title={t.signOut}
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        {selectedProfile ? (
-          <BrowserDetail
-            profile={selectedProfile}
-            canOperate={canOperate}
-            locale={locale}
-            toast={toast}
-            onBack={() => setSelectedId(null)}
-            onChanged={refresh}
-          />
-        ) : page === "users" && isAdmin ? (
-          <UsersView locale={locale} toast={toast} />
-        ) : page === "audit" && isAdmin ? (
-          <AuditView locale={locale} toast={toast} />
-        ) : (
-          <div className="space-y-5">
-            {/* Toolbar */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative min-w-56 flex-1 max-w-md">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--vt-text-3)]" />
-                <input
-                  className="vt-input pl-9 text-xs"
-                  placeholder={t.searchPlaceholder}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    ["all", t.all],
-                    ["running", t.running],
-                    ["automation", t.ai],
-                    ["human", t.human],
-                    ["stopped", t.stopped],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className={`vt-btn h-8 px-3 text-xs ${statusFilter === k ? "vt-btn-primary" : "vt-btn-outline"}`}
-                    onClick={() => setStatusFilter(k)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <span className="flex-1" />
-              {canOperate && (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    className="vt-btn vt-btn-outline h-9 px-3 text-xs"
-                    onClick={async () => {
-                      try {
-                        await api.batch("stop");
-                        await refresh();
-                      } catch (err) {
-                        toast(err instanceof Error ? err.message : "Failed", "error");
-                      }
-                    }}
-                  >
-                    <Square className="h-3.5 w-3.5" /> {t.stopAll}
-                  </button>
-                  <button type="button" className="vt-btn vt-btn-primary h-9 px-4" onClick={() => setCreating(true)}>
-                    <Plus className="h-4 w-4" /> {t.newShort}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Grid */}
-            {!visible.length ? (
-              <div className="vt-card flex flex-col items-center justify-center gap-3 py-16 text-center">
-                <Monitor className="h-10 w-10 text-[var(--vt-text-3)]" />
-                <p className="text-sm font-medium">{t.noProfilesTitle}</p>
-                <p className="max-w-sm text-xs text-[var(--vt-text-2)]">
-                  {t.noProfilesDesc}
-                </p>
-                {canOperate && (
-                  <button type="button" className="vt-btn vt-btn-primary mt-1" onClick={() => setCreating(true)}>
-                    <Plus className="h-4 w-4" /> {t.newBrowser}
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {visible.map((p) => (
-                  <div key={p.id} className="vt-card flex flex-col overflow-hidden transition-colors hover:border-[var(--vt-brand)]/50">
-                    <div
-                      className="relative aspect-video cursor-pointer bg-[var(--vt-muted)]"
-                      onClick={() => setSelectedId(p.id)}
-                    >
-                      {p.running && p.cdpReady ? (
-                        <img
-                          src={`/api/profiles/${p.id}/screenshot?t=${thumbTick}`}
-                          alt={p.name}
-                          className="h-full w-full object-cover object-top"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center">
-                          <Monitor className="h-8 w-8 text-[var(--vt-text-3)]/50" />
-                        </div>
-                      )}
-                      <span
-                        className={`vt-pill absolute top-2.5 left-2.5 ${
-                          !p.running
-                            ? ""
-                            : p.controller === "human"
-                              ? "vt-pill-warn"
-                              : "vt-pill-running"
-                        }`}
-                      >
-                        <span
-                          className={`console-dot ${
-                            !p.running
-                              ? "console-dot-idle"
-                              : p.controller === "human"
-                                ? "console-dot-warn"
-                                : ""
-                          }`}
-                        />
-                        {!p.running
-                          ? t.stopped
-                          : p.controller === "human"
-                            ? t.humanControl
-                            : p.controller === "automation"
-                              ? t.aiOperating
-                              : t.running}
-                      </span>
-                    </div>
-                    <div className="flex flex-1 flex-col gap-2 p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <button
-                          type="button"
-                          className="truncate text-left font-mono text-sm font-semibold hover:text-[var(--vt-brand)]"
-                          onClick={() => setSelectedId(p.id)}
-                        >
-                          {p.name}
-                        </button>
-                        <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-3)]">#{p.seed}</span>
-                      </div>
-                      <p className="truncate font-mono text-xs text-[var(--vt-text-2)]">
-                        {p.proxy || t.direct} · {p.timezone} · {p.lang}
-                      </p>
-                      <span className="flex-1" />
-                      <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--vt-border)] pt-3">
-                        {p.running ? (
-                          <>
-                            <button type="button" className="vt-btn vt-btn-outline h-8 px-2.5 text-xs" onClick={() => setSelectedId(p.id)}>
-                              <Eye className="h-3.5 w-3.5" /> {t.openWorkbench}
-                            </button>
-                            {canOperate && (
-                              <button
-                                type="button"
-                                className="vt-btn vt-btn-primary h-8 px-2.5 text-xs"
-                                onClick={async () => {
-                                  try {
-                                    const d = await api.takeoverUrl(p.id, "control");
-                                    window.open(d.url, "_blank");
-                                    await refresh();
-                                  } catch (err) {
-                                    toast(err instanceof Error ? err.message : "Failed", "error");
-                                  }
-                                }}
-                              >
-                                <Hand className="h-3.5 w-3.5" /> {t.takeover}
-                              </button>
-                            )}
-                            <span className="flex-1" />
-                            {canOperate && (
-                              <button
-                                type="button"
-                                className="vt-btn vt-btn-danger h-8 px-2 text-xs"
-                                onClick={async () => {
-                                  await api.action(p.id, "stop");
-                                  await refresh();
-                                }}
-                              >
-                                <Square className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            {canOperate && (
-                              <button
-                                type="button"
-                                className="vt-btn vt-btn-primary h-8 px-3 text-xs"
-                                onClick={async () => {
-                                  try {
-                                    await api.action(p.id, "start");
-                                    await refresh();
-                                  } catch (err) {
-                                    toast(err instanceof Error ? err.message : "Start failed", "error");
-                                  }
-                                }}
-                              >
-                                <Play className="h-3.5 w-3.5" /> {t.start}
-                              </button>
-                            )}
-                            <button type="button" className="vt-btn vt-btn-outline h-8 px-2.5 text-xs" onClick={() => setSelectedId(p.id)}>
-                              {t.details}
-                            </button>
-                            <span className="flex-1" />
-                            {canOperate && (
-                              <button
-                                type="button"
-                                className="vt-btn vt-btn-danger h-8 px-2 text-xs"
-                                onClick={async () => {
-                                  if (!window.confirm(t.confirmDeleteProfile(p.name))) return;
-                                  await api.deleteProfile(p.id, true);
-                                  await refresh();
-                                }}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         )}
-      </main>
+
+        <div className="vt-sidebar-foot relative" ref={userMenuRef}>
+          <button
+            type="button"
+            className="vt-user-row"
+            onClick={() => {
+              setMenuOpen((prev) => !prev);
+              setLangMenuOpen(false);
+            }}
+          >
+            <span className="vt-user-avatar" aria-hidden="true">
+              {initials}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium leading-tight">
+                {user.username}
+              </span>
+              <span className="block truncate text-[12px] leading-tight text-[var(--vt-text-3)]">
+                {user.role}
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-[var(--vt-text-3)]" />
+          </button>
+
+          {menuOpen && (
+            <div className="vt-elevated absolute bottom-full left-1 right-1 z-50 mb-2 p-1 shadow-lg">
+              <button
+                type="button"
+                className="flex w-full items-center justify-between rounded px-2.5 py-2 text-left text-xs hover:bg-[var(--vt-muted)]"
+                onClick={() => setLangMenuOpen((prev) => !prev)}
+              >
+                <span className="flex items-center gap-2">
+                  <Globe className="h-3.5 w-3.5" /> {ct.switchLanguageLabel}
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 text-[var(--vt-text-3)]" />
+              </button>
+              {langMenuOpen && (
+                <div className="my-1 border-y border-[var(--vt-border)] py-1">
+                  {LOCALE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      onClick={() => {
+                        setLocale(opt.code);
+                        setMenuOpen(false);
+                        setLangMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded px-3 py-1.5 text-left text-xs hover:bg-[var(--vt-muted)] ${
+                        opt.code === locale ? "font-medium" : ""
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {opt.code === locale && <Check className="h-3.5 w-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs hover:bg-[var(--vt-muted)]"
+                onClick={() => {
+                  setExplicitTheme(true);
+                  setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+                }}
+              >
+                {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+                {ct.theme}
+              </button>
+              <div className="my-1 border-t border-[var(--vt-border)]" />
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-[var(--vt-danger)] hover:bg-[var(--vt-muted)]"
+                onClick={async () => {
+                  await api.logout();
+                  setUser(null);
+                }}
+              >
+                <LogOut className="h-3.5 w-3.5" /> {t.signOut}
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        <div className="vt-mobile-top">
+          <span className="flex items-center gap-2 font-semibold">
+            <BrandMark size={28} /> Veltab
+          </span>
+          <span className="flex-1" />
+          <LocaleSwitcher locale={locale} onChange={setLocale} />
+          <button
+            type="button"
+            className="vt-btn vt-btn-ghost h-8 w-8 p-0"
+            onClick={() => {
+              setExplicitTheme(true);
+              setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+            }}
+            title={ct.theme}
+          >
+            {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          </button>
+        </div>
+
+        <main className="vt-main">
+          {selectedProfile ? (
+            <BrowserDetail
+              profile={selectedProfile}
+              canOperate={canOperate}
+              locale={locale}
+              toast={toast}
+              onBack={() => setSelectedId(null)}
+              onChanged={refresh}
+            />
+          ) : (
+            <>
+              {visited.users && isAdmin && (
+                <div className={page === "users" ? undefined : "hidden"}>
+                  <UsersView locale={locale} toast={toast} />
+                </div>
+              )}
+              {visited.audit && isAdmin && (
+                <div className={page === "audit" ? undefined : "hidden"}>
+                  <AuditView locale={locale} toast={toast} />
+                </div>
+              )}
+              <div className={page === "browsers" ? "space-y-5" : "hidden"}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div>
+                    <h1 className="vt-page-title">{t.browsers}</h1>
+                    <p className="mt-1 text-xs text-[var(--vt-text-2)]">
+                      {ct.summary(profiles.length, runningCount)}
+                    </p>
+                  </div>
+                  <span className="flex-1" />
+                  {canOperate && (
+                    <div className="flex items-center gap-2">
+                      {runningCount > 0 && (
+                        <button
+                          type="button"
+                          className="vt-btn vt-btn-outline h-9 px-3 text-xs"
+                          onClick={async () => {
+                            try {
+                              await api.batch("stop");
+                              await refresh();
+                            } catch (err) {
+                              toast(err instanceof Error ? err.message : "Failed", "error");
+                            }
+                          }}
+                        >
+                          <Square className="h-3.5 w-3.5" /> {t.stopAll}
+                        </button>
+                      )}
+                      <button type="button" className="vt-btn vt-btn-primary h-9 px-4" onClick={() => setCreating(true)}>
+                        <Plus className="h-4 w-4" /> {t.newBrowser}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Toolbar */}
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="relative min-w-56 flex-1 max-w-md">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--vt-text-3)]" />
+                    <input
+                      className="vt-input pl-9 text-xs"
+                      placeholder={t.searchPlaceholder}
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ["all", t.all],
+                        ["running", t.running],
+                        ["automation", t.ai],
+                        ["human", t.human],
+                        ["stopped", t.stopped],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        className={`vt-btn h-8 px-3 text-xs ${statusFilter === k ? "vt-btn-primary" : "vt-btn-outline"}`}
+                        onClick={() => setStatusFilter(k)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="flex-1" />
+                  <div className="inline-flex rounded-lg border border-[var(--vt-border)] p-0.5">
+                    <button
+                      type="button"
+                      className={`vt-btn h-7 px-2.5 text-xs ${viewMode === "grid" ? "vt-btn-primary" : "vt-btn-ghost"}`}
+                      onClick={() => setViewMode("grid")}
+                      title={ct.grid}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      className={`vt-btn h-7 px-2.5 text-xs ${viewMode === "list" ? "vt-btn-primary" : "vt-btn-ghost"}`}
+                      onClick={() => setViewMode("list")}
+                      title={ct.list}
+                    >
+                      <List className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Grid / List */}
+                {!visible.length ? (
+                  <div className="vt-card flex flex-col items-center justify-center gap-3 py-16 text-center">
+                    <Monitor className="h-10 w-10 text-[var(--vt-text-3)]" />
+                    <p className="text-sm font-medium">{t.noProfilesTitle}</p>
+                    <p className="max-w-sm text-xs text-[var(--vt-text-2)]">
+                      {t.noProfilesDesc}
+                    </p>
+                    {canOperate && (
+                      <button type="button" className="vt-btn vt-btn-primary mt-1" onClick={() => setCreating(true)}>
+                        <Plus className="h-4 w-4" /> {t.newBrowser}
+                      </button>
+                    )}
+                  </div>
+                ) : viewMode === "list" ? (
+                  <div className="vt-card overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[var(--vt-border)] text-[var(--vt-text-3)]">
+                          <th className="px-4 py-2.5 font-medium">{t.name}</th>
+                          <th className="px-4 py-2.5 font-medium">{ct.statusInfo}</th>
+                          <th className="px-4 py-2.5 font-medium">{t.timezone} / {t.language}</th>
+                          <th className="px-4 py-2.5 font-medium">{t.proxyUri}</th>
+                          <th className="px-4 py-2.5 text-right font-medium">{ct.action}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--vt-border)]">
+                        {visible.map((p) => (
+                          <tr key={p.id} className="hover:bg-[var(--vt-muted)]/40">
+                            <td className="px-4 py-3">
+                              <button
+                                type="button"
+                                className="font-mono font-semibold hover:text-[var(--vt-brand)]"
+                                onClick={() => setSelectedId(p.id)}
+                              >
+                                {p.name}
+                              </button>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`vt-pill ${
+                                  !p.running
+                                    ? ""
+                                    : p.controller === "human"
+                                      ? "vt-pill-warn"
+                                      : "vt-pill-running"
+                                }`}
+                              >
+                                {!p.running
+                                  ? t.stopped
+                                  : p.controller === "human"
+                                    ? t.humanControl
+                                    : p.controller === "automation"
+                                      ? t.aiOperating
+                                      : t.running}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 font-mono text-[var(--vt-text-2)]">
+                              {p.timezone} · {p.lang}
+                            </td>
+                            <td className="max-w-52 truncate px-4 py-3 font-mono text-[var(--vt-text-2)]">
+                              {p.proxy || t.direct}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                {p.running ? (
+                                  <>
+                                    <button type="button" className="vt-btn vt-btn-outline h-7 px-2 text-xs" onClick={() => setSelectedId(p.id)}>
+                                      {t.openWorkbench}
+                                    </button>
+                                    {canOperate && (
+                                      <button
+                                        type="button"
+                                        className="vt-btn vt-btn-danger h-7 px-2 text-xs"
+                                        onClick={async () => {
+                                          await api.action(p.id, "stop");
+                                          await refresh();
+                                        }}
+                                      >
+                                        <Square className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                  </>
+                                ) : (
+                                  <>
+                                    {canOperate && (
+                                      <button
+                                        type="button"
+                                        className="vt-btn vt-btn-primary h-7 px-2.5 text-xs"
+                                        onClick={async () => {
+                                          await api.action(p.id, "start");
+                                          await refresh();
+                                        }}
+                                      >
+                                        <Play className="h-3 w-3" /> {t.start}
+                                      </button>
+                                    )}
+                                    <button type="button" className="vt-btn vt-btn-outline h-7 px-2 text-xs" onClick={() => setSelectedId(p.id)}>
+                                      {t.details}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {visible.map((p) => (
+                      <div key={p.id} className="vt-card flex flex-col overflow-hidden transition-colors hover:border-[var(--vt-brand)]/50">
+                        <div
+                          className="relative aspect-video cursor-pointer bg-[var(--vt-muted)]"
+                          onClick={() => setSelectedId(p.id)}
+                        >
+                          {p.running && p.cdpReady ? (
+                            <img
+                              src={`/api/profiles/${p.id}/screenshot?t=${thumbTick}`}
+                              alt={p.name}
+                              className="h-full w-full object-cover object-top"
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center">
+                              <Monitor className="h-8 w-8 text-[var(--vt-text-3)]/50" />
+                            </div>
+                          )}
+                          <span
+                            className={`vt-pill absolute top-2.5 left-2.5 ${
+                              !p.running
+                                ? ""
+                                : p.controller === "human"
+                                  ? "vt-pill-warn"
+                                  : "vt-pill-running"
+                            }`}
+                          >
+                            <span
+                              className={`console-dot ${
+                                !p.running
+                                  ? "console-dot-idle"
+                                  : p.controller === "human"
+                                    ? "console-dot-warn"
+                                    : ""
+                              }`}
+                            />
+                            {!p.running
+                              ? t.stopped
+                              : p.controller === "human"
+                                ? t.humanControl
+                                : p.controller === "automation"
+                                  ? t.aiOperating
+                                  : t.running}
+                          </span>
+                        </div>
+                        <div className="flex flex-1 flex-col gap-2 p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              className="truncate text-left font-mono text-sm font-semibold hover:text-[var(--vt-brand)]"
+                              onClick={() => setSelectedId(p.id)}
+                            >
+                              {p.name}
+                            </button>
+                            <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-3)]">#{p.seed}</span>
+                          </div>
+                          <p className="truncate font-mono text-xs text-[var(--vt-text-2)]">
+                            {p.proxy || t.direct} · {p.timezone} · {p.lang}
+                          </p>
+                          <span className="flex-1" />
+                          <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--vt-border)] pt-3">
+                            {p.running ? (
+                              <>
+                                <button type="button" className="vt-btn vt-btn-outline h-8 px-2.5 text-xs" onClick={() => setSelectedId(p.id)}>
+                                  <Eye className="h-3.5 w-3.5" /> {t.openWorkbench}
+                                </button>
+                                {canOperate && (
+                                  <button
+                                    type="button"
+                                    className="vt-btn vt-btn-primary h-8 px-2.5 text-xs"
+                                    onClick={async () => {
+                                      try {
+                                        const d = await api.takeoverUrl(p.id, "control");
+                                        window.open(d.url, "_blank");
+                                        await refresh();
+                                      } catch (err) {
+                                        toast(err instanceof Error ? err.message : "Failed", "error");
+                                      }
+                                    }}
+                                  >
+                                    <Hand className="h-3.5 w-3.5" /> {t.takeover}
+                                  </button>
+                                )}
+                                <span className="flex-1" />
+                                {canOperate && (
+                                  <button
+                                    type="button"
+                                    className="vt-btn vt-btn-danger h-8 px-2 text-xs"
+                                    onClick={async () => {
+                                      await api.action(p.id, "stop");
+                                      await refresh();
+                                    }}
+                                  >
+                                    <Square className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                {canOperate && (
+                                  <button
+                                    type="button"
+                                    className="vt-btn vt-btn-primary h-8 px-3 text-xs"
+                                    onClick={async () => {
+                                      try {
+                                        await api.action(p.id, "start");
+                                        await refresh();
+                                      } catch (err) {
+                                        toast(err instanceof Error ? err.message : "Start failed", "error");
+                                      }
+                                    }}
+                                  >
+                                    <Play className="h-3.5 w-3.5" /> {t.start}
+                                  </button>
+                                )}
+                                <button type="button" className="vt-btn vt-btn-outline h-8 px-2.5 text-xs" onClick={() => setSelectedId(p.id)}>
+                                  {t.details}
+                                </button>
+                                <span className="flex-1" />
+                                {canOperate && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="vt-btn vt-btn-outline h-8 px-2 text-xs"
+                                      title={ct.clone}
+                                      onClick={async () => {
+                                        try {
+                                          await api.clone(p.id, `${p.name}-copy`);
+                                          await refresh();
+                                          toast(ct.cloned, "success");
+                                        } catch (err) {
+                                          toast(err instanceof Error ? err.message : "Clone failed", "error");
+                                        }
+                                      }}
+                                    >
+                                      <Copy className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="vt-btn vt-btn-danger h-8 px-2 text-xs"
+                                      onClick={async () => {
+                                        if (!window.confirm(t.confirmDeleteProfile(p.name))) return;
+                                        await api.deleteProfile(p.id, true);
+                                        await refresh();
+                                      }}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </main>
+
+        <nav className="vt-tabbar" aria-label={t.browsers}>
+          {nav.map(([key, label, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              className={page === key ? "active" : undefined}
+              onClick={() => {
+                setSelectedId(null);
+                setPage(key);
+              }}
+            >
+              <Icon />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
 
       {creating && (
         <CreateModal

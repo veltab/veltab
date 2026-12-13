@@ -1,0 +1,15 @@
+{
+  "name": "@veltab/console",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./i18n": "./src/i18n/index.ts",
+    "./locale-options": "./src/locale-options.ts",
+    "./logo.svg": "./assets/logo.svg",
+    "./shell.css": "./src/shell.css"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
+}

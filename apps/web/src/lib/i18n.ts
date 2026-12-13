@@ -1,50 +1,12 @@
-export const LOCALES = [
-  "en",
-  "zh-CN",
-  "zh-TW",
-  "ja",
-  "ko",
-  "de",
-  "es",
-  "ru",
-] as const;
+import {
+  isLocale,
+  LOCALE_OPTIONS,
+  LOCALES,
+  resolveLocale,
+  type Locale,
+} from "@veltab/console/i18n";
 
-export type Locale = (typeof LOCALES)[number];
-
-export const LOCALE_OPTIONS: ReadonlyArray<{
-  code: Locale;
-  label: string;
-  short: string;
-}> = [
-  { code: "en", label: "English", short: "EN" },
-  { code: "zh-CN", label: "简体中文", short: "简中" },
-  { code: "zh-TW", label: "繁體中文", short: "繁中" },
-  { code: "ja", label: "日本語", short: "日本語" },
-  { code: "ko", label: "한국어", short: "한국어" },
-  { code: "de", label: "Deutsch", short: "DE" },
-  { code: "es", label: "Español", short: "ES" },
-  { code: "ru", label: "Русский", short: "RU" },
-];
-
-export function isLocale(value: string | null | undefined): value is Locale {
-  return (LOCALES as readonly string[]).includes(value ?? "");
-}
-
-export function resolveLocale(input: string | null | undefined): Locale {
-  if (!input) return "en";
-  if (isLocale(input)) return input;
-  const tag = input.trim().toLowerCase();
-  if (tag === "zh-tw" || tag === "zh-hk" || tag === "zh-mo" || tag.includes("hant")) {
-    return "zh-TW";
-  }
-  if (tag === "zh" || tag.startsWith("zh-")) return "zh-CN";
-  if (tag === "ja" || tag.startsWith("ja-")) return "ja";
-  if (tag === "ko" || tag.startsWith("ko-")) return "ko";
-  if (tag === "de" || tag.startsWith("de-")) return "de";
-  if (tag === "es" || tag.startsWith("es-")) return "es";
-  if (tag === "ru" || tag.startsWith("ru-")) return "ru";
-  return "en";
-}
+export { isLocale, LOCALE_OPTIONS, LOCALES, resolveLocale, type Locale };
 
 export interface Messages {
   tagline: string;

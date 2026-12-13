@@ -1,0 +1,342 @@
+export const LOCALES = [
+  "en",
+  "zh-CN",
+  "zh-TW",
+  "ja",
+  "ko",
+  "de",
+  "es",
+  "ru",
+] as const;
+
+export type Locale = (typeof LOCALES)[number];
+
+export const LOCALE_OPTIONS: ReadonlyArray<{
+  code: Locale;
+  label: string;
+  short: string;
+}> = [
+  { code: "en", label: "English", short: "EN" },
+  { code: "zh-CN", label: "简体中文", short: "简中" },
+  { code: "zh-TW", label: "繁體中文", short: "繁中" },
+  { code: "ja", label: "日本語", short: "日本語" },
+  { code: "ko", label: "한국어", short: "한국어" },
+  { code: "de", label: "Deutsch", short: "DE" },
+  { code: "es", label: "Español", short: "ES" },
+  { code: "ru", label: "Русский", short: "RU" },
+];
+
+export function isLocale(value: string | null | undefined): value is Locale {
+  return (LOCALES as readonly string[]).includes(value ?? "");
+}
+
+export function resolveLocale(input: string | null | undefined): Locale {
+  if (!input) return "en";
+  if (isLocale(input)) return input;
+  const tags = input
+    .split(",")
+    .map((part) => part.split(";")[0]?.trim().toLowerCase() ?? "")
+    .filter(Boolean);
+  for (const tag of tags) {
+    if (
+      tag === "zh-tw" ||
+      tag === "zh-hk" ||
+      tag === "zh-mo" ||
+      tag.includes("hant")
+    ) {
+      return "zh-TW";
+    }
+    if (tag === "zh" || tag.startsWith("zh-")) return "zh-CN";
+    if (tag === "ja" || tag.startsWith("ja-")) return "ja";
+    if (tag === "ko" || tag.startsWith("ko-")) return "ko";
+    if (tag === "de" || tag.startsWith("de-")) return "de";
+    if (tag === "es" || tag.startsWith("es-")) return "es";
+    if (tag === "ru" || tag.startsWith("ru-")) return "ru";
+    if (tag === "en" || tag.startsWith("en-")) return "en";
+  }
+  return "en";
+}
+
+export function turnstileLanguage(locale: string): string {
+  const resolved = resolveLocale(locale);
+  if (resolved === "zh-CN") return "zh-cn";
+  if (resolved === "zh-TW") return "zh-tw";
+  return resolved;
+}
+
+export interface Messages {
+  readonly browsers: string;
+  readonly apiKeys: string;
+  readonly usage: string;
+  readonly billing: string;
+  readonly newBrowser: string;
+  readonly search: string;
+  readonly all: string;
+  readonly running: string;
+  readonly stopped: string;
+  readonly starting: string;
+  readonly failed: string;
+  readonly start: string;
+  readonly stop: string;
+  readonly watch: string;
+  readonly takeover: string;
+  readonly delete: string;
+  readonly name: string;
+  readonly timezone: string;
+  readonly language: string;
+  readonly proxy: string;
+  readonly tags: string;
+  readonly create: string;
+  readonly cancel: string;
+  readonly signIn: string;
+  readonly authSub: string;
+  readonly signUpSub: string;
+  readonly forgotSub: string;
+  readonly resetSub: string;
+  readonly signUp: string;
+  readonly email: string;
+  readonly password: string;
+  readonly yourName: string;
+  readonly noAccount: string;
+  readonly goSignUp: string;
+  readonly hasAccount: string;
+  readonly goSignIn: string;
+  readonly signOut: string;
+  readonly createOrg: string;
+  readonly orgName: string;
+  readonly summary: (total: number, running: number) => string;
+  readonly empty: string;
+  readonly emptySteps: readonly (readonly [string, string])[];
+  readonly organization: string;
+  readonly emptyHint: string;
+  readonly noMatch: string;
+  readonly confirmDelete: string;
+  readonly direct: string;
+  readonly createKey: string;
+  readonly keyName: string;
+  readonly keyOnce: string;
+  readonly copy: string;
+  readonly copied: string;
+  readonly revoke: string;
+  readonly noKeys: string;
+  readonly activeHours: string;
+  readonly profileCount: string;
+  readonly runningCount: string;
+  readonly starts: string;
+  readonly plan: string;
+  readonly manageBilling: string;
+  readonly billingSoon: string;
+  readonly perMonth: string;
+  readonly perYear: string;
+  readonly planLine: (
+    profiles: number,
+    concurrent: number,
+    hours: number,
+  ) => string;
+  readonly overageLine: (rate: number) => string;
+  readonly byoIncluded: string;
+  readonly currentPlan: string;
+  readonly overageDue: (hours: string, usd: string) => string;
+  readonly upgradeTo: (name: string) => string;
+  readonly ofLimit: (used: string, limit: number) => string;
+  readonly grid: string;
+  readonly list: string;
+  readonly error: string;
+  readonly retry: string;
+  readonly verifyEmail: string;
+  readonly resendVerify: string;
+  readonly verifySent: string;
+  readonly botCheck: string;
+  readonly backend: string;
+  readonly backendCloud: string;
+  readonly backendNode: string;
+  readonly nodeOffline: string;
+  readonly noNodes: string;
+  readonly clone: string;
+  readonly snapshots: string;
+  readonly newSnapshot: string;
+  readonly snapshotLabel: string;
+  readonly noSnapshots: string;
+  readonly restore: string;
+  readonly confirmRestore: string;
+  readonly preRestore: string;
+  readonly more: string;
+  readonly mcpTitle: string;
+  readonly mcpHint: string;
+  readonly passwordTab: string;
+  readonly codeTab: string;
+  readonly sendCode: string;
+  readonly codeSent: string;
+  readonly code: string;
+  readonly forgotPassword: string;
+  readonly resetPassword: string;
+  readonly resetSent: string;
+  readonly newPassword: string;
+  readonly setPassword: string;
+  readonly passwordResetDone: string;
+  readonly backToSignIn: string;
+  readonly google: string;
+  readonly github: string;
+  readonly orDivider: string;
+  readonly activateTitle: string;
+  readonly activateHint: string;
+  readonly activateSuffix: string;
+  readonly resendActivation: string;
+  readonly checkActivation: string;
+  readonly activateSent: string;
+  readonly settings: string;
+  readonly back: string;
+  readonly save: string;
+  readonly saved: string;
+  readonly loadFailed: string;
+  readonly noPermission: string;
+  readonly detail: string;
+  readonly remoteTitle: string;
+  readonly remoteRunning: string;
+  readonly remoteStopped: string;
+  readonly takeoverLease: string;
+  readonly leaseNone: string;
+  readonly leaseLeft: (clock: string) => string;
+  readonly leaseExpiresAt: (when: string) => string;
+  readonly leaseHeld: string;
+  readonly leaseUnknown: string;
+  readonly releaseControl: string;
+  readonly leaseStillHeld: string;
+  readonly connection: string;
+  readonly cdpEndpoint: string;
+  readonly mcpEndpoint: string;
+  readonly browserSettings: string;
+  readonly stopFirstHint: string;
+  readonly proxyHint: string;
+  readonly proxyPlaceholder: string;
+  readonly tagsHint: string;
+  readonly statusInfo: string;
+  readonly createdAt: string;
+  readonly viewers: string;
+  readonly controller: string;
+  readonly controllerHuman: string;
+  readonly controllerAutomation: string;
+  readonly controllerIdle: string;
+  readonly controllerUnknown: string;
+  readonly account: string;
+  readonly changePassword: string;
+  readonly currentPassword: string;
+  readonly passwordChanged: string;
+  readonly members: string;
+  readonly inviteMember: string;
+  readonly inviteEmail: string;
+  readonly invite: string;
+  readonly inviteSent: string;
+  readonly role: string;
+  readonly roleOwner: string;
+  readonly roleAdmin: string;
+  readonly roleMember: string;
+  readonly removeMember: string;
+  readonly confirmRemoveMember: (name: string) => string;
+  readonly nodes: string;
+  readonly nodeHealthy: string;
+  readonly nodeCapacity: (running: number, capacity: number) => string;
+  readonly ownNode: string;
+  readonly platformNode: string;
+  readonly newNodeToken: string;
+  readonly nodeTokenOnce: string;
+  readonly nodeTokenExpires: (when: string) => string;
+  readonly confirmDeleteNode: string;
+  readonly scope: string;
+  readonly scopeRead: string;
+  readonly scopeWrite: string;
+  readonly expiresIn: string;
+  readonly expiresNever: string;
+  readonly expiresDays: (days: number) => string;
+  readonly expiresAt: string;
+  readonly lastUsed: string;
+  readonly neverUsed: string;
+  readonly expired: string;
+  readonly revoked: string;
+  readonly created: string;
+  readonly key: string;
+  readonly action: string;
+  readonly usageByBrowser: string;
+  readonly period: (start: string, end: string) => string;
+  readonly activeTime: string;
+  readonly startsShort: string;
+  readonly noUsage: string;
+  readonly hoursShort: (hours: string) => string;
+  readonly minutesShort: (minutes: number) => string;
+  readonly secondsShort: (seconds: number) => string;
+  readonly adminTitle: string;
+  readonly adminOverview: string;
+  readonly refresh: string;
+  readonly noAccess: string;
+  readonly console: string;
+  readonly adminUsers: string;
+  readonly adminOrganizations: string;
+  readonly adminBrowsers: string;
+  readonly adminNodes: string;
+  readonly showPassword: string;
+  readonly hidePassword: string;
+  readonly theme: string;
+  readonly adminRunning: string;
+  readonly adminSearch: string;
+  readonly adminEmpty: string;
+  readonly cloned: string;
+  readonly invitePending: string;
+  // Additional UI strings unified across console, auth, admin & pickers
+  readonly authCreateTitle: string;
+  readonly authLoginTitle: string;
+  readonly authCreateAction: string;
+  readonly authCreateLink: string;
+  readonly authNamePlaceholder: string;
+  readonly authNewPasswordPlaceholder: string;
+  readonly authCurrentPasswordPlaceholder: string;
+  readonly authPasswordMinHint: string;
+  readonly authActivationEmailNotice: string;
+  readonly switchThemeLabel: string;
+  readonly switchLanguageLabel: string;
+  readonly calibratedChanged: string;
+  readonly calibratedUnchanged: string;
+  readonly controllingBadge: (clock?: string) => string;
+  readonly watchingReadOnly: string;
+  readonly returnToAi: string;
+  readonly popOut: string;
+  readonly disconnectView: string;
+  readonly runningReadyHint: string;
+  readonly envSelfcheckTitle: string;
+  readonly checkProxy: string;
+  readonly calibrateTzLang: string;
+  readonly fingerprintSelfcheck: string;
+  readonly startForEnvCheckHint: string;
+  readonly platformLabel: string;
+  readonly screenLabel: string;
+  readonly regionLabel: string;
+  readonly apiKeysSubtitle: string;
+  readonly connectAiTitle: string;
+  readonly connectAiSub: string;
+  readonly quotaOf: (used: string, limit: string) => string;
+  readonly concurrentLabel: string;
+  readonly activeHoursShort: string;
+  readonly planActiveBadge: string;
+  readonly renewsOn: (date: string) => string;
+  readonly currentBillingCycle: string;
+  readonly planBrowsersUnit: string;
+  readonly planConcurrentUnit: string;
+  readonly planActiveHoursUnit: string;
+  readonly byoNotMetered: string;
+  readonly billingInterval: string;
+  readonly monthly: string;
+  readonly yearlySave: string;
+  readonly selectTimezone: string;
+  readonly searchTimezone: string;
+  readonly noTimezoneFound: string;
+  readonly selectLanguage: string;
+  readonly searchLanguage: string;
+  readonly noLanguageFound: string;
+  readonly showingOf: (shown: number, total: number) => string;
+  readonly nextPage: string;
+  readonly statusUnverified: string;
+  readonly statusActive: string;
+  readonly logInFirst: string;
+  readonly adminOverviewTitle: string;
+  readonly recentAccounts: string;
+  readonly kindLabel: string;
+}

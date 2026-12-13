@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/components/admin-views.tsx","./src/components/brand.tsx","./src/components/browser-detail.tsx","./src/lib/api.ts","./vite.config.ts"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/components/admin-views.tsx","./src/components/brand.tsx","./src/components/browser-detail.tsx","./src/components/locale-select.tsx","./src/lib/api.ts","./src/lib/i18n.ts","./vite.config.ts"],"version":"5.9.3"}
