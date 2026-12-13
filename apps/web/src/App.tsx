@@ -184,9 +184,15 @@ function CreateModal({
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<"dark" | "light">(() =>
-    localStorage.getItem("veltab-theme") === "light" ? "light" : "dark",
-  );
+  const [explicitTheme, setExplicitTheme] = useState<boolean>(() => {
+    const saved = localStorage.getItem("veltab-theme");
+    return saved === "light" || saved === "dark";
+  });
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    const saved = localStorage.getItem("veltab-theme");
+    if (saved === "light" || saved === "dark") return saved;
+    return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  });
   const [zh, setZh] = useState<boolean>(() => {
     const saved = localStorage.getItem("veltab-lang");
     if (saved) return saved === "zh";
@@ -204,10 +210,20 @@ export default function App() {
   const restoreRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (explicitTheme || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onChange = (e: MediaQueryListEvent) => setTheme(e.matches ? "light" : "dark");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [explicitTheme]);
+
+  useEffect(() => {
     document.documentElement.classList.remove("dark", "light");
     document.documentElement.classList.add(theme);
-    localStorage.setItem("veltab-theme", theme);
-  }, [theme]);
+    if (explicitTheme) {
+      localStorage.setItem("veltab-theme", theme);
+    }
+  }, [theme, explicitTheme]);
 
   useEffect(() => {
     localStorage.setItem("veltab-lang", zh ? "zh" : "en");
@@ -397,7 +413,10 @@ export default function App() {
             <button
               type="button"
               className="vt-btn vt-btn-ghost h-8 w-8 p-0"
-              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              onClick={() => {
+                setExplicitTheme(true);
+                setTheme((t) => (t === "dark" ? "light" : "dark"));
+              }}
               title="Theme"
             >
               {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
