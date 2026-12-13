@@ -8,6 +8,7 @@ import { cn } from "@veltab/ui/lib/utils";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { messages, type Locale } from "./i18n/index";
+import { Markdown } from "./markdown";
 
 export interface PlatformState {
   announcement: {
@@ -65,7 +66,7 @@ export function PlatformBanner({
               <p className="font-semibold">{announcement.title}</p>
             )}
             {announcement.body && (
-              <p className="mt-0.5 whitespace-pre-wrap">{announcement.body}</p>
+              <Markdown className="mt-0.5">{announcement.body}</Markdown>
             )}
           </div>
           <Button

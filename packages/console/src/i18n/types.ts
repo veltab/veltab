@@ -358,6 +358,13 @@ export interface Messages {
   readonly cleanCache: string;
   readonly cacheCleaned: string;
   readonly notifyWebhook: string;
+  readonly notifications: string;
+  readonly loadMore: string;
+  readonly navGroupWorkspace: string;
+  readonly navGroupAccess: string;
+  readonly navGroupAccount: string;
+  readonly navGroupManage: string;
+  readonly navGroupPlatform: string;
   readonly notifyWebhookSecret: string;
   readonly notifyTest: string;
   readonly idleStopMinutes: string;

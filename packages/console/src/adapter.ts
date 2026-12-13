@@ -79,6 +79,8 @@ export interface BrowserCapabilities {
   serverSearch?: boolean;
   /** list() honors pageToken and returns nextPageToken. */
   pagination?: boolean;
+  /** Adapter implements listAudit (shared AuditPage). */
+  audit?: boolean;
 }
 
 export interface BrowserListParams {
@@ -167,6 +169,17 @@ export interface BrowserNode {
   capacityProfiles: number;
 }
 
+/** One audit-log row, normalized across editions. */
+export interface AuditEntry {
+  /** Cloud rows carry an id; open-source rows may omit it. */
+  id?: string;
+  at: string;
+  actor: string;
+  action: string;
+  /** Free-form detail (Cloud: profile id; OSS: JSON of extra fields). */
+  detail?: string | null;
+}
+
 export interface UsageSummary {
   profileCount: number;
   profileLimit?: number | null;
@@ -222,6 +235,10 @@ export interface BrowserAdapter {
   logs(id: string): Promise<string>;
   disk(id: string): Promise<{ totalMb: number; cacheMb: number }>;
   cleanCache(id: string): Promise<unknown>;
+  listAudit?(pageToken?: string): Promise<{
+    entries: AuditEntry[];
+    nextPageToken?: string;
+  }>;
   listNodes?(): Promise<BrowserNode[]>;
   migrate?(id: string, target: "node" | "containers"): Promise<unknown>;
   usage?(): Promise<UsageSummary>;

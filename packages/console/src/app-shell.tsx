@@ -21,6 +21,7 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -59,6 +60,12 @@ export interface ShellNavItem {
   badge?: string;
 }
 
+/** A labelled sidebar section; omit `label` for an unheaded group. */
+export interface ShellNavGroup {
+  label?: string;
+  items: ShellNavItem[];
+}
+
 export interface ShellUserMenuItem {
   key: string;
   label: string;
@@ -70,7 +77,13 @@ export interface ShellUserMenuItem {
 export interface AppShellProps {
   /** Brand block (logo + wordmark + optional edition badge). */
   brand: ReactNode;
-  nav: ShellNavItem[];
+  /** Flat nav (legacy). Ignored when `groups` is provided. */
+  nav?: ShellNavItem[];
+  /**
+   * Grouped nav: rendered as SidebarGroup sections in order.
+   * When provided it takes precedence over `nav`.
+   */
+  groups?: ShellNavGroup[];
   activeKey: string;
   onNavigate: (key: string) => void;
   user: { name: string; detail?: string; initials?: string };
@@ -109,6 +122,7 @@ function initialsOf(name: string): string {
 export function AppShell({
   brand,
   nav,
+  groups,
   activeKey,
   onNavigate,
   user,
@@ -254,31 +268,36 @@ export function AppShell({
           </div>
         </SidebarHeader>
         <SidebarContent>
-          <SidebarGroup className="py-1">
-            <SidebarGroupContent>
-              <SidebarMenu className="gap-0.5">
-                {nav.map((item) => (
-                  <SidebarMenuItem key={item.key}>
-                    <SidebarMenuButton
-                      tooltip={item.label}
-                      isActive={activeKey === item.key}
-                      aria-current={activeKey === item.key ? "page" : undefined}
-                      onClick={() => onNavigate(item.key)}
-                      className="h-9 gap-2.5 text-sm data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:text-muted-foreground data-active:[&_svg]:text-primary"
-                    >
-                      <item.icon />
-                      <span>{item.label}</span>
-                    </SidebarMenuButton>
-                    {item.badge && (
-                      <SidebarMenuBadge className="rounded-full bg-primary/10 px-1.5 text-[11px] font-medium text-primary">
-                        {item.badge}
-                      </SidebarMenuBadge>
-                    )}
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+          {(groups ?? [{ items: nav ?? [] }]).map((group, gi) => (
+            <SidebarGroup key={group.label ?? `group-${gi}`} className="py-1">
+              {group.label && (
+                <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+              )}
+              <SidebarGroupContent>
+                <SidebarMenu className="gap-0.5">
+                  {group.items.map((item) => (
+                    <SidebarMenuItem key={item.key}>
+                      <SidebarMenuButton
+                        tooltip={item.label}
+                        isActive={activeKey === item.key}
+                        aria-current={activeKey === item.key ? "page" : undefined}
+                        onClick={() => onNavigate(item.key)}
+                        className="h-9 gap-2.5 text-sm data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:text-muted-foreground data-active:[&_svg]:text-primary"
+                      >
+                        <item.icon />
+                        <span>{item.label}</span>
+                      </SidebarMenuButton>
+                      {item.badge && (
+                        <SidebarMenuBadge className="rounded-full bg-primary/10 px-1.5 text-[11px] font-medium text-primary">
+                          {item.badge}
+                        </SidebarMenuBadge>
+                      )}
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ))}
           {sidebarExtra && <div className="mt-auto">{sidebarExtra}</div>}
         </SidebarContent>
         <SidebarFooter className="border-t border-sidebar-border p-2.5">

@@ -8,15 +8,22 @@ Veltab Cloud, composed only from `@veltab/ui` shadcn components
 - `adapter` — `BrowserAdapter` contract + normalized
   `BrowserProfile` + capabilities (nodes / migrate /
   platformScreen / idleAutoSnapshot / roles / backup / quota /
-  serverSearch / pagination). Each edition implements it over its
+  serverSearch / pagination / audit). Each edition implements it over its
   own API; the UI gates on capabilities, never on edition checks.
-- `app-shell` — sidebar shell (brand, injected nav, user menu with
-  8-language switch / theme / sign out + injected items, mobile
-  top bar + bottom tabs, host-controlled page keep-alive).
+- `app-shell` — sidebar shell (brand, injected flat or grouped
+  nav, user menu with 8-language switch / theme / sign out +
+  injected items, mobile top bar + bottom tabs, host-controlled
+  page keep-alive).
 - `browser-list`, `browser-detail`, `create-browser-dialog`,
   `snapshots-dialog`, `backup-dialog`, `command-palette` (⌘K /
   Ctrl+K), `platform-banner`, `page-header`, `design-system`
   (gallery of every `@veltab/ui` component).
+- `audit-page` — shared audit log table over the adapter's
+  optional `listAudit` (capability `audit`).
+- `markdown` — compact, safe Markdown (react-markdown +
+  remark-breaks; raw HTML never rendered) for announcements;
+  hosts must install the `react-markdown` / `remark-breaks`
+  peer dependencies.
 - `confirm-dialog` (shadcn alert-dialog), `toast` (shadcn
   sonner), `form-controls` (TagInput, AdvancedSection),
   `locale-select` (timezone/language combobox, locale switcher) —

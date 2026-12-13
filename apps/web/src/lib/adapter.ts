@@ -55,7 +55,24 @@ function normalize(p: Profile): BrowserProfile {
 }
 
 export const browserAdapter: BrowserAdapter = {
-  capabilities: { roles: true, backup: true },
+  // audit is always implemented here; the host gates the page on
+  // the admin role (the /api/audit endpoint itself is admin-only).
+  capabilities: { roles: true, backup: true, audit: true },
+
+  async listAudit() {
+    const res = await api.audit();
+    return {
+      entries: (res.entries ?? []).map((entry) => {
+        const { at, actor, action, ...rest } = entry;
+        return {
+          at,
+          actor,
+          action,
+          detail: Object.keys(rest).length ? JSON.stringify(rest) : null,
+        };
+      }),
+    };
+  },
 
   async list() {
     const res = await api.profiles();
