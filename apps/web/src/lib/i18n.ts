@@ -16,7 +16,6 @@ export interface Messages {
   signInFailed: string;
   signOut: string;
   browsers: string;
-  users: string;
   audit: string;
   backup: string;
   restore: string;
@@ -98,12 +97,6 @@ export interface Messages {
   noLogs: string;
   copy: string;
   copied: string;
-  usersRoles: string;
-  createUser: string;
-  userCreated: string;
-  passwordMin10: string;
-  add: string;
-  noUsersHint: string;
   delete: string;
   auditLog: string;
   time: string;
@@ -131,7 +124,6 @@ const catalog: Record<Locale, Messages> = {
     signInFailed: "Sign in failed",
     signOut: "Sign out",
     browsers: "Browsers",
-    users: "Users",
     audit: "Audit",
     backup: "Backup",
     restore: "Restore",
@@ -215,12 +207,6 @@ const catalog: Record<Locale, Messages> = {
     noLogs: "No logs",
     copy: "Copy",
     copied: "Copied",
-    usersRoles: "Users & Roles",
-    createUser: "Create user",
-    userCreated: "User created",
-    passwordMin10: "Password (>=10 chars)",
-    add: "Add",
-    noUsersHint: "No additional users yet (admin is configured via ADMIN_PASSWORD).",
     delete: "Delete",
     auditLog: "Audit Log",
     time: "Time",
@@ -246,7 +232,6 @@ const catalog: Record<Locale, Messages> = {
     signInFailed: "登录失败",
     signOut: "退出",
     browsers: "浏览器",
-    users: "用户",
     audit: "审计",
     backup: "备份",
     restore: "恢复",
@@ -329,12 +314,6 @@ const catalog: Record<Locale, Messages> = {
     noLogs: "暂无日志",
     copy: "复制",
     copied: "已复制",
-    usersRoles: "成员与权限",
-    createUser: "新建用户",
-    userCreated: "用户已创建",
-    passwordMin10: "密码（至少 10 位）",
-    add: "添加",
-    noUsersHint: "暂无附加用户（默认管理员由环境变量 ADMIN_PASSWORD 控制）",
     delete: "删除",
     auditLog: "审计日志",
     time: "时间",
@@ -360,7 +339,6 @@ const catalog: Record<Locale, Messages> = {
     signInFailed: "登入失敗",
     signOut: "登出",
     browsers: "瀏覽器",
-    users: "使用者",
     audit: "稽核",
     backup: "備份",
     restore: "還原",
@@ -443,12 +421,6 @@ const catalog: Record<Locale, Messages> = {
     noLogs: "尚無日誌",
     copy: "複製",
     copied: "已複製",
-    usersRoles: "成員與權限",
-    createUser: "新增使用者",
-    userCreated: "使用者已建立",
-    passwordMin10: "密碼（至少 10 位）",
-    add: "新增",
-    noUsersHint: "尚無其他使用者（預設管理員由環境變數 ADMIN_PASSWORD 控制）",
     delete: "刪除",
     auditLog: "稽核日誌",
     time: "時間",
@@ -474,7 +446,6 @@ const catalog: Record<Locale, Messages> = {
     signInFailed: "ログインに失敗しました",
     signOut: "ログアウト",
     browsers: "ブラウザ",
-    users: "ユーザー",
     audit: "監査ログ",
     backup: "バックアップ",
     restore: "復元",
@@ -557,12 +528,6 @@ const catalog: Record<Locale, Messages> = {
     noLogs: "ログがありません",
     copy: "コピー",
     copied: "コピー済",
-    usersRoles: "ユーザーと権限",
-    createUser: "ユーザーを作成",
-    userCreated: "ユーザーを作成しました",
-    passwordMin10: "パスワード（10 文字以上）",
-    add: "追加",
-    noUsersHint: "追加ユーザーはありません（管理者は ADMIN_PASSWORD で設定されます）。",
     delete: "削除",
     auditLog: "監査ログ",
     time: "日時",
@@ -588,7 +553,6 @@ const catalog: Record<Locale, Messages> = {
     signInFailed: "로그인 실패",
     signOut: "로그아웃",
     browsers: "브라우저",
-    users: "사용자",
     audit: "감사 로그",
     backup: "백업",
     restore: "복원",
@@ -671,12 +635,6 @@ const catalog: Record<Locale, Messages> = {
     noLogs: "로그가 없습니다",
     copy: "복사",
     copied: "복사됨",
-    usersRoles: "사용자 및 권한",
-    createUser: "사용자 추가",
-    userCreated: "사용자가 생성되었습니다",
-    passwordMin10: "비밀번호 (10자 이상)",
-    add: "추가",
-    noUsersHint: "추가 사용자가 없습니다 (관리자는 ADMIN_PASSWORD로 설정됩니다).",
     delete: "삭제",
     auditLog: "감사 로그",
     time: "시간",
@@ -702,7 +660,6 @@ const catalog: Record<Locale, Messages> = {
     signInFailed: "Anmeldung fehlgeschlagen",
     signOut: "Abmelden",
     browsers: "Browser",
-    users: "Benutzer",
     audit: "Audit-Log",
     backup: "Backup",
     restore: "Wiederherstellen",
@@ -786,12 +743,6 @@ const catalog: Record<Locale, Messages> = {
     noLogs: "Keine Logs",
     copy: "Kopieren",
     copied: "Kopiert",
-    usersRoles: "Benutzer & Rollen",
-    createUser: "Benutzer anlegen",
-    userCreated: "Benutzer erstellt",
-    passwordMin10: "Passwort (mind. 10 Zeichen)",
-    add: "Hinzufügen",
-    noUsersHint: "Noch keine weiteren Benutzer (Admin wird über ADMIN_PASSWORD konfiguriert).",
     delete: "Löschen",
     auditLog: "Audit-Log",
     time: "Zeit",
@@ -817,7 +768,6 @@ const catalog: Record<Locale, Messages> = {
     signInFailed: "Error al iniciar sesión",
     signOut: "Cerrar sesión",
     browsers: "Navegadores",
-    users: "Usuarios",
     audit: "Auditoría",
     backup: "Respaldo",
     restore: "Restaurar",
@@ -901,12 +851,6 @@ const catalog: Record<Locale, Messages> = {
     noLogs: "Sin registros",
     copy: "Copiar",
     copied: "Copiado",
-    usersRoles: "Usuarios y roles",
-    createUser: "Crear usuario",
-    userCreated: "Usuario creado",
-    passwordMin10: "Contraseña (mín. 10 caracteres)",
-    add: "Agregar",
-    noUsersHint: "Sin usuarios adicionales (el admin se configura con ADMIN_PASSWORD).",
     delete: "Eliminar",
     auditLog: "Registro de auditoría",
     time: "Hora",
@@ -932,7 +876,6 @@ const catalog: Record<Locale, Messages> = {
     signInFailed: "Ошибка входа",
     signOut: "Выйти",
     browsers: "Браузеры",
-    users: "Пользователи",
     audit: "Аудит",
     backup: "Бэкап",
     restore: "Восстановить",
@@ -1016,12 +959,6 @@ const catalog: Record<Locale, Messages> = {
     noLogs: "Логов пока нет",
     copy: "Копировать",
     copied: "Скопировано",
-    usersRoles: "Пользователи и роли",
-    createUser: "Создать пользователя",
-    userCreated: "Пользователь создан",
-    passwordMin10: "Пароль (от 10 символов)",
-    add: "Добавить",
-    noUsersHint: "Дополнительных пользователей нет (админ задаётся через ADMIN_PASSWORD).",
     delete: "Удалить",
     auditLog: "Журнал аудита",
     time: "Время",

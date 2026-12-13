@@ -59,7 +59,7 @@ func TestAPIKeyIdentity(t *testing.T) {
 	}
 }
 
-func TestViewerCannotManageUsersOrMCP(t *testing.T) {
+func TestViewerCannotReadAuditOrUseMCP(t *testing.T) {
 	handler := testServer(t)
 	login := httptest.NewRecorder()
 	handler.ServeHTTP(login, httptest.NewRequest("POST", "/api/login",
@@ -68,7 +68,7 @@ func TestViewerCannotManageUsersOrMCP(t *testing.T) {
 		t.Fatalf("login status = %d", login.Code)
 	}
 	cookie := login.Result().Cookies()[0]
-	for _, path := range []string{"/api/users", "/api/audit"} {
+	for _, path := range []string{"/api/audit"} {
 		req := httptest.NewRequest("GET", path, nil)
 		req.AddCookie(cookie)
 		rec := httptest.NewRecorder()

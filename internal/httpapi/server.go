@@ -273,8 +273,6 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"user": map[string]any{
 			"username": id.Username, "role": id.Role, "profiles": id.Profiles,
 		}})
-	case r.URL.Path == "/api/users":
-		s.handleUsers(w, r, id)
 	case r.URL.Path == "/api/audit":
 		if id.Role != "admin" {
 			writeError(w, http.StatusForbidden, "admin only")
@@ -334,121 +332,6 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeError(w, http.StatusNotFound, "not found")
-	}
-}
-
-func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request, id auth.Identity) {
-	if id.Role != "admin" {
-		writeError(w, http.StatusForbidden, "admin only")
-		return
-	}
-	switch r.Method {
-	case http.MethodGet:
-		type publicUser struct {
-			Username string   `json:"username"`
-			Role     string   `json:"role"`
-			Profiles []string `json:"profiles"`
-		}
-		out := []publicUser{}
-		for _, u := range s.Store.Users() {
-			out = append(out, publicUser{u.Username, u.Role, u.Profiles})
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"users": out})
-	case http.MethodPost:
-		var body struct {
-			Username string   `json:"username"`
-			Password string   `json:"password"`
-			Role     string   `json:"role"`
-			Profiles []string `json:"profiles"`
-		}
-		readJSON(r, &body)
-		if body.Username == "" || body.Username == "admin" || len(body.Password) < 10 {
-			writeError(w, http.StatusBadRequest, "username and password (>=10 chars) required")
-			return
-		}
-		if s.Store.UserByName(body.Username) != nil {
-			writeError(w, http.StatusConflict, "user exists")
-			return
-		}
-		role := body.Role
-		if role != "admin" && role != "operator" && role != "viewer" {
-			role = "viewer"
-		}
-		profiles := body.Profiles
-		if len(profiles) == 0 {
-			profiles = []string{"*"}
-		}
-		hash, err := auth.HashPassword(body.Password)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		users := append(s.Store.Users(), &store.User{
-			Username: body.Username, Role: role,
-			PasswordHash: hash, Profiles: profiles,
-		})
-		if err := s.Store.SaveUsers(users); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		s.Audit.Record(id.Username, "user_create", map[string]any{"username": body.Username})
-		writeJSON(w, http.StatusCreated, map[string]any{"ok": true})
-	case http.MethodPatch:
-		var body struct {
-			Username string   `json:"username"`
-			Password string   `json:"password"`
-			Role     string   `json:"role"`
-			Profiles []string `json:"profiles"`
-		}
-		readJSON(r, &body)
-		var newHash string
-		if body.Password != "" {
-			if len(body.Password) < 10 {
-				writeError(w, http.StatusBadRequest, "password must be at least 10 characters")
-				return
-			}
-			var err error
-			newHash, err = auth.HashPassword(body.Password)
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, err.Error())
-				return
-			}
-		}
-		updated, err := s.Store.UpdateUser(body.Username, func(u *store.User) error {
-			if body.Role == "admin" || body.Role == "operator" || body.Role == "viewer" {
-				u.Role = body.Role
-			}
-			if body.Profiles != nil {
-				u.Profiles = body.Profiles
-			}
-			if newHash != "" {
-				u.PasswordHash = newHash
-			}
-			return nil
-		})
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		if updated == nil {
-			writeError(w, http.StatusNotFound, "user not found")
-			return
-		}
-		s.Audit.Record(id.Username, "user_update", map[string]any{"username": body.Username})
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-	case http.MethodDelete:
-		var body struct {
-			Username string `json:"username"`
-		}
-		readJSON(r, &body)
-		var kept []*store.User
-		for _, u := range s.Store.Users() {
-			if u.Username != body.Username {
-				kept = append(kept, u)
-			}
-		}
-		_ = s.Store.SaveUsers(kept)
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	}
 }
 

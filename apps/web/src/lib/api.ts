@@ -196,19 +196,6 @@ export const api = {
   disk: (id: string) =>
     request<{ totalMb: number; cacheMb: number }>(`/api/profiles/${id}/disk`),
   audit: () => request<{ entries: AuditEntry[] }>("/api/audit"),
-  users: () =>
-    request<{
-      users: { username: string; role: string; profiles: string[] }[];
-    }>("/api/users"),
-  createUser: (body: Record<string, unknown>) =>
-    request("/api/users", { method: "POST", body: JSON.stringify(body) }),
-  updateUser: (body: Record<string, unknown>) =>
-    request("/api/users", { method: "PATCH", body: JSON.stringify(body) }),
-  deleteUser: (username: string) =>
-    request("/api/users", {
-      method: "DELETE",
-      body: JSON.stringify({ username }),
-    }),
   restore: async (file: File, password: string) => {
     const res = await fetch("/api/restore", {
       method: "POST",

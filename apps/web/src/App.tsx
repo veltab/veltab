@@ -19,12 +19,11 @@ import {
   Sun,
   Trash2,
   Upload,
-  Users,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messages as consoleMessages } from "@veltab/console/i18n";
-import { AuditView, UsersView } from "@/components/admin-views";
+import { AuditView } from "@/components/admin-views";
 import { BrandMark } from "@/components/brand";
 import { BrowserDetail, type ToastFn } from "@/components/browser-detail";
 import { LanguageSelect, LocaleSwitcher, TimezoneSelect } from "@/components/locale-select";
@@ -217,13 +216,12 @@ export default function App() {
   const ct = consoleMessages(locale);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [page, setPageState] = useState<"browsers" | "users" | "audit">("browsers");
-  const [visited, setVisited] = useState<Record<"browsers" | "users" | "audit", boolean>>({
+  const [page, setPageState] = useState<"browsers" | "audit">("browsers");
+  const [visited, setVisited] = useState<Record<"browsers" | "audit", boolean>>({
     browsers: true,
-    users: false,
     audit: false,
   });
-  const setPage = (next: "browsers" | "users" | "audit") => {
+  const setPage = (next: "browsers" | "audit") => {
     setPageState(next);
     setVisited((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
   };
@@ -379,11 +377,10 @@ export default function App() {
     isAdmin
       ? [
           ["browsers", t.browsers, Globe],
-          ["users", t.users, Users],
           ["audit", t.audit, Shield],
         ]
       : [["browsers", t.browsers, Globe]]
-  ) as ReadonlyArray<["browsers" | "users" | "audit", string, typeof Globe]>;
+  ) as ReadonlyArray<["browsers" | "audit", string, typeof Globe]>;
 
   const initials = (user.username.slice(0, 2) || "VT").toUpperCase();
   const runningCount = profiles.filter((p) => p.running).length;
@@ -557,11 +554,6 @@ export default function App() {
             />
           ) : (
             <>
-              {visited.users && isAdmin && (
-                <div className={page === "users" ? undefined : "hidden"}>
-                  <UsersView locale={locale} toast={toast} />
-                </div>
-              )}
               {visited.audit && isAdmin && (
                 <div className={page === "audit" ? undefined : "hidden"}>
                   <AuditView locale={locale} toast={toast} />
