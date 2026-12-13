@@ -15,12 +15,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ExporAI/veltab/internal/audit"
-	"github.com/ExporAI/veltab/internal/config"
-	"github.com/ExporAI/veltab/internal/dockerapi"
-	"github.com/ExporAI/veltab/internal/lease"
-	"github.com/ExporAI/veltab/internal/profile"
-	"github.com/ExporAI/veltab/internal/store"
+	"github.com/veltab/veltab/internal/audit"
+	"github.com/veltab/veltab/internal/config"
+	"github.com/veltab/veltab/internal/dockerapi"
+	"github.com/veltab/veltab/internal/lease"
+	"github.com/veltab/veltab/internal/profile"
+	"github.com/veltab/veltab/internal/store"
 )
 
 // Run ticks every minute until ctx is done.

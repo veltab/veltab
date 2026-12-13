@@ -1,7 +1,7 @@
 # Remote fingerprint browser: one container = one profile.
 # Headful fingerprint-chromium on Xvfb; CDP for automation, noVNC for human takeover.
 FROM debian:bookworm-slim
-LABEL org.opencontainers.image.source="https://github.com/ExporAI/veltab"
+LABEL org.opencontainers.image.source="https://github.com/veltab/veltab"
 
 ARG FP_VERSION=150.0.7871.186
 ARG FP_SHA256=48eff860053efd9ad498d51370f0a1f59f983df39c02a72ad2a8682cdead4055

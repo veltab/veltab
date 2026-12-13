@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ExporAI/veltab/internal/cdp"
-	"github.com/ExporAI/veltab/internal/profile"
-	"github.com/ExporAI/veltab/internal/store"
+	"github.com/veltab/veltab/internal/cdp"
+	"github.com/veltab/veltab/internal/profile"
+	"github.com/veltab/veltab/internal/store"
 )
 
 type mcpTool struct {

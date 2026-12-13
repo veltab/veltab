@@ -1,4 +1,4 @@
-module github.com/ExporAI/veltab
+module github.com/veltab/veltab
 
 go 1.25
 

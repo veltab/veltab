@@ -8,7 +8,7 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /veltab ./cmd/veltab
 
 FROM alpine:3.21
-LABEL org.opencontainers.image.source="https://github.com/ExporAI/veltab"
+LABEL org.opencontainers.image.source="https://github.com/veltab/veltab"
 RUN apk add --no-cache ca-certificates tzdata
 COPY --from=build /veltab /usr/local/bin/veltab
 EXPOSE 8080

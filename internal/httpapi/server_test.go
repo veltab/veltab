@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ExporAI/veltab/internal/audit"
-	"github.com/ExporAI/veltab/internal/auth"
-	"github.com/ExporAI/veltab/internal/config"
-	"github.com/ExporAI/veltab/internal/lease"
-	"github.com/ExporAI/veltab/internal/store"
+	"github.com/veltab/veltab/internal/audit"
+	"github.com/veltab/veltab/internal/auth"
+	"github.com/veltab/veltab/internal/config"
+	"github.com/veltab/veltab/internal/lease"
+	"github.com/veltab/veltab/internal/store"
 )
 
 func testServer(t *testing.T) http.Handler {

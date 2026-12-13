@@ -15,15 +15,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ExporAI/veltab/internal/audit"
-	"github.com/ExporAI/veltab/internal/auth"
-	"github.com/ExporAI/veltab/internal/cdp"
-	"github.com/ExporAI/veltab/internal/config"
-	"github.com/ExporAI/veltab/internal/dockerapi"
-	"github.com/ExporAI/veltab/internal/geo"
-	"github.com/ExporAI/veltab/internal/lease"
-	"github.com/ExporAI/veltab/internal/profile"
-	"github.com/ExporAI/veltab/internal/store"
+	"github.com/veltab/veltab/internal/audit"
+	"github.com/veltab/veltab/internal/auth"
+	"github.com/veltab/veltab/internal/cdp"
+	"github.com/veltab/veltab/internal/config"
+	"github.com/veltab/veltab/internal/dockerapi"
+	"github.com/veltab/veltab/internal/geo"
+	"github.com/veltab/veltab/internal/lease"
+	"github.com/veltab/veltab/internal/profile"
+	"github.com/veltab/veltab/internal/store"
 )
 
 // Server wires all HTTP surfaces.

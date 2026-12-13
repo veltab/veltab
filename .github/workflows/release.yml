@@ -38,13 +38,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push agent image
         run: |
-          image=ghcr.io/exporai/veltab
+          image=ghcr.io/veltab/veltab
           docker build -f deploy/Dockerfile -t $image:${GITHUB_REF_NAME} -t $image:latest .
           docker push $image:${GITHUB_REF_NAME}
           docker push $image:latest
       - name: Build and push browser image
         run: |
-          image=ghcr.io/exporai/veltab-browser
+          image=ghcr.io/veltab/veltab-browser
           docker build --platform linux/amd64 -t $image:${GITHUB_REF_NAME} -t $image:latest image/browser
           docker push $image:${GITHUB_REF_NAME}
           docker push $image:latest

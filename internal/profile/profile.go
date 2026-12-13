@@ -23,13 +23,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ExporAI/veltab/internal/audit"
-	"github.com/ExporAI/veltab/internal/auth"
-	"github.com/ExporAI/veltab/internal/config"
-	"github.com/ExporAI/veltab/internal/dockerapi"
-	"github.com/ExporAI/veltab/internal/geo"
-	"github.com/ExporAI/veltab/internal/lease"
-	"github.com/ExporAI/veltab/internal/store"
+	"github.com/veltab/veltab/internal/audit"
+	"github.com/veltab/veltab/internal/auth"
+	"github.com/veltab/veltab/internal/config"
+	"github.com/veltab/veltab/internal/dockerapi"
+	"github.com/veltab/veltab/internal/geo"
+	"github.com/veltab/veltab/internal/lease"
+	"github.com/veltab/veltab/internal/store"
 )
 
 // Service owns profile operations.

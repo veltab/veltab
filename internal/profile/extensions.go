@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ExporAI/veltab/internal/store"
+	"github.com/veltab/veltab/internal/store"
 )
 
 // InstallExtension unpacks an extension zip into the profile volume
