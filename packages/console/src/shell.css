@@ -212,3 +212,46 @@ html {
   color: #8b9bff;
   background: var(--vt-bg-elevated, var(--vt-muted));
 }
+
+/* Density standard (OSS + Cloud, single source):
+   page title 26px (.vt-page-title above — do not override to 22px),
+   page container max-width 1280px, narrow pages 896px,
+   page head row with 20px bottom margin. */
+.vt-page {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+}
+.vt-page-narrow {
+  max-width: 896px;
+  margin-inline: 0;
+}
+@media (min-width: 1400px) {
+  .vt-page-narrow {
+    margin-inline: auto;
+  }
+}
+.vt-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.vt-page-head-actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vt-page-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--vt-text-secondary, var(--vt-text-2));
+}
+@media (max-width: 767px) {
+  .vt-page-head {
+    margin-bottom: 16px;
+  }
+}
