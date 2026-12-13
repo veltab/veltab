@@ -1,9 +1,11 @@
 import { Plus, RefreshCw, Shield, Trash2, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type AuditEntry } from "@/lib/api";
+import { messages, type Locale } from "@/lib/i18n";
 import type { ToastFn } from "@/components/browser-detail";
 
-export function UsersView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
+export function UsersView({ locale, toast }: { locale: Locale; toast: ToastFn }) {
+  const t = messages(locale);
   const [users, setUsers] = useState<{ username: string; role: string; profiles: string[] }[]>([]);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -30,9 +32,9 @@ export function UsersView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
       setUsername("");
       setPassword("");
       await load();
-      toast(zh ? "用户已创建" : "User created", "success");
+      toast(t.userCreated, "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Create failed", "error");
+      toast(err instanceof Error ? err.message : t.createFailed, "error");
     } finally {
       setBusy(false);
     }
@@ -42,22 +44,22 @@ export function UsersView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
     <div className="mx-auto max-w-4xl space-y-5">
       <div className="flex items-center gap-2">
         <Users className="h-5 w-5 text-[var(--vt-brand)]" />
-        <h1 className="text-lg font-semibold">{zh ? "成员与权限" : "Users & Roles"}</h1>
+        <h1 className="text-lg font-semibold">{t.usersRoles}</h1>
       </div>
 
       <div className="vt-card p-5 space-y-3">
-        <p className="text-sm font-medium">{zh ? "新建用户" : "Create user"}</p>
+        <p className="text-sm font-medium">{t.createUser}</p>
         <div className="grid gap-3 sm:grid-cols-4">
           <input
             className="vt-input text-xs"
-            placeholder={zh ? "用户名" : "Username"}
+            placeholder={t.username}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
           />
           <input
             className="vt-input text-xs"
             type="password"
-            placeholder={zh ? "密码（至少 10 位）" : "Password (>=10 chars)"}
+            placeholder={t.passwordMin10}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
@@ -72,7 +74,7 @@ export function UsersView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
             disabled={busy || !username.trim() || password.length < 10}
             onClick={create}
           >
-            <Plus className="h-4 w-4" /> {zh ? "添加" : "Add"}
+            <Plus className="h-4 w-4" /> {t.add}
           </button>
         </div>
       </div>
@@ -80,7 +82,7 @@ export function UsersView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
       <div className="vt-card overflow-hidden">
         {!users.length ? (
           <p className="p-8 text-center text-xs text-[var(--vt-text-3)]">
-            {zh ? "暂无附加用户（默认管理员由环境变量 ADMIN_PASSWORD 控制）" : "No additional users yet (admin is configured via ADMIN_PASSWORD)."}
+            {t.noUsersHint}
           </p>
         ) : (
           <div className="divide-y divide-[var(--vt-border)]">
@@ -101,7 +103,7 @@ export function UsersView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
                     }
                   }}
                 >
-                  <Trash2 className="h-3.5 w-3.5" /> {zh ? "删除" : "Delete"}
+                  <Trash2 className="h-3.5 w-3.5" /> {t.delete}
                 </button>
               </div>
             ))}
@@ -112,7 +114,8 @@ export function UsersView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
   );
 }
 
-export function AuditView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
+export function AuditView({ locale, toast }: { locale: Locale; toast: ToastFn }) {
+  const t = messages(locale);
   const [entries, setEntries] = useState<AuditEntry[]>([]);
 
   const load = useCallback(async () => {
@@ -133,10 +136,10 @@ export function AuditView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Shield className="h-5 w-5 text-[var(--vt-brand)]" />
-          <h1 className="text-lg font-semibold">{zh ? "审计日志" : "Audit Log"}</h1>
+          <h1 className="text-lg font-semibold">{t.auditLog}</h1>
         </div>
         <button type="button" className="vt-btn vt-btn-outline h-8 px-3 text-xs" onClick={load}>
-          <RefreshCw className="h-3.5 w-3.5" /> {zh ? "刷新" : "Refresh"}
+          <RefreshCw className="h-3.5 w-3.5" /> {t.refresh}
         </button>
       </div>
 
@@ -144,10 +147,10 @@ export function AuditView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-[var(--vt-border)] text-[var(--vt-text-3)]">
-              <th className="px-4 py-2.5 font-medium">{zh ? "时间" : "Time"}</th>
-              <th className="px-4 py-2.5 font-medium">{zh ? "操作者" : "Actor"}</th>
-              <th className="px-4 py-2.5 font-medium">{zh ? "动作" : "Action"}</th>
-              <th className="px-4 py-2.5 font-medium">{zh ? "详情" : "Detail"}</th>
+              <th className="px-4 py-2.5 font-medium">{t.time}</th>
+              <th className="px-4 py-2.5 font-medium">{t.actor}</th>
+              <th className="px-4 py-2.5 font-medium">{t.action}</th>
+              <th className="px-4 py-2.5 font-medium">{t.detail}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--vt-border)] font-mono">
@@ -171,7 +174,7 @@ export function AuditView({ zh, toast }: { zh: boolean; toast: ToastFn }) {
             {!entries.length && (
               <tr>
                 <td colSpan={4} className="px-4 py-8 text-center text-[var(--vt-text-3)]">
-                  {zh ? "暂无审计记录" : "No audit entries"}
+                  {t.noAuditEntries}
                 </td>
               </tr>
             )}

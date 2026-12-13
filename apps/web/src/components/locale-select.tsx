@@ -1,5 +1,6 @@
-import { Check, ChevronsUpDown, Search } from "lucide-react";
+import { Check, ChevronsUpDown, Globe, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LOCALE_OPTIONS, messages, type Locale } from "@/lib/i18n";
 
 interface SelectOption {
   value: string;
@@ -108,7 +109,7 @@ function formatUtcOffset(timeZone: string, now: Date): string {
   }
 }
 
-function getTimezoneOptions(zh: boolean): SelectOption[] {
+function getTimezoneOptions(locale: Locale): SelectOption[] {
   if (!cachedTimezones) {
     let zones: string[];
     try {
@@ -134,30 +135,31 @@ function getTimezoneOptions(zh: boolean): SelectOption[] {
       };
     });
   }
+  const t = messages(locale);
   const autoOpt: SelectOption = {
     value: "auto",
-    label: zh ? "自动（跟随出口 IP）" : "Auto (follow exit IP)",
+    label: t.autoFollowExitIp,
     meta: "auto",
-    searchText: "auto 自动 跟随出口 ip",
+    searchText: `auto ${t.autoFollowExitIp}`.toLowerCase(),
   };
   return [autoOpt, ...cachedTimezones];
 }
 
-function getLanguageOptions(zh: boolean): SelectOption[] {
-  const uiLocale = zh ? "zh-CN" : "en";
+function getLanguageOptions(locale: Locale): SelectOption[] {
   let display: Intl.DisplayNames | null = null;
   let enDisplay: Intl.DisplayNames | null = null;
   try {
-    display = new Intl.DisplayNames([uiLocale], { type: "language" });
+    display = new Intl.DisplayNames([locale], { type: "language" });
     enDisplay = new Intl.DisplayNames(["en"], { type: "language" });
   } catch {
     display = null;
   }
+  const t = messages(locale);
   const autoOpt: SelectOption = {
     value: "auto",
-    label: zh ? "自动（跟随出口 IP）" : "Auto (follow exit IP)",
+    label: t.autoFollowExitIp,
     meta: "auto",
-    searchText: "auto 自动 跟随出口 ip",
+    searchText: `auto ${t.autoFollowExitIp}`.toLowerCase(),
   };
   const list = COMMON_LANGUAGES.map((code) => {
     let localized = code;
@@ -323,23 +325,24 @@ function SearchableDropdown({
 export function TimezoneSelect({
   value,
   onChange,
-  zh,
+  locale,
   disabled,
 }: {
   value: string;
   onChange: (next: string) => void;
-  zh: boolean;
+  locale: Locale;
   disabled?: boolean;
 }) {
-  const options = useMemo(() => getTimezoneOptions(zh), [zh]);
+  const options = useMemo(() => getTimezoneOptions(locale), [locale]);
+  const t = messages(locale);
   return (
     <SearchableDropdown
       value={value}
       onChange={onChange}
       options={options}
-      placeholder={zh ? "选择时区" : "Select timezone"}
-      searchPlaceholder={zh ? "搜索城市、时区或 UTC…" : "Search city, zone or UTC…"}
-      emptyText={zh ? "未找到匹配的时区" : "No timezone found"}
+      placeholder={t.selectTimezone}
+      searchPlaceholder={t.searchTimezone}
+      emptyText={t.noTimezoneFound}
       disabled={disabled}
     />
   );
@@ -348,24 +351,86 @@ export function TimezoneSelect({
 export function LanguageSelect({
   value,
   onChange,
-  zh,
+  locale,
   disabled,
 }: {
   value: string;
   onChange: (next: string) => void;
-  zh: boolean;
+  locale: Locale;
   disabled?: boolean;
 }) {
-  const options = useMemo(() => getLanguageOptions(zh), [zh]);
+  const options = useMemo(() => getLanguageOptions(locale), [locale]);
+  const t = messages(locale);
   return (
     <SearchableDropdown
       value={value}
       onChange={onChange}
       options={options}
-      placeholder={zh ? "选择语言" : "Select language"}
-      searchPlaceholder={zh ? "搜索语言或代码 (en-US)…" : "Search language or code…"}
-      emptyText={zh ? "未找到匹配的语言" : "No language found"}
+      placeholder={t.selectLanguage}
+      searchPlaceholder={t.searchLanguage}
+      emptyText={t.noLanguageFound}
       disabled={disabled}
     />
+  );
+}
+
+export function LocaleSwitcher({
+  locale,
+  onChange,
+}: {
+  locale: Locale;
+  onChange: (next: Locale) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const current =
+    LOCALE_OPTIONS.find((opt) => opt.code === locale) ?? LOCALE_OPTIONS[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        className="vt-btn vt-btn-ghost h-8 px-2 text-xs"
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <Globe className="h-3.5 w-3.5" /> {current.short}
+      </button>
+      {open && (
+        <div className="vt-elevated absolute right-0 top-full z-50 mt-1 w-36 p-1 shadow-lg">
+          {LOCALE_OPTIONS.map((opt) => (
+            <button
+              key={opt.code}
+              type="button"
+              onClick={() => {
+                onChange(opt.code);
+                setOpen(false);
+              }}
+              className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[var(--vt-surface-hover)] ${
+                opt.code === locale ? "bg-[var(--vt-surface-hover)] font-medium" : ""
+              }`}
+            >
+              <span>{opt.label}</span>
+              {opt.code === locale && <Check className="h-3.5 w-3.5" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

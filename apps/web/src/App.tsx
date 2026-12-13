@@ -1,7 +1,6 @@
 import {
   Download,
   Eye,
-  Globe,
   Hand,
   LogOut,
   Monitor,
@@ -21,18 +20,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AuditView, UsersView } from "@/components/admin-views";
 import { BrandMark } from "@/components/brand";
 import { BrowserDetail, type ToastFn } from "@/components/browser-detail";
-import { LanguageSelect, TimezoneSelect } from "@/components/locale-select";
+import { LanguageSelect, LocaleSwitcher, TimezoneSelect } from "@/components/locale-select";
 import { api, ApiError, type Profile, type User } from "@/lib/api";
+import { isLocale, messages, resolveLocale, type Locale } from "@/lib/i18n";
 
 type ToastState = { message: string; severity: "success" | "error" | "info" } | null;
 
 function LoginScreen({
-  zh,
+  locale,
+  onLocaleChange,
   onLoggedIn,
 }: {
-  zh: boolean;
+  locale: Locale;
+  onLocaleChange: (next: Locale) => void;
   onLoggedIn: () => Promise<void>;
 }) {
+  const t = messages(locale);
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -46,22 +49,23 @@ function LoginScreen({
       await api.login(username.trim() || "admin", password);
       await onLoggedIn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : (zh ? "登录失败" : "Sign in failed"));
+      setError(err instanceof Error ? err.message : t.signInFailed);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
+    <div className="relative flex min-h-screen items-center justify-center px-4">
+      <div className="absolute top-4 right-4">
+        <LocaleSwitcher locale={locale} onChange={onLocaleChange} />
+      </div>
       <form onSubmit={submit} className="vt-card w-full max-w-sm space-y-5 p-7">
         <div className="flex items-center gap-2.5">
           <BrandMark size={28} />
           <div>
             <p className="text-base font-semibold tracking-tight">Veltab</p>
-            <p className="text-xs text-[var(--vt-text-3)]">
-              {zh ? "一页一世界，彼此零关联" : "Every tab, a world apart"}
-            </p>
+            <p className="text-xs text-[var(--vt-text-3)]">{t.tagline}</p>
           </div>
         </div>
         {error && (
@@ -71,16 +75,16 @@ function LoginScreen({
         )}
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "用户名" : "Username"}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.username}</label>
             <input className="vt-input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "密码" : "Password"}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.password}</label>
             <input className="vt-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
           </div>
         </div>
         <button type="submit" className="vt-btn vt-btn-primary h-10 w-full" disabled={busy || !password}>
-          {zh ? "登录" : "Sign in"}
+          {t.signIn}
         </button>
       </form>
     </div>
@@ -88,16 +92,17 @@ function LoginScreen({
 }
 
 function CreateModal({
-  zh,
+  locale,
   onClose,
   onCreated,
   toast,
 }: {
-  zh: boolean;
+  locale: Locale;
   onClose: () => void;
   onCreated: () => Promise<void>;
   toast: ToastFn;
 }) {
+  const t = messages(locale);
   const [name, setName] = useState("");
   const [proxy, setProxy] = useState("");
   const [timezone, setTimezone] = useState("auto");
@@ -121,10 +126,10 @@ function CreateModal({
         start: startNow,
       });
       await onCreated();
-      toast(zh ? "浏览器已创建" : "Browser created", "success");
+      toast(t.browserCreated, "success");
       onClose();
     } catch (err) {
-      toast(err instanceof Error ? err.message : (zh ? "创建失败" : "Create failed"), "error");
+      toast(err instanceof Error ? err.message : t.createFailed, "error");
     } finally {
       setBusy(false);
     }
@@ -134,49 +139,49 @@ function CreateModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
       <form onSubmit={submit} className="vt-elevated w-full max-w-md space-y-4 p-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">{zh ? "新建指纹浏览器" : "New browser profile"}</h2>
+          <h2 className="text-base font-semibold">{t.newBrowserProfile}</h2>
           <button type="button" className="vt-btn vt-btn-ghost h-8 w-8 p-0" onClick={onClose}>
             <X className="h-4 w-4" />
           </button>
         </div>
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "名称" : "Name"}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.name}</label>
             <input className="vt-input" required placeholder="us-shop-01" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "代理（可选，时区/语言默认自动跟随出口 IP）" : "Proxy (optional; TZ & lang auto-follow exit IP)"}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.proxyCreateLabel}</label>
             <input className="vt-input font-mono text-xs" placeholder="socks5://user:pass@host:1080" value={proxy} onChange={(e) => setProxy(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "时区" : "Timezone"}</label>
-              <TimezoneSelect value={timezone} onChange={setTimezone} zh={zh} />
+              <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.timezone}</label>
+              <TimezoneSelect value={timezone} onChange={setTimezone} locale={locale} />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "语言" : "Language"}</label>
-              <LanguageSelect value={lang} onChange={setLang} zh={zh} />
+              <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.language}</label>
+              <LanguageSelect value={lang} onChange={setLang} locale={locale} />
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "标签（逗号分隔）" : "Tags"}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.tags}</label>
             <input className="vt-input text-xs" placeholder="amazon, us" value={tags} onChange={(e) => setTags(e.target.value)} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "启动页 URL（可选）" : "Start URL (optional)"}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.startUrlOptional}</label>
             <input className="vt-input font-mono text-xs" placeholder="https://..." value={startUrl} onChange={(e) => setStartUrl(e.target.value)} />
           </div>
           <label className="flex items-center gap-2 text-xs text-[var(--vt-text-2)]">
             <input type="checkbox" checked={startNow} onChange={(e) => setStartNow(e.target.checked)} />
-            {zh ? "创建后立即启动" : "Start immediately after creation"}
+            {t.startImmediately}
           </label>
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="vt-btn vt-btn-outline" onClick={onClose}>
-            {zh ? "取消" : "Cancel"}
+            {t.cancel}
           </button>
           <button type="submit" className="vt-btn vt-btn-primary" disabled={busy || !name.trim()}>
-            <Plus className="h-4 w-4" /> {zh ? "创建" : "Create"}
+            <Plus className="h-4 w-4" /> {t.create}
           </button>
         </div>
       </form>
@@ -194,11 +199,14 @@ export default function App() {
     if (saved === "light" || saved === "dark") return saved;
     return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
   });
-  const [zh, setZh] = useState<boolean>(() => {
-    const saved = localStorage.getItem("veltab-lang");
-    if (saved) return saved === "zh";
-    return navigator.language.toLowerCase().startsWith("zh");
+  const [locale, setLocale] = useState<Locale>(() => {
+    const saved = localStorage.getItem("veltab-locale") ?? localStorage.getItem("veltab-lang");
+    if (isLocale(saved)) return saved;
+    if (saved === "zh") return "zh-CN";
+    if (saved === "en") return "en";
+    return resolveLocale(navigator.language);
   });
+  const t = messages(locale);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [page, setPage] = useState<"browsers" | "users" | "audit">("browsers");
@@ -227,8 +235,9 @@ export default function App() {
   }, [theme, explicitTheme]);
 
   useEffect(() => {
-    localStorage.setItem("veltab-lang", zh ? "zh" : "en");
-  }, [zh]);
+    document.documentElement.lang = locale;
+    localStorage.setItem("veltab-locale", locale);
+  }, [locale]);
 
   const toast: ToastFn = useCallback((message, severity = "success") => {
     setToastState({ message, severity });
@@ -279,7 +288,7 @@ export default function App() {
     return <div className="flex min-h-screen items-center justify-center text-xs text-[var(--vt-text-3)]">Loading…</div>;
   }
   if (user === null) {
-    return <LoginScreen zh={zh} onLoggedIn={loadMe} />;
+    return <LoginScreen locale={locale} onLocaleChange={setLocale} onLoggedIn={loadMe} />;
   }
 
   const isAdmin = user.role === "admin";
@@ -303,7 +312,7 @@ export default function App() {
   });
 
   const downloadBackup = async () => {
-    const pwd = window.prompt(zh ? "输入加密密码（留空则明文导出）" : "Encryption password (leave blank for plain backup)");
+    const pwd = window.prompt(t.backupPrompt);
     if (pwd === null) return;
     try {
       const blob = pwd ? await api.backupEncrypted(pwd) : await api.backupPlain();
@@ -311,7 +320,7 @@ export default function App() {
       a.href = URL.createObjectURL(blob);
       a.download = `veltab-backup-${new Date().toISOString().slice(0, 10)}.tar.gz${pwd ? ".enc" : ""}`;
       a.click();
-      toast(zh ? "备份已下载" : "Backup downloaded", "success");
+      toast(t.backupDownloaded, "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Backup failed", "error");
     }
@@ -344,7 +353,7 @@ export default function App() {
                 setPage("browsers");
               }}
             >
-              <Monitor className="h-3.5 w-3.5" /> {zh ? "浏览器" : "Browsers"}
+              <Monitor className="h-3.5 w-3.5" /> {t.browsers}
             </button>
             {isAdmin && (
               <>
@@ -356,7 +365,7 @@ export default function App() {
                     setPage("users");
                   }}
                 >
-                  <Users className="h-3.5 w-3.5" /> {zh ? "用户" : "Users"}
+                  <Users className="h-3.5 w-3.5" /> {t.users}
                 </button>
                 <button
                   type="button"
@@ -366,7 +375,7 @@ export default function App() {
                     setPage("audit");
                   }}
                 >
-                  <Shield className="h-3.5 w-3.5" /> {zh ? "审计" : "Audit"}
+                  <Shield className="h-3.5 w-3.5" /> {t.audit}
                 </button>
               </>
             )}
@@ -378,7 +387,7 @@ export default function App() {
             {isAdmin && (
               <>
                 <button type="button" className="vt-btn vt-btn-ghost h-8 px-2.5 text-xs" onClick={downloadBackup}>
-                  <Download className="h-3.5 w-3.5" /> {zh ? "备份" : "Backup"}
+                  <Download className="h-3.5 w-3.5" /> {t.backup}
                 </button>
                 <input
                   ref={restoreRef}
@@ -387,11 +396,11 @@ export default function App() {
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
                     if (!f) return;
-                    const pwd = window.prompt(zh ? "如备份已加密请输入密码（未加密留空）" : "Backup password (leave blank if unencrypted)") ?? "";
+                    const pwd = window.prompt(t.restorePrompt) ?? "";
                     try {
                       await api.restore(f, pwd);
                       await refresh();
-                      toast(zh ? "备份已恢复" : "Backup restored", "success");
+                      toast(t.backupRestored, "success");
                     } catch (err) {
                       toast(err instanceof Error ? err.message : "Restore failed", "error");
                     }
@@ -399,24 +408,17 @@ export default function App() {
                   }}
                 />
                 <button type="button" className="vt-btn vt-btn-ghost h-8 px-2.5 text-xs" onClick={() => restoreRef.current?.click()}>
-                  <Upload className="h-3.5 w-3.5" /> {zh ? "恢复" : "Restore"}
+                  <Upload className="h-3.5 w-3.5" /> {t.restore}
                 </button>
               </>
             )}
-            <button
-              type="button"
-              className="vt-btn vt-btn-ghost h-8 px-2 text-xs"
-              onClick={() => setZh((v) => !v)}
-              title="Language"
-            >
-              <Globe className="h-3.5 w-3.5" /> {zh ? "EN" : "中文"}
-            </button>
+            <LocaleSwitcher locale={locale} onChange={setLocale} />
             <button
               type="button"
               className="vt-btn vt-btn-ghost h-8 w-8 p-0"
               onClick={() => {
                 setExplicitTheme(true);
-                setTheme((t) => (t === "dark" ? "light" : "dark"));
+                setTheme((prev) => (prev === "dark" ? "light" : "dark"));
               }}
               title="Theme"
             >
@@ -430,7 +432,7 @@ export default function App() {
                 await api.logout();
                 setUser(null);
               }}
-              title={zh ? "退出" : "Sign out"}
+              title={t.signOut}
             >
               <LogOut className="h-3.5 w-3.5" />
             </button>
@@ -443,15 +445,15 @@ export default function App() {
           <BrowserDetail
             profile={selectedProfile}
             canOperate={canOperate}
-            zh={zh}
+            locale={locale}
             toast={toast}
             onBack={() => setSelectedId(null)}
             onChanged={refresh}
           />
         ) : page === "users" && isAdmin ? (
-          <UsersView zh={zh} toast={toast} />
+          <UsersView locale={locale} toast={toast} />
         ) : page === "audit" && isAdmin ? (
-          <AuditView zh={zh} toast={toast} />
+          <AuditView locale={locale} toast={toast} />
         ) : (
           <div className="space-y-5">
             {/* Toolbar */}
@@ -460,7 +462,7 @@ export default function App() {
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--vt-text-3)]" />
                 <input
                   className="vt-input pl-9 text-xs"
-                  placeholder={zh ? "搜索名称、标签、时区…" : "Search name, tags, timezone…"}
+                  placeholder={t.searchPlaceholder}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
@@ -468,11 +470,11 @@ export default function App() {
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
-                    ["all", zh ? "全部" : "All"],
-                    ["running", zh ? "运行中" : "Running"],
-                    ["automation", zh ? "AI" : "AI"],
-                    ["human", zh ? "人工" : "Human"],
-                    ["stopped", zh ? "已停止" : "Stopped"],
+                    ["all", t.all],
+                    ["running", t.running],
+                    ["automation", t.ai],
+                    ["human", t.human],
+                    ["stopped", t.stopped],
                   ] as const
                 ).map(([k, label]) => (
                   <button
@@ -500,10 +502,10 @@ export default function App() {
                       }
                     }}
                   >
-                    <Square className="h-3.5 w-3.5" /> {zh ? "全部停止" : "Stop all"}
+                    <Square className="h-3.5 w-3.5" /> {t.stopAll}
                   </button>
                   <button type="button" className="vt-btn vt-btn-primary h-9 px-4" onClick={() => setCreating(true)}>
-                    <Plus className="h-4 w-4" /> {zh ? "新建" : "New"}
+                    <Plus className="h-4 w-4" /> {t.newShort}
                   </button>
                 </div>
               )}
@@ -513,13 +515,13 @@ export default function App() {
             {!visible.length ? (
               <div className="vt-card flex flex-col items-center justify-center gap-3 py-16 text-center">
                 <Monitor className="h-10 w-10 text-[var(--vt-text-3)]" />
-                <p className="text-sm font-medium">{zh ? "还没有浏览器环境" : "No browser profiles yet"}</p>
+                <p className="text-sm font-medium">{t.noProfilesTitle}</p>
                 <p className="max-w-sm text-xs text-[var(--vt-text-2)]">
-                  {zh ? "创建一个持久化指纹浏览器，支持代理自动校准、MCP 自动化与随时人工接管。" : "Create a persistent fingerprint browser with proxy calibration, MCP automation, and instant human takeover."}
+                  {t.noProfilesDesc}
                 </p>
                 {canOperate && (
                   <button type="button" className="vt-btn vt-btn-primary mt-1" onClick={() => setCreating(true)}>
-                    <Plus className="h-4 w-4" /> {zh ? "新建浏览器" : "New browser"}
+                    <Plus className="h-4 w-4" /> {t.newBrowser}
                   </button>
                 )}
               </div>
@@ -561,12 +563,12 @@ export default function App() {
                           }`}
                         />
                         {!p.running
-                          ? zh ? "已停止" : "Stopped"
+                          ? t.stopped
                           : p.controller === "human"
-                            ? zh ? "人工控制" : "Human"
+                            ? t.humanControl
                             : p.controller === "automation"
-                              ? zh ? "AI 操作中" : "AI"
-                              : zh ? "运行中" : "Running"}
+                              ? t.aiOperating
+                              : t.running}
                       </span>
                     </div>
                     <div className="flex flex-1 flex-col gap-2 p-4">
@@ -581,14 +583,14 @@ export default function App() {
                         <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-3)]">#{p.seed}</span>
                       </div>
                       <p className="truncate font-mono text-xs text-[var(--vt-text-2)]">
-                        {p.proxy || (zh ? "直连" : "Direct")} · {p.timezone} · {p.lang}
+                        {p.proxy || t.direct} · {p.timezone} · {p.lang}
                       </p>
                       <span className="flex-1" />
                       <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--vt-border)] pt-3">
                         {p.running ? (
                           <>
                             <button type="button" className="vt-btn vt-btn-outline h-8 px-2.5 text-xs" onClick={() => setSelectedId(p.id)}>
-                              <Eye className="h-3.5 w-3.5" /> {zh ? "工作台" : "Open"}
+                              <Eye className="h-3.5 w-3.5" /> {t.openWorkbench}
                             </button>
                             {canOperate && (
                               <button
@@ -604,7 +606,7 @@ export default function App() {
                                   }
                                 }}
                               >
-                                <Hand className="h-3.5 w-3.5" /> {zh ? "接管" : "Take over"}
+                                <Hand className="h-3.5 w-3.5" /> {t.takeover}
                               </button>
                             )}
                             <span className="flex-1" />
@@ -636,11 +638,11 @@ export default function App() {
                                   }
                                 }}
                               >
-                                <Play className="h-3.5 w-3.5" /> {zh ? "启动" : "Start"}
+                                <Play className="h-3.5 w-3.5" /> {t.start}
                               </button>
                             )}
                             <button type="button" className="vt-btn vt-btn-outline h-8 px-2.5 text-xs" onClick={() => setSelectedId(p.id)}>
-                              {zh ? "详情" : "Details"}
+                              {t.details}
                             </button>
                             <span className="flex-1" />
                             {canOperate && (
@@ -648,7 +650,7 @@ export default function App() {
                                 type="button"
                                 className="vt-btn vt-btn-danger h-8 px-2 text-xs"
                                 onClick={async () => {
-                                  if (!window.confirm(zh ? `确定删除 ${p.name} 及其数据？` : `Delete ${p.name} and its data?`)) return;
+                                  if (!window.confirm(t.confirmDeleteProfile(p.name))) return;
                                   await api.deleteProfile(p.id, true);
                                   await refresh();
                                 }}
@@ -670,7 +672,7 @@ export default function App() {
 
       {creating && (
         <CreateModal
-          zh={zh}
+          locale={locale}
           onClose={() => setCreating(false)}
           onCreated={refresh}
           toast={toast}

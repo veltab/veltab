@@ -24,12 +24,14 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LanguageSelect, TimezoneSelect } from "@/components/locale-select";
 import { api, type Profile } from "@/lib/api";
+import { messages, type Locale } from "@/lib/i18n";
 
 export interface ToastFn {
   (message: string, severity?: "success" | "error" | "info"): void;
 }
 
-function CopyBtn({ value, zh }: { value: string; zh: boolean }) {
+function CopyBtn({ value, locale }: { value: string; locale: Locale }) {
+  const t = messages(locale);
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -42,7 +44,7 @@ function CopyBtn({ value, zh }: { value: string; zh: boolean }) {
       }}
     >
       {copied ? <Check className="h-3.5 w-3.5 text-teal-400" /> : <Copy className="h-3.5 w-3.5" />}
-      {copied ? (zh ? "已复制" : "Copied") : (zh ? "复制" : "Copy")}
+      {copied ? t.copied : t.copy}
     </button>
   );
 }
@@ -50,18 +52,19 @@ function CopyBtn({ value, zh }: { value: string; zh: boolean }) {
 export function BrowserDetail({
   profile,
   canOperate,
-  zh,
+  locale,
   toast,
   onBack,
   onChanged,
 }: {
   profile: Profile;
   canOperate: boolean;
-  zh: boolean;
+  locale: Locale;
   toast: ToastFn;
   onBack: () => void;
   onChanged: () => Promise<void>;
 }) {
+  const t = messages(locale);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState<{ mode: "watch" | "control"; url: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -156,7 +159,7 @@ export function BrowserDetail({
       await fn();
       await onChanged();
     } catch (err) {
-      toast(err instanceof Error ? err.message : (zh ? "操作失败" : "Action failed"), "error");
+      toast(err instanceof Error ? err.message : t.actionFailed, "error");
     } finally {
       setBusy(false);
     }
@@ -167,7 +170,7 @@ export function BrowserDetail({
       const data = await api.takeoverUrl(profile.id, mode);
       setLive({ mode, url: data.url });
       if (mode === "control") {
-        toast(zh ? "已接管控制权，AI 操作暂停" : "Control acquired; automation paused", "info");
+        toast(t.controlAcquired, "info");
       }
     });
 
@@ -210,12 +213,12 @@ export function BrowserDetail({
                 }`}
               />
               {!profile.running
-                ? zh ? "已停止" : "Stopped"
+                ? t.stopped
                 : profile.controller === "human"
-                  ? zh ? `人工控制 (${profile.leaseHolder ?? ""})` : `Human (${profile.leaseHolder ?? ""})`
+                  ? t.humanHolder(profile.leaseHolder ?? "")
                   : profile.controller === "automation"
-                    ? zh ? "AI 操作中" : "AI operating"
-                    : zh ? "运行中" : "Running"}
+                    ? t.aiOperating
+                    : t.running}
             </span>
           </div>
           <p className="mt-0.5 font-mono text-xs text-[var(--vt-text-3)]">
@@ -226,11 +229,11 @@ export function BrowserDetail({
         {profile.running ? (
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="vt-btn vt-btn-outline" disabled={busy} onClick={() => openLive("watch")}>
-              <Eye className="h-4 w-4" /> {zh ? "观看" : "Watch"}
+              <Eye className="h-4 w-4" /> {t.watch}
             </button>
             {canOperate && (
               <button type="button" className="vt-btn vt-btn-primary" disabled={busy} onClick={() => openLive("control")}>
-                <Hand className="h-4 w-4" /> {zh ? "接管" : "Take over"}
+                <Hand className="h-4 w-4" /> {t.takeover}
               </button>
             )}
             {canOperate && (
@@ -245,7 +248,7 @@ export function BrowserDetail({
                   })
                 }
               >
-                <Square className="h-3.5 w-3.5" /> {zh ? "停止" : "Stop"}
+                <Square className="h-3.5 w-3.5" /> {t.stop}
               </button>
             )}
           </div>
@@ -257,7 +260,7 @@ export function BrowserDetail({
               disabled={busy}
               onClick={() => run(async () => { await api.action(profile.id, "start"); })}
             >
-              <Play className="h-4 w-4" /> {zh ? "启动" : "Start"}
+              <Play className="h-4 w-4" /> {t.start}
             </button>
           )
         )}
@@ -277,19 +280,19 @@ export function BrowserDetail({
               <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-[var(--vt-border)] bg-[var(--vt-muted)] px-3 py-1 font-mono text-xs text-[var(--vt-text-2)]">
                 <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--vt-ok)]" />
                 <span className="truncate">
-                  {profile.proxy || (zh ? "直连" : "Direct")} · {profile.timezone} · {profile.lang}
+                  {profile.proxy || t.direct} · {profile.timezone} · {profile.lang}
                 </span>
               </div>
               {profile.running && live && (
                 <div className="flex items-center gap-2">
                   <span className={`vt-pill ${live.mode === "control" ? "vt-pill-warn" : "vt-pill-running"}`}>
                     {live.mode === "control"
-                      ? zh ? `接管中${leaseClock ? ` · ${leaseClock}` : ""}` : `Controlling${leaseClock ? ` · ${leaseClock}` : ""}`
-                      : zh ? "观看中 · 只读" : "Watching · view only"}
+                      ? t.controllingBadge(leaseClock || undefined)
+                      : t.watchingReadOnly}
                   </span>
                   {live.mode === "watch" && canOperate ? (
                     <button type="button" className="vt-btn vt-btn-primary h-7 px-2.5 text-xs" disabled={busy} onClick={() => openLive("control")}>
-                      <Hand className="h-3.5 w-3.5" /> {zh ? "接管" : "Take over"}
+                      <Hand className="h-3.5 w-3.5" /> {t.takeover}
                     </button>
                   ) : live.mode === "control" ? (
                     <button
@@ -303,7 +306,7 @@ export function BrowserDetail({
                         })
                       }
                     >
-                      {zh ? "归还 AI" : "Return to AI"}
+                      {t.returnToAi}
                     </button>
                   ) : null}
                   <button
@@ -335,22 +338,16 @@ export function BrowserDetail({
             ) : (
               <div className="flex min-h-[340px] flex-col items-center justify-center gap-3 px-6 py-12 text-center">
                 <Monitor className="h-10 w-10 text-[var(--vt-text-3)]" />
-                <p className="text-sm font-medium">
-                  {zh ? "实时浏览器画面" : "Live Browser View"}
-                </p>
-                <p className="max-w-md text-xs text-[var(--vt-text-2)]">
-                  {zh
-                    ? "观看不打扰自动化。接管后自动化暂停，完成后可一键归还。"
-                    : "Watch without interrupting automation. Take over pauses AI until you release."}
-                </p>
+                <p className="text-sm font-medium">{t.liveViewTitle}</p>
+                <p className="max-w-md text-xs text-[var(--vt-text-2)]">{t.liveViewDesc}</p>
                 {profile.running ? (
                   <div className="mt-2 flex flex-wrap justify-center gap-2">
                     <button type="button" className="vt-btn vt-btn-outline" disabled={busy} onClick={() => openLive("watch")}>
-                      <Eye className="h-4 w-4" /> {zh ? "内嵌观看" : "Watch inline"}
+                      <Eye className="h-4 w-4" /> {t.watchInline}
                     </button>
                     {canOperate && (
                       <button type="button" className="vt-btn vt-btn-primary" disabled={busy} onClick={() => openLive("control")}>
-                        <Hand className="h-4 w-4" /> {zh ? "接管控制" : "Take over"}
+                        <Hand className="h-4 w-4" /> {t.takeoverControl}
                       </button>
                     )}
                   </div>
@@ -362,7 +359,7 @@ export function BrowserDetail({
                       disabled={busy}
                       onClick={() => run(async () => { await api.action(profile.id, "start"); })}
                     >
-                      <Play className="h-4 w-4" /> {zh ? "启动浏览器" : "Start browser"}
+                      <Play className="h-4 w-4" /> {t.startBrowser}
                     </button>
                   )
                 )}
@@ -375,9 +372,7 @@ export function BrowserDetail({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-[var(--vt-brand)]" />
-                <h2 className="text-sm font-semibold">
-                  {zh ? "风控自检与代理校准" : "Risk Self-check & Proxy Calibration"}
-                </h2>
+                <h2 className="text-sm font-semibold">{t.riskSelfcheckTitle}</h2>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -390,7 +385,7 @@ export function BrowserDetail({
                     })
                   }
                 >
-                  {zh ? "检测代理" : "Check proxy"}
+                  {t.checkProxy}
                 </button>
                 {canOperate && (
                   <button
@@ -401,15 +396,13 @@ export function BrowserDetail({
                       run(async () => {
                         const res = await api.calibrate(profile.id);
                         toast(
-                          res.changed
-                            ? zh ? "已按出口 IP 校准时区与语言" : "Calibrated timezone & language to exit IP"
-                            : zh ? "当前时区与语言已匹配出口 IP" : "Already aligned with exit IP",
+                          res.changed ? t.calibratedChanged : t.calibratedUnchanged,
                           "success",
                         );
                       })
                     }
                   >
-                    {zh ? "自动校准时区/语言" : "Calibrate TZ/Lang"}
+                    {t.calibrateTzLang}
                   </button>
                 )}
                 <button
@@ -423,7 +416,7 @@ export function BrowserDetail({
                     })
                   }
                 >
-                  {zh ? "指纹自检" : "Fingerprint self-check"}
+                  {t.fingerprintSelfcheck}
                 </button>
               </div>
             </div>
@@ -483,11 +476,11 @@ export function BrowserDetail({
           <div className="flex overflow-x-auto border-b border-[var(--vt-border)]">
             {(
               [
-                ["settings", zh ? "配置" : "Settings"],
-                ["snapshots", zh ? "快照" : "Snapshots"],
-                ["extensions", zh ? "扩展" : "Extensions"],
-                ["connect", zh ? "AI 连接" : "AI / MCP"],
-                ["logs", zh ? "日志" : "Logs"],
+                ["settings", t.tabSettings],
+                ["snapshots", t.tabSnapshots],
+                ["extensions", t.tabExtensions],
+                ["connect", t.tabConnect],
+                ["logs", t.tabLogs],
               ] as const
             ).map(([k, label]) => (
               <button
@@ -509,7 +502,7 @@ export function BrowserDetail({
             {tab === "settings" && (
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "代理 URI" : "Proxy URI"}</label>
+                  <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.proxyUri}</label>
                   <input
                     className="vt-input font-mono text-xs"
                     placeholder="socks5://user:pass@host:1080"
@@ -523,20 +516,20 @@ export function BrowserDetail({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "时区" : "Timezone"}</label>
-                    <TimezoneSelect value={timezone} onChange={setTimezone} zh={zh} disabled={!canOperate} />
+                    <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.timezone}</label>
+                    <TimezoneSelect value={timezone} onChange={setTimezone} locale={locale} disabled={!canOperate} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "语言" : "Language"}</label>
-                    <LanguageSelect value={lang} onChange={setLang} zh={zh} disabled={!canOperate} />
+                    <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.language}</label>
+                    <LanguageSelect value={lang} onChange={setLang} locale={locale} disabled={!canOperate} />
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "标签（逗号分隔）" : "Tags (comma-separated)"}</label>
+                  <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.tagsComma}</label>
                   <input className="vt-input text-xs" value={tags} disabled={!canOperate} onChange={(e) => setTags(e.target.value)} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "启动页 URL" : "Start URL"}</label>
+                  <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.startUrl}</label>
                   <input className="vt-input font-mono text-xs" placeholder="https://..." value={startUrl} disabled={!canOperate} onChange={(e) => setStartUrl(e.target.value)} />
                 </div>
                 {canOperate && (
@@ -555,18 +548,18 @@ export function BrowserDetail({
                         if (proxyTouched) body.proxy = proxy.trim();
                         await api.updateProfile(profile.id, body);
                         setProxyTouched(false);
-                        toast(zh ? "配置已保存" : "Settings saved", "success");
+                        toast(t.settingsSaved, "success");
                       })
                     }
                   >
-                    {zh ? "保存配置" : "Save settings"}
+                    {t.saveSettings}
                   </button>
                 )}
 
                 <div className="border-t border-[var(--vt-border)] pt-3 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-xs text-[var(--vt-text-2)]">
-                      <HardDrive className="h-3.5 w-3.5" /> {zh ? "磁盘与缓存" : "Disk & Cache"}
+                      <HardDrive className="h-3.5 w-3.5" /> {t.diskCache}
                     </span>
                     <div className="flex gap-1.5">
                       <button
@@ -575,7 +568,7 @@ export function BrowserDetail({
                         disabled={busy || !profile.running}
                         onClick={() => run(async () => { setDisk(await api.disk(profile.id)); })}
                       >
-                        {zh ? "查看" : "Check"}
+                        {t.check}
                       </button>
                       {canOperate && (
                         <button
@@ -586,11 +579,11 @@ export function BrowserDetail({
                             run(async () => {
                               await api.cleanCache(profile.id);
                               setDisk(await api.disk(profile.id));
-                              toast(zh ? "缓存已清理" : "Cache cleaned", "success");
+                              toast(t.cacheCleaned, "success");
                             })
                           }
                         >
-                          {zh ? "清缓存" : "Clean"}
+                          {t.cleanCache}
                         </button>
                       )}
                     </div>
@@ -610,7 +603,7 @@ export function BrowserDetail({
                   <div className="flex gap-2">
                     <input
                       className="vt-input text-xs"
-                      placeholder={zh ? "快照备注（可选）" : "Snapshot label (optional)"}
+                      placeholder={t.snapshotLabelPlaceholder}
                       value={snapLabel}
                       onChange={(e) => setSnapLabel(e.target.value)}
                     />
@@ -623,17 +616,17 @@ export function BrowserDetail({
                           await api.createSnapshot(profile.id, snapLabel.trim());
                           setSnapLabel("");
                           await loadSnapshots();
-                          toast(zh ? "快照已创建" : "Snapshot created", "success");
+                          toast(t.snapshotCreated, "success");
                         })
                       }
                     >
-                      <Camera className="h-3.5 w-3.5" /> {zh ? "创建" : "Create"}
+                      <Camera className="h-3.5 w-3.5" /> {t.create}
                     </button>
                   </div>
                 )}
                 {!snapshots.length ? (
                   <p className="py-6 text-center text-xs text-[var(--vt-text-3)]">
-                    {zh ? "暂无快照" : "No snapshots yet"}
+                    {t.noSnapshots}
                   </p>
                 ) : (
                   <div className="divide-y divide-[var(--vt-border)] rounded-lg border border-[var(--vt-border)]">
@@ -651,11 +644,11 @@ export function BrowserDetail({
                               type="button"
                               className="vt-btn vt-btn-outline h-7 px-2 text-xs"
                               disabled={busy}
-                              title={zh ? "恢复" : "Restore"}
+                              title={t.restore}
                               onClick={() =>
                                 run(async () => {
                                   await api.restoreSnapshot(profile.id, s.name);
-                                  toast(zh ? "已回滚快照" : "Snapshot restored", "success");
+                                  toast(t.snapshotRestored, "success");
                                 })
                               }
                             >
@@ -689,7 +682,7 @@ export function BrowserDetail({
                   <div className="space-y-2">
                     <input
                       className="vt-input font-mono text-xs"
-                      placeholder={zh ? "扩展名称（字母/数字/-/_）" : "Extension name (a-z, 0-9, -, _)"}
+                      placeholder={t.extNamePlaceholder}
                       value={extName}
                       onChange={(e) => setExtName(e.target.value)}
                     />
@@ -706,7 +699,7 @@ export function BrowserDetail({
                           await api.installExtension(profile.id, name, file);
                           setExtName("");
                           await loadExtensions();
-                          toast(zh ? "扩展已安装，重启浏览器生效" : "Extension installed (restart to load)", "success");
+                          toast(t.extInstalled, "success");
                         });
                         e.target.value = "";
                       }}
@@ -717,13 +710,13 @@ export function BrowserDetail({
                       disabled={busy}
                       onClick={() => extFileRef.current?.click()}
                     >
-                      <Upload className="h-3.5 w-3.5" /> {zh ? "上传扩展 (.zip)" : "Upload extension (.zip)"}
+                      <Upload className="h-3.5 w-3.5" /> {t.uploadExt}
                     </button>
                   </div>
                 )}
                 {!extensions.length ? (
                   <p className="py-6 text-center text-xs text-[var(--vt-text-3)]">
-                    {zh ? "未安装扩展" : "No extensions installed"}
+                    {t.noExtensions}
                   </p>
                 ) : (
                   <div className="divide-y divide-[var(--vt-border)] rounded-lg border border-[var(--vt-border)]">
@@ -759,7 +752,7 @@ export function BrowserDetail({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium">Claude Code / MCP</span>
-                    <CopyBtn value={mcpCmd} zh={zh} />
+                    <CopyBtn value={mcpCmd} locale={locale} />
                   </div>
                   <pre className="overflow-x-auto rounded-lg border border-[var(--vt-border)] bg-[var(--vt-muted)] p-2.5 font-mono text-[11px] text-[var(--vt-text-2)]">
                     {mcpCmd}
@@ -768,7 +761,7 @@ export function BrowserDetail({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium">Playwright CDP</span>
-                    <CopyBtn value={cdpSnippet} zh={zh} />
+                    <CopyBtn value={cdpSnippet} locale={locale} />
                   </div>
                   <pre className="overflow-x-auto rounded-lg border border-[var(--vt-border)] bg-[var(--vt-muted)] p-2.5 font-mono text-[11px] text-[var(--vt-text-2)]">
                     {cdpSnippet}
@@ -781,11 +774,11 @@ export function BrowserDetail({
               <div className="space-y-2">
                 <div className="flex justify-end">
                   <button type="button" className="vt-btn vt-btn-outline h-7 px-2.5 text-xs" onClick={loadLogs}>
-                    <RefreshCw className="h-3 w-3" /> {zh ? "刷新" : "Refresh"}
+                    <RefreshCw className="h-3 w-3" /> {t.refresh}
                   </button>
                 </div>
                 <pre className="max-h-96 overflow-auto rounded-lg border border-[var(--vt-border)] bg-[var(--vt-muted)] p-3 font-mono text-[11px] leading-relaxed text-[var(--vt-text-2)]">
-                  {logs || (zh ? "暂无日志" : "No logs")}
+                  {logs || t.noLogs}
                 </pre>
               </div>
             )}
