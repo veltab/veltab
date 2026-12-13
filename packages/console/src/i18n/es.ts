@@ -291,6 +291,8 @@ export const es: Messages = {
   stopAll: "Detener todo",
   startSelected: "Iniciar selección",
   stopSelected: "Detener selección",
+  deleteSelected: "Eliminar selección",
+  confirmDeleteSelected: (n) => `¿Eliminar ${n} navegadores y sus sesiones guardadas?`,
   backup: "Copia de seguridad",
   exportBackup: "Exportar copia",
   importBackup: "Importar copia",

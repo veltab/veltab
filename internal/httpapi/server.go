@@ -366,7 +366,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.handleBackup(w, r, id)
 	case r.URL.Path == "/api/restore":
 		s.handleRestore(w, r, id)
-	case r.URL.Path == "/api/profiles/batch":
+	case r.URL.Path == "/api/profiles/batch" || r.URL.Path == "/v1/profiles:batch":
 		s.handleBatch(w, r, id)
 	case (r.URL.Path == "/api/profiles" || r.URL.Path == "/v1/profiles") && r.Method == http.MethodGet:
 		var out []profile.Status
@@ -500,16 +500,53 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request, id auth.Ide
 		IDs    []string `json:"ids"`
 	}
 	readJSON(r, &body)
-	if body.Action != "start" && body.Action != "stop" {
-		writeError(w, http.StatusBadRequest, "action must be start or stop")
+	if body.Action != "start" && body.Action != "stop" && body.Action != "delete" {
+		writeError(w, http.StatusBadRequest, "action must be start, stop or delete")
+		return
+	}
+	// Batch delete must name its targets explicitly; an empty ids
+	// list never means "delete everything" (parity with Cloud).
+	if body.Action == "delete" && len(body.IDs) == 0 {
+		writeError(w, http.StatusBadRequest, "ids is required for batch delete")
 		return
 	}
 	type result struct {
+		ID    string `json:"id"`
 		Name  string `json:"name"`
 		OK    bool   `json:"ok"`
 		Error string `json:"error,omitempty"`
 	}
 	results := []result{}
+	if body.Action == "delete" {
+		// Requested order; unknown/inaccessible and still-running
+		// profiles are reported per item and do not block the rest.
+		for _, target := range body.IDs {
+			p := s.Store.ProfileByIDOrName(target)
+			if p == nil || !id.CanAccess(p.ID) {
+				results = append(results, result{
+					ID: target, Name: target, OK: false,
+					Error: "Profile was not found.",
+				})
+				continue
+			}
+			res := result{ID: p.ID, Name: p.Name}
+			if s.Profiles.Status(r.Context(), p).Running {
+				res.Error = "Stop the profile before deleting it."
+				results = append(results, res)
+				continue
+			}
+			if err := s.Profiles.Delete(r.Context(), p, true); err != nil {
+				res.Error = err.Error()
+			} else {
+				res.OK = true
+				s.Audit.Record(id.Username, "profile_delete",
+					map[string]any{"profile": p.Name})
+			}
+			results = append(results, res)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"results": results})
+		return
+	}
 	for _, p := range s.Store.Profiles() {
 		if !id.CanAccess(p.ID) {
 			continue
@@ -524,7 +561,7 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request, id auth.Ide
 		case "stop":
 			err = s.Profiles.Stop(r.Context(), p)
 		}
-		res := result{Name: p.Name, OK: err == nil}
+		res := result{ID: p.ID, Name: p.Name, OK: err == nil}
 		if err != nil {
 			res.Error = err.Error()
 		}

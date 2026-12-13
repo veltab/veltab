@@ -280,6 +280,8 @@ export const zhCN: Messages = {
   stopAll: "全部停止",
   startSelected: "启动所选",
   stopSelected: "停止所选",
+  deleteSelected: "删除所选",
+  confirmDeleteSelected: (n) => `删除所选 ${n} 个浏览器及其保存的登录状态？`,
   backup: "备份",
   exportBackup: "导出备份",
   importBackup: "导入备份",

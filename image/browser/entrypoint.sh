@@ -15,6 +15,45 @@ PROXY_SERVER="${PROXY_SERVER:-}"
 START_URL="${START_URL:-about:blank}"
 export TZ="$TIMEZONE" LANG="C.UTF-8" DISPLAY=:99
 
+# Downloads must land in /data/Downloads: that is what
+# veltab_downloads lists and what the profile volume persists.
+# Chrome's default is $HOME/Downloads (/home/chrome/Downloads,
+# ephemeral and invisible to the gateway), so point the profile
+# prefs at /data/Downloads, never prompt, and open PDFs
+# externally so they download instead of rendering in a viewer.
+# (Same fix as the Cloud browser image.)
+mkdir -p /data/Downloads /data/Default
+python3 - <<'PYEOF'
+import json, os
+path = "/data/Default/Preferences"
+try:
+    with open(path) as handle:
+        prefs = json.load(handle)
+    if not isinstance(prefs, dict):
+        prefs = {}
+except (OSError, ValueError):
+    prefs = {}
+download = prefs.setdefault("download", {})
+download["default_directory"] = "/data/Downloads"
+download["prompt_for_download"] = False
+download["directory_upgrade"] = True
+prefs.setdefault("plugins", {})["always_open_pdf_externally"] = True
+profile = prefs.setdefault("profile", {})
+profile.setdefault("default_content_setting_values", {})[
+    "automatic_downloads"
+] = 1
+tmp = path + ".tmp"
+with open(tmp, "w") as handle:
+    json.dump(prefs, handle)
+os.replace(tmp, path)
+PYEOF
+# Belt and braces: anything still resolving ~/Downloads (other
+# tools, a prefs reset) lands in the same persisted directory.
+if [ -d "$HOME/Downloads" ] && [ ! -L "$HOME/Downloads" ]; then
+  rmdir "$HOME/Downloads" 2>/dev/null || true
+fi
+ln -sfn /data/Downloads "$HOME/Downloads"
+
 rm -f /tmp/.X99-lock
 Xvfb :99 -screen 0 "$SCREEN" -nolisten tcp &
 for _ in $(seq 1 50); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.2; done
@@ -63,7 +102,11 @@ ARGS=(
 # Chromium cannot do proxy auth, so gost listens on 127.0.0.1:18080
 # unauthenticated and forwards to the upstream with credentials.
 if [ -n "$PROXY_SERVER" ]; then
-  gost -L http://127.0.0.1:18080 -F "$PROXY_SERVER" >/tmp/gost.log 2>&1 &
+  # gost logs go to the container stdout so the gateway /logs
+  # endpoint (Docker logs) includes proxy errors, like Cloud's
+  # sidecar tail of gost.log. Chromium is exec'd below, so its
+  # output is already the container log.
+  gost -L http://127.0.0.1:18080 -F "$PROXY_SERVER" &
   for _ in $(seq 1 50); do (echo > /dev/tcp/127.0.0.1/18080) 2>/dev/null && break; sleep 0.2; done
   ARGS+=(--proxy-server="http://127.0.0.1:18080")
 fi

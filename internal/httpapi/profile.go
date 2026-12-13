@@ -159,6 +159,14 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 			writeError(w, http.StatusBadRequest, "mode must be watch or control")
 			return
 		}
+		// Parity with Veltab Cloud: no takeover URL for a stopped
+		// browser (it would open a dead noVNC page).
+		if !s.Profiles.Status(ctx, p).Running {
+			writeErrorReason(w, http.StatusPreconditionFailed,
+				"FAILED_PRECONDITION", "PROFILE_NOT_RUNNING",
+				"Start the profile first.")
+			return
+		}
 		if mode == "" {
 			if s.Lease.State(p.ID).Controller == "automation" {
 				mode = "watch"

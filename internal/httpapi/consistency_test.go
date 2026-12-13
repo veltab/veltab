@@ -73,7 +73,7 @@ func TestPatchRejectsMaskedProxyAndNormalizes(t *testing.T) {
 }
 
 func TestLeaseUnknownActionAndTakeoverModeValidation(t *testing.T) {
-	_, h := newTestServer(t)
+	srv, h := newTestServer(t)
 	rec := apiRequest(t, h, http.MethodPost, "/api/profiles/p1/lease",
 		map[string]any{"action": "explode"})
 	if rec.Code != http.StatusBadRequest {
@@ -83,6 +83,15 @@ func TestLeaseUnknownActionAndTakeoverModeValidation(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("takeover invalid mode: got %d", rec.Code)
 	}
+	// Stopped browser: 412 PROFILE_NOT_RUNNING, parity with Cloud.
+	rec = apiRequest(t, h, http.MethodGet, "/api/profiles/p1/takeover-url?mode=watch", nil)
+	if rec.Code != http.StatusPreconditionFailed ||
+		!strings.Contains(rec.Body.String(), "PROFILE_NOT_RUNNING") ||
+		!strings.Contains(rec.Body.String(), "FAILED_PRECONDITION") {
+		t.Fatalf("takeover stopped: got %d %s", rec.Code, rec.Body.String())
+	}
+	fake := installFakeDocker(t, srv)
+	fake.markRunning("fp-p1")
 	rec = apiRequest(t, h, http.MethodGet, "/api/profiles/p1/takeover-url?mode=watch", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("takeover watch: got %d %s", rec.Code, rec.Body.String())
@@ -146,6 +155,62 @@ func TestBatchInvalidAction(t *testing.T) {
 		map[string]any{"action": "restart", "ids": []string{"p1"}})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("batch invalid action: got %d", rec.Code)
+	}
+	// Batch delete without ids must never mean "delete all".
+	rec = apiRequest(t, h, http.MethodPost, "/api/profiles/batch",
+		map[string]any{"action": "delete"})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("batch delete without ids: got %d", rec.Code)
+	}
+}
+
+func TestBatchDeletePerItemResults(t *testing.T) {
+	srv, h := newTestServer(t)
+	// Running profiles refuse, unknown ids report, order is kept.
+	fake := installFakeDocker(t, srv)
+	fake.markRunning("fp-p1")
+	rec := apiRequest(t, h, http.MethodPost, "/v1/profiles:batch",
+		map[string]any{"action": "delete", "ids": []string{"p1", "missing"}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("batch delete: got %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Results []struct {
+			ID    string `json:"id"`
+			Name  string `json:"name"`
+			OK    bool   `json:"ok"`
+			Error string `json:"error"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Results) != 2 || out.Results[0].OK ||
+		!strings.Contains(out.Results[0].Error, "Stop the profile") ||
+		out.Results[1].OK || out.Results[1].ID != "missing" {
+		t.Fatalf("unexpected batch delete results: %+v", out.Results)
+	}
+	if srv.Store.ProfileByIDOrName("p1") == nil {
+		t.Fatal("running profile was deleted")
+	}
+	// Once stopped it deletes; the missing id still just reports.
+	rec = apiRequest(t, h, http.MethodPost, "/api/profiles/p1/stop", map[string]any{})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("stop: got %d %s", rec.Code, rec.Body.String())
+	}
+	rec = apiRequest(t, h, http.MethodPost, "/api/profiles/batch",
+		map[string]any{"action": "delete", "ids": []string{"missing", "p1"}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("batch delete stopped: got %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Results) != 2 || out.Results[0].OK || !out.Results[1].OK {
+		t.Fatalf("unexpected batch delete results: %+v", out.Results)
+	}
+	if srv.Store.ProfileByIDOrName("p1") != nil {
+		t.Fatal("stopped profile not deleted")
 	}
 }
 

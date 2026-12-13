@@ -250,6 +250,7 @@ export default function App() {
     | { kind: "backup" }
     | { kind: "restore"; file: File }
     | { kind: "delete"; profile: Profile }
+    | { kind: "deleteBatch" }
     | null
   >(null);
   const [dialogPassword, setDialogPassword] = useState("");
@@ -407,6 +408,15 @@ export default function App() {
           toast(t.backupResult(result.restored.length, result.skipped.length), "success");
         } else {
           toast(t.backupRestored, "success");
+        }
+      } else if (dialog.kind === "deleteBatch") {
+        const res = await api.batch("delete", [...checkedIds]);
+        await refresh();
+        const failed = (res.results ?? []).filter((r) => !r.ok);
+        // Keep failures (e.g. still running) selected, drop the rest.
+        setCheckedIds(new Set(failed.map((r) => r.id)));
+        if (failed.length) {
+          toast(failed.map((r) => r.error ?? r.id).join("; "), "error");
         }
       } else {
         await api.deleteProfile(dialog.profile.id, true);
@@ -722,6 +732,9 @@ export default function App() {
                     </button>
                     <button type="button" className="vt-btn vt-btn-outline h-8 px-3 text-xs" onClick={() => void runBatch("stop")}>
                       <Square className="h-3.5 w-3.5" /> {t.stopSelected}
+                    </button>
+                    <button type="button" className="vt-btn vt-btn-outline h-8 px-3 text-xs" onClick={() => openDialog({ kind: "deleteBatch" })}>
+                      <Trash2 className="h-3.5 w-3.5" /> {t.deleteSelected}
                     </button>
                     <button type="button" className="vt-btn vt-btn-ghost h-8 px-3 text-xs" onClick={() => setCheckedIds(new Set())}>
                       {t.clearSelection}
@@ -1065,8 +1078,14 @@ export default function App() {
       )}
 
       <ConfirmDialog
-        open={dialog?.kind === "delete"}
-        title={dialog?.kind === "delete" ? t.confirmDeleteProfile(dialog.profile.name) : ""}
+        open={dialog?.kind === "delete" || dialog?.kind === "deleteBatch"}
+        title={
+          dialog?.kind === "delete"
+            ? t.confirmDeleteProfile(dialog.profile.name)
+            : dialog?.kind === "deleteBatch"
+              ? t.confirmDeleteSelected(checkedIds.size)
+              : ""
+        }
         description={t.deleteProfileBody}
         confirmLabel={dialogBusy ? t.deleting : t.delete}
         cancelLabel={t.cancel}
@@ -1075,7 +1094,7 @@ export default function App() {
         onClose={() => setDialog(null)}
       />
 
-      {dialog && dialog.kind !== "delete" && (
+      {dialog && dialog.kind !== "delete" && dialog.kind !== "deleteBatch" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
           <form onSubmit={submitDialog} className="vt-elevated w-full max-w-md space-y-4 p-6">
             <div className="flex items-center justify-between">

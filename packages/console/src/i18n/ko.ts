@@ -286,6 +286,8 @@ export const ko: Messages = {
   stopAll: "모두 중지",
   startSelected: "선택 항목 시작",
   stopSelected: "선택 항목 중지",
+  deleteSelected: "선택 항목 삭제",
+  confirmDeleteSelected: (n) => `선택한 브라우저 ${n}개와 저장된 로그인 정보를 삭제할까요?`,
   backup: "백업",
   exportBackup: "백업 내보내기",
   importBackup: "백업 가져오기",

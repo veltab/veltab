@@ -313,6 +313,10 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 		if mode != "watch" && mode != "control" {
 			return nil, fmt.Errorf("mode must be watch or control")
 		}
+		// Parity with Veltab Cloud: stopped browsers get no URL.
+		if !s.Profiles.Status(ctx, p).Running {
+			return nil, fmt.Errorf("Start the profile first.")
+		}
 		if mode == "control" {
 			if holder, ok := s.Lease.TryAcquire(p.ID, "mcp", false); !ok {
 				return nil, fmt.Errorf("human (%s) holds the control lease", holder)

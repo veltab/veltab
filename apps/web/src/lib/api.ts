@@ -96,8 +96,10 @@ export const api = {
       `/api/profiles/${id}/takeover-url?mode=${mode}`,
     ),
   logs: (id: string) => request<{ logs: string }>(`/api/profiles/${id}/logs`),
-  batch: (action: "start" | "stop", ids?: string[]) =>
-    request<{ results: { name: string; ok: boolean; error?: string }[] }>(
+  batch: (action: "start" | "stop" | "delete", ids?: string[]) =>
+    request<{
+      results: { id: string; name: string; ok: boolean; error?: string }[];
+    }>(
       "/api/profiles/batch",
       {
         method: "POST",

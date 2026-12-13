@@ -289,6 +289,8 @@ export const ja: Messages = {
   stopAll: "すべて停止",
   startSelected: "選択を起動",
   stopSelected: "選択を停止",
+  deleteSelected: "選択を削除",
+  confirmDeleteSelected: (n) => `選択した ${n} 件のブラウザと保存済みセッションを削除しますか？`,
   backup: "バックアップ",
   exportBackup: "バックアップを書き出す",
   importBackup: "バックアップを読み込む",

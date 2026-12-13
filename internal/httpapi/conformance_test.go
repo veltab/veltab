@@ -9,15 +9,19 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/veltab/veltab/internal/contract"
+	"github.com/veltab/veltab/internal/dockerapi"
 )
 
 type conformanceExpect struct {
@@ -132,7 +136,11 @@ func TestConformanceCases(t *testing.T) {
 	if err := json.Unmarshal(raw, &suite); err != nil {
 		t.Fatal(err)
 	}
-	_, handler := newTestServer(t)
+	srv, handler := newTestServer(t)
+	// Shared cases may start a profile (takeover-default-watch);
+	// serve a fake Docker daemon so lifecycle steps run without a
+	// real daemon, mirroring Cloud's mocked placement.
+	installFakeDocker(t, srv)
 	vars := map[string]string{}
 
 	do := func(method, path string, body []byte) (int, any, string) {
@@ -277,5 +285,89 @@ func TestConformanceMCPToolsList(t *testing.T) {
 		if tool.Name != contract.MCPTools[i].Name {
 			t.Errorf("tool %d = %s, contract %s", i, tool.Name, contract.MCPTools[i].Name)
 		}
+	}
+}
+
+// fakeDocker is an in-memory Docker Engine API subset (inspect,
+// create, start, stop, remove, image inspect) on a unix socket,
+// enough for profile lifecycle in tests.
+type fakeDocker struct {
+	mu      sync.Mutex
+	running map[string]bool
+}
+
+func installFakeDocker(t *testing.T, srv *Server) *fakeDocker {
+	t.Helper()
+	fake := &fakeDocker{running: map[string]bool{}}
+	sock := filepath.Join(t.TempDir(), "docker.sock")
+	listener, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(fake.serve)}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
+	client := dockerapi.New(sock)
+	srv.Docker = client
+	srv.Profiles.Docker = client
+	return fake
+}
+
+// markRunning pretends a container exists and is running.
+func (f *fakeDocker) markRunning(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.running[name] = true
+}
+
+func (f *fakeDocker) serve(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	// Strip the /v1.44 version prefix.
+	if len(parts) > 0 && strings.HasPrefix(parts[0], "v1.") {
+		parts = parts[1:]
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case len(parts) >= 2 && parts[0] == "images" && r.Method == http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{"Id": "sha256:fake"})
+	case len(parts) == 2 && parts[0] == "containers" && parts[1] == "create":
+		name := r.URL.Query().Get("name")
+		if _, ok := f.running[name]; !ok {
+			f.running[name] = false
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"Id": name})
+	case len(parts) == 3 && parts[0] == "containers" && parts[2] == "json":
+		running, ok := f.running[parts[1]]
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "no such container"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"Image": "sha256:fake",
+			"State": map[string]any{"Running": running},
+			"NetworkSettings": map[string]any{
+				"Networks": map[string]any{},
+			},
+		})
+	case len(parts) == 3 && parts[0] == "containers" && parts[2] == "start":
+		if _, ok := f.running[parts[1]]; !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "no such container"})
+			return
+		}
+		f.running[parts[1]] = true
+		w.WriteHeader(http.StatusNoContent)
+	case len(parts) == 3 && parts[0] == "containers" && parts[2] == "stop":
+		if _, ok := f.running[parts[1]]; ok {
+			f.running[parts[1]] = false
+		}
+		w.WriteHeader(http.StatusNoContent)
+	case len(parts) == 2 && parts[0] == "containers" && r.Method == http.MethodDelete:
+		delete(f.running, parts[1])
+		w.WriteHeader(http.StatusNoContent)
+	case len(parts) == 2 && parts[0] == "volumes" && r.Method == http.MethodDelete:
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "fake docker: unhandled " + r.URL.Path})
 	}
 }

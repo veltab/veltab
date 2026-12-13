@@ -291,6 +291,8 @@ export const ru: Messages = {
   stopAll: "Остановить все",
   startSelected: "Запустить выбранные",
   stopSelected: "Остановить выбранные",
+  deleteSelected: "Удалить выбранные",
+  confirmDeleteSelected: (n) => `Удалить выбранные браузеры (${n}) и их сессии?`,
   backup: "Резервная копия",
   exportBackup: "Экспорт копии",
   importBackup: "Импорт копии",

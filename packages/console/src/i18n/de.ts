@@ -293,6 +293,8 @@ export const de: Messages = {
   stopAll: "Alle stoppen",
   startSelected: "Auswahl starten",
   stopSelected: "Auswahl stoppen",
+  deleteSelected: "Auswahl löschen",
+  confirmDeleteSelected: (n) => `${n} Browser und ihre Sitzungen löschen?`,
   backup: "Sicherung",
   exportBackup: "Sicherung exportieren",
   importBackup: "Sicherung importieren",

@@ -281,6 +281,8 @@ export const zhTW: Messages = {
   stopAll: "全部停止",
   startSelected: "啟動所選",
   stopSelected: "停止所選",
+  deleteSelected: "刪除所選",
+  confirmDeleteSelected: (n) => `刪除所選 ${n} 個瀏覽器及其保存的登入狀態？`,
   backup: "備份",
   exportBackup: "匯出備份",
   importBackup: "匯入備份",

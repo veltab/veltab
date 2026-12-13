@@ -287,6 +287,8 @@ export const en: Messages = {
   stopAll: "Stop all",
   startSelected: "Start selected",
   stopSelected: "Stop selected",
+  deleteSelected: "Delete selected",
+  confirmDeleteSelected: (n) => `Delete ${n} browsers and their saved sessions?`,
   backup: "Backup",
   exportBackup: "Export backup",
   importBackup: "Import backup",

@@ -340,6 +340,8 @@ export interface Messages {
   readonly stopAll: string;
   readonly startSelected: string;
   readonly stopSelected: string;
+  readonly deleteSelected: string;
+  readonly confirmDeleteSelected: (n: number) => string;
   readonly backup: string;
   readonly exportBackup: string;
   readonly importBackup: string;

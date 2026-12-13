@@ -9,7 +9,7 @@ import (
 )
 
 func TestV1ProfilesUnifiedContract(t *testing.T) {
-	_, handler := newTestServer(t)
+	srv, handler := newTestServer(t)
 
 	// Unauthenticated /v1/profiles returns 401.
 	unauth := httptest.NewRecorder()
@@ -82,12 +82,29 @@ func TestV1ProfilesUnifiedContract(t *testing.T) {
 		t.Fatalf("POST :lease expected 200, got %d: %s", leaseRec.Code, leaseRec.Body.String())
 	}
 
-	// POST /v1/profiles/{id}:takeoverUrl delegates to takeover-url.
+	// POST /v1/profiles/{id}:takeoverUrl on a stopped profile is
+	// 412 PROFILE_NOT_RUNNING (parity with Cloud); after :start it
+	// delegates to takeover-url.
 	tkRec := reqWithKey(http.MethodPost, "/v1/profiles/"+created.Profile.ID+":takeoverUrl", map[string]any{
+		"mode": "watch",
+	})
+	if tkRec.Code != http.StatusPreconditionFailed {
+		t.Fatalf("POST :takeoverUrl stopped expected 412, got %d: %s", tkRec.Code, tkRec.Body.String())
+	}
+	installFakeDocker(t, srv)
+	startRec := reqWithKey(http.MethodPost, "/v1/profiles/"+created.Profile.ID+":start", map[string]any{})
+	if startRec.Code != http.StatusOK {
+		t.Fatalf("POST :start expected 200, got %d: %s", startRec.Code, startRec.Body.String())
+	}
+	tkRec = reqWithKey(http.MethodPost, "/v1/profiles/"+created.Profile.ID+":takeoverUrl", map[string]any{
 		"mode": "watch",
 	})
 	if tkRec.Code != http.StatusOK {
 		t.Fatalf("POST :takeoverUrl expected 200, got %d: %s", tkRec.Code, tkRec.Body.String())
+	}
+	stopRec := reqWithKey(http.MethodPost, "/v1/profiles/"+created.Profile.ID+":stop", map[string]any{})
+	if stopRec.Code != http.StatusOK {
+		t.Fatalf("POST :stop expected 200, got %d: %s", stopRec.Code, stopRec.Body.String())
 	}
 
 	// DELETE /v1/profiles/{id} deletes the profile.

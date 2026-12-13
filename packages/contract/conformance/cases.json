@@ -169,7 +169,7 @@
       ]
     },
     {
-      "description": "Takeover URL defaults to watch; bogus mode is an MCP error.",
+      "description": "Stopped browser gets no takeover URL; after start the URL defaults to watch; bogus mode is an MCP error.",
       "id": "takeover-default-watch",
       "steps": [
         {
@@ -188,6 +188,26 @@
           "kind": "http",
           "method": "POST",
           "path": "/v1/profiles"
+        },
+        {
+          "args": {
+            "id": "${takeId}"
+          },
+          "expect": {
+            "mcpError": true,
+            "textContains": "Start the profile first"
+          },
+          "kind": "mcp",
+          "tool": "veltab_takeover_url"
+        },
+        {
+          "body": {},
+          "expect": {
+            "status": 200
+          },
+          "kind": "http",
+          "method": "POST",
+          "path": "/v1/profiles/${takeId}:start"
         },
         {
           "args": {
