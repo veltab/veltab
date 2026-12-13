@@ -335,7 +335,7 @@
       },
       "cloud": {
         "status": "done",
-        "evidence": "browser-thumb"
+        "evidence": "screenshotUrl"
       }
     },
     {
