@@ -1,0 +1,407 @@
+{
+  "$comment": "Single source of truth for the Veltab API/MCP contract shared by the open-source edition (this repo) and Veltab Cloud (vendor/veltab submodule). Edit this file, then run `bun packages/contract/scripts/generate.mjs` and commit the generated TS (packages/contract/src/index.ts) and Go (internal/contract/contract.go). CI fails when generated files are stale. See docs/adr/0004-shared-contract-and-feature-matrix.md.",
+  "defaults": {
+    "idleStopMinutes": 30,
+    "leaseMinutes": 10,
+    "mcpMaxBodyBytes": 33554432,
+    "screenshotQuality": 55,
+    "seedMax": 2147483647,
+    "seedMin": 1,
+    "takeoverDefaultMode": "watch",
+    "waitForMaxTimeoutMs": 60000
+  },
+  "errorStatuses": {
+    "ABORTED": 409,
+    "ALREADY_EXISTS": 409,
+    "FAILED_PRECONDITION": 412,
+    "INTERNAL": 500,
+    "INVALID_ARGUMENT": 400,
+    "NOT_FOUND": 404,
+    "PERMISSION_DENIED": 403,
+    "RESOURCE_EXHAUSTED": 429,
+    "UNAUTHENTICATED": 401,
+    "UNAVAILABLE": 503
+  },
+  "mcpTools": [
+    {
+      "description": "List profiles with status.",
+      "name": "veltab_list_profiles",
+      "properties": {},
+      "required": []
+    },
+    {
+      "description": "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31).",
+      "name": "veltab_create_profile",
+      "properties": {
+        "lang": "string",
+        "language": "string",
+        "name": "string",
+        "proxy": "string",
+        "seed": "integer",
+        "start": "boolean",
+        "startUrl": "string",
+        "tags": "string[]",
+        "timezone": "string"
+      },
+      "required": [
+        "name"
+      ]
+    },
+    {
+      "description": "Start a profile. Optional startUrl is saved and opened.",
+      "name": "veltab_start_profile",
+      "properties": {
+        "id": "string",
+        "startUrl": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Stop a profile (login state persists).",
+      "name": "veltab_stop_profile",
+      "properties": {
+        "id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Delete a profile and its data (delete_data=false keeps the data volume on self-hosted; Cloud always deletes).",
+      "name": "veltab_delete_profile",
+      "properties": {
+        "delete_data": "boolean",
+        "id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Calibrate timezone/language to exit IP.",
+      "name": "veltab_calibrate_profile",
+      "properties": {
+        "id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Detect exit IP geo, optionally through a proxy. Cloud narrows this: arbitrary proxy probing is unsupported there, use veltab_calibrate_profile or the profile proxyCheck.",
+      "name": "veltab_geo",
+      "properties": {
+        "proxy": "string"
+      },
+      "required": []
+    },
+    {
+      "description": "Human takeover URL. mode watch (default, view-only) or control (lease).",
+      "name": "veltab_takeover_url",
+      "properties": {
+        "id": "string",
+        "mode": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "CDP endpoint for Playwright connectOverCDP.",
+      "name": "veltab_cdp_url",
+      "properties": {
+        "id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Check or release the human control lease.",
+      "name": "veltab_lease",
+      "properties": {
+        "action": "string",
+        "id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Screenshot current page (JPEG).",
+      "name": "veltab_screenshot",
+      "properties": {
+        "id": "string",
+        "tab_id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "List interactive elements with refs for click/type.",
+      "name": "veltab_snapshot",
+      "properties": {
+        "id": "string",
+        "tab_id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Click by ref, selector, or x/y.",
+      "name": "veltab_click",
+      "properties": {
+        "id": "string",
+        "ref": "integer",
+        "selector": "string",
+        "tab_id": "string",
+        "x": "number",
+        "y": "number"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Type into element by ref or selector.",
+      "name": "veltab_type",
+      "properties": {
+        "clear": "boolean",
+        "id": "string",
+        "ref": "integer",
+        "selector": "string",
+        "submit": "boolean",
+        "tab_id": "string",
+        "text": "string"
+      },
+      "required": [
+        "id",
+        "text"
+      ]
+    },
+    {
+      "description": "Scroll by dy or element into view.",
+      "name": "veltab_scroll",
+      "properties": {
+        "dy": "number",
+        "id": "string",
+        "ref": "integer",
+        "selector": "string",
+        "tab_id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Wait for text or selector (timeout_ms clamped to 60000).",
+      "name": "veltab_wait_for",
+      "properties": {
+        "id": "string",
+        "selector": "string",
+        "tab_id": "string",
+        "text": "string",
+        "timeout_ms": "integer"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "List/new/close/activate tabs.",
+      "name": "veltab_tabs",
+      "properties": {
+        "action": "string",
+        "id": "string",
+        "tab_id": "string",
+        "url": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "List downloads or fetch one as base64.",
+      "name": "veltab_downloads",
+      "properties": {
+        "filename": "string",
+        "id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Upload base64 file into a file input.",
+      "name": "veltab_upload",
+      "properties": {
+        "content_base64": "string",
+        "filename": "string",
+        "id": "string",
+        "ref": "integer",
+        "selector": "string",
+        "tab_id": "string"
+      },
+      "required": [
+        "id",
+        "filename",
+        "content_base64"
+      ]
+    },
+    {
+      "description": "Navigate current tab and wait for load.",
+      "name": "veltab_navigate",
+      "properties": {
+        "id": "string",
+        "tab_id": "string",
+        "url": "string"
+      },
+      "required": [
+        "id",
+        "url"
+      ]
+    },
+    {
+      "description": "Evaluate JavaScript in current page.",
+      "name": "veltab_evaluate",
+      "properties": {
+        "expression": "string",
+        "id": "string",
+        "tab_id": "string"
+      },
+      "required": [
+        "id",
+        "expression"
+      ]
+    },
+    {
+      "description": "Visible page text, truncated.",
+      "name": "veltab_page_text",
+      "properties": {
+        "id": "string",
+        "max_chars": "integer",
+        "tab_id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    }
+  ],
+  "profileFields": [
+    {
+      "canonical": "id",
+      "cloud": "id",
+      "oss": "id",
+      "type": "string"
+    },
+    {
+      "canonical": "name",
+      "cloud": "displayName",
+      "oss": "name",
+      "type": "string"
+    },
+    {
+      "canonical": "seed",
+      "cloud": "fingerprintSeed",
+      "oss": "seed",
+      "type": "integer"
+    },
+    {
+      "canonical": "timezone",
+      "cloud": "timezone",
+      "oss": "timezone",
+      "type": "string"
+    },
+    {
+      "canonical": "language",
+      "cloud": "language",
+      "oss": "lang",
+      "type": "string"
+    },
+    {
+      "canonical": "proxy",
+      "cloud": "proxyUri",
+      "note": "Masked on read in both editions; credentials never leave the server.",
+      "oss": "proxy",
+      "type": "string?"
+    },
+    {
+      "canonical": "tags",
+      "cloud": "tags",
+      "oss": "tags",
+      "type": "string[]"
+    },
+    {
+      "canonical": "startUrl",
+      "cloud": "startUrl",
+      "oss": "startUrl",
+      "type": "string?"
+    },
+    {
+      "canonical": "extensions",
+      "cloud": "extensions",
+      "oss": "extensions",
+      "type": "string[]"
+    },
+    {
+      "canonical": "createdAt",
+      "cloud": "createTime",
+      "oss": "createdAt",
+      "type": "string"
+    },
+    {
+      "canonical": "running",
+      "cloud": "state",
+      "note": "Cloud folds running into state (running/stopped/...); open source exposes running + controller.",
+      "oss": "running",
+      "type": "boolean"
+    },
+    {
+      "canonical": "controller",
+      "cloud": "controller",
+      "note": "idle | automation | human",
+      "oss": "controller",
+      "type": "string"
+    },
+    {
+      "canonical": "leaseHolder",
+      "cloud": "leaseHolder",
+      "oss": "leaseHolder",
+      "type": "string?"
+    },
+    {
+      "canonical": "leaseExpiresAt",
+      "cloud": "leaseExpiresAt",
+      "note": "Unix milliseconds.",
+      "oss": "leaseExpiresAt",
+      "type": "integer?"
+    },
+    {
+      "canonical": "idleStopMinutes",
+      "cloud": "idleStopMinutes",
+      "note": "Per-profile in Cloud; a global IDLE_STOP_MINUTES setting (default 30) in open source.",
+      "oss": null,
+      "type": "integer"
+    },
+    {
+      "canonical": "backend",
+      "cloud": "backend",
+      "note": "Cloud only: containers | docker-node. Open source is always local Docker.",
+      "oss": null,
+      "type": "string"
+    }
+  ],
+  "semantics": {
+    "createStart": "Creating a profile does not start it unless start=true (REST /v1 and MCP in both editions). The open-source legacy /api/profiles route keeps its historical auto-start default.",
+    "errorShape": "Errors use the AIP-193 google.rpc.Status JSON shape: {error:{code,message,status,details?}} where code is the HTTP status and status is the canonical google.rpc code name. Machine-readable reasons ride in details[0] as google.rpc.ErrorInfo.",
+    "lease": "Watch mode is a view-only stream that never disturbs automation. Control mode holds a human lease for leaseMinutes (heartbeat extends it); while a human lease is held, automation page operations and CDP are refused and the error names the lease holder class, never a private holder id in Cloud responses. Releasing requires the holder or an explicit force flag from an authorized caller.",
+    "profileName": "Profile names are unique per account (Cloud) / per instance (open source). Creating, renaming, or cloning to an existing name fails with 409 ALREADY_EXISTS and reason PROFILE_NAME_EXISTS.",
+    "seed": "Fingerprint seeds are integers in [seedMin, seedMax]. An absent seed on create means 'assign a random seed in range'; an explicit seed outside the range (including 0) is INVALID_ARGUMENT on create, update, clone, and MCP.",
+    "takeover": "A takeover URL defaults to mode=watch (view-only). mode=control acquires the human lease. Tokens are short-lived (leaseMinutes) and scoped to one profile and mode."
+  },
+  "version": 1
+}

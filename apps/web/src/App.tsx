@@ -25,11 +25,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AuditView } from "@/components/admin-views";
 import { BrandMark } from "@/components/brand";
 import { BrowserDetail, type ToastFn } from "@/components/browser-detail";
-import { LanguageSelect, LocaleSwitcher, TimezoneSelect } from "@/components/locale-select";
+import { ConfirmDialog } from "@veltab/console/confirm-dialog";
+import { LanguageSelect, LocaleSwitcher, TimezoneSelect } from "@veltab/console/locale-select";
+import { Toast, useToast } from "@veltab/console/toast";
 import { api, ApiError, type Profile, type User } from "@/lib/api";
 import { isLocale, LOCALE_OPTIONS, messages, resolveLocale, type Locale } from "@veltab/console/i18n";
 
-type ToastState = { message: string; severity: "success" | "error" | "info" } | null;
 
 function LoginScreen({
   locale,
@@ -243,7 +244,7 @@ export default function App() {
   const [dialogPassword, setDialogPassword] = useState("");
   const [dialogOverwrite, setDialogOverwrite] = useState(false);
   const [dialogBusy, setDialogBusy] = useState(false);
-  const [toastState, setToastState] = useState<ToastState>(null);
+  const { toast, toastState, dismissToast } = useToast();
   const [thumbTick, setThumbTick] = useState(0);
   const restoreRef = useRef<HTMLInputElement>(null);
 
@@ -293,16 +294,6 @@ export default function App() {
     document.documentElement.lang = locale;
     localStorage.setItem("veltab-locale", locale);
   }, [locale]);
-
-  const toast: ToastFn = useCallback((message, severity = "success") => {
-    setToastState({ message, severity });
-  }, []);
-
-  useEffect(() => {
-    if (!toastState) return;
-    const t = setTimeout(() => setToastState(null), 4000);
-    return () => clearTimeout(t);
-  }, [toastState]);
 
   const loadMe = useCallback(async () => {
     try {
@@ -379,8 +370,8 @@ export default function App() {
     setDialog(next);
   };
 
-  const submitDialog = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitDialog = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!dialog) return;
     setDialogBusy(true);
     try {
@@ -1057,27 +1048,28 @@ export default function App() {
         />
       )}
 
-      {dialog && (
+      <ConfirmDialog
+        open={dialog?.kind === "delete"}
+        title={dialog?.kind === "delete" ? t.confirmDeleteProfile(dialog.profile.name) : ""}
+        confirmLabel={t.delete}
+        cancelLabel={t.cancel}
+        busy={dialogBusy}
+        onConfirm={() => void submitDialog()}
+        onClose={() => setDialog(null)}
+      />
+
+      {dialog && dialog.kind !== "delete" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
           <form onSubmit={submitDialog} className="vt-elevated w-full max-w-md space-y-4 p-6">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">
-                {dialog.kind === "backup"
-                  ? t.exportBackup
-                  : dialog.kind === "restore"
-                    ? t.importBackup
-                    : t.delete}
+                {dialog.kind === "backup" ? t.exportBackup : t.importBackup}
               </h2>
               <button type="button" className="vt-btn vt-btn-ghost h-8 w-8 p-0" onClick={() => setDialog(null)}>
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {dialog.kind === "delete" ? (
-              <p className="text-sm text-[var(--vt-text-secondary)]">
-                {t.confirmDeleteProfile(dialog.profile.name)}
-              </p>
-            ) : (
-              <div className="space-y-3">
+            <div className="space-y-3">
                 {dialog.kind === "restore" && (
                   <p className="truncate font-mono text-xs text-[var(--vt-text-secondary)]">
                     {dialog.file.name}
@@ -1112,46 +1104,24 @@ export default function App() {
                     </span>
                   </label>
                 )}
-              </div>
-            )}
+            </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" className="vt-btn vt-btn-outline" onClick={() => setDialog(null)}>
                 {t.cancel}
               </button>
               <button
                 type="submit"
-                className={`vt-btn ${dialog.kind === "delete" ? "vt-btn-danger" : "vt-btn-primary"}`}
+                className="vt-btn vt-btn-primary"
                 disabled={dialogBusy}
               >
-                {dialog.kind === "backup"
-                  ? t.exportBackup
-                  : dialog.kind === "restore"
-                    ? t.importBackup
-                    : t.delete}
+                {dialog.kind === "backup" ? t.exportBackup : t.importBackup}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {toastState && (
-        <div className="fixed right-4 bottom-4 z-50">
-          <div
-            className={`vt-elevated flex items-center gap-2 px-4 py-2.5 text-xs font-medium shadow-lg ${
-              toastState.severity === "error"
-                ? "border-[var(--vt-status-danger)]/50 text-[var(--vt-status-danger)]"
-                : toastState.severity === "info"
-                  ? "border-[var(--vt-brand)]/50 text-[var(--vt-text-primary)]"
-                  : "border-[var(--vt-status-ok)]/50 text-[var(--vt-status-ok)]"
-            }`}
-          >
-            <span>{toastState.message}</span>
-            <button type="button" onClick={() => setToastState(null)}>
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
+      <Toast state={toastState} onDismiss={dismissToast} />
     </div>
   );
 }

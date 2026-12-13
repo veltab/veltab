@@ -11,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"github.com/veltab/veltab/internal/contract"
 )
 
 // Page is one browser tab target.
@@ -230,7 +231,7 @@ func (s *Session) Screenshot(ctx context.Context) ([]byte, error) {
 		Data string `json:"data"`
 	}
 	err := s.Call(ctx, "Page.captureScreenshot", map[string]any{
-		"format": "jpeg", "quality": 55,
+		"format": "jpeg", "quality": contract.ScreenshotQuality,
 	}, &result)
 	if err != nil {
 		return nil, err

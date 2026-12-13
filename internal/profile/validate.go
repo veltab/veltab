@@ -12,13 +12,16 @@ import (
 	// Embed the IANA database so timezone validation works even
 	// when the host has no tzdata installed.
 	_ "time/tzdata"
+
+	"github.com/veltab/veltab/internal/contract"
 )
 
-// Seed bounds: fingerprint seeds are positive 31-bit integers.
-// Zero means "assign a random seed" at creation time.
+// Seed bounds come from the shared contract
+// (packages/contract/contract.json). An absent seed at creation
+// means "assign a random seed"; an explicit seed must be in range.
 const (
-	MinSeed = 1
-	MaxSeed = 1<<31 - 1
+	MinSeed = contract.SeedMin
+	MaxSeed = contract.SeedMax
 )
 
 // ValidateSeed reports whether seed is a usable fingerprint seed.

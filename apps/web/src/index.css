@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@veltab/console/shell.css";
+@import "@veltab/console/components.css";
 
 /* Stitch v2 Veiled Tab Design System — unified with veltab-cloud */
 :root,

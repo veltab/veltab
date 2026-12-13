@@ -20,6 +20,7 @@ import (
 	"github.com/veltab/veltab/internal/auth"
 	"github.com/veltab/veltab/internal/cdp"
 	"github.com/veltab/veltab/internal/config"
+	"github.com/veltab/veltab/internal/contract"
 	"github.com/veltab/veltab/internal/dockerapi"
 	"github.com/veltab/veltab/internal/geo"
 	"github.com/veltab/veltab/internal/lease"
@@ -70,8 +71,35 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+// writeError emits the AIP-193 google.rpc.Status shape shared with
+// Veltab Cloud: {error:{code,message,status}} (see contract.json).
 func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]any{"error": message})
+	writeErrorReason(w, status, "", "", message)
+}
+
+// writeErrorReason additionally sets the canonical status name and a
+// machine-readable ErrorInfo reason (e.g. PROFILE_NAME_EXISTS).
+func writeErrorReason(w http.ResponseWriter, status int, aipStatus, reason, message string) {
+	if aipStatus == "" {
+		aipStatus = contract.HTTPErrorStatus[status]
+	}
+	if aipStatus == "" {
+		aipStatus = "INTERNAL"
+	}
+	body := map[string]any{
+		"code":    status,
+		"message": message,
+		"status":  aipStatus,
+	}
+	if reason != "" {
+		body["details"] = []map[string]any{{
+			"@type":    "type.googleapis.com/google.rpc.ErrorInfo",
+			"reason":   reason,
+			"domain":   "veltab.app",
+			"metadata": map[string]string{},
+		}}
+	}
+	writeJSON(w, status, map[string]any{"error": body})
 }
 
 func readJSON(r *http.Request, out any) {
@@ -525,7 +553,7 @@ func parseSeedJSON(raw json.RawMessage) (int64, error) {
 		return 0, fmt.Errorf("seed must be an integer in [1, %d)", int64(profile.MaxSeed)+1)
 	}
 	seed := int64(value)
-	if err := profile.ValidateSeed(seed, true); err != nil {
+	if err := profile.ValidateSeed(seed, false); err != nil {
 		return 0, err
 	}
 	return seed, nil
@@ -597,6 +625,11 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 		Seed: seed, Start: start,
 	})
 	if err != nil {
+		if strings.Contains(err.Error(), "already exists") {
+			writeErrorReason(w, http.StatusConflict, "ALREADY_EXISTS",
+				"PROFILE_NAME_EXISTS", err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

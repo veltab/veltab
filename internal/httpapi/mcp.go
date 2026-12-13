@@ -12,66 +12,14 @@ import (
 	"time"
 
 	"github.com/veltab/veltab/internal/cdp"
+	"github.com/veltab/veltab/internal/contract"
 	"github.com/veltab/veltab/internal/profile"
 	"github.com/veltab/veltab/internal/store"
 )
 
-type mcpTool struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	InputSchema map[string]any `json:"inputSchema"`
-}
-
-func schema(required []string, properties map[string]any) map[string]any {
-	out := map[string]any{"type": "object", "properties": properties}
-	if len(required) > 0 {
-		out["required"] = required
-	}
-	return out
-}
-
-func strProp() map[string]any  { return map[string]any{"type": "string"} }
-func intProp() map[string]any  { return map[string]any{"type": "integer"} }
-func boolProp() map[string]any { return map[string]any{"type": "boolean"} }
-
-var mcpTools = []mcpTool{
-	{"veltab_list_profiles", "List profiles with status.", schema(nil, map[string]any{})},
-	{"veltab_create_profile", "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31).",
-		schema([]string{"name"}, map[string]any{"name": strProp(), "timezone": strProp(), "lang": strProp(), "language": strProp(), "proxy": strProp(), "seed": intProp(), "start": boolProp(), "startUrl": strProp(), "tags": map[string]any{"type": "array", "items": strProp()}})},
-	{"veltab_start_profile", "Start a profile.", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"veltab_stop_profile", "Stop a profile (login state persists).", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"veltab_delete_profile", "Delete a profile and its data (delete_data=false keeps the data volume).", schema([]string{"id"}, map[string]any{"id": strProp(), "delete_data": boolProp()})},
-	{"veltab_calibrate_profile", "Calibrate timezone/language to exit IP.", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"veltab_geo", "Detect exit IP geo, optionally through a proxy.", schema(nil, map[string]any{"proxy": strProp()})},
-	{"veltab_takeover_url", "Human takeover URL path. mode watch (default, view-only) or control (lease).",
-		schema([]string{"id"}, map[string]any{"id": strProp(), "mode": strProp()})},
-	{"veltab_cdp_url", "CDP endpoint path for Playwright connectOverCDP.", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"veltab_lease", "Check or release the human control lease.",
-		schema([]string{"id"}, map[string]any{"id": strProp(), "action": strProp()})},
-	{"veltab_screenshot", "Screenshot current page (JPEG).", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"veltab_snapshot", "List interactive elements with refs for click/type.",
-		schema([]string{"id"}, map[string]any{"id": strProp(), "tab_id": strProp()})},
-	{"veltab_click", "Click by ref, selector, or x/y.",
-		schema([]string{"id"}, map[string]any{"id": strProp(), "ref": intProp(), "selector": strProp(), "x": map[string]any{"type": "number"}, "y": map[string]any{"type": "number"}, "tab_id": strProp()})},
-	{"veltab_type", "Type into element by ref or selector.",
-		schema([]string{"id", "text"}, map[string]any{"id": strProp(), "ref": intProp(), "selector": strProp(), "text": strProp(), "submit": boolProp(), "clear": boolProp(), "tab_id": strProp()})},
-	{"veltab_scroll", "Scroll by dy or element into view.",
-		schema([]string{"id"}, map[string]any{"id": strProp(), "dy": map[string]any{"type": "number"}, "ref": intProp(), "selector": strProp(), "tab_id": strProp()})},
-	{"veltab_wait_for", "Wait for text or selector (timeout_ms clamped to 60000).",
-		schema([]string{"id"}, map[string]any{"id": strProp(), "text": strProp(), "selector": strProp(), "timeout_ms": intProp(), "tab_id": strProp()})},
-	{"veltab_tabs", "List/new/close/activate tabs.",
-		schema([]string{"id"}, map[string]any{"id": strProp(), "action": strProp(), "url": strProp(), "tab_id": strProp()})},
-	{"veltab_downloads", "List downloads or fetch one as base64.",
-		schema([]string{"id"}, map[string]any{"id": strProp(), "filename": strProp()})},
-	{"veltab_upload", "Upload base64 file into a file input.",
-		schema([]string{"id", "filename", "content_base64"}, map[string]any{"id": strProp(), "filename": strProp(), "content_base64": strProp(), "selector": strProp(), "ref": intProp(), "tab_id": strProp()})},
-	{"veltab_navigate", "Navigate current tab and wait for load.",
-		schema([]string{"id", "url"}, map[string]any{"id": strProp(), "url": strProp(), "tab_id": strProp()})},
-	{"veltab_evaluate", "Evaluate JavaScript in current page.",
-		schema([]string{"id", "expression"}, map[string]any{"id": strProp(), "expression": strProp(), "tab_id": strProp()})},
-	{"veltab_page_text", "Visible page text, truncated.",
-		schema([]string{"id"}, map[string]any{"id": strProp(), "max_chars": intProp(), "tab_id": strProp()})},
-}
+// The MCP tool table comes from the shared contract
+// (packages/contract/contract.json -> internal/contract), identical
+// to Veltab Cloud's tools/list.
 
 func textResult(value any) map[string]any {
 	text, ok := value.(string)
@@ -86,7 +34,7 @@ func textResult(value any) map[string]any {
 // enough for base64 file uploads (veltab_upload) while still
 // capping memory; exceeding it is an explicit error, never a
 // silent truncation.
-const maxMCPBodyBytes = 32 << 20
+const maxMCPBodyBytes = contract.MCPMaxBodyBytes
 
 func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -132,7 +80,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	case "ping":
 		reply(map[string]any{})
 	case "tools/list":
-		reply(map[string]any{"tools": mcpTools})
+		reply(map[string]any{"tools": contract.MCPTools})
 	case "tools/call":
 		args := body.Params.Arguments
 		if args == nil {
@@ -267,7 +215,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 				return nil, fmt.Errorf("seed must be an integer in [1, %d)", int64(profile.MaxSeed)+1)
 			}
 			seed = int64(v)
-			if err := profile.ValidateSeed(seed, true); err != nil {
+			if err := profile.ValidateSeed(seed, false); err != nil {
 				return nil, err
 			}
 		}
@@ -312,6 +260,20 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 
 	switch name {
 	case "veltab_start_profile":
+		if startURL := argString(args, "startUrl"); startURL != "" {
+			validated, err := profile.ValidateStartURL(startURL)
+			if err != nil {
+				return nil, err
+			}
+			updated, err := s.Store.UpdateProfile(p.ID, func(cur *store.Profile) error {
+				cur.StartURL = validated
+				return nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			p = updated
+		}
 		if err := s.Profiles.Start(ctx, p); err != nil {
 			return nil, err
 		}

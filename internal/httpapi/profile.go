@@ -96,6 +96,11 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 		}
 		clone, err := s.Profiles.Clone(ctx, p, name)
 		if err != nil {
+			if strings.Contains(err.Error(), "already exists") {
+				writeErrorReason(w, http.StatusConflict, "ALREADY_EXISTS",
+					"PROFILE_NAME_EXISTS", err.Error())
+				return
+			}
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
@@ -283,7 +288,7 @@ func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *s
 			return
 		}
 		if existing := s.Store.ProfileByIDOrName(validated); existing != nil && existing.ID != p.ID {
-			writeError(w, http.StatusConflict, "profile name already exists")
+			writeErrorReason(w, http.StatusConflict, "ALREADY_EXISTS", "PROFILE_NAME_EXISTS", "profile name already exists")
 			return
 		}
 		name = &validated

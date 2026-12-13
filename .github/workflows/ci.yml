@@ -4,6 +4,16 @@ on:
     branches: [main]
   pull_request:
 jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - uses: oven-sh/setup-bun@v2
+      - name: Contract, feature matrix, i18n alignment
+        run: bun packages/contract/scripts/check.mjs
   go:
     runs-on: ubuntu-latest
     steps:

@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LanguageSelect, TimezoneSelect } from "@/components/locale-select";
+import { LanguageSelect, TimezoneSelect } from "@veltab/console/locale-select";
 import { api, type Profile } from "@/lib/api";
 import { messages, type Locale } from "@veltab/console/i18n";
 

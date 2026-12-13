@@ -7,9 +7,14 @@
     "./i18n": "./src/i18n/index.ts",
     "./locale-options": "./src/locale-options.ts",
     "./logo.svg": "./assets/logo.svg",
-    "./shell.css": "./src/shell.css"
+    "./shell.css": "./src/shell.css",
+    "./locale-select": "./src/locale-select.tsx",
+    "./confirm-dialog": "./src/confirm-dialog.tsx",
+    "./toast": "./src/toast.tsx",
+    "./components.css": "./src/components.css"
   },
   "peerDependencies": {
-    "react": "^19.0.0"
+    "react": "^19.0.0",
+    "lucide-react": "^0.562.0"
   }
 }

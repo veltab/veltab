@@ -1,0 +1,522 @@
+{
+  "version": 1,
+  "$comment": "Feature matrix: every user-facing feature registered for both editions. status: done | na (reason required) | planned (note required). evidence strings must appear in that edition's code when status=done; packages/contract/scripts/check.mjs enforces this plus MCP tool and i18n alignment. New features: register here + contract.json first, then implement in both editions (docs/adr/0004).",
+  "features": [
+    {
+      "id": "profiles-crud",
+      "name": "Profile create/list/get/update/delete",
+      "oss": {
+        "status": "done",
+        "evidence": "/api/profiles"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/profiles"
+      }
+    },
+    {
+      "id": "profile-name-uniqueness",
+      "name": "Profile name uniqueness (409 ALREADY_EXISTS)",
+      "oss": {
+        "status": "done",
+        "evidence": "profile name already exists"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "PROFILE_NAME_EXISTS"
+      }
+    },
+    {
+      "id": "seed-validation",
+      "name": "Seed range [1,2^31) validation",
+      "oss": {
+        "status": "done",
+        "evidence": "ValidateSeed"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "fingerprintSeed"
+      }
+    },
+    {
+      "id": "profile-start-stop",
+      "name": "Start/stop profile",
+      "oss": {
+        "status": "done",
+        "evidence": "\"start\""
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/profiles/:action"
+      }
+    },
+    {
+      "id": "profile-clone",
+      "name": "Clone profile",
+      "oss": {
+        "status": "done",
+        "evidence": "\"clone\""
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": ":clone"
+      }
+    },
+    {
+      "id": "profile-batch",
+      "name": "Batch start/stop/delete",
+      "oss": {
+        "status": "done",
+        "evidence": "/api/profiles/batch"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/profiles:batch"
+      }
+    },
+    {
+      "id": "geo-calibrate",
+      "name": "Geo calibrate timezone/language",
+      "oss": {
+        "status": "done",
+        "evidence": "\"calibrate\""
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": ":calibrate"
+      }
+    },
+    {
+      "id": "geo-detect",
+      "name": "Exit IP geo detection",
+      "oss": {
+        "status": "done",
+        "evidence": "/api/geo"
+      },
+      "cloud": {
+        "status": "na",
+        "reason": "arbitrary proxy probing unsupported in Cloud; proxyCheck on saved profile instead"
+      }
+    },
+    {
+      "id": "proxy-check",
+      "name": "Proxy check",
+      "oss": {
+        "status": "done",
+        "evidence": "proxy-check"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "proxyCheck"
+      }
+    },
+    {
+      "id": "takeover-watch",
+      "name": "Takeover watch (view-only, default)",
+      "oss": {
+        "status": "done",
+        "evidence": "takeover-url"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "takeoverUrl"
+      }
+    },
+    {
+      "id": "takeover-control-lease",
+      "name": "Takeover control lease (10 min)",
+      "oss": {
+        "status": "done",
+        "evidence": "\"lease\""
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": ":lease"
+      }
+    },
+    {
+      "id": "lease-force-release",
+      "name": "Lease force takeover / release rules",
+      "oss": {
+        "status": "done",
+        "evidence": "force"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "LEASE_HELD"
+      }
+    },
+    {
+      "id": "cdp-endpoint",
+      "name": "CDP endpoint for Playwright",
+      "oss": {
+        "status": "done",
+        "evidence": "\"cdp\""
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "cdp"
+      }
+    },
+    {
+      "id": "mcp-tools",
+      "name": "MCP 22 tools",
+      "oss": {
+        "status": "done",
+        "evidence": "veltab_list_profiles"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "veltab_list_profiles"
+      }
+    },
+    {
+      "id": "page-ops",
+      "name": "Page ops snapshot/click/type/scroll/wait/tabs/navigate/evaluate/page_text",
+      "oss": {
+        "status": "done",
+        "evidence": "veltab_snapshot"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "veltab_snapshot"
+      }
+    },
+    {
+      "id": "downloads-upload",
+      "name": "Downloads list/fetch + upload",
+      "oss": {
+        "status": "done",
+        "evidence": "veltab_downloads"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "veltab_downloads"
+      }
+    },
+    {
+      "id": "screenshot",
+      "name": "Screenshot (JPEG q55)",
+      "oss": {
+        "status": "done",
+        "evidence": "\"screenshot\""
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "screenshot"
+      }
+    },
+    {
+      "id": "extensions",
+      "name": "Extensions install/list/remove",
+      "oss": {
+        "status": "done",
+        "evidence": "\"extensions\""
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "extensions"
+      }
+    },
+    {
+      "id": "backup-export-import",
+      "name": "Backup export/import with manifest",
+      "oss": {
+        "status": "done",
+        "evidence": "/api/backup"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/backup:export"
+      }
+    },
+    {
+      "id": "snapshots",
+      "name": "Profile snapshots + restore",
+      "oss": {
+        "status": "done",
+        "evidence": "\"snapshots\""
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "snapshots"
+      }
+    },
+    {
+      "id": "scheduled-snapshots",
+      "name": "Scheduled snapshots (autoSnapshotHours)",
+      "oss": {
+        "status": "na",
+        "reason": "no scheduler in single-binary edition; use external cron + API"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "autoSnapshotHours"
+      }
+    },
+    {
+      "id": "audit-log",
+      "name": "Audit log",
+      "oss": {
+        "status": "done",
+        "evidence": "/api/audit"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/audit"
+      }
+    },
+    {
+      "id": "api-keys",
+      "name": "API keys",
+      "oss": {
+        "status": "na",
+        "reason": "single ADMIN_PASSWORD/API_KEY env in self-hosted"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/apiKeys"
+      }
+    },
+    {
+      "id": "notify-webhook",
+      "name": "Notify webhook",
+      "oss": {
+        "status": "done",
+        "evidence": "NotifyWebhook"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "notifyTest"
+      }
+    },
+    {
+      "id": "health-selfcheck",
+      "name": "Engine health / selfcheck + restart",
+      "oss": {
+        "status": "done",
+        "evidence": "selfcheck"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/admin/engine"
+      }
+    },
+    {
+      "id": "clean-cache",
+      "name": "Clean cache",
+      "oss": {
+        "status": "done",
+        "evidence": "clean-cache"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "cleanCache"
+      }
+    },
+    {
+      "id": "logs-disk",
+      "name": "Profile logs + disk usage",
+      "oss": {
+        "status": "done",
+        "evidence": "\"disk\""
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "disk"
+      }
+    },
+    {
+      "id": "thumbnails",
+      "name": "Profile thumbnails",
+      "oss": {
+        "status": "done",
+        "evidence": "screenshot"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "thumbnail"
+      }
+    },
+    {
+      "id": "idle-stop-config",
+      "name": "Idle auto-stop (default 30 min)",
+      "oss": {
+        "status": "done",
+        "evidence": "IDLE_STOP_MINUTES"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "DEFAULT_IDLE_STOP_MINUTES"
+      }
+    },
+    {
+      "id": "auth-email-password",
+      "name": "Email/password auth",
+      "oss": {
+        "status": "na",
+        "reason": "single admin password (ADMIN_PASSWORD); no user accounts"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "better-auth"
+      }
+    },
+    {
+      "id": "auth-oauth",
+      "name": "Google/GitHub OAuth",
+      "oss": {
+        "status": "na",
+        "reason": "single admin password in self-hosted"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "callback/google"
+      }
+    },
+    {
+      "id": "auth-email-otp-activation",
+      "name": "Email OTP + activation + password reset",
+      "oss": {
+        "status": "na",
+        "reason": "no mailer in self-hosted"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "activation"
+      }
+    },
+    {
+      "id": "multi-account",
+      "name": "Multiple user accounts",
+      "oss": {
+        "status": "na",
+        "reason": "single-admin edition by design"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "userId"
+      }
+    },
+    {
+      "id": "platform-admin",
+      "name": "Platform admin console",
+      "oss": {
+        "status": "na",
+        "reason": "the single admin is the operator"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/admin/summary"
+      }
+    },
+    {
+      "id": "billing-plans",
+      "name": "Billing plans / Stripe checkout + portal",
+      "oss": {
+        "status": "na",
+        "reason": "self-hosted is free (AGPL); commercial license offline"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/billing:checkout"
+      }
+    },
+    {
+      "id": "metering",
+      "name": "Usage metering + quotas",
+      "oss": {
+        "status": "na",
+        "reason": "unmetered on own hardware"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/usage"
+      }
+    },
+    {
+      "id": "byo-nodes",
+      "name": "BYO / self-hosted nodes",
+      "oss": {
+        "status": "na",
+        "reason": "this edition IS the node agent"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/nodes:register"
+      }
+    },
+    {
+      "id": "containers-backend",
+      "name": "Cloudflare Containers backend",
+      "oss": {
+        "status": "na",
+        "reason": "local Docker only"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "cloudflare-containers"
+      }
+    },
+    {
+      "id": "local-docker",
+      "name": "Local Docker profile containers",
+      "oss": {
+        "status": "done",
+        "evidence": "dockerapi"
+      },
+      "cloud": {
+        "status": "na",
+        "reason": "Cloud runs Containers or BYO nodes, never local Docker"
+      }
+    },
+    {
+      "id": "i18n",
+      "name": "Console i18n (shared @veltab/console)",
+      "oss": {
+        "status": "done",
+        "evidence": "@veltab/console/i18n"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "@veltab/console/i18n"
+      }
+    },
+    {
+      "id": "dark-light-theme",
+      "name": "Dark/light theme",
+      "oss": {
+        "status": "done",
+        "evidence": "dark"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "dark"
+      }
+    },
+    {
+      "id": "error-shape-aip193",
+      "name": "AIP-193 error shape",
+      "oss": {
+        "status": "done",
+        "evidence": "INVALID_ARGUMENT"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "contract-conformance",
+      "name": "Shared contract + conformance suite",
+      "oss": {
+        "status": "done",
+        "evidence": "packages/contract"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "@veltab/contract"
+      }
+    }
+  ]
+}

@@ -9,6 +9,8 @@ package lease
 import (
 	"sync"
 	"time"
+
+	"github.com/veltab/veltab/internal/contract"
 )
 
 // Controller describes who currently drives a profile.
@@ -78,7 +80,7 @@ func (m *Manager) TryAcquire(id, holder string, force bool) (string, bool) {
 		return current, false
 	}
 	e.holder = holder
-	e.expiresAt = now.Add(10 * time.Minute)
+	e.expiresAt = now.Add(contract.LeaseMinutes * time.Minute)
 	e.lastActivity = now
 	cb := m.OnHumanAcquire
 	m.mu.Unlock()
@@ -94,7 +96,7 @@ func (m *Manager) Heartbeat(id, holder string) {
 	defer m.mu.Unlock()
 	e := m.entryFor(id)
 	if e.holder == holder {
-		e.expiresAt = time.Now().Add(10 * time.Minute)
+		e.expiresAt = time.Now().Add(contract.LeaseMinutes * time.Minute)
 	}
 }
 

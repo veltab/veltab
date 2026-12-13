@@ -51,7 +51,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let message = `HTTP ${res.status}`;
     try {
       const data = await res.json();
-      if (data.error) message = data.error;
+      // AIP-193 shape {error:{message}}; legacy {error:"..."} tolerated.
+      if (typeof data.error === "string") message = data.error;
+      else if (data.error?.message) message = data.error.message;
     } catch {
       /* keep default */
     }

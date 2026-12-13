@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"strconv"
+
+	"github.com/veltab/veltab/internal/contract"
 )
 
 // Config is the complete runtime configuration of the agent.
@@ -54,7 +56,7 @@ func FromEnv() (Config, error) {
 		DockerSocket:           envOr("DOCKER_SOCKET", "/var/run/docker.sock"),
 		DataDir:                envOr("DATA_DIR", "/data"),
 		GeoDetectURL:           envOr("GEO_DETECT_URL", "https://ip.hydrz.cn/"),
-		IdleStopMinutes:        envInt("IDLE_STOP_MINUTES", 30),
+		IdleStopMinutes:        envInt("IDLE_STOP_MINUTES", contract.IdleStopMinutes),
 		BackupHours:            envInt("BACKUP_INTERVAL_HOURS", 24),
 		BackupPassword:         os.Getenv("BACKUP_PASSWORD"),
 		BackupKeep:             envInt("BACKUP_KEEP", 7),

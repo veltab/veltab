@@ -1,11 +1,15 @@
+/**
+ * Shared locale/timezone/language selects (@veltab/console).
+ * Styling: components.css on the --vt-* tokens; import it once per app.
+ */
 import { Check, ChevronsUpDown, Globe, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   getLanguageOptions,
   getTimezoneOptions,
   type SelectOption,
-} from "@veltab/console/locale-options";
-import { LOCALE_OPTIONS, messages, type Locale } from "@veltab/console/i18n";
+} from "./locale-options";
+import { LOCALE_OPTIONS, messages, type Locale } from "./i18n/index";
 
 function SearchableDropdown({
   value,
@@ -62,7 +66,7 @@ function SearchableDropdown({
   }, [options, query]);
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="vt-shared-select">
       <button
         type="button"
         disabled={disabled}
@@ -71,42 +75,42 @@ function SearchableDropdown({
           setOpen((prev) => !prev);
           setQuery("");
         }}
-        className="vt-input flex w-full items-center justify-between gap-2 text-left text-xs disabled:opacity-50"
+        className="vt-shared-select-trigger"
       >
-        <span className="flex min-w-0 items-center gap-1.5 truncate">
+        <span className="vt-shared-select-value">
           {selected ? (
             <>
-              <span className="truncate">{selected.label}</span>
+              <span >{selected.label}</span>
               {selected.meta && selected.meta !== selected.label && (
-                <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-tertiary)]">
+                <span className="vt-shared-select-meta">
                   {selected.meta}
                 </span>
               )}
             </>
           ) : value ? (
-            <span className="truncate font-mono">{value}</span>
+            <span className="vt-shared-select-meta">{value}</span>
           ) : (
-            <span className="text-[var(--vt-text-tertiary)]">{placeholder}</span>
+            <span className="vt-shared-select-placeholder">{placeholder}</span>
           )}
         </span>
-        <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-[var(--vt-text-tertiary)]" />
+        <ChevronsUpDown className="vt-shared-select-icon" />
       </button>
 
       {open && (
-        <div className="vt-elevated absolute left-0 right-0 top-full z-50 mt-1 min-w-[240px] overflow-hidden shadow-lg">
-          <div className="flex items-center gap-1.5 border-b border-[var(--vt-border-default)] px-2.5 py-1.5">
-            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--vt-text-tertiary)]" />
+        <div className="vt-shared-select-popover">
+          <div className="vt-shared-select-search">
+            <Search className="vt-shared-select-icon" />
             <input
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={searchPlaceholder}
-              className="w-full bg-transparent text-xs outline-none placeholder:text-[var(--vt-text-tertiary)]"
+              
             />
           </div>
-          <div className="max-h-56 overflow-y-auto p-1">
+          <div className="vt-shared-select-list">
             {filtered.length === 0 ? (
-              <div className="py-5 text-center text-xs text-[var(--vt-text-tertiary)]">
+              <div className="vt-shared-select-empty">
                 {emptyText}
               </div>
             ) : (
@@ -121,20 +125,17 @@ function SearchableDropdown({
                       setOpen(false);
                       setQuery("");
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors hover:bg-[var(--vt-bg-muted)] ${
-                      active ? "bg-[var(--vt-bg-muted)] font-medium" : ""
-                    }`}
+                    className="vt-shared-select-option" data-active={active}
                   >
-                    <span className="flex min-w-0 items-center gap-1.5 truncate">
+                    <span className="vt-shared-select-value">
                       <Check
-                        className={`h-3 w-3 shrink-0 ${
-                          active ? "opacity-100" : "opacity-0"
-                        }`}
+                        className="vt-shared-select-check"
+                        data-visible={active}
                       />
-                      <span className="truncate">{opt.label}</span>
+                      <span >{opt.label}</span>
                     </span>
                     {opt.meta && (
-                      <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-tertiary)]">
+                      <span className="vt-shared-select-meta">
                         {opt.meta}
                       </span>
                     )}
@@ -236,16 +237,16 @@ export function LocaleSwitcher({
   }, [open]);
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="vt-shared-select">
       <button
         type="button"
-        className="vt-btn vt-btn-ghost h-8 px-2 text-xs"
+        className="vt-shared-locale-trigger"
         onClick={() => setOpen((prev) => !prev)}
       >
-        <Globe className="h-3.5 w-3.5" /> {current.short}
+        <Globe className="vt-shared-select-icon" /> {current.short}
       </button>
       {open && (
-        <div className="vt-elevated absolute right-0 top-full z-50 mt-1 w-36 p-1 shadow-lg">
+        <div className="vt-shared-locale-menu">
           {LOCALE_OPTIONS.map((opt) => (
             <button
               key={opt.code}
@@ -254,12 +255,10 @@ export function LocaleSwitcher({
                 onChange(opt.code);
                 setOpen(false);
               }}
-              className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[var(--vt-bg-muted)] ${
-                opt.code === locale ? "bg-[var(--vt-bg-muted)] font-medium" : ""
-              }`}
+              className="vt-shared-select-option" data-active={opt.code === locale}
             >
               <span>{opt.label}</span>
-              {opt.code === locale && <Check className="h-3.5 w-3.5" />}
+              {opt.code === locale && <Check className="vt-shared-select-check" />}
             </button>
           ))}
         </div>
