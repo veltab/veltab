@@ -12,6 +12,8 @@ import {
 import { LOCALE_OPTIONS, messages, type Locale } from "./i18n/index";
 
 function SearchableDropdown({
+  id,
+  triggerClassName,
   value,
   onChange,
   options,
@@ -20,6 +22,8 @@ function SearchableDropdown({
   emptyText,
   disabled,
 }: {
+  id?: string;
+  triggerClassName?: string;
   value: string;
   onChange: (next: string) => void;
   options: SelectOption[];
@@ -68,6 +72,7 @@ function SearchableDropdown({
   return (
     <div ref={containerRef} className="vt-shared-select">
       <button
+        id={id}
         type="button"
         disabled={disabled}
         onClick={() => {
@@ -75,7 +80,7 @@ function SearchableDropdown({
           setOpen((prev) => !prev);
           setQuery("");
         }}
-        className="vt-shared-select-trigger"
+        className={`vt-shared-select-trigger ${triggerClassName ?? ""}`}
       >
         <span className="vt-shared-select-value">
           {selected ? (
@@ -151,11 +156,17 @@ function SearchableDropdown({
 }
 
 export function TimezoneSelect({
+  id,
+  triggerClassName,
   value,
   onChange,
   locale,
   disabled,
 }: {
+  id?: string;
+  triggerClassName?: string;
+  id?: string;
+  triggerClassName?: string;
   value: string;
   onChange: (next: string) => void;
   locale: Locale;
@@ -168,6 +179,8 @@ export function TimezoneSelect({
   );
   return (
     <SearchableDropdown
+      id={id}
+      triggerClassName={triggerClassName}
       value={value}
       onChange={onChange}
       options={options}
@@ -180,6 +193,8 @@ export function TimezoneSelect({
 }
 
 export function LanguageSelect({
+  id,
+  triggerClassName,
   value,
   onChange,
   locale,
@@ -197,6 +212,8 @@ export function LanguageSelect({
   );
   return (
     <SearchableDropdown
+      id={id}
+      triggerClassName={triggerClassName}
       value={value}
       onChange={onChange}
       options={options}
