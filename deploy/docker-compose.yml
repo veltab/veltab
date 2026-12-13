@@ -18,6 +18,13 @@ services:
       BACKUP_INTERVAL_HOURS: "${BACKUP_INTERVAL_HOURS:-24}"
       BACKUP_PASSWORD: "${BACKUP_PASSWORD:-}"
       NOTIFY_WEBHOOK: "${NOTIFY_WEBHOOK:-}"
+      # Cloud mode (optional): register as a Veltab Cloud node.
+      # CLOUD_API_URL: "https://veltab.app/api"
+      # CLOUD_REGISTRATION_TOKEN: "${CLOUD_REGISTRATION_TOKEN:-}"
+      # CLOUD_NODE_NAME: "${CLOUD_NODE_NAME:-}"
+      # CLOUD_TUNNEL_HOSTNAME: "${CLOUD_TUNNEL_HOSTNAME:-}"
+      # CLOUD_REGION: "${CLOUD_REGION:-}"
+      # CLOUD_CAPACITY_PROFILES: "${CLOUD_CAPACITY_PROFILES:-8}"
     ports:
       # Loopback only: front with Cloudflare Tunnel / Tailscale /
       # SSH tunnel. The agent holds Docker socket access.

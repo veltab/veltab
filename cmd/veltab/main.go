@@ -15,6 +15,7 @@ import (
 
 	"github.com/veltab/veltab/internal/audit"
 	"github.com/veltab/veltab/internal/auth"
+	"github.com/veltab/veltab/internal/cloudnode"
 	"github.com/veltab/veltab/internal/config"
 	"github.com/veltab/veltab/internal/dockerapi"
 	"github.com/veltab/veltab/internal/geo"
@@ -63,6 +64,42 @@ func run() error {
 		Cfg: cfg, Store: st, Docker: docker, Geo: detector,
 		Lease: leases, Audit: auditLog,
 	}
+	cloudCfg := cloudnode.Config{
+		APIURL:            cfg.CloudAPIURL,
+		RegistrationToken: cfg.CloudRegistrationToken,
+		NodeKey:           cfg.CloudNodeKey,
+		NodeName:          cfg.CloudNodeName,
+		TunnelHostname:    cfg.CloudTunnelHostname,
+		Region:            cfg.CloudRegion,
+		Capacity:          cfg.CloudCapacity,
+	}
+	cloud := cloudnode.New(cloudCfg, cfg.DataDir, version)
+	nodeKey := ""
+	if cloud.Enabled() {
+		if err := cloudCfg.Validate(); err != nil {
+			return err
+		}
+		// The node key doubles as the agent API_KEY (the control
+		// plane forwards commands with it), so cloud mode owns
+		// the key; a conflicting explicit API_KEY is an error.
+		nodeKey, err = cloud.EnsureRegistered(context.Background())
+		if err != nil {
+			return err
+		}
+		if cfg.APIKeyExplicit && cfg.APIKey != nodeKey {
+			return fmt.Errorf("API_KEY conflicts with the cloud node key; unset API_KEY in cloud mode")
+		}
+		cfg.APIKey = nodeKey
+		cloud.RunningProfiles = func(ctx context.Context) int {
+			running := 0
+			for _, p := range st.Profiles() {
+				if profiles.Status(ctx, p).Running {
+					running++
+				}
+			}
+			return running
+		}
+	}
 	ui, err := webui.Handler()
 	if err != nil {
 		return err
@@ -78,6 +115,9 @@ func run() error {
 		syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go watchdog.Run(ctx, cfg, st, profiles, docker, leases, auditLog)
+	if cloud.Enabled() {
+		go cloud.Run(ctx, nodeKey)
+	}
 
 	httpServer := &http.Server{
 		Addr:              cfg.ListenAddr,

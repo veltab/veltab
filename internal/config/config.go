@@ -23,25 +23,44 @@ type Config struct {
 	BackupPassword  string
 	BackupKeep      int
 	NotifyWebhook   string
+	// Cloud mode (Veltab Cloud node): see internal/cloudnode.
+	CloudAPIURL            string
+	CloudRegistrationToken string
+	CloudNodeKey           string
+	CloudNodeName          string
+	CloudTunnelHostname    string
+	CloudRegion            string
+	CloudCapacity          int
+	// APIKeyExplicit records whether API_KEY was set in the
+	// environment (cloud mode owns the key otherwise).
+	APIKeyExplicit bool
 }
 
 // FromEnv reads configuration, applying production defaults.
 func FromEnv() (Config, error) {
 	cfg := Config{
-		ListenAddr:      envOr("LISTEN_ADDR", ":8080"),
-		AdminPassword:   os.Getenv("ADMIN_PASSWORD"),
-		APIKey:          os.Getenv("API_KEY"),
-		BrowserImage:    envOr("BROWSER_IMAGE", "veltab-browser:latest"),
-		BrowserPlatform: envOr("BROWSER_PLATFORM", "linux/amd64"),
-		DockerNetwork:   envOr("DOCKER_NETWORK", "fp-net"),
-		DockerSocket:    envOr("DOCKER_SOCKET", "/var/run/docker.sock"),
-		DataDir:         envOr("DATA_DIR", "/data"),
-		GeoDetectURL:    envOr("GEO_DETECT_URL", "https://ip.hydrz.cn/"),
-		IdleStopMinutes: envInt("IDLE_STOP_MINUTES", 30),
-		BackupHours:     envInt("BACKUP_INTERVAL_HOURS", 24),
-		BackupPassword:  os.Getenv("BACKUP_PASSWORD"),
-		BackupKeep:      envInt("BACKUP_KEEP", 7),
-		NotifyWebhook:   os.Getenv("NOTIFY_WEBHOOK"),
+		ListenAddr:             envOr("LISTEN_ADDR", ":8080"),
+		AdminPassword:          os.Getenv("ADMIN_PASSWORD"),
+		APIKey:                 os.Getenv("API_KEY"),
+		BrowserImage:           envOr("BROWSER_IMAGE", "veltab-browser:latest"),
+		BrowserPlatform:        envOr("BROWSER_PLATFORM", "linux/amd64"),
+		DockerNetwork:          envOr("DOCKER_NETWORK", "fp-net"),
+		DockerSocket:           envOr("DOCKER_SOCKET", "/var/run/docker.sock"),
+		DataDir:                envOr("DATA_DIR", "/data"),
+		GeoDetectURL:           envOr("GEO_DETECT_URL", "https://ip.hydrz.cn/"),
+		IdleStopMinutes:        envInt("IDLE_STOP_MINUTES", 30),
+		BackupHours:            envInt("BACKUP_INTERVAL_HOURS", 24),
+		BackupPassword:         os.Getenv("BACKUP_PASSWORD"),
+		BackupKeep:             envInt("BACKUP_KEEP", 7),
+		NotifyWebhook:          os.Getenv("NOTIFY_WEBHOOK"),
+		CloudAPIURL:            envOr("CLOUD_API_URL", "https://veltab.app/api"),
+		CloudRegistrationToken: os.Getenv("CLOUD_REGISTRATION_TOKEN"),
+		CloudNodeKey:           os.Getenv("CLOUD_NODE_KEY"),
+		CloudNodeName:          os.Getenv("CLOUD_NODE_NAME"),
+		CloudTunnelHostname:    os.Getenv("CLOUD_TUNNEL_HOSTNAME"),
+		CloudRegion:            os.Getenv("CLOUD_REGION"),
+		CloudCapacity:          envInt("CLOUD_CAPACITY_PROFILES", 8),
+		APIKeyExplicit:         os.Getenv("API_KEY") != "",
 	}
 	if len(cfg.AdminPassword) < 12 {
 		return cfg, errors.New("ADMIN_PASSWORD must be set and at least 12 characters")

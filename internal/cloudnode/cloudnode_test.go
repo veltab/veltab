@@ -1,0 +1,147 @@
+package cloudnode
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// mockControlPlane implements the cloud register/heartbeat
+// protocol shapes from veltab-cloud apps/api.
+type mockControlPlane struct {
+	registers  atomic.Int32
+	heartbeats atomic.Int32
+	lastBeat   atomic.Value // map[string]any
+	lastAuth   atomic.Value // string
+}
+
+func (m *mockControlPlane) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/nodes:register", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body["registrationToken"] != "vtr_test" ||
+			body["displayName"] != "Mac mini" ||
+			body["tunnelHostname"] != "node-a.example.com" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		m.registers.Add(1)
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"name":    "nodes/node_1",
+			"nodeKey": "vtn_testkey",
+		})
+	})
+	mux.HandleFunc("/v1/nodes:heartbeat", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		m.lastBeat.Store(body)
+		m.lastAuth.Store(r.Header.Get("authorization"))
+		m.heartbeats.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"healthy": true})
+	})
+	return mux
+}
+
+func testConfig(url string) Config {
+	return Config{
+		APIURL:            url,
+		RegistrationToken: "vtr_test",
+		NodeName:          "Mac mini",
+		TunnelHostname:    "node-a.example.com",
+		Region:            "home",
+		Capacity:          6,
+	}
+}
+
+func TestRegisterPersistsKeyAndSkipsSecondTime(t *testing.T) {
+	mock := &mockControlPlane{}
+	server := httptest.NewServer(mock.handler())
+	defer server.Close()
+	dir := t.TempDir()
+
+	client := New(testConfig(server.URL), dir, "0.2.1")
+	key, err := client.EnsureRegistered(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key != "vtn_testkey" {
+		t.Fatalf("key = %q", key)
+	}
+	info, err := os.Stat(filepath.Join(dir, stateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("state file mode = %v, want 0600", info.Mode().Perm())
+	}
+
+	// Restart with the token gone: persisted key is reused and
+	// the one-time token is not exchanged again.
+	cfg := testConfig(server.URL)
+	cfg.RegistrationToken = ""
+	key, err = New(cfg, dir, "0.2.1").EnsureRegistered(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key != "vtn_testkey" || mock.registers.Load() != 1 {
+		t.Fatalf("key = %q registers = %d", key, mock.registers.Load())
+	}
+}
+
+func TestHeartbeatReportsCapacity(t *testing.T) {
+	mock := &mockControlPlane{}
+	server := httptest.NewServer(mock.handler())
+	defer server.Close()
+
+	client := New(testConfig(server.URL), t.TempDir(), "0.2.1")
+	client.RunningProfiles = func(context.Context) int { return 2 }
+	if err := client.Heartbeat(context.Background(), "vtn_testkey"); err != nil {
+		t.Fatal(err)
+	}
+	if mock.lastAuth.Load() != "Bearer vtn_testkey" {
+		t.Fatalf("auth = %v", mock.lastAuth.Load())
+	}
+	beat := mock.lastBeat.Load().(map[string]any)
+	if beat["runningProfiles"] != float64(2) ||
+		beat["capacityProfiles"] != float64(6) ||
+		beat["agentVersion"] != "0.2.1" {
+		t.Fatalf("beat = %v", beat)
+	}
+}
+
+func TestRunHeartbeatsUntilCancelled(t *testing.T) {
+	mock := &mockControlPlane{}
+	server := httptest.NewServer(mock.handler())
+	defer server.Close()
+
+	client := New(testConfig(server.URL), t.TempDir(), "0.2.1")
+	client.Interval = 10 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	client.Run(ctx, "vtn_testkey")
+	if mock.heartbeats.Load() < 3 {
+		t.Fatalf("heartbeats = %d, want >= 3", mock.heartbeats.Load())
+	}
+}
+
+func TestValidate(t *testing.T) {
+	if err := (Config{}).Validate(); err != nil {
+		t.Fatalf("disabled config should validate: %v", err)
+	}
+	cfg := Config{APIURL: "https://veltab.app/api", RegistrationToken: "vtr_x"}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("registration without name/hostname should fail")
+	}
+	cfg.NodeName, cfg.TunnelHostname = "n", "h.example.com"
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
