@@ -92,6 +92,10 @@ export interface Messages {
   readonly tags: string;
   readonly create: string;
   readonly creating: string;
+  readonly stopping: string;
+  readonly deleting: string;
+  readonly startingLabel: string;
+  readonly deleteProfileBody: string;
   readonly startImmediately: string;
   readonly advancedSettings: string;
   readonly optional: string;

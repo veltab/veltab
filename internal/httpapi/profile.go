@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -280,7 +281,7 @@ func (s *Server) takeoverURL(p *store.Profile, username, mode string) string {
 	wsPath := url.QueryEscape("takeover/" + p.ID + "/websockify?mode=" + mode +
 		"&token=" + token)
 	return fmt.Sprintf(
-		"/takeover/%s/vnc.html?autoconnect=true&resize=remote&viewOnly=%v&path=%s&token=%s",
+		"/takeover/%s/vnc.html?autoconnect=true&resize=scale&viewOnly=%v&path=%s&token=%s",
 		p.ID, mode == "watch", wsPath, url.QueryEscape(token))
 }
 
@@ -750,6 +751,28 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 		req.URL.RawQuery = query.Encode()
 		req.Header.Del("Cookie")
 		req.Header.Del("Authorization")
+	}
+	if strings.HasSuffix(rest, "vnc.html") {
+		proxy.ModifyResponse = func(resp *http.Response) error {
+			body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+			if err != nil {
+				return err
+			}
+			resp.Body.Close()
+			title := html.EscapeString(p.Name) + " · Veltab"
+			page := string(body)
+			if i := strings.Index(page, "<title>"); i >= 0 {
+				if j := strings.Index(page[i:], "</title>"); j >= 0 {
+					page = page[:i] + "<title>" + title + page[i+j:]
+				}
+			} else {
+				page = strings.Replace(page, "</head>", "<title>"+title+"</title></head>", 1)
+			}
+			resp.Body = io.NopCloser(strings.NewReader(page))
+			resp.ContentLength = int64(len(page))
+			resp.Header.Set("Content-Length", fmt.Sprint(len(page)))
+			return nil
+		}
 	}
 	proxy.ServeHTTP(w, r)
 }

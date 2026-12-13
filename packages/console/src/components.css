@@ -365,7 +365,11 @@
   display: flex;
   flex-direction: column;
   gap: 0.875rem;
-  padding-top: 0.625rem;
+  margin-top: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--vt-border-default);
+  border-radius: 0.5rem;
+  background: var(--vt-bg-muted, transparent);
 }
 .vt-field-hint {
   margin-top: 0.3125rem;

@@ -257,6 +257,11 @@ export default function App() {
   const [dialogBusy, setDialogBusy] = useState(false);
   const { toast, toastState, dismissToast } = useToast();
   const [thumbTick, setThumbTick] = useState(0);
+  // Running cards show a live screenshot, refreshed periodically.
+  useEffect(() => {
+    const timer = setInterval(() => setThumbTick((v) => v + 1), 15000);
+    return () => clearInterval(timer);
+  }, []);
   const restoreRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -1062,7 +1067,8 @@ export default function App() {
       <ConfirmDialog
         open={dialog?.kind === "delete"}
         title={dialog?.kind === "delete" ? t.confirmDeleteProfile(dialog.profile.name) : ""}
-        confirmLabel={t.delete}
+        description={t.deleteProfileBody}
+        confirmLabel={dialogBusy ? t.deleting : t.delete}
         cancelLabel={t.cancel}
         busy={dialogBusy}
         onConfirm={() => void submitDialog()}
