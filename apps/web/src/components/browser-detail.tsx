@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LanguageSelect, TimezoneSelect } from "@/components/locale-select";
 import { api, type Profile } from "@/lib/api";
 
 export interface ToastFn {
@@ -523,11 +524,11 @@ export function BrowserDetail({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "时区" : "Timezone"}</label>
-                    <input className="vt-input font-mono text-xs" value={timezone} disabled={!canOperate} onChange={(e) => setTimezone(e.target.value)} />
+                    <TimezoneSelect value={timezone} onChange={setTimezone} zh={zh} disabled={!canOperate} />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "语言" : "Language"}</label>
-                    <input className="vt-input font-mono text-xs" value={lang} disabled={!canOperate} onChange={(e) => setLang(e.target.value)} />
+                    <LanguageSelect value={lang} onChange={setLang} zh={zh} disabled={!canOperate} />
                   </div>
                 </div>
                 <div>

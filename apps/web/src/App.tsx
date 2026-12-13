@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AuditView, UsersView } from "@/components/admin-views";
 import { BrandMark } from "@/components/brand";
 import { BrowserDetail, type ToastFn } from "@/components/browser-detail";
+import { LanguageSelect, TimezoneSelect } from "@/components/locale-select";
 import { api, ApiError, type Profile, type User } from "@/lib/api";
 
 type ToastState = { message: string; severity: "success" | "error" | "info" } | null;
@@ -150,11 +151,11 @@ function CreateModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "时区" : "Timezone"}</label>
-              <input className="vt-input font-mono text-xs" value={timezone} onChange={(e) => setTimezone(e.target.value)} />
+              <TimezoneSelect value={timezone} onChange={setTimezone} zh={zh} />
             </div>
             <div>
               <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "语言" : "Language"}</label>
-              <input className="vt-input font-mono text-xs" value={lang} onChange={(e) => setLang(e.target.value)} />
+              <LanguageSelect value={lang} onChange={setLang} zh={zh} />
             </div>
           </div>
           <div>
