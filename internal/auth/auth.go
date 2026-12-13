@@ -24,6 +24,11 @@ type Identity struct {
 	Username string
 	Role     string // admin, operator, viewer
 	Profiles []string
+	// TakeoverMode is set only for scoped takeover-token
+	// identities: "watch" or "control" for one profile.
+	TakeoverMode string
+	// TakeoverExpires is the takeover token expiry (unix ms).
+	TakeoverExpires int64
 }
 
 // CanOperate reports whether the identity may mutate profiles.
@@ -47,9 +52,11 @@ func (id Identity) CanAccess(profileID string) bool {
 // Service issues and verifies sessions, scoped CDP tokens, and
 // cloud control-plane HMAC signatures.
 type Service struct {
-	secret       string
-	APIKey       string
-	mu           sync.RWMutex
+	secret string
+	mu     sync.RWMutex
+	apiKey string
+	// cloudNodeKey authenticates signed control-plane requests.
+	// It doubles as the agent API key (see SetCloudNodeKey).
 	cloudNodeKey string
 }
 
@@ -57,14 +64,33 @@ type Service struct {
 // from the admin password and API key, so rotating either
 // invalidates all sessions.
 func NewService(adminPassword, apiKey string) *Service {
-	return &Service{secret: adminPassword + "\x00" + apiKey, APIKey: apiKey}
+	return &Service{secret: adminPassword + "\x00" + apiKey, apiKey: apiKey}
 }
 
-// SetCloudNodeKey configures the decoupled Veltab Cloud node key
-// used to authenticate signed control-plane requests.
+// SetAPIKey replaces the agent API key.
+func (s *Service) SetAPIKey(apiKey string) {
+	s.mu.Lock()
+	s.apiKey = apiKey
+	s.mu.Unlock()
+}
+
+func (s *Service) getAPIKey() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.apiKey
+}
+
+// SetCloudNodeKey configures the Veltab Cloud node key used to
+// authenticate signed control-plane requests. The node key also
+// becomes the agent API_KEY: the control plane forwards commands
+// to the node with it as a Bearer token, so cloud mode owns the
+// API key (a conflicting explicit API_KEY is rejected at startup).
 func (s *Service) SetCloudNodeKey(nodeKey string) {
 	s.mu.Lock()
 	s.cloudNodeKey = nodeKey
+	if nodeKey != "" {
+		s.apiKey = nodeKey
+	}
 	s.mu.Unlock()
 }
 
@@ -183,6 +209,68 @@ func (s *Service) ParseCDPToken(token, expectedProfileID string) (Identity, bool
 	}, true
 }
 
+type takeoverTokenPayload struct {
+	ProfileID string `json:"p"`
+	Username  string `json:"u"`
+	Mode      string `json:"m"` // watch | control
+	Expires   int64  `json:"exp"`
+}
+
+// MakeTakeoverToken creates a short-lived signed token scoped to
+// one profile's takeover (noVNC) routes in one mode. It replaces
+// putting the plaintext VNC password in takeover URLs: the token
+// expires, names a single profile, and cannot escalate watch to
+// control.
+func (s *Service) MakeTakeoverToken(profileID, username, mode string, ttl time.Duration) string {
+	if ttl <= 0 {
+		ttl = 10 * time.Minute
+	}
+	payload, _ := json.Marshal(takeoverTokenPayload{
+		ProfileID: profileID,
+		Username:  username,
+		Mode:      mode,
+		Expires:   time.Now().Add(ttl).UnixMilli(),
+	})
+	encoded := base64.RawURLEncoding.EncodeToString(payload)
+	return "takeover." + encoded + "." + s.sign("takeover:"+encoded)
+}
+
+// ParseTakeoverToken validates a scoped takeover token for
+// expectedProfileID. Watch tokens yield a viewer identity,
+// control tokens an operator identity, both limited to the one
+// profile.
+func (s *Service) ParseTakeoverToken(token, expectedProfileID string) (Identity, bool) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 || parts[0] != "takeover" {
+		return Identity{}, false
+	}
+	if subtle.ConstantTimeCompare([]byte(parts[2]), []byte(s.sign("takeover:"+parts[1]))) != 1 {
+		return Identity{}, false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return Identity{}, false
+	}
+	var payload takeoverTokenPayload
+	if json.Unmarshal(raw, &payload) != nil ||
+		payload.Expires < time.Now().UnixMilli() ||
+		payload.ProfileID == "" || payload.ProfileID != expectedProfileID ||
+		(payload.Mode != "watch" && payload.Mode != "control") {
+		return Identity{}, false
+	}
+	role := "viewer"
+	if payload.Mode == "control" {
+		role = "operator"
+	}
+	return Identity{
+		Username:        payload.Username,
+		Role:            role,
+		Profiles:        []string{payload.ProfileID},
+		TakeoverMode:    payload.Mode,
+		TakeoverExpires: payload.Expires,
+	}, true
+}
+
 const cloudSignatureWindow = 5 * time.Minute
 
 // CloudIdentity verifies a signed control-plane request using CloudNodeKey,
@@ -238,8 +326,8 @@ func (s *Service) APIKeyIdentity(r *http.Request) (Identity, bool) {
 	} else {
 		candidate = r.URL.Query().Get("key")
 	}
-	if candidate != "" && s.APIKey != "" && subtle.ConstantTimeCompare(
-		[]byte(candidate), []byte(s.APIKey)) == 1 {
+	if apiKey := s.getAPIKey(); candidate != "" && apiKey != "" &&
+		subtle.ConstantTimeCompare([]byte(candidate), []byte(apiKey)) == 1 {
 		return Identity{Username: "api", Role: "admin", Profiles: []string{"*"}}, true
 	}
 	return Identity{}, false

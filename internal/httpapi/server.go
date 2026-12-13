@@ -75,8 +75,27 @@ func writeError(w http.ResponseWriter, status int, message string) {
 }
 
 func readJSON(r *http.Request, out any) {
-	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-	_ = json.Unmarshal(body, out)
+	_ = readJSONLimit(r, out, 1<<20)
+}
+
+// readJSONLimit reads and decodes a JSON body, reporting an
+// explicit error when the body exceeds limit bytes or is not
+// valid JSON, instead of silently truncating.
+func readJSONLimit(r *http.Request, out any, limit int64) error {
+	body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil {
+		return err
+	}
+	if int64(len(body)) > limit {
+		return fmt.Errorf("request body too large: limit is %d bytes", limit)
+	}
+	if len(body) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("invalid JSON body: %w", err)
+	}
+	return nil
 }
 
 // identity resolves the caller from signed cloud node key, API key,
@@ -110,7 +129,23 @@ func (s *Server) identity(r *http.Request, parts []string) (auth.Identity, bool)
 			}
 		}
 	}
-	// 4. Console session cookie.
+	// 4. Scoped short-lived takeover token (/takeover/{id}/...),
+	// presented in the URL or the cookie set from it. This is
+	// what takeover URLs carry instead of a VNC password.
+	if len(parts) >= 2 && parts[0] == "takeover" {
+		tok := r.URL.Query().Get("token")
+		if tok == "" {
+			if cookie, err := r.Cookie("fp_takeover"); err == nil {
+				tok = cookie.Value
+			}
+		}
+		if tok != "" {
+			if id, ok := s.Auth.ParseTakeoverToken(tok, parts[1]); ok {
+				return id, true
+			}
+		}
+	}
+	// 5. Console session cookie.
 	cookie, err := r.Cookie("fp_session")
 	if err != nil {
 		return auth.Identity{}, false
@@ -400,8 +435,17 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, id auth.I
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	overwrite := false
+	if raw := r.URL.Query().Get("overwrite"); raw != "" {
+		parsed, parseErr := strconv.ParseBool(raw)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "overwrite must be true or false")
+			return
+		}
+		overwrite = parsed
+	}
 	restored, skipped, err := s.Profiles.Restore(r.Context(), data,
-		r.Header.Get("x-backup-password"), r.URL.Query().Has("overwrite"))
+		r.Header.Get("x-backup-password"), overwrite)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -428,6 +472,10 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request, id auth.Ide
 		IDs    []string `json:"ids"`
 	}
 	readJSON(r, &body)
+	if body.Action != "start" && body.Action != "stop" {
+		writeError(w, http.StatusBadRequest, "action must be start or stop")
+		return
+	}
 	type result struct {
 		Name  string `json:"name"`
 		OK    bool   `json:"ok"`
@@ -447,9 +495,6 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request, id auth.Ide
 			err = s.Profiles.Start(r.Context(), p)
 		case "stop":
 			err = s.Profiles.Stop(r.Context(), p)
-		default:
-			writeError(w, http.StatusBadRequest, "action must be start or stop")
-			return
 		}
 		res := result{Name: p.Name, OK: err == nil}
 		if err != nil {
@@ -469,6 +514,23 @@ func contains(list []string, value string) bool {
 	return false
 }
 
+// parseSeedJSON parses a JSON seed value, requiring an integer in
+// [1, 2^31). Zero is the "random seed" sentinel.
+func parseSeedJSON(raw json.RawMessage) (int64, error) {
+	var value float64
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return 0, fmt.Errorf("seed must be an integer in [1, %d)", int64(profile.MaxSeed)+1)
+	}
+	if value != float64(int64(value)) {
+		return 0, fmt.Errorf("seed must be an integer in [1, %d)", int64(profile.MaxSeed)+1)
+	}
+	seed := int64(value)
+	if err := profile.ValidateSeed(seed, true); err != nil {
+		return 0, err
+	}
+	return seed, nil
+}
+
 func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id auth.Identity) {
 	if !id.CanOperate() {
 		writeError(w, http.StatusForbidden, "viewer role is read-only")
@@ -484,8 +546,8 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 		ProxyURI        string          `json:"proxyUri"`
 		Tags            json.RawMessage `json:"tags"`
 		StartURL        string          `json:"startUrl"`
-		Seed            int64           `json:"seed"`
-		FingerprintSeed int64           `json:"fingerprintSeed"`
+		Seed            json.RawMessage `json:"seed"`
+		FingerprintSeed json.RawMessage `json:"fingerprintSeed"`
 		Start           *bool           `json:"start"`
 	}
 	readJSON(r, &body)
@@ -498,8 +560,18 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 	if body.Proxy == "" {
 		body.Proxy = body.ProxyURI
 	}
-	if body.Seed == 0 {
-		body.Seed = body.FingerprintSeed
+	seedRaw := body.Seed
+	if len(seedRaw) == 0 {
+		seedRaw = body.FingerprintSeed
+	}
+	var seed int64
+	if len(seedRaw) > 0 && string(seedRaw) != "null" {
+		parsed, parseErr := parseSeedJSON(seedRaw)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, parseErr.Error())
+			return
+		}
+		seed = parsed
 	}
 	var tags []string
 	if json.Unmarshal(body.Tags, &tags) != nil {
@@ -522,7 +594,7 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 	p, err := s.Profiles.Create(r.Context(), profile.CreateSpec{
 		Name: body.Name, Timezone: body.Timezone, Language: body.Language,
 		Proxy: body.Proxy, Tags: tags, StartURL: body.StartURL,
-		Seed: body.Seed, Start: start,
+		Seed: seed, Start: start,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

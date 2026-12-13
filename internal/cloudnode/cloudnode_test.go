@@ -145,3 +145,52 @@ func TestValidate(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestHeartbeat401StopsRetrying(t *testing.T) {
+	var beats atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		beats.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":"invalid node key"}`))
+	}))
+	defer server.Close()
+	client := New(testConfig(server.URL), t.TempDir(), "0.2.1")
+	client.Interval = 10 * time.Millisecond
+	done := make(chan struct{})
+	go func() {
+		client.Run(context.Background(), "vtn_revoked")
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("heartbeat loop did not stop after 401")
+	}
+	if beats.Load() != 1 {
+		t.Fatalf("heartbeats = %d, want exactly 1 (no retry after 401)", beats.Load())
+	}
+}
+
+func TestRegistrationConsumedTokenStopsRetrying(t *testing.T) {
+	var registers atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		registers.Add(1)
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"error":"registration token already used"}`))
+	}))
+	defer server.Close()
+	client := New(testConfig(server.URL), t.TempDir(), "0.2.1")
+	done := make(chan struct{})
+	go func() {
+		client.RunWithRegistration(context.Background(), nil)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("registration loop did not stop after token rejection")
+	}
+	if registers.Load() != 1 {
+		t.Fatalf("registers = %d, want exactly 1 (no retry with consumed token)", registers.Load())
+	}
+}

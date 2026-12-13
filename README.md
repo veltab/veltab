@@ -49,12 +49,18 @@ The hosted cloud edition is a separate proprietary product.
 ## MCP
 
 The agent exposes an MCP server (Streamable HTTP) at `POST /mcp`,
-authenticated with the API key from `deploy/.env`:
+authenticated with the API key from `deploy/.env` as a Bearer
+token. Standard MCP client configuration:
 
-```bash
-claude mcp add --transport http veltab \
-  https://your-host.example.com/mcp \
-  --header "Authorization: Bearer <API_KEY>"
+```json
+{
+  "mcpServers": {
+    "veltab": {
+      "url": "https://your-host.example.com/mcp",
+      "headers": { "Authorization": "Bearer <API_KEY>" }
+    }
+  }
+}
 ```
 
 Tools cover profile management plus page operation

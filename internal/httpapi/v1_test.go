@@ -24,7 +24,7 @@ func TestV1ProfilesUnifiedContract(t *testing.T) {
 			_ = json.NewEncoder(&buf).Encode(body)
 		}
 		req := httptest.NewRequest(method, target, &buf)
-		req.Header.Set("Authorization", "Bearer local-secret-api-key")
+		req.Header.Set("Authorization", "Bearer vtn_cloud_node_key")
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)

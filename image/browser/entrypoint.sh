@@ -8,7 +8,6 @@ if [ "$(id -u)" = "0" ]; then
 fi
 
 : "${FINGERPRINT_SEED:?set FINGERPRINT_SEED to a fixed 32-bit integer per profile}"
-: "${VNC_PASSWORD:?set VNC_PASSWORD}"
 SCREEN="${SCREEN:-1920x1080x24}"
 TIMEZONE="${TIMEZONE:-America/New_York}"
 LANG_CODE="${LANG_CODE:-en-US}"
@@ -22,12 +21,16 @@ for _ in $(seq 1 50); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.2; done
 openbox >/dev/null 2>&1 &
 
 # Human takeover channel: VNC on localhost only, exposed via noVNC/websockify.
-x11vnc -storepasswd "$VNC_PASSWORD" /tmp/vncpass >/dev/null
-chmod 600 /tmp/vncpass
-x11vnc -display :99 -rfbauth /tmp/vncpass -listen 127.0.0.1 -forever -shared -bg -quiet
+# No VNC password: container ports are never published, and the gateway
+# authorizes every takeover connection with a signed, expiring,
+# profile- and mode-scoped token before proxying to websockify. The
+# gateway is the auth boundary (CDP on the same internal network has
+# no password either), so a VNC password would only end up plaintext
+# in takeover URLs.
+x11vnc -display :99 -nopw -listen 127.0.0.1 -forever -shared -bg -quiet
 # View-only VNC for watching automation without disturbing it (server-side
 # enforced: -viewonly drops all input).
-x11vnc -display :99 -rfbauth /tmp/vncpass -listen 127.0.0.1 -rfbport 5901 -viewonly -forever -shared -bg -quiet
+x11vnc -display :99 -nopw -listen 127.0.0.1 -rfbport 5901 -viewonly -forever -shared -bg -quiet
 PYTHONPATH=/opt/websockify python3 -m websockify --web=/usr/share/novnc 6080 127.0.0.1:5900 >/dev/null 2>&1 &
 PYTHONPATH=/opt/websockify python3 -m websockify 6081 127.0.0.1:5901 >/dev/null 2>&1 &
 

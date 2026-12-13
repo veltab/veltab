@@ -94,14 +94,13 @@ export const api = {
       `/api/profiles/${id}/takeover-url?mode=${mode}`,
     ),
   logs: (id: string) => request<{ logs: string }>(`/api/profiles/${id}/logs`),
-  batch: (action: "start" | "stop") =>
-    request("/api/profiles/batch", {
-      method: "POST",
-      body: JSON.stringify({ action }),
-    }),
-  geo: (proxy?: string) =>
-    request<{ geo: Record<string, unknown> }>(
-      `/api/geo?force=1${proxy ? `&proxy=${encodeURIComponent(proxy)}` : ""}`,
+  batch: (action: "start" | "stop", ids?: string[]) =>
+    request<{ results: { name: string; ok: boolean; error?: string }[] }>(
+      "/api/profiles/batch",
+      {
+        method: "POST",
+        body: JSON.stringify(ids?.length ? { action, ids } : { action }),
+      },
     ),
   proxyCheck: (id: string) =>
     request<{
@@ -157,21 +156,19 @@ export const api = {
     }),
   extensions: (id: string) =>
     request<{ extensions: string[] }>(`/api/profiles/${id}/extensions`),
-  installExtension: async (id: string, name: string, file: File) => {
-    const res = await fetch(
-      `/api/profiles/${id}/extensions?name=${encodeURIComponent(name)}`,
-      {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/zip" },
-        body: await file.arrayBuffer(),
-      },
-    );
+  // The server derives the extension name from its manifest.
+  installExtension: async (id: string, file: File) => {
+    const res = await fetch(`/api/profiles/${id}/extensions`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/zip" },
+      body: await file.arrayBuffer(),
+    });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
     }
-    return res.json() as Promise<{ extensions: string[] }>;
+    return res.json() as Promise<{ name: string; extensions: string[] }>;
   },
   removeExtension: (id: string, name: string) =>
     request<{ extensions: string[] }>(
@@ -180,7 +177,10 @@ export const api = {
     ),
   backupPlain: async () => {
     const res = await fetch("/api/backup", { credentials: "same-origin" });
-    if (!res.ok) throw new Error("backup failed");
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
+    }
     return res.blob();
   },
   backupEncrypted: async (password: string) => {
@@ -190,14 +190,17 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ password }),
     });
-    if (!res.ok) throw new Error("backup failed");
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
+    }
     return res.blob();
   },
   disk: (id: string) =>
     request<{ totalMb: number; cacheMb: number }>(`/api/profiles/${id}/disk`),
   audit: () => request<{ entries: AuditEntry[] }>("/api/audit"),
-  restore: async (file: File, password: string) => {
-    const res = await fetch("/api/restore", {
+  restore: async (file: File, password: string, overwrite = false) => {
+    const res = await fetch(`/api/restore${overwrite ? "?overwrite=true" : ""}`, {
       method: "POST",
       credentials: "same-origin",
       headers: password ? { "x-backup-password": password } : {},

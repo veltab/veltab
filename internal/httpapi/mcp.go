@@ -36,11 +36,11 @@ func boolProp() map[string]any { return map[string]any{"type": "boolean"} }
 
 var mcpTools = []mcpTool{
 	{"veltab_list_profiles", "List profiles with status.", schema(nil, map[string]any{})},
-	{"veltab_create_profile", "Create a profile. timezone/lang 'auto' detects from exit IP (through proxy if set).",
-		schema([]string{"name"}, map[string]any{"name": strProp(), "timezone": strProp(), "lang": strProp(), "proxy": strProp(), "seed": intProp(), "start": boolProp()})},
+	{"veltab_create_profile", "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31).",
+		schema([]string{"name"}, map[string]any{"name": strProp(), "timezone": strProp(), "lang": strProp(), "language": strProp(), "proxy": strProp(), "seed": intProp(), "start": boolProp(), "startUrl": strProp(), "tags": map[string]any{"type": "array", "items": strProp()}})},
 	{"veltab_start_profile", "Start a profile.", schema([]string{"id"}, map[string]any{"id": strProp()})},
 	{"veltab_stop_profile", "Stop a profile (login state persists).", schema([]string{"id"}, map[string]any{"id": strProp()})},
-	{"veltab_delete_profile", "Delete a profile.", schema([]string{"id"}, map[string]any{"id": strProp(), "delete_data": boolProp()})},
+	{"veltab_delete_profile", "Delete a profile and its data (delete_data=false keeps the data volume).", schema([]string{"id"}, map[string]any{"id": strProp(), "delete_data": boolProp()})},
 	{"veltab_calibrate_profile", "Calibrate timezone/language to exit IP.", schema([]string{"id"}, map[string]any{"id": strProp()})},
 	{"veltab_geo", "Detect exit IP geo, optionally through a proxy.", schema(nil, map[string]any{"proxy": strProp()})},
 	{"veltab_takeover_url", "Human takeover URL path. mode watch (default, view-only) or control (lease).",
@@ -57,7 +57,7 @@ var mcpTools = []mcpTool{
 		schema([]string{"id", "text"}, map[string]any{"id": strProp(), "ref": intProp(), "selector": strProp(), "text": strProp(), "submit": boolProp(), "clear": boolProp(), "tab_id": strProp()})},
 	{"veltab_scroll", "Scroll by dy or element into view.",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "dy": map[string]any{"type": "number"}, "ref": intProp(), "selector": strProp(), "tab_id": strProp()})},
-	{"veltab_wait_for", "Wait for text or selector.",
+	{"veltab_wait_for", "Wait for text or selector (timeout_ms clamped to 60000).",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "text": strProp(), "selector": strProp(), "timeout_ms": intProp(), "tab_id": strProp()})},
 	{"veltab_tabs", "List/new/close/activate tabs.",
 		schema([]string{"id"}, map[string]any{"id": strProp(), "action": strProp(), "url": strProp(), "tab_id": strProp()})},
@@ -82,6 +82,12 @@ func textResult(value any) map[string]any {
 	return map[string]any{"content": []map[string]any{{"type": "text", "text": text}}}
 }
 
+// maxMCPBodyBytes bounds MCP request bodies. It is generous
+// enough for base64 file uploads (veltab_upload) while still
+// capping memory; exceeding it is an explicit error, never a
+// silent truncation.
+const maxMCPBodyBytes = 32 << 20
+
 func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ID     json.RawMessage `json:"id"`
@@ -92,7 +98,17 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			ProtocolVersion string         `json:"protocolVersion"`
 		} `json:"params"`
 	}
-	readJSON(r, &body)
+	if err := readJSONLimit(r, &body, maxMCPBodyBytes); err != nil {
+		status := http.StatusBadRequest
+		if strings.Contains(err.Error(), "too large") {
+			status = http.StatusRequestEntityTooLarge
+		}
+		writeJSON(w, status, map[string]any{
+			"jsonrpc": "2.0", "id": nil,
+			"error": map[string]any{"code": -32600, "message": err.Error()},
+		})
+		return
+	}
 	if body.ID == nil {
 		w.WriteHeader(http.StatusAccepted)
 		return
@@ -139,6 +155,17 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			"error": map[string]any{"code": -32601, "message": "method not found"},
 		})
 	}
+}
+
+// clampWaitTimeout bounds veltab_wait_for timeouts to [0, 60s].
+func clampWaitTimeout(timeoutMs int) int {
+	if timeoutMs < 0 {
+		return 0
+	}
+	if timeoutMs > 60000 {
+		return 60000
+	}
+	return timeoutMs
 }
 
 func argString(args map[string]any, key string) string {
@@ -234,14 +261,35 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 		return textResult(map[string]any{"geo": detected}), nil
 	case "veltab_create_profile":
 		var seed int64
-		if v, ok := args["seed"].(float64); ok {
+		if raw, present := args["seed"]; present && raw != nil {
+			v, ok := raw.(float64)
+			if !ok || v != float64(int64(v)) {
+				return nil, fmt.Errorf("seed must be an integer in [1, %d)", int64(profile.MaxSeed)+1)
+			}
 			seed = int64(v)
+			if err := profile.ValidateSeed(seed, true); err != nil {
+				return nil, err
+			}
+		}
+		language := argString(args, "lang")
+		if language == "" {
+			language = argString(args, "language")
+		}
+		var tags []string
+		if rawTags, ok := args["tags"].([]any); ok {
+			for _, rawTag := range rawTags {
+				if tag, ok := rawTag.(string); ok {
+					tags = append(tags, tag)
+				}
+			}
 		}
 		p, err := s.Profiles.Create(ctx, profile.CreateSpec{
 			Name: argString(args, "name"), Timezone: argString(args, "timezone"),
-			Language: argString(args, "lang"), Proxy: argString(args, "proxy"),
-			Seed:  seed,
-			Start: argBool(args, "start", true),
+			Language: language, Proxy: argString(args, "proxy"),
+			Tags: tags, StartURL: argString(args, "startUrl"),
+			Seed: seed,
+			// Default to not starting, matching REST /v1.
+			Start: argBool(args, "start", false),
 		})
 		if err != nil {
 			return nil, err
@@ -272,13 +320,15 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 		if err := rejectIfHumanLease(); err != nil {
 			return nil, err
 		}
-		_ = s.Profiles.Stop(ctx, p)
+		if err := s.Profiles.Stop(ctx, p); err != nil {
+			return nil, err
+		}
 		return textResult(map[string]any{"profile": s.Profiles.Status(ctx, p)}), nil
 	case "veltab_delete_profile":
 		if err := rejectIfHumanLease(); err != nil {
 			return nil, err
 		}
-		if err := s.Profiles.Delete(ctx, p, argBool(args, "delete_data", false)); err != nil {
+		if err := s.Profiles.Delete(ctx, p, argBool(args, "delete_data", true)); err != nil {
 			return nil, err
 		}
 		return textResult(map[string]any{"ok": true, "deleted": p.Name}), nil
@@ -295,8 +345,11 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 		}), nil
 	case "veltab_takeover_url":
 		mode := argString(args, "mode")
-		if mode != "control" {
+		if mode == "" {
 			mode = "watch"
+		}
+		if mode != "watch" && mode != "control" {
+			return nil, fmt.Errorf("mode must be watch or control")
 		}
 		if mode == "control" {
 			if holder, ok := s.Lease.TryAcquire(p.ID, "mcp", false); !ok {
@@ -304,10 +357,8 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			}
 		}
 		return textResult(map[string]any{
-			"mode": mode,
-			"url_path": fmt.Sprintf(
-				"/takeover/%s/vnc.html?autoconnect=true&resize=remote&viewOnly=%v&path=takeover%%2F%s%%2Fwebsockify%%3Fmode%%3D%s&password=%s",
-				p.ID, mode == "watch", p.ID, mode, p.VNCPassword),
+			"mode":     mode,
+			"url_path": s.takeoverURL(p, "mcp", mode),
 		}), nil
 	case "veltab_cdp_url":
 		return textResult(map[string]any{
@@ -315,6 +366,9 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			"note":     "chromium.connectOverCDP(gatewayOrigin + cdp_path, { headers: { Authorization: 'Bearer <API_KEY>' } })",
 		}), nil
 	case "veltab_lease":
+		if action := argString(args, "action"); action != "" && action != "release" && action != "check" {
+			return nil, fmt.Errorf("lease action must be check or release")
+		}
 		if argString(args, "action") == "release" {
 			if holder := s.Lease.HumanLease(p.ID); holder != "" && holder != "mcp" {
 				return nil, fmt.Errorf("cannot force-release human (%s) lease from MCP", holder)
@@ -428,6 +482,7 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 		if v, ok := args["timeout_ms"].(float64); ok {
 			timeout = int(v)
 		}
+		timeout = clampWaitTimeout(timeout)
 		return s.withPage(ctx, p, tabID, func(session *cdp.Session) (map[string]any, error) {
 			deadline := time.Now().Add(time.Duration(timeout) * time.Millisecond)
 			for time.Now().Before(deadline) {
@@ -443,7 +498,11 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 				if err == nil && value == true {
 					return textResult(map[string]any{"ok": true, "found": true}), nil
 				}
-				time.Sleep(500 * time.Millisecond)
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-time.After(500 * time.Millisecond):
+				}
 			}
 			return textResult(map[string]any{"ok": false, "found": false, "timeout_ms": timeout}), nil
 		})
@@ -503,6 +562,11 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 
 func (s *Server) mcpTabs(ctx context.Context, p *store.Profile, args map[string]any) (map[string]any, error) {
 	action := argString(args, "action")
+	switch action {
+	case "", "list", "new", "close", "activate":
+	default:
+		return nil, fmt.Errorf("tabs action must be list, new, close, or activate")
+	}
 	if action == "new" || action == "close" || action == "activate" {
 		if holder := s.Lease.HumanLease(p.ID); holder != "" {
 			return nil, fmt.Errorf("human (%s) holds the control lease; wait for release", holder)

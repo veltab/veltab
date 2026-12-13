@@ -53,7 +53,10 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 		}
 		status()
 	case r.Method == http.MethodPost && action == "stop":
-		_ = s.Profiles.Stop(ctx, p)
+		if err := s.Profiles.Stop(ctx, p); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		status()
 	case r.Method == http.MethodPost && action == "lease":
 		var body struct {
@@ -61,6 +64,13 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 			Force  bool   `json:"force"`
 		}
 		readJSON(r, &body)
+		switch body.Action {
+		case "acquire", "heartbeat", "release":
+		default:
+			writeError(w, http.StatusBadRequest,
+				"lease action must be acquire, heartbeat, or release")
+			return
+		}
 		s.Audit.Record(id.Username, "lease:"+body.Action, map[string]any{"profile": p.Name})
 		switch body.Action {
 		case "acquire":
@@ -109,10 +119,16 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 		s.handlePatchProfile(w, r, p)
 	case r.Method == http.MethodDelete && action == "":
 		var body struct {
-			DeleteData bool `json:"deleteData"`
+			DeleteData *bool `json:"deleteData"`
 		}
 		readJSON(r, &body)
-		_ = s.Profiles.Delete(ctx, p, body.DeleteData)
+		// Deleting a profile deletes its data by default; pass
+		// deleteData=false explicitly to keep the volume.
+		deleteData := body.DeleteData == nil || *body.DeleteData
+		if err := s.Profiles.Delete(ctx, p, deleteData); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		s.Audit.Record(id.Username, "profile_delete", map[string]any{"profile": p.Name})
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	case r.Method == http.MethodGet && action == "logs":
@@ -133,6 +149,10 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 		_, _ = w.Write(img)
 	case r.Method == http.MethodGet && action == "takeover-url":
 		mode := r.URL.Query().Get("mode")
+		if mode != "" && mode != "watch" && mode != "control" {
+			writeError(w, http.StatusBadRequest, "mode must be watch or control")
+			return
+		}
 		if mode == "" {
 			if s.Lease.State(p.ID).Controller == "automation" {
 				mode = "watch"
@@ -149,13 +169,10 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 				return
 			}
 		}
-		wsPath := url.QueryEscape("takeover/" + p.ID + "/websockify?mode=" + mode)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"mode":       mode,
 			"controller": s.Lease.State(p.ID).Controller,
-			"url": fmt.Sprintf(
-				"/takeover/%s/vnc.html?autoconnect=true&resize=remote&viewOnly=%v&path=%s&password=%s",
-				p.ID, mode == "watch", wsPath, url.QueryEscape(p.VNCPassword)),
+			"url":        s.takeoverURL(p, id.Username, mode),
 		})
 	case action == "snapshots":
 		s.handleSnapshots(w, r, id, p, parts)
@@ -207,65 +224,196 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 	}
 }
 
+// takeoverURL builds a noVNC URL carrying a signed, expiring,
+// profile- and mode-scoped token instead of the plaintext VNC
+// password. The token gates both the page and the websockify
+// connection (see identity and handleTakeoverProxy).
+func (s *Server) takeoverURL(p *store.Profile, username, mode string) string {
+	token := s.Auth.MakeTakeoverToken(p.ID, username, mode, 10*time.Minute)
+	wsPath := url.QueryEscape("takeover/" + p.ID + "/websockify?mode=" + mode +
+		"&token=" + token)
+	return fmt.Sprintf(
+		"/takeover/%s/vnc.html?autoconnect=true&resize=remote&viewOnly=%v&path=%s&token=%s",
+		p.ID, mode == "watch", wsPath, url.QueryEscape(token))
+}
+
 func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *store.Profile) {
 	var body map[string]json.RawMessage
-	readJSON(r, &body)
+	if err := readJSONLimit(r, &body, 1<<20); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	// Accept Cloud v1 field aliases alongside OSS field names.
-	if _, ok := body["lang"]; !ok {
-		if raw, exists := body["language"]; exists {
-			body["lang"] = raw
+	for alias, canonical := range map[string]string{
+		"language":    "lang",
+		"proxyUri":    "proxy",
+		"displayName": "name",
+	} {
+		if _, ok := body[canonical]; !ok {
+			if raw, exists := body[alias]; exists {
+				body[canonical] = raw
+			}
 		}
 	}
-	if _, ok := body["proxy"]; !ok {
-		if raw, exists := body["proxyUri"]; exists {
-			body["proxy"] = raw
+	stringField := func(key string) (string, bool, error) {
+		raw, ok := body[key]
+		if !ok {
+			return "", false, nil
 		}
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return "", true, fmt.Errorf("%s must be a string", key)
+		}
+		return value, true, nil
 	}
-	if raw, ok := body["proxy"]; ok {
-		var proxy string
-		if json.Unmarshal(raw, &proxy) == nil && strings.TrimSpace(proxy) != "" {
-			if _, err := geo.ValidateProxyURI(r.Context(), proxy, s.Cfg.AllowPrivateProxy); err != nil {
+
+	// Collect and validate every field before mutating anything.
+	var (
+		name, timezone, language, proxy, startURL *string
+		tags                                      []string
+		tagsSet                                   bool
+	)
+	if value, ok, err := stringField("name"); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		validated, err := profile.ValidateName(value)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if existing := s.Store.ProfileByIDOrName(validated); existing != nil && existing.ID != p.ID {
+			writeError(w, http.StatusConflict, "profile name already exists")
+			return
+		}
+		name = &validated
+	}
+	if value, ok, err := stringField("timezone"); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		normalized, err := profile.NormalizeTimezone(value)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		timezone = &normalized
+	}
+	if value, ok, err := stringField("lang"); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		normalized, err := profile.NormalizeLanguage(strings.TrimSpace(value))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		language = &normalized
+	}
+	if value, ok, err := stringField("proxy"); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		trimmed := strings.TrimSpace(value)
+		if profile.IsMaskedProxy(trimmed) {
+			writeError(w, http.StatusBadRequest,
+				"proxy is masked; enter the full proxy URI or leave it unchanged")
+			return
+		}
+		if trimmed != "" {
+			if _, err := geo.ValidateProxyURI(r.Context(), trimmed, s.Cfg.AllowPrivateProxy); err != nil {
 				writeError(w, http.StatusBadRequest, err.Error())
 				return
 			}
 		}
+		proxy = &trimmed
 	}
-	changed := false
-	updated, err := s.Store.UpdateProfile(p.ID, func(cur *store.Profile) error {
-		for _, key := range []string{"timezone", "lang", "proxy", "startUrl"} {
-			raw, ok := body[key]
-			if !ok {
-				continue
+	if value, ok, err := stringField("startUrl"); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		validated, err := profile.ValidateStartURL(value)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		startURL = &validated
+	}
+	if raw, ok := body["tags"]; ok {
+		var list []string
+		if json.Unmarshal(raw, &list) != nil {
+			var tagString string
+			if json.Unmarshal(raw, &tagString) != nil {
+				writeError(w, http.StatusBadRequest, "tags must be an array of strings")
+				return
 			}
-			var value string
-			if json.Unmarshal(raw, &value) != nil {
-				continue
-			}
-			switch key {
-			case "timezone":
-				if value != cur.Timezone {
-					cur.Timezone, changed = value, true
-				}
-			case "lang":
-				if value != cur.Language {
-					cur.Language, changed = value, true
-				}
-			case "proxy":
-				value = strings.TrimSpace(value)
-				if value != cur.Proxy {
-					cur.Proxy, changed = value, true
-				}
-			case "startUrl":
-				if value != cur.StartURL {
-					cur.StartURL, changed = value, true
-				}
+			for _, t := range strings.Split(tagString, ",") {
+				list = append(list, t)
 			}
 		}
-		if raw, ok := body["tags"]; ok {
-			var tags []string
-			if json.Unmarshal(raw, &tags) == nil {
-				cur.Tags = tags
+		normalized, err := profile.NormalizeTags(list)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		tags, tagsSet = normalized, true
+	}
+
+	// "auto" timezone/language resolve from the exit IP (through
+	// the new proxy when one is being set), like at creation.
+	if (timezone != nil && *timezone == "auto") || (language != nil && *language == "auto") {
+		detectProxy := p.Proxy
+		if proxy != nil {
+			detectProxy = *proxy
+		}
+		detected, err := s.Geo.Detect(r.Context(), detectProxy, false)
+		if err != nil {
+			writeError(w, http.StatusBadGateway, "geo detection failed: "+err.Error())
+			return
+		}
+		if timezone != nil && *timezone == "auto" {
+			if detected.Timezone != "" {
+				if normalized, err := profile.NormalizeTimezone(detected.Timezone); err == nil {
+					*timezone = normalized
+				} else {
+					*timezone = detected.Timezone
+				}
+			} else {
+				*timezone = p.Timezone
 			}
+		}
+		if language != nil && *language == "auto" {
+			if detected.Language != "" {
+				if normalized, err := profile.NormalizeLanguage(detected.Language); err == nil {
+					*language = normalized
+				} else {
+					*language = detected.Language
+				}
+			} else {
+				*language = p.Language
+			}
+		}
+	}
+
+	envChanged := false
+	updated, err := s.Store.UpdateProfile(p.ID, func(cur *store.Profile) error {
+		if name != nil {
+			cur.Name = *name
+		}
+		if timezone != nil && *timezone != cur.Timezone {
+			cur.Timezone, envChanged = *timezone, true
+		}
+		if language != nil && *language != cur.Language {
+			cur.Language, envChanged = *language, true
+		}
+		if proxy != nil && *proxy != cur.Proxy {
+			cur.Proxy, envChanged = *proxy, true
+		}
+		if startURL != nil && *startURL != cur.StartURL {
+			cur.StartURL, envChanged = *startURL, true
+		}
+		if tagsSet {
+			cur.Tags = tags
 		}
 		return nil
 	})
@@ -278,12 +426,16 @@ func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *s
 		return
 	}
 	p = updated
-	if changed {
+	if envChanged {
 		info, _ := s.Docker.Inspect(r.Context(), "fp-"+p.ID)
 		wasRunning := info != nil && info.State.Running
 		_ = s.Docker.Remove(r.Context(), "fp-"+p.ID)
 		if wasRunning {
-			_ = s.Profiles.Start(r.Context(), p)
+			if err := s.Profiles.Start(r.Context(), p); err != nil {
+				writeError(w, http.StatusInternalServerError,
+					"settings saved but restart failed: "+err.Error())
+				return
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -433,20 +585,22 @@ func (s *Server) handleExtensions(w http.ResponseWriter, r *http.Request, id aut
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"extensions": extensions})
 	case r.Method == http.MethodPost:
-		name := sanitizeName(r.URL.Query().Get("name"))
+		// The extension name is derived server-side from the
+		// manifest; any client-supplied name is ignored.
 		data, err := io.ReadAll(io.LimitReader(r.Body, 100<<20))
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if err := s.Profiles.InstallExtension(ctx, p, name, data); err != nil {
+		name, err := s.Profiles.InstallExtension(ctx, p, data)
+		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		s.Audit.Record(id.Username, "extension_install",
 			map[string]any{"profile": p.Name, "name": name})
 		writeJSON(w, http.StatusCreated, map[string]any{
-			"ok": true, "extensions": p.Extensions,
+			"ok": true, "name": name, "extensions": p.Extensions,
 			"note": "restart profile to load",
 		})
 	case r.Method == http.MethodDelete && len(parts) == 5:
@@ -467,22 +621,6 @@ func (s *Server) handleExtensions(w http.ResponseWriter, r *http.Request, id aut
 	}
 }
 
-func sanitizeName(name string) string {
-	if name == "" {
-		name = "extension"
-	}
-	var b strings.Builder
-	for _, r := range name {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' ||
-			r >= '0' && r <= '9' || r == '-' || r == '_' {
-			b.WriteRune(r)
-		} else {
-			b.WriteRune('-')
-		}
-	}
-	return b.String()
-}
-
 // --- proxies ---
 
 func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id auth.Identity, parts []string) {
@@ -491,6 +629,21 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 		writeError(w, http.StatusNotFound, "profile not found")
 		return
 	}
+	mode := r.URL.Query().Get("mode")
+	if mode != "" && mode != "watch" && mode != "control" {
+		writeError(w, http.StatusBadRequest, "mode must be watch or control")
+		return
+	}
+	// A scoped takeover token fixes the mode: a watch token can
+	// never be escalated by asking for mode=control.
+	if id.TakeoverMode != "" {
+		if mode != "" && mode != id.TakeoverMode {
+			writeError(w, http.StatusForbidden,
+				"takeover token is scoped to "+id.TakeoverMode+" mode")
+			return
+		}
+		mode = id.TakeoverMode
+	}
 	s.Lease.Touch(p.ID)
 	ip := s.Profiles.RunningIP(r.Context(), p)
 	if ip == "" {
@@ -498,7 +651,7 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	if isWebSocketUpgrade(r) {
-		watch := r.URL.Query().Get("mode") == "watch" || !id.CanOperate()
+		watch := mode != "control" || !id.CanOperate()
 		port := 6080
 		if watch {
 			port = 6081
@@ -513,6 +666,24 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 		s.proxyUpgrade(w, r, ip, port, "/"+strings.Join(parts[2:], "/"), "")
 		return
 	}
+	// Page/assets: when the URL carried a scoped token, hand it
+	// back as a path-scoped cookie so the noVNC assets and the
+	// websocket (which do not repeat the query) stay authorized
+	// for exactly this profile until the token expires.
+	if id.TakeoverMode != "" && r.URL.Query().Get("token") != "" {
+		maxAge := int(time.Until(time.UnixMilli(id.TakeoverExpires)).Seconds())
+		if maxAge > 0 {
+			http.SetCookie(w, &http.Cookie{
+				Name:     "fp_takeover",
+				Value:    r.URL.Query().Get("token"),
+				Path:     "/takeover/" + p.ID + "/",
+				HttpOnly: true,
+				Secure:   isHTTPS(r),
+				SameSite: http.SameSiteStrictMode,
+				MaxAge:   maxAge,
+			})
+		}
+	}
 	rest := "/" + strings.Join(parts[2:], "/")
 	if rest == "/" {
 		rest = "/vnc.html"
@@ -523,7 +694,15 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 	proxy.Director = func(req *http.Request) {
 		original(req)
 		req.URL.Path = rest
-		req.URL.RawQuery = r.URL.RawQuery
+		// Never forward credentials or auth parameters into the
+		// container.
+		query := r.URL.Query()
+		query.Del("token")
+		query.Del("password")
+		query.Del("mode")
+		req.URL.RawQuery = query.Encode()
+		req.Header.Del("Cookie")
+		req.Header.Del("Authorization")
 	}
 	proxy.ServeHTTP(w, r)
 }

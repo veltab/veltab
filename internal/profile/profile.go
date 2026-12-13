@@ -96,20 +96,46 @@ type CreateSpec struct {
 
 // Create registers a profile and optionally starts it.
 func (s *Service) Create(ctx context.Context, spec CreateSpec) (*store.Profile, error) {
-	name := strings.TrimSpace(spec.Name)
-	if name == "" {
-		return nil, fmt.Errorf("name is required")
+	name, err := ValidateName(spec.Name)
+	if err != nil {
+		return nil, err
 	}
 	if s.Store.ProfileByIDOrName(name) != nil {
 		return nil, fmt.Errorf("profile name already exists")
 	}
+	if err := ValidateSeed(spec.Seed, true); err != nil {
+		return nil, err
+	}
+	startURL, err := ValidateStartURL(spec.StartURL)
+	if err != nil {
+		return nil, err
+	}
+	tags, err := NormalizeTags(spec.Tags)
+	if err != nil {
+		return nil, err
+	}
 	proxy := strings.TrimSpace(spec.Proxy)
+	if IsMaskedProxy(proxy) {
+		return nil, fmt.Errorf("proxy is masked; enter the full proxy URI")
+	}
 	if proxy != "" {
 		if _, err := geo.ValidateProxyURI(ctx, proxy, s.Cfg.AllowPrivateProxy); err != nil {
 			return nil, err
 		}
 	}
-	timezone, language := spec.Timezone, spec.Language
+	// Validate and normalize explicit timezone/language before the
+	// auto-detection fallback fills in the rest.
+	timezone, language := strings.TrimSpace(spec.Timezone), strings.TrimSpace(spec.Language)
+	if timezone != "" && timezone != "auto" {
+		if timezone, err = NormalizeTimezone(timezone); err != nil {
+			return nil, err
+		}
+	}
+	if language != "" && language != "auto" {
+		if language, err = NormalizeLanguage(language); err != nil {
+			return nil, err
+		}
+	}
 	if timezone == "" || timezone == "auto" || language == "" || language == "auto" {
 		if detected, err := s.Geo.Detect(ctx, proxy, false); err == nil {
 			if timezone == "" || timezone == "auto" {
@@ -137,9 +163,9 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*store.Profile, 
 		Seed:        seed,
 		Timezone:    timezone,
 		Language:    language,
-		Proxy:       strings.TrimSpace(spec.Proxy),
-		Tags:        spec.Tags,
-		StartURL:    spec.StartURL,
+		Proxy:       proxy,
+		Tags:        tags,
+		StartURL:    startURL,
 		VNCPassword: auth.RandomToken(12),
 		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
 	}
@@ -157,10 +183,13 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*store.Profile, 
 func (s *Service) createContainer(ctx context.Context, p *store.Profile) error {
 	env := []string{
 		"FINGERPRINT_SEED=" + strconv.FormatInt(p.Seed, 10),
+		// Kept for older browser images whose entrypoint still
+		// requires it; current images ignore it and rely on the
+		// gateway's scoped takeover token instead.
 		"VNC_PASSWORD=" + p.VNCPassword,
 		"TIMEZONE=" + p.Timezone,
 		"LANG_CODE=" + p.Language,
-		"SCREEN=" + screens[int(p.Seed)%len(screens)],
+		"SCREEN=" + screenForSeed(p.Seed),
 	}
 	if p.Proxy != "" {
 		env = append(env, "PROXY_SERVER="+p.Proxy)
@@ -343,6 +372,10 @@ func (s *Service) PutDataTar(ctx context.Context, p *store.Profile, data []byte)
 
 // Clone copies login state to a new profile with a fresh seed.
 func (s *Service) Clone(ctx context.Context, src *store.Profile, name string) (*store.Profile, error) {
+	name, err := ValidateName(name)
+	if err != nil {
+		return nil, err
+	}
 	if s.Store.ProfileByIDOrName(name) != nil {
 		return nil, fmt.Errorf("profile name already exists")
 	}
@@ -522,6 +555,25 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, ove
 	for _, mp := range manifest.Profiles {
 		if mp == nil || !validProfileID.MatchString(mp.ID) {
 			return restored, skipped, fmt.Errorf("invalid profile id in backup manifest")
+		}
+		if err := ValidateSeed(mp.Seed, false); err != nil {
+			return restored, skipped, fmt.Errorf("invalid seed for profile %q in backup manifest", mp.Name)
+		}
+		if mp.Timezone != "" {
+			if mp.Timezone, err = NormalizeTimezone(mp.Timezone); err != nil {
+				return restored, skipped, err
+			}
+		}
+		if mp.Language != "" {
+			if mp.Language, err = NormalizeLanguage(mp.Language); err != nil {
+				return restored, skipped, err
+			}
+		}
+		if mp.StartURL, err = ValidateStartURL(mp.StartURL); err != nil {
+			return restored, skipped, err
+		}
+		if mp.Tags, err = NormalizeTags(mp.Tags); err != nil {
+			return restored, skipped, err
 		}
 		existing := s.Store.ProfileByIDOrName(mp.ID)
 		if existing == nil {

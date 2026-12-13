@@ -1,0 +1,214 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func apiRequest(t *testing.T, h http.Handler, method, target string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		_ = json.NewEncoder(&buf).Encode(body)
+	}
+	req := httptest.NewRequest(method, target, &buf)
+	req.Header.Set("Authorization", "Bearer vtn_cloud_node_key")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestPatchRejectsMaskedProxyAndNormalizes(t *testing.T) {
+	_, h := newTestServer(t)
+	rec := apiRequest(t, h, http.MethodPatch, "/api/profiles/p1", map[string]any{
+		"proxy": "socks5://***@proxy.example.com:1080",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("masked proxy: got %d %s", rec.Code, rec.Body.String())
+	}
+	rec = apiRequest(t, h, http.MethodPatch, "/api/profiles/p1", map[string]any{
+		"name":     "renamed",
+		"timezone": "america/new_york",
+		"language": "en-us",
+		"startUrl": "HTTPS://Example.COM/x",
+		"tags":     []string{"Shop", "shop", "US"},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch: got %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Profile struct {
+			Name     string   `json:"name"`
+			Timezone string   `json:"timezone"`
+			Language string   `json:"lang"`
+			StartURL string   `json:"startUrl"`
+			Tags     []string `json:"tags"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	p := out.Profile
+	if p.Name != "renamed" || p.Timezone != "America/New_York" ||
+		p.Language != "en-US" || p.StartURL != "https://example.com/x" ||
+		len(p.Tags) != 2 {
+		t.Fatalf("unexpected patched profile: %+v", p)
+	}
+	for name, body := range map[string]map[string]any{
+		"timezone": {"timezone": "Mars/Olympus"},
+		"language": {"lang": "not a language!"},
+		"startUrl": {"startUrl": "javascript:alert(1)"},
+		"name":     {"name": "  "},
+	} {
+		if rec := apiRequest(t, h, http.MethodPatch, "/api/profiles/p1", body); rec.Code != http.StatusBadRequest {
+			t.Errorf("patch invalid %s: got %d", name, rec.Code)
+		}
+	}
+}
+
+func TestLeaseUnknownActionAndTakeoverModeValidation(t *testing.T) {
+	_, h := newTestServer(t)
+	rec := apiRequest(t, h, http.MethodPost, "/api/profiles/p1/lease",
+		map[string]any{"action": "explode"})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("lease unknown action: got %d", rec.Code)
+	}
+	rec = apiRequest(t, h, http.MethodGet, "/api/profiles/p1/takeover-url?mode=sideways", nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("takeover invalid mode: got %d", rec.Code)
+	}
+	rec = apiRequest(t, h, http.MethodGet, "/api/profiles/p1/takeover-url?mode=watch", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("takeover watch: got %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "password") ||
+		strings.Contains(rec.Body.String(), "secret") {
+		t.Fatalf("takeover URL leaks VNC password: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "token=takeover.") {
+		t.Fatalf("takeover URL missing scoped token: %s", rec.Body.String())
+	}
+}
+
+func TestTakeoverWatchTokenCannotEscalate(t *testing.T) {
+	srv, h := newTestServer(t)
+	token := srv.Auth.MakeTakeoverToken("p1", "alice", "watch", 5*time.Minute)
+	req := httptest.NewRequest(http.MethodGet,
+		"/takeover/p1/websockify?mode=control&token="+token, nil)
+	req.Header.Set("Upgrade", "websocket")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("watch token + mode=control: got %d %s", rec.Code, rec.Body.String())
+	}
+	// The same token cannot reach the REST API.
+	req = httptest.NewRequest(http.MethodGet, "/api/profiles/p1?token="+token, nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("takeover token on REST API: got %d", rec.Code)
+	}
+}
+
+func TestStopReportsRealError(t *testing.T) {
+	// The test server's Docker socket does not exist, so stop
+	// must surface the failure instead of pretending success.
+	_, h := newTestServer(t)
+	rec := apiRequest(t, h, http.MethodPost, "/api/profiles/p1/stop", map[string]any{})
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("stop with dead docker: got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDeleteDefaultsToDeletingData(t *testing.T) {
+	srv, h := newTestServer(t)
+	// No body at all: profile is deleted (data deletion is the
+	// default; the volume removal itself is best-effort here
+	// because Docker is absent in tests).
+	rec := apiRequest(t, h, http.MethodDelete, "/api/profiles/p1", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete: got %d %s", rec.Code, rec.Body.String())
+	}
+	if srv.Store.ProfileByIDOrName("p1") != nil {
+		t.Fatal("profile still present after delete")
+	}
+}
+
+func TestBatchInvalidAction(t *testing.T) {
+	_, h := newTestServer(t)
+	rec := apiRequest(t, h, http.MethodPost, "/api/profiles/batch",
+		map[string]any{"action": "restart", "ids": []string{"p1"}})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("batch invalid action: got %d", rec.Code)
+	}
+}
+
+func TestCreateRejectsNegativeSeed(t *testing.T) {
+	_, h := newTestServer(t)
+	for _, seed := range []any{-5, 2147483648, 1.5} {
+		rec := apiRequest(t, h, http.MethodPost, "/v1/profiles", map[string]any{
+			"name": "seeded", "seed": seed,
+		})
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("seed %v: got %d %s", seed, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestMCPCreateDefaultsStoppedAndLanguageAlias(t *testing.T) {
+	srv, _ := newTestServer(t)
+	result, err := srv.mcpCall(t.Context(), "veltab_create_profile", map[string]any{
+		"name": "mcp-made", "language": "ja-jp", "timezone": "asia/tokyo",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := result["content"].([]map[string]any)[0]["text"].(string)
+	if !strings.Contains(text, `"lang": "ja-JP"`) ||
+		!strings.Contains(text, `"timezone": "Asia/Tokyo"`) ||
+		!strings.Contains(text, `"running": false`) {
+		t.Fatalf("unexpected MCP create result: %s", text)
+	}
+	if _, err := srv.mcpCall(t.Context(), "veltab_create_profile", map[string]any{
+		"name": "bad-seed", "seed": float64(-1),
+	}); err == nil {
+		t.Fatal("MCP negative seed accepted")
+	}
+	if _, err := srv.mcpCall(t.Context(), "veltab_takeover_url", map[string]any{
+		"id": "p1", "mode": "sideways",
+	}); err == nil {
+		t.Fatal("MCP invalid takeover mode accepted")
+	}
+	if _, err := srv.mcpCall(t.Context(), "veltab_lease", map[string]any{
+		"id": "p1", "action": "explode",
+	}); err == nil {
+		t.Fatal("MCP unknown lease action accepted")
+	}
+}
+
+func TestMCPBodyTooLargeIsExplicit(t *testing.T) {
+	_, h := newTestServer(t)
+	big := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"x","arguments":{"pad":"` +
+		strings.Repeat("a", maxMCPBodyBytes) + `"}}}`)
+	req := httptest.NewRequest(http.MethodPost, "/mcp", big)
+	req.Header.Set("Authorization", "Bearer vtn_cloud_node_key")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge ||
+		!strings.Contains(rec.Body.String(), "too large") {
+		t.Fatalf("oversized MCP body: got %d %s", rec.Code, rec.Body.String()[:200])
+	}
+}
+
+func TestClampWaitTimeout(t *testing.T) {
+	if clampWaitTimeout(-5) != 0 || clampWaitTimeout(1000) != 1000 ||
+		clampWaitTimeout(10_000_000) != 60000 {
+		t.Fatal("wait timeout clamp wrong")
+	}
+}

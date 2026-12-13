@@ -81,6 +81,19 @@ func run() error {
 		if err := cloud.Validate(); err != nil {
 			return err
 		}
+		// Cloud mode owns the API key: the node key becomes the
+		// agent API_KEY once registration completes (see
+		// auth.SetCloudNodeKey). A different explicit API_KEY
+		// would be silently overridden, so reject it up front.
+		if cfg.APIKeyExplicit && cfg.APIKey != cfg.CloudNodeKey {
+			return fmt.Errorf("API_KEY must not be set in cloud mode: " +
+				"the Veltab Cloud node key is used as the agent API key")
+		}
+		if !cfg.APIKeyExplicit {
+			// No API key until the node key arrives; do not let
+			// the admin-password fallback act as one meanwhile.
+			authSvc.SetAPIKey("")
+		}
 		cloud.RunningProfiles = func(ctx context.Context) int {
 			running := 0
 			for _, p := range st.Profiles() {

@@ -238,9 +238,37 @@ func (c *Client) Heartbeat(ctx context.Context, nodeKey string) error {
 	return nil
 }
 
+// HTTPError is a non-2xx control-plane response.
+type HTTPError struct {
+	Path   string
+	Status int
+	Body   string
+}
+
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("%s: HTTP %d: %s", e.Path, e.Status, e.Body)
+}
+
+// registrationRejected reports whether a registration failure is
+// terminal: the one-time token was already consumed, expired, or
+// is invalid, so retrying with the same token can never succeed.
+func registrationRejected(err error) bool {
+	var httpErr *HTTPError
+	if !errors.As(err, &httpErr) {
+		return false
+	}
+	switch httpErr.Status {
+	case http.StatusBadRequest, http.StatusUnauthorized,
+		http.StatusForbidden, http.StatusConflict, http.StatusGone:
+		return true
+	}
+	return false
+}
+
 // RunWithRegistration ensures the node is registered (retrying with
 // exponential backoff on transient failures), notifies onKey with the
 // active node key, and then runs the heartbeat loop until ctx ends.
+// A rejected registration token is terminal and stops the loop.
 func (c *Client) RunWithRegistration(ctx context.Context, onKey func(string)) {
 	backoff := time.Second
 	for {
@@ -253,6 +281,13 @@ func (c *Client) RunWithRegistration(ctx context.Context, onKey func(string)) {
 			return
 		}
 		if ctx.Err() != nil {
+			return
+		}
+		if registrationRejected(err) {
+			log.Printf("cloudnode: registration rejected (%v): the one-time "+
+				"registration token was already consumed, expired, or is invalid; "+
+				"not retrying — generate a new registration token in Veltab Cloud "+
+				"and restart the agent with it", err)
 			return
 		}
 		log.Printf("cloudnode: %v (retry in %s)", err, backoff)
@@ -279,6 +314,14 @@ func (c *Client) Run(ctx context.Context, nodeKey string) {
 	for {
 		if err := c.Heartbeat(ctx, nodeKey); err != nil {
 			if ctx.Err() != nil {
+				return
+			}
+			var httpErr *HTTPError
+			if errors.As(err, &httpErr) && httpErr.Status == http.StatusUnauthorized {
+				log.Printf("cloudnode: heartbeat rejected with 401 Unauthorized (%v): "+
+					"the node key is invalid or was revoked; stopping heartbeat — "+
+					"the node will show offline in Veltab Cloud until it is "+
+					"re-registered with a new registration token", err)
 				return
 			}
 			log.Printf("cloudnode: %v (retry in %s)", err, backoff)
@@ -321,8 +364,11 @@ func (c *Client) post(ctx context.Context, path, bearer string, body []byte) ([]
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("%s: HTTP %d: %s",
-			path, resp.StatusCode, strings.TrimSpace(string(raw)))
+		return nil, &HTTPError{
+			Path:   path,
+			Status: resp.StatusCode,
+			Body:   strings.TrimSpace(string(raw)),
+		}
 	}
 	return raw, nil
 }

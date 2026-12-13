@@ -85,3 +85,42 @@ func TestCloudIdentityHMAC(t *testing.T) {
 		t.Fatal("expired timestamp accepted")
 	}
 }
+
+func TestTakeoverTokenScoped(t *testing.T) {
+	s := NewService("admin-password-123", "api-key")
+	watch := s.MakeTakeoverToken("prof-1", "alice", "watch", 5*time.Minute)
+	id, ok := s.ParseTakeoverToken(watch, "prof-1")
+	if !ok || id.TakeoverMode != "watch" || id.Role != "viewer" || id.CanOperate() {
+		t.Fatalf("watch identity: %+v %v", id, ok)
+	}
+	if _, ok := s.ParseTakeoverToken(watch, "prof-2"); ok {
+		t.Fatal("takeover token accepted for wrong profile")
+	}
+	control := s.MakeTakeoverToken("prof-1", "alice", "control", 5*time.Minute)
+	id, ok = s.ParseTakeoverToken(control, "prof-1")
+	if !ok || id.TakeoverMode != "control" || !id.CanOperate() {
+		t.Fatalf("control identity: %+v %v", id, ok)
+	}
+	// A CDP token is not a takeover token and vice versa.
+	cdp := s.MakeCDPToken("prof-1", "alice", 5*time.Minute)
+	if _, ok := s.ParseTakeoverToken(cdp, "prof-1"); ok {
+		t.Fatal("cdp token accepted as takeover token")
+	}
+	if _, ok := s.ParseCDPToken(watch, "prof-1"); ok {
+		t.Fatal("takeover token accepted as cdp token")
+	}
+}
+
+func TestCloudNodeKeyBecomesAPIKey(t *testing.T) {
+	s := NewService("admin-password-123", "local-api-key")
+	s.SetCloudNodeKey("vtn_node_key")
+	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	req.Header.Set("Authorization", "Bearer vtn_node_key")
+	if _, ok := s.APIKeyIdentity(req); !ok {
+		t.Fatal("node key not accepted as API key")
+	}
+	req.Header.Set("Authorization", "Bearer local-api-key")
+	if _, ok := s.APIKeyIdentity(req); ok {
+		t.Fatal("old API key still accepted after node key set")
+	}
+}

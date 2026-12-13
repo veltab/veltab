@@ -22,13 +22,12 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { messages as consoleMessages } from "@veltab/console/i18n";
 import { AuditView } from "@/components/admin-views";
 import { BrandMark } from "@/components/brand";
 import { BrowserDetail, type ToastFn } from "@/components/browser-detail";
 import { LanguageSelect, LocaleSwitcher, TimezoneSelect } from "@/components/locale-select";
 import { api, ApiError, type Profile, type User } from "@/lib/api";
-import { isLocale, LOCALE_OPTIONS, messages, resolveLocale, type Locale } from "@/lib/i18n";
+import { isLocale, LOCALE_OPTIONS, messages, resolveLocale, type Locale } from "@veltab/console/i18n";
 
 type ToastState = { message: string; severity: "success" | "error" | "info" } | null;
 
@@ -71,21 +70,21 @@ function LoginScreen({
           <BrandMark size={28} />
           <div>
             <p className="text-base font-semibold tracking-tight">Veltab</p>
-            <p className="text-xs text-[var(--vt-text-3)]">{t.tagline}</p>
+            <p className="text-xs text-[var(--vt-text-tertiary)]">{t.tagline}</p>
           </div>
         </div>
         {error && (
-          <p className="rounded-lg border border-[var(--vt-danger)]/40 bg-[var(--vt-danger)]/10 px-3 py-2 text-xs text-[var(--vt-danger)]">
+          <p className="rounded-lg border border-[var(--vt-status-danger)]/40 bg-[var(--vt-status-danger)]/10 px-3 py-2 text-xs text-[var(--vt-status-danger)]">
             {error}
           </p>
         )}
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.username}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.username}</label>
             <input className="vt-input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.password}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.password}</label>
             <input className="vt-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
           </div>
         </div>
@@ -152,32 +151,32 @@ function CreateModal({
         </div>
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.name}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.name}</label>
             <input className="vt-input" required placeholder="us-shop-01" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.proxyCreateLabel}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.proxyCreateLabel}</label>
             <input className="vt-input font-mono text-xs" placeholder="socks5://user:pass@host:1080" value={proxy} onChange={(e) => setProxy(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.timezone}</label>
+              <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.timezone}</label>
               <TimezoneSelect value={timezone} onChange={setTimezone} locale={locale} />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.language}</label>
+              <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.language}</label>
               <LanguageSelect value={lang} onChange={setLang} locale={locale} />
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.tags}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.tags}</label>
             <input className="vt-input text-xs" placeholder="amazon, us" value={tags} onChange={(e) => setTags(e.target.value)} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.startUrlOptional}</label>
+            <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.startUrlOptional}</label>
             <input className="vt-input font-mono text-xs" placeholder="https://..." value={startUrl} onChange={(e) => setStartUrl(e.target.value)} />
           </div>
-          <label className="flex items-center gap-2 text-xs text-[var(--vt-text-2)]">
+          <label className="flex items-center gap-2 text-xs text-[var(--vt-text-secondary)]">
             <input type="checkbox" checked={startNow} onChange={(e) => setStartNow(e.target.checked)} />
             {t.startImmediately}
           </label>
@@ -213,7 +212,6 @@ export default function App() {
     return resolveLocale(navigator.language);
   });
   const t = messages(locale);
-  const ct = consoleMessages(locale);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [page, setPageState] = useState<"browsers" | "audit">("browsers");
@@ -235,6 +233,16 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "running" | "automation" | "human" | "stopped">("all");
   const [creating, setCreating] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
+  const [dialog, setDialog] = useState<
+    | { kind: "backup" }
+    | { kind: "restore"; file: File }
+    | { kind: "delete"; profile: Profile }
+    | null
+  >(null);
+  const [dialogPassword, setDialogPassword] = useState("");
+  const [dialogOverwrite, setDialogOverwrite] = useState(false);
+  const [dialogBusy, setDialogBusy] = useState(false);
   const [toastState, setToastState] = useState<ToastState>(null);
   const [thumbTick, setThumbTick] = useState(0);
   const restoreRef = useRef<HTMLInputElement>(null);
@@ -320,9 +328,16 @@ export default function App() {
         setUser(null);
         return;
       }
-      toast(err instanceof Error ? err.message : "Failed to load profiles", "error");
+      toast(err instanceof Error ? err.message : t.loadFailed, "error");
     }
-  }, [user, toast]);
+  }, [user, toast, t]);
+
+  useEffect(() => {
+    setCheckedIds((prev) => {
+      const kept = new Set([...prev].filter((id) => profiles.some((p) => p.id === id)));
+      return kept.size === prev.size ? prev : kept;
+    });
+  }, [profiles]);
 
   useEffect(() => {
     if (!user) return;
@@ -332,7 +347,7 @@ export default function App() {
   }, [user, refresh]);
 
   if (user === undefined) {
-    return <div className="flex min-h-screen items-center justify-center text-xs text-[var(--vt-text-3)]">Loading…</div>;
+    return <div className="flex min-h-screen items-center justify-center text-xs text-[var(--vt-text-tertiary)]">{t.loading}</div>;
   }
   if (user === null) {
     return <LoginScreen locale={locale} onLocaleChange={setLocale} onLoggedIn={loadMe} />;
@@ -358,18 +373,73 @@ export default function App() {
     return matchQ && matchS;
   });
 
-  const downloadBackup = async () => {
-    const pwd = window.prompt(t.backupPrompt);
-    if (pwd === null) return;
+  const openDialog = (next: NonNullable<typeof dialog>) => {
+    setDialogPassword("");
+    setDialogOverwrite(false);
+    setDialog(next);
+  };
+
+  const submitDialog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dialog) return;
+    setDialogBusy(true);
     try {
-      const blob = pwd ? await api.backupEncrypted(pwd) : await api.backupPlain();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `veltab-backup-${new Date().toISOString().slice(0, 10)}.tar.gz${pwd ? ".enc" : ""}`;
-      a.click();
-      toast(t.backupDownloaded, "success");
+      if (dialog.kind === "backup") {
+        const pwd = dialogPassword;
+        const blob = pwd ? await api.backupEncrypted(pwd) : await api.backupPlain();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `veltab-backup-${new Date().toISOString().slice(0, 10)}.tar.gz${pwd ? ".enc" : ""}`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        toast(t.backupDownloaded, "success");
+      } else if (dialog.kind === "restore") {
+        const result = await api.restore(dialog.file, dialogPassword, dialogOverwrite);
+        await refresh();
+        if (Array.isArray(result?.restored) && Array.isArray(result?.skipped)) {
+          toast(t.backupResult(result.restored.length, result.skipped.length), "success");
+        } else {
+          toast(t.backupRestored, "success");
+        }
+      } else {
+        await api.deleteProfile(dialog.profile.id, true);
+        await refresh();
+      }
+      setDialog(null);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Backup failed", "error");
+      const fallback =
+        dialog.kind === "backup"
+          ? t.backupFailed
+          : dialog.kind === "restore"
+            ? t.restoreFailed
+            : t.actionFailed;
+      toast(err instanceof Error ? err.message : fallback, "error");
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+
+  const toggleChecked = (id: string) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const runBatch = async (action: "start" | "stop") => {
+    try {
+      const res = await api.batch(action, [...checkedIds]);
+      await refresh();
+      const failed = (res.results ?? []).filter((r) => !r.ok);
+      if (failed.length) {
+        toast(failed[0].error ?? t.actionFailed, "error");
+      } else {
+        setCheckedIds(new Set());
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : t.actionFailed, "error");
     }
   };
 
@@ -411,26 +481,18 @@ export default function App() {
         </nav>
 
         {isAdmin && (
-          <div className="mt-4 space-y-1 border-t border-[var(--vt-border)] pt-4">
-            <button type="button" className="vt-nav-item" onClick={downloadBackup}>
+          <div className="mt-4 space-y-1 border-t border-[var(--vt-border-default)] pt-4">
+            <button type="button" className="vt-nav-item" onClick={() => openDialog({ kind: "backup" })}>
               <Download /> {t.backup}
             </button>
             <input
               ref={restoreRef}
               type="file"
               className="hidden"
-              onChange={async (e) => {
+              onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (!f) return;
-                const pwd = window.prompt(t.restorePrompt) ?? "";
-                try {
-                  await api.restore(f, pwd);
-                  await refresh();
-                  toast(t.backupRestored, "success");
-                } catch (err) {
-                  toast(err instanceof Error ? err.message : "Restore failed", "error");
-                }
                 e.target.value = "";
+                if (f) openDialog({ kind: "restore", file: f });
               }}
             />
             <button type="button" className="vt-nav-item" onClick={() => restoreRef.current?.click()}>
@@ -455,27 +517,27 @@ export default function App() {
               <span className="block truncate text-sm font-medium leading-tight">
                 {user.username}
               </span>
-              <span className="block truncate text-[12px] leading-tight text-[var(--vt-text-3)]">
+              <span className="block truncate text-[12px] leading-tight text-[var(--vt-text-tertiary)]">
                 {user.role}
               </span>
             </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-[var(--vt-text-3)]" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-[var(--vt-text-tertiary)]" />
           </button>
 
           {menuOpen && (
             <div className="vt-elevated absolute bottom-full left-1 right-1 z-50 mb-2 p-1 shadow-lg">
               <button
                 type="button"
-                className="flex w-full items-center justify-between rounded px-2.5 py-2 text-left text-xs hover:bg-[var(--vt-muted)]"
+                className="flex w-full items-center justify-between rounded px-2.5 py-2 text-left text-xs hover:bg-[var(--vt-bg-muted)]"
                 onClick={() => setLangMenuOpen((prev) => !prev)}
               >
                 <span className="flex items-center gap-2">
-                  <Globe className="h-3.5 w-3.5" /> {ct.switchLanguageLabel}
+                  <Globe className="h-3.5 w-3.5" /> {t.switchLanguageLabel}
                 </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--vt-text-3)]" />
+                <ChevronRight className="h-3.5 w-3.5 text-[var(--vt-text-tertiary)]" />
               </button>
               {langMenuOpen && (
-                <div className="my-1 border-y border-[var(--vt-border)] py-1">
+                <div className="my-1 border-y border-[var(--vt-border-default)] py-1">
                   {LOCALE_OPTIONS.map((opt) => (
                     <button
                       key={opt.code}
@@ -485,7 +547,7 @@ export default function App() {
                         setMenuOpen(false);
                         setLangMenuOpen(false);
                       }}
-                      className={`flex w-full items-center justify-between rounded px-3 py-1.5 text-left text-xs hover:bg-[var(--vt-muted)] ${
+                      className={`flex w-full items-center justify-between rounded px-3 py-1.5 text-left text-xs hover:bg-[var(--vt-bg-muted)] ${
                         opt.code === locale ? "font-medium" : ""
                       }`}
                     >
@@ -497,19 +559,19 @@ export default function App() {
               )}
               <button
                 type="button"
-                className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs hover:bg-[var(--vt-muted)]"
+                className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs hover:bg-[var(--vt-bg-muted)]"
                 onClick={() => {
                   setExplicitTheme(true);
                   setTheme((prev) => (prev === "dark" ? "light" : "dark"));
                 }}
               >
                 {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                {ct.theme}
+                {t.theme}
               </button>
-              <div className="my-1 border-t border-[var(--vt-border)]" />
+              <div className="my-1 border-t border-[var(--vt-border-default)]" />
               <button
                 type="button"
-                className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-[var(--vt-danger)] hover:bg-[var(--vt-muted)]"
+                className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-[var(--vt-status-danger)] hover:bg-[var(--vt-bg-muted)]"
                 onClick={async () => {
                   await api.logout();
                   setUser(null);
@@ -536,7 +598,7 @@ export default function App() {
               setExplicitTheme(true);
               setTheme((prev) => (prev === "dark" ? "light" : "dark"));
             }}
-            title={ct.theme}
+            title={t.theme}
           >
             {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
@@ -563,8 +625,8 @@ export default function App() {
                 <div className="flex flex-wrap items-center gap-3">
                   <div>
                     <h1 className="vt-page-title">{t.browsers}</h1>
-                    <p className="mt-1 text-xs text-[var(--vt-text-2)]">
-                      {ct.summary(profiles.length, runningCount)}
+                    <p className="mt-1 text-xs text-[var(--vt-text-secondary)]">
+                      {t.summary(profiles.length, runningCount)}
                     </p>
                   </div>
                   <span className="flex-1" />
@@ -579,7 +641,7 @@ export default function App() {
                               await api.batch("stop");
                               await refresh();
                             } catch (err) {
-                              toast(err instanceof Error ? err.message : "Failed", "error");
+                              toast(err instanceof Error ? err.message : t.actionFailed, "error");
                             }
                           }}
                         >
@@ -596,7 +658,7 @@ export default function App() {
                 {/* Toolbar */}
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="relative min-w-56 flex-1 max-w-md">
-                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--vt-text-3)]" />
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--vt-text-tertiary)]" />
                     <input
                       className="vt-input pl-9 text-xs"
                       placeholder={t.searchPlaceholder}
@@ -625,12 +687,12 @@ export default function App() {
                     ))}
                   </div>
                   <span className="flex-1" />
-                  <div className="inline-flex rounded-lg border border-[var(--vt-border)] p-0.5">
+                  <div className="inline-flex rounded-lg border border-[var(--vt-border-default)] p-0.5">
                     <button
                       type="button"
                       className={`vt-btn h-7 px-2.5 text-xs ${viewMode === "grid" ? "vt-btn-primary" : "vt-btn-ghost"}`}
                       onClick={() => setViewMode("grid")}
-                      title={ct.grid}
+                      title={t.grid}
                     >
                       <LayoutGrid className="h-3.5 w-3.5" />
                     </button>
@@ -638,19 +700,34 @@ export default function App() {
                       type="button"
                       className={`vt-btn h-7 px-2.5 text-xs ${viewMode === "list" ? "vt-btn-primary" : "vt-btn-ghost"}`}
                       onClick={() => setViewMode("list")}
-                      title={ct.list}
+                      title={t.list}
                     >
                       <List className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
 
+                {canOperate && checkedIds.size > 0 && (
+                  <div className="vt-card flex flex-wrap items-center gap-2 px-4 py-2.5">
+                    <span className="text-xs font-medium">{t.selectedCount(checkedIds.size)}</span>
+                    <button type="button" className="vt-btn vt-btn-primary h-8 px-3 text-xs" onClick={() => void runBatch("start")}>
+                      <Play className="h-3.5 w-3.5" /> {t.startSelected}
+                    </button>
+                    <button type="button" className="vt-btn vt-btn-outline h-8 px-3 text-xs" onClick={() => void runBatch("stop")}>
+                      <Square className="h-3.5 w-3.5" /> {t.stopSelected}
+                    </button>
+                    <button type="button" className="vt-btn vt-btn-ghost h-8 px-3 text-xs" onClick={() => setCheckedIds(new Set())}>
+                      {t.clearSelection}
+                    </button>
+                  </div>
+                )}
+
                 {/* Grid / List */}
                 {!visible.length ? (
                   <div className="vt-card flex flex-col items-center justify-center gap-3 py-16 text-center">
-                    <Monitor className="h-10 w-10 text-[var(--vt-text-3)]" />
+                    <Monitor className="h-10 w-10 text-[var(--vt-text-tertiary)]" />
                     <p className="text-sm font-medium">{t.noProfilesTitle}</p>
-                    <p className="max-w-sm text-xs text-[var(--vt-text-2)]">
+                    <p className="max-w-sm text-xs text-[var(--vt-text-secondary)]">
                       {t.noProfilesDesc}
                     </p>
                     {canOperate && (
@@ -663,17 +740,46 @@ export default function App() {
                   <div className="vt-card overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead>
-                        <tr className="border-b border-[var(--vt-border)] text-[var(--vt-text-3)]">
+                        <tr className="border-b border-[var(--vt-border-default)] text-[var(--vt-text-tertiary)]">
+                          {canOperate && (
+                            <th className="w-10 px-4 py-2.5">
+                              <input
+                                type="checkbox"
+                                aria-label={t.selectAll}
+                                checked={visible.length > 0 && visible.every((p) => checkedIds.has(p.id))}
+                                onChange={(e) =>
+                                  setCheckedIds((prev) => {
+                                    const next = new Set(prev);
+                                    for (const p of visible) {
+                                      if (e.target.checked) next.add(p.id);
+                                      else next.delete(p.id);
+                                    }
+                                    return next;
+                                  })
+                                }
+                              />
+                            </th>
+                          )}
                           <th className="px-4 py-2.5 font-medium">{t.name}</th>
-                          <th className="px-4 py-2.5 font-medium">{ct.statusInfo}</th>
+                          <th className="px-4 py-2.5 font-medium">{t.statusInfo}</th>
                           <th className="px-4 py-2.5 font-medium">{t.timezone} / {t.language}</th>
-                          <th className="px-4 py-2.5 font-medium">{t.proxyUri}</th>
-                          <th className="px-4 py-2.5 text-right font-medium">{ct.action}</th>
+                          <th className="px-4 py-2.5 font-medium">{t.proxy}</th>
+                          <th className="px-4 py-2.5 text-right font-medium">{t.action}</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[var(--vt-border)]">
+                      <tbody className="divide-y divide-[var(--vt-border-default)]">
                         {visible.map((p) => (
-                          <tr key={p.id} className="hover:bg-[var(--vt-muted)]/40">
+                          <tr key={p.id} className="hover:bg-[var(--vt-bg-muted)]/40">
+                            {canOperate && (
+                              <td className="px-4 py-3">
+                                <input
+                                  type="checkbox"
+                                  aria-label={p.name}
+                                  checked={checkedIds.has(p.id)}
+                                  onChange={() => toggleChecked(p.id)}
+                                />
+                              </td>
+                            )}
                             <td className="px-4 py-3">
                               <button
                                 type="button"
@@ -702,10 +808,10 @@ export default function App() {
                                       : t.running}
                               </span>
                             </td>
-                            <td className="px-4 py-3 font-mono text-[var(--vt-text-2)]">
+                            <td className="px-4 py-3 font-mono text-[var(--vt-text-secondary)]">
                               {p.timezone} · {p.lang}
                             </td>
-                            <td className="max-w-52 truncate px-4 py-3 font-mono text-[var(--vt-text-2)]">
+                            <td className="max-w-52 truncate px-4 py-3 font-mono text-[var(--vt-text-secondary)]">
                               {p.proxy || t.direct}
                             </td>
                             <td className="px-4 py-3 text-right">
@@ -713,7 +819,7 @@ export default function App() {
                                 {p.running ? (
                                   <>
                                     <button type="button" className="vt-btn vt-btn-outline h-7 px-2 text-xs" onClick={() => setSelectedId(p.id)}>
-                                      {t.openWorkbench}
+                                      {t.watch}
                                     </button>
                                     {canOperate && (
                                       <button
@@ -743,7 +849,7 @@ export default function App() {
                                       </button>
                                     )}
                                     <button type="button" className="vt-btn vt-btn-outline h-7 px-2 text-xs" onClick={() => setSelectedId(p.id)}>
-                                      {t.details}
+                                      {t.detail}
                                     </button>
                                   </>
                                 )}
@@ -759,7 +865,7 @@ export default function App() {
                     {visible.map((p) => (
                       <div key={p.id} className="vt-card flex flex-col overflow-hidden transition-colors hover:border-[var(--vt-brand)]/50">
                         <div
-                          className="relative aspect-video cursor-pointer bg-[var(--vt-muted)]"
+                          className="relative aspect-video cursor-pointer bg-[var(--vt-bg-muted)]"
                           onClick={() => setSelectedId(p.id)}
                         >
                           {p.running && p.cdpReady ? (
@@ -770,7 +876,7 @@ export default function App() {
                             />
                           ) : (
                             <div className="flex h-full items-center justify-center">
-                              <Monitor className="h-8 w-8 text-[var(--vt-text-3)]/50" />
+                              <Monitor className="h-8 w-8 text-[var(--vt-text-tertiary)]/50" />
                             </div>
                           )}
                           <span
@@ -802,24 +908,34 @@ export default function App() {
                         </div>
                         <div className="flex flex-1 flex-col gap-2 p-4">
                           <div className="flex items-start justify-between gap-2">
-                            <button
-                              type="button"
-                              className="truncate text-left font-mono text-sm font-semibold hover:text-[var(--vt-brand)]"
-                              onClick={() => setSelectedId(p.id)}
-                            >
-                              {p.name}
-                            </button>
-                            <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-3)]">#{p.seed}</span>
+                            <span className="flex min-w-0 items-center gap-2">
+                              {canOperate && (
+                                <input
+                                  type="checkbox"
+                                  aria-label={p.name}
+                                  checked={checkedIds.has(p.id)}
+                                  onChange={() => toggleChecked(p.id)}
+                                />
+                              )}
+                              <button
+                                type="button"
+                                className="truncate text-left font-mono text-sm font-semibold hover:text-[var(--vt-brand)]"
+                                onClick={() => setSelectedId(p.id)}
+                              >
+                                {p.name}
+                              </button>
+                            </span>
+                            <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-tertiary)]">#{p.seed}</span>
                           </div>
-                          <p className="truncate font-mono text-xs text-[var(--vt-text-2)]">
+                          <p className="truncate font-mono text-xs text-[var(--vt-text-secondary)]">
                             {p.proxy || t.direct} · {p.timezone} · {p.lang}
                           </p>
                           <span className="flex-1" />
-                          <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--vt-border)] pt-3">
+                          <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--vt-border-default)] pt-3">
                             {p.running ? (
                               <>
                                 <button type="button" className="vt-btn vt-btn-outline h-8 px-2.5 text-xs" onClick={() => setSelectedId(p.id)}>
-                                  <Eye className="h-3.5 w-3.5" /> {t.openWorkbench}
+                                  <Eye className="h-3.5 w-3.5" /> {t.watch}
                                 </button>
                                 {canOperate && (
                                   <button
@@ -831,7 +947,7 @@ export default function App() {
                                         window.open(d.url, "_blank");
                                         await refresh();
                                       } catch (err) {
-                                        toast(err instanceof Error ? err.message : "Failed", "error");
+                                        toast(err instanceof Error ? err.message : t.actionFailed, "error");
                                       }
                                     }}
                                   >
@@ -863,7 +979,7 @@ export default function App() {
                                         await api.action(p.id, "start");
                                         await refresh();
                                       } catch (err) {
-                                        toast(err instanceof Error ? err.message : "Start failed", "error");
+                                        toast(err instanceof Error ? err.message : t.failed, "error");
                                       }
                                     }}
                                   >
@@ -871,7 +987,7 @@ export default function App() {
                                   </button>
                                 )}
                                 <button type="button" className="vt-btn vt-btn-outline h-8 px-2.5 text-xs" onClick={() => setSelectedId(p.id)}>
-                                  {t.details}
+                                  {t.detail}
                                 </button>
                                 <span className="flex-1" />
                                 {canOperate && (
@@ -879,14 +995,14 @@ export default function App() {
                                     <button
                                       type="button"
                                       className="vt-btn vt-btn-outline h-8 px-2 text-xs"
-                                      title={ct.clone}
+                                      title={t.clone}
                                       onClick={async () => {
                                         try {
                                           await api.clone(p.id, `${p.name}-copy`);
                                           await refresh();
-                                          toast(ct.cloned, "success");
+                                          toast(t.cloned, "success");
                                         } catch (err) {
-                                          toast(err instanceof Error ? err.message : "Clone failed", "error");
+                                          toast(err instanceof Error ? err.message : t.cloneFailed, "error");
                                         }
                                       }}
                                     >
@@ -895,11 +1011,7 @@ export default function App() {
                                     <button
                                       type="button"
                                       className="vt-btn vt-btn-danger h-8 px-2 text-xs"
-                                      onClick={async () => {
-                                        if (!window.confirm(t.confirmDeleteProfile(p.name))) return;
-                                        await api.deleteProfile(p.id, true);
-                                        await refresh();
-                                      }}
+                                      onClick={() => openDialog({ kind: "delete", profile: p })}
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
                                     </button>
@@ -945,15 +1057,92 @@ export default function App() {
         />
       )}
 
+      {dialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <form onSubmit={submitDialog} className="vt-elevated w-full max-w-md space-y-4 p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold">
+                {dialog.kind === "backup"
+                  ? t.exportBackup
+                  : dialog.kind === "restore"
+                    ? t.importBackup
+                    : t.delete}
+              </h2>
+              <button type="button" className="vt-btn vt-btn-ghost h-8 w-8 p-0" onClick={() => setDialog(null)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {dialog.kind === "delete" ? (
+              <p className="text-sm text-[var(--vt-text-secondary)]">
+                {t.confirmDeleteProfile(dialog.profile.name)}
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {dialog.kind === "restore" && (
+                  <p className="truncate font-mono text-xs text-[var(--vt-text-secondary)]">
+                    {dialog.file.name}
+                  </p>
+                )}
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">
+                    {t.backupPassword}
+                  </label>
+                  <input
+                    className="vt-input"
+                    type="password"
+                    autoComplete="off"
+                    value={dialogPassword}
+                    onChange={(e) => setDialogPassword(e.target.value)}
+                  />
+                  <p className="mt-1 text-xs text-[var(--vt-text-tertiary)]">
+                    {dialog.kind === "backup" ? t.backupPasswordHint : t.restorePasswordHint}
+                  </p>
+                </div>
+                {dialog.kind === "restore" && (
+                  <label className="flex items-start gap-2 text-xs text-[var(--vt-text-secondary)]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={dialogOverwrite}
+                      onChange={(e) => setDialogOverwrite(e.target.checked)}
+                    />
+                    <span>
+                      {t.overwriteExisting}
+                      <span className="block text-[var(--vt-text-tertiary)]">{t.overwriteHint}</span>
+                    </span>
+                  </label>
+                )}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" className="vt-btn vt-btn-outline" onClick={() => setDialog(null)}>
+                {t.cancel}
+              </button>
+              <button
+                type="submit"
+                className={`vt-btn ${dialog.kind === "delete" ? "vt-btn-danger" : "vt-btn-primary"}`}
+                disabled={dialogBusy}
+              >
+                {dialog.kind === "backup"
+                  ? t.exportBackup
+                  : dialog.kind === "restore"
+                    ? t.importBackup
+                    : t.delete}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {toastState && (
         <div className="fixed right-4 bottom-4 z-50">
           <div
             className={`vt-elevated flex items-center gap-2 px-4 py-2.5 text-xs font-medium shadow-lg ${
               toastState.severity === "error"
-                ? "border-[var(--vt-danger)]/50 text-[var(--vt-danger)]"
+                ? "border-[var(--vt-status-danger)]/50 text-[var(--vt-status-danger)]"
                 : toastState.severity === "info"
-                  ? "border-[var(--vt-brand)]/50 text-[var(--vt-text)]"
-                  : "border-[var(--vt-ok)]/50 text-[var(--vt-ok)]"
+                  ? "border-[var(--vt-brand)]/50 text-[var(--vt-text-primary)]"
+                  : "border-[var(--vt-status-ok)]/50 text-[var(--vt-status-ok)]"
             }`}
           >
             <span>{toastState.message}</span>

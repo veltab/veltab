@@ -5,7 +5,7 @@ import {
   getTimezoneOptions,
   type SelectOption,
 } from "@veltab/console/locale-options";
-import { LOCALE_OPTIONS, messages, type Locale } from "@/lib/i18n";
+import { LOCALE_OPTIONS, messages, type Locale } from "@veltab/console/i18n";
 
 function SearchableDropdown({
   value,
@@ -78,7 +78,7 @@ function SearchableDropdown({
             <>
               <span className="truncate">{selected.label}</span>
               {selected.meta && selected.meta !== selected.label && (
-                <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-3)]">
+                <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-tertiary)]">
                   {selected.meta}
                 </span>
               )}
@@ -86,27 +86,27 @@ function SearchableDropdown({
           ) : value ? (
             <span className="truncate font-mono">{value}</span>
           ) : (
-            <span className="text-[var(--vt-text-3)]">{placeholder}</span>
+            <span className="text-[var(--vt-text-tertiary)]">{placeholder}</span>
           )}
         </span>
-        <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-[var(--vt-text-3)]" />
+        <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-[var(--vt-text-tertiary)]" />
       </button>
 
       {open && (
         <div className="vt-elevated absolute left-0 right-0 top-full z-50 mt-1 min-w-[240px] overflow-hidden shadow-lg">
-          <div className="flex items-center gap-1.5 border-b border-[var(--vt-border)] px-2.5 py-1.5">
-            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--vt-text-3)]" />
+          <div className="flex items-center gap-1.5 border-b border-[var(--vt-border-default)] px-2.5 py-1.5">
+            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--vt-text-tertiary)]" />
             <input
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={searchPlaceholder}
-              className="w-full bg-transparent text-xs outline-none placeholder:text-[var(--vt-text-3)]"
+              className="w-full bg-transparent text-xs outline-none placeholder:text-[var(--vt-text-tertiary)]"
             />
           </div>
           <div className="max-h-56 overflow-y-auto p-1">
             {filtered.length === 0 ? (
-              <div className="py-5 text-center text-xs text-[var(--vt-text-3)]">
+              <div className="py-5 text-center text-xs text-[var(--vt-text-tertiary)]">
                 {emptyText}
               </div>
             ) : (
@@ -121,8 +121,8 @@ function SearchableDropdown({
                       setOpen(false);
                       setQuery("");
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors hover:bg-[var(--vt-muted)] ${
-                      active ? "bg-[var(--vt-muted)] font-medium" : ""
+                    className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors hover:bg-[var(--vt-bg-muted)] ${
+                      active ? "bg-[var(--vt-bg-muted)] font-medium" : ""
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-1.5 truncate">
@@ -134,7 +134,7 @@ function SearchableDropdown({
                       <span className="truncate">{opt.label}</span>
                     </span>
                     {opt.meta && (
-                      <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-3)]">
+                      <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-tertiary)]">
                         {opt.meta}
                       </span>
                     )}
@@ -254,8 +254,8 @@ export function LocaleSwitcher({
                 onChange(opt.code);
                 setOpen(false);
               }}
-              className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[var(--vt-muted)] ${
-                opt.code === locale ? "bg-[var(--vt-muted)] font-medium" : ""
+              className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[var(--vt-bg-muted)] ${
+                opt.code === locale ? "bg-[var(--vt-bg-muted)] font-medium" : ""
               }`}
             >
               <span>{opt.label}</span>

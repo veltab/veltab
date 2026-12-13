@@ -4,49 +4,49 @@
 /* Stitch v2 Veiled Tab Design System — unified with veltab-cloud */
 :root,
 .light {
-  --vt-canvas: #edf0f7;
-  --vt-surface: #ffffff;
-  --vt-elevated: #ffffff;
-  --vt-text: #0b0d11;
-  --vt-text-2: #475569;
-  --vt-text-3: #64748b;
-  --vt-border: rgba(15, 23, 42, 0.14);
-  --vt-input: rgba(15, 23, 42, 0.26);
+  --vt-bg-canvas: #edf0f7;
+  --vt-bg-surface: #ffffff;
+  --vt-bg-elevated: #ffffff;
+  --vt-text-primary: #0b0d11;
+  --vt-text-secondary: #475569;
+  --vt-text-tertiary: #64748b;
+  --vt-border-default: rgba(15, 23, 42, 0.14);
+  --vt-border-strong: rgba(15, 23, 42, 0.26);
   --vt-brand: #4f5cc4;
   --vt-brand-hover: #4350b3;
-  --vt-cyan: #0284c7;
-  --vt-secondary: #e6eaf4;
-  --vt-muted: #e9edf6;
-  --vt-danger: #dc2626;
-  --vt-ok: #0d9488;
-  --vt-warn: #d97706;
+  --vt-accent: #0284c7;
+  --vt-bg-secondary: #e6eaf4;
+  --vt-bg-muted: #e9edf6;
+  --vt-status-danger: #dc2626;
+  --vt-status-ok: #0d9488;
+  --vt-status-warn: #d97706;
 }
 
 .dark {
-  --vt-canvas: #090b0f;
-  --vt-surface: #12151c;
-  --vt-elevated: #1a1f2b;
-  --vt-text: #f8fafc;
-  --vt-text-2: #a8b3c7;
-  --vt-text-3: #7d8aa0;
-  --vt-border: rgba(255, 255, 255, 0.14);
-  --vt-input: rgba(255, 255, 255, 0.24);
+  --vt-bg-canvas: #090b0f;
+  --vt-bg-surface: #12151c;
+  --vt-bg-elevated: #1a1f2b;
+  --vt-text-primary: #f8fafc;
+  --vt-text-secondary: #a8b3c7;
+  --vt-text-tertiary: #7d8aa0;
+  --vt-border-default: rgba(255, 255, 255, 0.14);
+  --vt-border-strong: rgba(255, 255, 255, 0.24);
   --vt-brand: #5e6ad2;
   --vt-brand-hover: #6c7bff;
-  --vt-cyan: #38bdf8;
-  --vt-secondary: #232a3a;
-  --vt-muted: #171c27;
-  --vt-danger: #e5484d;
-  --vt-ok: #2dd4bf;
-  --vt-warn: #fbbf24;
+  --vt-accent: #38bdf8;
+  --vt-bg-secondary: #232a3a;
+  --vt-bg-muted: #171c27;
+  --vt-status-danger: #e5484d;
+  --vt-status-ok: #2dd4bf;
+  --vt-status-warn: #fbbf24;
 }
 
 html,
 body {
   margin: 0;
   padding: 0;
-  background: var(--vt-canvas);
-  color: var(--vt-text);
+  background: var(--vt-bg-canvas);
+  color: var(--vt-text-primary);
   font-family: "Geist", "Inter", "HarmonyOS Sans SC", "PingFang SC", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -56,14 +56,14 @@ body {
 }
 
 .vt-card {
-  background: var(--vt-surface);
-  border: 1px solid var(--vt-border);
+  background: var(--vt-bg-surface);
+  border: 1px solid var(--vt-border-default);
   border-radius: 12px;
 }
 
 .vt-elevated {
-  background: var(--vt-elevated);
-  border: 1px solid var(--vt-border);
+  background: var(--vt-bg-elevated);
+  border: 1px solid var(--vt-border-default);
   border-radius: 12px;
 }
 
@@ -72,9 +72,9 @@ body {
   height: 40px;
   padding: 0 12px;
   border-radius: 8px;
-  background: var(--vt-muted);
-  border: 1px solid var(--vt-input);
-  color: var(--vt-text);
+  background: var(--vt-bg-muted);
+  border: 1px solid var(--vt-border-strong);
+  color: var(--vt-text-primary);
   font-size: 14px;
   outline: none;
   transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -120,33 +120,33 @@ body {
 }
 
 .vt-btn-outline {
-  background: var(--vt-surface);
-  border-color: var(--vt-border);
-  color: var(--vt-text);
+  background: var(--vt-bg-surface);
+  border-color: var(--vt-border-default);
+  color: var(--vt-text-primary);
 }
 
 .vt-btn-outline:hover:not(:disabled) {
-  background: var(--vt-secondary);
+  background: var(--vt-bg-secondary);
 }
 
 .vt-btn-ghost {
   background: transparent;
-  color: var(--vt-text-2);
+  color: var(--vt-text-secondary);
 }
 
 .vt-btn-ghost:hover:not(:disabled) {
-  background: var(--vt-secondary);
-  color: var(--vt-text);
+  background: var(--vt-bg-secondary);
+  color: var(--vt-text-primary);
 }
 
 .vt-btn-danger {
   background: transparent;
-  border-color: color-mix(in srgb, var(--vt-danger) 45%, transparent);
-  color: var(--vt-danger);
+  border-color: color-mix(in srgb, var(--vt-status-danger) 45%, transparent);
+  color: var(--vt-status-danger);
 }
 
 .vt-btn-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--vt-danger) 12%, transparent);
+  background: color-mix(in srgb, var(--vt-status-danger) 12%, transparent);
 }
 
 .vt-pill {
@@ -157,41 +157,41 @@ body {
   border-radius: 9999px;
   font-size: 12px;
   font-weight: 500;
-  border: 1px solid var(--vt-border);
-  background: var(--vt-muted);
-  color: var(--vt-text-2);
+  border: 1px solid var(--vt-border-default);
+  background: var(--vt-bg-muted);
+  color: var(--vt-text-secondary);
 }
 
 .vt-pill-running {
-  color: var(--vt-ok);
-  border-color: color-mix(in srgb, var(--vt-ok) 35%, transparent);
-  background: color-mix(in srgb, var(--vt-ok) 12%, transparent);
+  color: var(--vt-status-ok);
+  border-color: color-mix(in srgb, var(--vt-status-ok) 35%, transparent);
+  background: color-mix(in srgb, var(--vt-status-ok) 12%, transparent);
 }
 
 .vt-pill-warn {
-  color: var(--vt-warn);
-  border-color: color-mix(in srgb, var(--vt-warn) 35%, transparent);
-  background: color-mix(in srgb, var(--vt-warn) 12%, transparent);
+  color: var(--vt-status-warn);
+  border-color: color-mix(in srgb, var(--vt-status-warn) 35%, transparent);
+  background: color-mix(in srgb, var(--vt-status-warn) 12%, transparent);
 }
 
 .vt-pill-danger {
-  color: var(--vt-danger);
-  border-color: color-mix(in srgb, var(--vt-danger) 35%, transparent);
-  background: color-mix(in srgb, var(--vt-danger) 12%, transparent);
+  color: var(--vt-status-danger);
+  border-color: color-mix(in srgb, var(--vt-status-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--vt-status-danger) 12%, transparent);
 }
 
 .console-dot {
   width: 7px;
   height: 7px;
   border-radius: 9999px;
-  background: var(--vt-ok);
+  background: var(--vt-status-ok);
   flex-shrink: 0;
 }
 
 .console-dot-idle {
-  background: var(--vt-text-3);
+  background: var(--vt-text-tertiary);
 }
 
 .console-dot-warn {
-  background: var(--vt-warn);
+  background: var(--vt-status-warn);
 }

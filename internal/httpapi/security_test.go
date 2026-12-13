@@ -41,7 +41,7 @@ func newTestServer(t *testing.T) (*Server, http.Handler) {
 	}})
 	cfg := config.Config{
 		AdminPassword: "admin-password-123",
-		APIKey:        "local-secret-api-key",
+		APIKey:        "vtn_cloud_node_key",
 		DataDir:       dir,
 	}
 	authSvc := auth.NewService(cfg.AdminPassword, cfg.APIKey)
@@ -61,7 +61,7 @@ func newTestServer(t *testing.T) (*Server, http.Handler) {
 func TestExtensionDeleteBlocksPathTraversal(t *testing.T) {
 	_, h := newTestServer(t)
 	req := httptest.NewRequest(http.MethodDelete, "/api/profiles/p1/extensions/%2e%2e", nil)
-	req.Header.Set("Authorization", "Bearer local-secret-api-key")
+	req.Header.Set("Authorization", "Bearer vtn_cloud_node_key")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {

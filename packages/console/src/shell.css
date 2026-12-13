@@ -6,7 +6,7 @@ html {
 .vt-shell {
   display: flex;
   min-height: 100dvh;
-  background: var(--vt-bg-canvas, var(--vt-canvas));
+  background: var(--vt-bg-canvas);
 }
 
 .vt-sidebar {
@@ -19,8 +19,8 @@ html {
   flex-direction: column;
   gap: 4px;
   padding: 20px 14px 0;
-  border-right: 1px solid var(--vt-border-subtle, var(--vt-border));
-  background: var(--vt-bg-surface, var(--vt-surface));
+  border-right: 1px solid var(--vt-border-default);
+  background: var(--vt-bg-surface);
 }
 
 @media (min-width: 768px) {
@@ -49,8 +49,8 @@ html {
   border-radius: 6px;
   font-size: 11px;
   font-weight: 550;
-  color: var(--vt-text-secondary, var(--vt-text-2));
-  background: var(--vt-bg-elevated, var(--vt-muted));
+  color: var(--vt-text-secondary);
+  background: var(--vt-bg-muted);
 }
 
 .vt-nav-item {
@@ -65,7 +65,7 @@ html {
   cursor: pointer;
   position: relative;
   background: transparent;
-  color: var(--vt-text-secondary, var(--vt-text-2));
+  color: var(--vt-text-secondary);
   font: inherit;
   font-size: 14px;
   font-weight: 500;
@@ -79,14 +79,14 @@ html {
 }
 
 .vt-nav-item:hover {
-  color: var(--vt-text-primary, var(--vt-text));
-  background: var(--vt-bg-elevated, var(--vt-muted));
+  color: var(--vt-text-primary);
+  background: var(--vt-bg-muted);
 }
 
 .vt-nav-item.active {
-  color: var(--vt-text-primary, var(--vt-text));
-  background: var(--vt-bg-elevated, var(--vt-muted));
-  box-shadow: inset 0 0 0 1px var(--vt-border-subtle, var(--vt-border));
+  color: var(--vt-text-primary);
+  background: var(--vt-bg-muted);
+  box-shadow: inset 0 0 0 1px var(--vt-border-default);
 }
 
 .vt-nav-item.active svg {
@@ -95,7 +95,7 @@ html {
 
 .vt-sidebar-foot {
   margin-top: auto;
-  border-top: 1px solid var(--vt-border-subtle, var(--vt-border));
+  border-top: 1px solid var(--vt-border-default);
   padding: 14px 4px;
 }
 
@@ -109,13 +109,13 @@ html {
   border-radius: 10px;
   cursor: pointer;
   background: transparent;
-  color: var(--vt-text-primary, var(--vt-text));
+  color: var(--vt-text-primary);
   font: inherit;
   text-align: left;
 }
 
 .vt-user-row:hover {
-  background: var(--vt-bg-elevated, var(--vt-muted));
+  background: var(--vt-bg-muted);
 }
 
 .vt-user-avatar {
@@ -128,9 +128,9 @@ html {
   border-radius: 9999px;
   font-size: 12px;
   font-weight: 650;
-  color: var(--vt-text-primary, var(--vt-text));
-  background: var(--vt-bg-elevated, var(--vt-muted));
-  border: 1px solid var(--vt-border-default, var(--vt-border));
+  color: var(--vt-text-primary);
+  background: var(--vt-bg-muted);
+  border: 1px solid var(--vt-border-default);
 }
 
 .vt-main {
@@ -176,8 +176,8 @@ html {
   grid-auto-columns: 1fr;
   gap: 4px;
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--vt-border-subtle, var(--vt-border));
-  background: var(--vt-bg-surface, var(--vt-surface));
+  border-top: 1px solid var(--vt-border-default);
+  background: var(--vt-bg-surface);
 }
 
 @media (min-width: 768px) {
@@ -197,7 +197,7 @@ html {
   border-radius: 12px;
   cursor: pointer;
   background: transparent;
-  color: var(--vt-text-secondary, var(--vt-text-2));
+  color: var(--vt-text-secondary);
   font: inherit;
   font-size: 12px;
   font-weight: 550;
@@ -210,7 +210,7 @@ html {
 
 .vt-tabbar button.active {
   color: #8b9bff;
-  background: var(--vt-bg-elevated, var(--vt-muted));
+  background: var(--vt-bg-muted);
 }
 
 /* Density standard (OSS + Cloud, single source):

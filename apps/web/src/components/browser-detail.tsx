@@ -10,13 +10,11 @@ import {
   Lock,
   Monitor,
   Play,
-  Plus,
   Puzzle,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
   Square,
-  Terminal,
   Trash2,
   Upload,
   X,
@@ -24,7 +22,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LanguageSelect, TimezoneSelect } from "@/components/locale-select";
 import { api, type Profile } from "@/lib/api";
-import { messages, type Locale } from "@/lib/i18n";
+import { messages, type Locale } from "@veltab/console/i18n";
 
 export interface ToastFn {
   (message: string, severity?: "success" | "error" | "info"): void;
@@ -71,6 +69,7 @@ export function BrowserDetail({
   const [tab, setTab] = useState<"settings" | "snapshots" | "extensions" | "logs" | "connect">("settings");
 
   // Edit form
+  const [name, setName] = useState(profile.name);
   const [timezone, setTimezone] = useState(profile.timezone);
   const [lang, setLang] = useState(profile.lang);
   const [proxy, setProxy] = useState(profile.proxy ?? "");
@@ -91,12 +90,18 @@ export function BrowserDetail({
   const [snapshots, setSnapshots] = useState<{ name: string; size: number; createdAt: string }[]>([]);
   const [snapLabel, setSnapLabel] = useState("");
   const [extensions, setExtensions] = useState<string[]>(profile.extensions ?? []);
-  const [extName, setExtName] = useState("");
   const extFileRef = useRef<HTMLInputElement>(null);
   const [logs, setLogs] = useState("");
   const [disk, setDisk] = useState<{ totalMb: number; cacheMb: number } | null>(null);
+  const [confirm, setConfirm] = useState<
+    | { kind: "restore-snapshot"; name: string }
+    | { kind: "delete-snapshot"; name: string }
+    | { kind: "delete-extension"; name: string }
+    | null
+  >(null);
 
   useEffect(() => {
+    setName(profile.name);
     setTimezone(profile.timezone);
     setLang(profile.lang);
     setStartUrl(profile.startUrl ?? "");
@@ -181,14 +186,26 @@ export function BrowserDetail({
       : null;
 
   const origin = window.location.origin;
-  const mcpCmd = `claude mcp add --transport http veltab ${origin}/mcp --header "Authorization: Bearer <API_KEY>"`;
+  const mcpEndpoint = `${origin}/mcp`;
+  const mcpConfig = JSON.stringify(
+    {
+      mcpServers: {
+        veltab: {
+          url: mcpEndpoint,
+          headers: { Authorization: "Bearer <API_KEY>" },
+        },
+      },
+    },
+    null,
+    2,
+  );
   const cdpSnippet = `const browser = await chromium.connectOverCDP("${origin}/cdp/${profile.id}", {\n  headers: { Authorization: "Bearer <API_KEY>" }\n});`;
 
   return (
     <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="vt-btn vt-btn-outline h-9 w-9 p-0" onClick={onBack} aria-label="Back">
+        <button type="button" className="vt-btn vt-btn-outline h-9 w-9 p-0" onClick={onBack} aria-label={t.back}>
           <ArrowLeft className="h-4 w-4" />
         </button>
         <div className="min-w-0">
@@ -221,7 +238,7 @@ export function BrowserDetail({
                     : t.running}
             </span>
           </div>
-          <p className="mt-0.5 font-mono text-xs text-[var(--vt-text-3)]">
+          <p className="mt-0.5 font-mono text-xs text-[var(--vt-text-tertiary)]">
             id: {profile.id} · seed: {profile.seed} · {profile.timezone} · {profile.lang}
           </p>
         </div>
@@ -271,14 +288,14 @@ export function BrowserDetail({
         <div className="min-w-0 space-y-5">
           {/* Stitch Browser Chrome Frame */}
           <div className="vt-card overflow-hidden">
-            <div className="flex flex-wrap items-center gap-3 border-b border-[var(--vt-border)] px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-3 border-b border-[var(--vt-border-default)] px-4 py-2.5">
               <div className="flex items-center gap-1.5" aria-hidden="true">
                 <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
                 <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
                 <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
               </div>
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-[var(--vt-border)] bg-[var(--vt-muted)] px-3 py-1 font-mono text-xs text-[var(--vt-text-2)]">
-                <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--vt-ok)]" />
+              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-[var(--vt-border-default)] bg-[var(--vt-bg-muted)] px-3 py-1 font-mono text-xs text-[var(--vt-text-secondary)]">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--vt-status-ok)]" />
                 <span className="truncate">
                   {profile.proxy || t.direct} · {profile.timezone} · {profile.lang}
                 </span>
@@ -337,9 +354,9 @@ export function BrowserDetail({
               />
             ) : (
               <div className="flex min-h-[340px] flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-                <Monitor className="h-10 w-10 text-[var(--vt-text-3)]" />
+                <Monitor className="h-10 w-10 text-[var(--vt-text-tertiary)]" />
                 <p className="text-sm font-medium">{t.liveViewTitle}</p>
-                <p className="max-w-md text-xs text-[var(--vt-text-2)]">{t.liveViewDesc}</p>
+                <p className="max-w-md text-xs text-[var(--vt-text-secondary)]">{t.liveViewDesc}</p>
                 {profile.running ? (
                   <div className="mt-2 flex flex-wrap justify-center gap-2">
                     <button type="button" className="vt-btn vt-btn-outline" disabled={busy} onClick={() => openLive("watch")}>
@@ -372,7 +389,7 @@ export function BrowserDetail({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-[var(--vt-brand)]" />
-                <h2 className="text-sm font-semibold">{t.riskSelfcheckTitle}</h2>
+                <h2 className="text-sm font-semibold">{t.envSelfcheckTitle}</h2>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -422,7 +439,7 @@ export function BrowserDetail({
             </div>
 
             {proxyRes && (
-              <div className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-muted)] p-3 font-mono text-xs">
+              <div className="rounded-lg border border-[var(--vt-border-default)] bg-[var(--vt-bg-muted)] p-3 font-mono text-xs">
                 {proxyRes.ok && proxyRes.geo ? (
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <span className="vt-pill vt-pill-running">OK</span>
@@ -437,7 +454,7 @@ export function BrowserDetail({
                     {proxyRes.latencyMs !== undefined && <span>{proxyRes.latencyMs}ms</span>}
                   </div>
                 ) : (
-                  <span className="text-[var(--vt-danger)]">{proxyRes.error ?? "Proxy check failed"}</span>
+                  <span className="text-[var(--vt-status-danger)]">{proxyRes.error ?? t.proxyCheckFailed}</span>
                 )}
               </div>
             )}
@@ -447,10 +464,10 @@ export function BrowserDetail({
                 {selfcheck.map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-[var(--vt-border)] px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[var(--vt-border-default)] px-3 py-2 text-xs"
                   >
                     <span className="font-mono font-medium">{item.name}</span>
-                    <span className="min-w-0 flex-1 truncate text-right font-mono text-[var(--vt-text-2)]">
+                    <span className="min-w-0 flex-1 truncate text-right font-mono text-[var(--vt-text-secondary)]">
                       {item.detail}
                     </span>
                     <span
@@ -473,14 +490,14 @@ export function BrowserDetail({
 
         {/* Right Column: Tabbed Inspector */}
         <div className="vt-card overflow-hidden">
-          <div className="flex overflow-x-auto border-b border-[var(--vt-border)]">
+          <div className="flex overflow-x-auto border-b border-[var(--vt-border-default)]">
             {(
               [
-                ["settings", t.tabSettings],
-                ["snapshots", t.tabSnapshots],
-                ["extensions", t.tabExtensions],
-                ["connect", t.tabConnect],
-                ["logs", t.tabLogs],
+                ["settings", t.browserSettings],
+                ["snapshots", t.snapshots],
+                ["extensions", t.extensions],
+                ["connect", t.connection],
+                ["logs", t.logs],
               ] as const
             ).map(([k, label]) => (
               <button
@@ -489,8 +506,8 @@ export function BrowserDetail({
                 onClick={() => setTab(k)}
                 className={`shrink-0 px-3.5 py-2.5 text-xs font-medium transition-colors ${
                   tab === k
-                    ? "border-b-2 border-[var(--vt-brand)] text-[var(--vt-text)]"
-                    : "text-[var(--vt-text-2)] hover:text-[var(--vt-text)]"
+                    ? "border-b-2 border-[var(--vt-brand)] text-[var(--vt-text-primary)]"
+                    : "text-[var(--vt-text-secondary)] hover:text-[var(--vt-text-primary)]"
                 }`}
               >
                 {label}
@@ -502,7 +519,16 @@ export function BrowserDetail({
             {tab === "settings" && (
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.proxyUri}</label>
+                  <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.name}</label>
+                  <input
+                    className="vt-input font-mono text-xs"
+                    value={name}
+                    disabled={!canOperate}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.proxy}</label>
                   <input
                     className="vt-input font-mono text-xs"
                     placeholder="socks5://user:pass@host:1080"
@@ -516,30 +542,31 @@ export function BrowserDetail({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.timezone}</label>
+                    <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.timezone}</label>
                     <TimezoneSelect value={timezone} onChange={setTimezone} locale={locale} disabled={!canOperate} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.language}</label>
+                    <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.language}</label>
                     <LanguageSelect value={lang} onChange={setLang} locale={locale} disabled={!canOperate} />
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.tagsComma}</label>
+                  <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.tags}</label>
                   <input className="vt-input text-xs" value={tags} disabled={!canOperate} onChange={(e) => setTags(e.target.value)} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{t.startUrl}</label>
+                  <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.startUrl}</label>
                   <input className="vt-input font-mono text-xs" placeholder="https://..." value={startUrl} disabled={!canOperate} onChange={(e) => setStartUrl(e.target.value)} />
                 </div>
                 {canOperate && (
                   <button
                     type="button"
                     className="vt-btn vt-btn-primary w-full"
-                    disabled={busy}
+                    disabled={busy || !name.trim()}
                     onClick={() =>
                       run(async () => {
                         const body: Record<string, unknown> = {
+                          name: name.trim(),
                           timezone: timezone.trim(),
                           lang: lang.trim(),
                           startUrl: startUrl.trim(),
@@ -548,18 +575,18 @@ export function BrowserDetail({
                         if (proxyTouched) body.proxy = proxy.trim();
                         await api.updateProfile(profile.id, body);
                         setProxyTouched(false);
-                        toast(t.settingsSaved, "success");
+                        toast(t.saved, "success");
                       })
                     }
                   >
-                    {t.saveSettings}
+                    {t.save}
                   </button>
                 )}
 
-                <div className="border-t border-[var(--vt-border)] pt-3 space-y-2">
+                <div className="border-t border-[var(--vt-border-default)] pt-3 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-xs text-[var(--vt-text-2)]">
-                      <HardDrive className="h-3.5 w-3.5" /> {t.diskCache}
+                    <span className="flex items-center gap-1.5 text-xs text-[var(--vt-text-secondary)]">
+                      <HardDrive className="h-3.5 w-3.5" /> {t.diskUsage}
                     </span>
                     <div className="flex gap-1.5">
                       <button
@@ -589,8 +616,8 @@ export function BrowserDetail({
                     </div>
                   </div>
                   {disk && (
-                    <p className="font-mono text-xs text-[var(--vt-text-2)]">
-                      Total: {disk.totalMb} MB · Cache: {disk.cacheMb} MB
+                    <p className="font-mono text-xs text-[var(--vt-text-secondary)]">
+                      {t.totalLabel}: {disk.totalMb} MB · {t.cacheLabel}: {disk.cacheMb} MB
                     </p>
                   )}
                 </div>
@@ -603,7 +630,7 @@ export function BrowserDetail({
                   <div className="flex gap-2">
                     <input
                       className="vt-input text-xs"
-                      placeholder={t.snapshotLabelPlaceholder}
+                      placeholder={t.snapshotLabel}
                       value={snapLabel}
                       onChange={(e) => setSnapLabel(e.target.value)}
                     />
@@ -625,16 +652,16 @@ export function BrowserDetail({
                   </div>
                 )}
                 {!snapshots.length ? (
-                  <p className="py-6 text-center text-xs text-[var(--vt-text-3)]">
+                  <p className="py-6 text-center text-xs text-[var(--vt-text-tertiary)]">
                     {t.noSnapshots}
                   </p>
                 ) : (
-                  <div className="divide-y divide-[var(--vt-border)] rounded-lg border border-[var(--vt-border)]">
+                  <div className="divide-y divide-[var(--vt-border-default)] rounded-lg border border-[var(--vt-border-default)]">
                     {snapshots.map((s) => (
                       <div key={s.name} className="flex items-center gap-2 px-3 py-2 text-xs">
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-mono font-medium">{s.name}</p>
-                          <p className="font-mono text-[11px] text-[var(--vt-text-3)]">
+                          <p className="font-mono text-[11px] text-[var(--vt-text-tertiary)]">
                             {(s.size / 1024 / 1024).toFixed(1)} MB · {s.createdAt.slice(0, 16).replace("T", " ")}
                           </p>
                         </div>
@@ -645,12 +672,7 @@ export function BrowserDetail({
                               className="vt-btn vt-btn-outline h-7 px-2 text-xs"
                               disabled={busy}
                               title={t.restore}
-                              onClick={() =>
-                                run(async () => {
-                                  await api.restoreSnapshot(profile.id, s.name);
-                                  toast(t.snapshotRestored, "success");
-                                })
-                              }
+                              onClick={() => setConfirm({ kind: "restore-snapshot", name: s.name })}
                             >
                               <RotateCcw className="h-3.5 w-3.5" />
                             </button>
@@ -658,12 +680,7 @@ export function BrowserDetail({
                               type="button"
                               className="vt-btn vt-btn-danger h-7 px-2 text-xs"
                               disabled={busy}
-                              onClick={() =>
-                                run(async () => {
-                                  await api.deleteSnapshot(profile.id, s.name);
-                                  await loadSnapshots();
-                                })
-                              }
+                              onClick={() => setConfirm({ kind: "delete-snapshot", name: s.name })}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -681,27 +698,19 @@ export function BrowserDetail({
                 {canOperate && (
                   <div className="space-y-2">
                     <input
-                      className="vt-input font-mono text-xs"
-                      placeholder={t.extNamePlaceholder}
-                      value={extName}
-                      onChange={(e) => setExtName(e.target.value)}
-                    />
-                    <input
                       ref={extFileRef}
                       type="file"
                       accept=".zip"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
+                        e.target.value = "";
                         if (!file) return;
-                        const name = extName.trim() || file.name.replace(/\.zip$/i, "").replace(/[^a-zA-Z0-9_-]/g, "-");
                         void run(async () => {
-                          await api.installExtension(profile.id, name, file);
-                          setExtName("");
+                          await api.installExtension(profile.id, file);
                           await loadExtensions();
                           toast(t.extInstalled, "success");
                         });
-                        e.target.value = "";
                       }}
                     />
                     <button
@@ -710,16 +719,19 @@ export function BrowserDetail({
                       disabled={busy}
                       onClick={() => extFileRef.current?.click()}
                     >
-                      <Upload className="h-3.5 w-3.5" /> {t.uploadExt}
+                      <Upload className="h-3.5 w-3.5" /> {t.installExtension}
                     </button>
+                    <p className="text-xs text-[var(--vt-text-tertiary)]">
+                      {t.extensionRestartHint}
+                    </p>
                   </div>
                 )}
                 {!extensions.length ? (
-                  <p className="py-6 text-center text-xs text-[var(--vt-text-3)]">
+                  <p className="py-6 text-center text-xs text-[var(--vt-text-tertiary)]">
                     {t.noExtensions}
                   </p>
                 ) : (
-                  <div className="divide-y divide-[var(--vt-border)] rounded-lg border border-[var(--vt-border)]">
+                  <div className="divide-y divide-[var(--vt-border-default)] rounded-lg border border-[var(--vt-border-default)]">
                     {extensions.map((ext) => (
                       <div key={ext} className="flex items-center justify-between px-3 py-2 text-xs">
                         <span className="flex items-center gap-2 font-mono">
@@ -730,12 +742,7 @@ export function BrowserDetail({
                             type="button"
                             className="vt-btn vt-btn-danger h-7 px-2 text-xs"
                             disabled={busy}
-                            onClick={() =>
-                              run(async () => {
-                                await api.removeExtension(profile.id, ext);
-                                await loadExtensions();
-                              })
-                            }
+                            onClick={() => setConfirm({ kind: "delete-extension", name: ext })}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -751,19 +758,26 @@ export function BrowserDetail({
               <div className="space-y-4">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium">Claude Code / MCP</span>
-                    <CopyBtn value={mcpCmd} locale={locale} />
+                    <span className="text-xs font-medium">{t.mcpTitle}</span>
+                    <CopyBtn value={mcpConfig} locale={locale} />
                   </div>
-                  <pre className="overflow-x-auto rounded-lg border border-[var(--vt-border)] bg-[var(--vt-muted)] p-2.5 font-mono text-[11px] text-[var(--vt-text-2)]">
-                    {mcpCmd}
+                  <p className="text-xs text-[var(--vt-text-secondary)]">{t.connectAiSub}</p>
+                  <p className="font-mono text-[11px] text-[var(--vt-text-secondary)]">
+                    {t.mcpEndpoint}: {mcpEndpoint}
+                    <br />
+                    Authorization: Bearer &lt;API_KEY&gt;
+                  </p>
+                  <pre className="overflow-x-auto rounded-lg border border-[var(--vt-border-default)] bg-[var(--vt-bg-muted)] p-2.5 font-mono text-[11px] text-[var(--vt-text-secondary)]">
+                    {mcpConfig}
                   </pre>
+                  <p className="text-xs text-[var(--vt-text-tertiary)]">{t.mcpHint}</p>
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium">Playwright CDP</span>
                     <CopyBtn value={cdpSnippet} locale={locale} />
                   </div>
-                  <pre className="overflow-x-auto rounded-lg border border-[var(--vt-border)] bg-[var(--vt-muted)] p-2.5 font-mono text-[11px] text-[var(--vt-text-2)]">
+                  <pre className="overflow-x-auto rounded-lg border border-[var(--vt-border-default)] bg-[var(--vt-bg-muted)] p-2.5 font-mono text-[11px] text-[var(--vt-text-secondary)]">
                     {cdpSnippet}
                   </pre>
                 </div>
@@ -777,7 +791,7 @@ export function BrowserDetail({
                     <RefreshCw className="h-3 w-3" /> {t.refresh}
                   </button>
                 </div>
-                <pre className="max-h-96 overflow-auto rounded-lg border border-[var(--vt-border)] bg-[var(--vt-muted)] p-3 font-mono text-[11px] leading-relaxed text-[var(--vt-text-2)]">
+                <pre className="max-h-96 overflow-auto rounded-lg border border-[var(--vt-border-default)] bg-[var(--vt-bg-muted)] p-3 font-mono text-[11px] leading-relaxed text-[var(--vt-text-secondary)]">
                   {logs || t.noLogs}
                 </pre>
               </div>
@@ -785,8 +799,55 @@ export function BrowserDetail({
           </div>
         </div>
       </div>
+      {confirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="vt-elevated w-full max-w-md space-y-4 p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold">
+                {confirm.kind === "restore-snapshot" ? t.restore : t.delete}
+              </h2>
+              <button type="button" className="vt-btn vt-btn-ghost h-8 w-8 p-0" onClick={() => setConfirm(null)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="break-all text-sm text-[var(--vt-text-secondary)]">
+              {confirm.kind === "restore-snapshot"
+                ? t.confirmRestore(confirm.name)
+                : confirm.kind === "delete-snapshot"
+                  ? t.confirmDeleteSnapshot(confirm.name)
+                  : t.confirmDeleteExtension(confirm.name)}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" className="vt-btn vt-btn-outline" onClick={() => setConfirm(null)}>
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                className={`vt-btn ${confirm.kind === "restore-snapshot" ? "vt-btn-primary" : "vt-btn-danger"}`}
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    if (confirm.kind === "restore-snapshot") {
+                      await api.restoreSnapshot(profile.id, confirm.name);
+                      toast(t.snapshotRestored, "success");
+                    } else if (confirm.kind === "delete-snapshot") {
+                      await api.deleteSnapshot(profile.id, confirm.name);
+                      await loadSnapshots();
+                    } else {
+                      await api.removeExtension(profile.id, confirm.name);
+                      await loadExtensions();
+                    }
+                    setConfirm(null);
+                  })
+                }
+              >
+                {confirm.kind === "restore-snapshot" ? t.restore : t.delete}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-export { Plus, Terminal };
