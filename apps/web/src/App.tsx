@@ -1,808 +1,680 @@
 import {
-  Add,
-  Backup,
-  CameraAlt,
-  ContentCopy,
-  DarkMode,
-  Delete,
-  GridView,
-  HelpOutlined,
-  Language,
-  LightMode,
-  Logout,
-  Menu as MenuIcon,
+  Download,
+  Eye,
+  Globe,
+  Hand,
+  LogOut,
   Monitor,
-  MoreVert,
-  People,
-  PlayArrow,
-  Refresh,
-  Restore,
-  StopCircle,
-  ViewList,
-  Visibility,
-  VisibilityOff,
-  PanTool,
-  Close,
+  Moon,
+  Play,
+  Plus,
   Search,
-} from "@mui/icons-material";
-import {
-  AppBar,
-  Avatar,
-  Box,
-  Button,
-  Card,
-  CardActions,
-  CardContent,
-  CardMedia,
-  Checkbox,
-  Chip,
-  CssBaseline,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-  Divider,
-  Drawer,
-  Fab,
-  FormControlLabel,
-  IconButton,
-  InputAdornment,
-  LinearProgress,
-  List,
-  ListItem,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Menu,
-  MenuItem,
-  Paper,
-  Skeleton,
-  Snackbar,
-  Switch,
-  Tab,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Tabs,
-  TextField,
-  ThemeProvider,
-  ToggleButton,
-  ToggleButtonGroup,
-  Toolbar,
-  Tooltip,
-  Typography,
-  createTheme,
-  useMediaQuery,
-} from "@mui/material";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAsk } from "@/components/ask";
-import { api, type Profile, type User } from "@/lib/api";
-import { useT } from "@/lib/i18n";
-import { ToastBar, useToast } from "@/components/shared";
-import { ProfileCard, ProfileRow } from "@/components/profile";
+  Shield,
+  Square,
+  Sun,
+  Trash2,
+  Upload,
+  Users,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AuditView, UsersView } from "@/components/admin-views";
+import { BrandMark } from "@/components/brand";
+import { BrowserDetail, type ToastFn } from "@/components/browser-detail";
+import { api, ApiError, type Profile, type User } from "@/lib/api";
 
-const DetailDrawer = lazy(() =>
-  import("@/components/profile").then((m) => ({ default: m.DetailDrawer })),
-);
-const CreateDialog = lazy(() =>
-  import("@/components/create-dialog").then((m) => ({
-    default: m.CreateDialog,
-  })),
-);
-const UsersPage = lazy(() =>
-  import("@/components/users-page").then((m) => ({ default: m.UsersPage })),
-);
+type ToastState = { message: string; severity: "success" | "error" | "info" } | null;
 
-const drawerWidth = 224;
-
-export default function App() {
-  const [user, setUser] = useState<User | null | undefined>(undefined);
-  const [dark, setDark] = useState(
-    () => localStorage.getItem("veltab-theme") !== "light",
-  );
-  const theme = useMemo(
-    () =>
-      createTheme({
-        palette: {
-          mode: dark ? "dark" : "light",
-          primary: { main: "#5e6ad2", light: "#6c7bff" },
-          secondary: { main: "#38bdf8" },
-          background: dark
-            ? { default: "#090b0f", paper: "#12151c" }
-            : { default: "#f4f6fb", paper: "#ffffff" },
-        },
-        shape: { borderRadius: 12 },
-        typography: {
-          fontFamily:
-            'Geist, Inter, "HarmonyOS Sans SC", "PingFang SC", sans-serif',
-        },
-        components: {
-          MuiButton: { styleOverrides: { root: { textTransform: "none" } } },
-          MuiCard: {
-            styleOverrides: {
-              root: {
-                border: "1px solid",
-                borderColor: dark ? "rgba(255,255,255,.06)" : "rgba(15,23,42,.08)",
-                boxShadow: "none",
-              },
-            },
-          },
-        },
-      }),
-    [dark],
-  );
-
-  useEffect(() => {
-    api
-      .me()
-      .then((data) => setUser(data.user))
-      .catch(() => setUser(null));
-  }, []);
-
-  const toggleTheme = () => {
-    setDark((value) => {
-      localStorage.setItem("veltab-theme", value ? "light" : "dark");
-      return !value;
-    });
-  };
-
-  return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      {user === undefined ? (
-        <LinearProgress />
-      ) : user === null ? (
-        <Login dark={dark} onToggleTheme={toggleTheme} onLogin={setUser} />
-      ) : (
-        <Console
-          user={user}
-          dark={dark}
-          onToggleTheme={toggleTheme}
-          onLogout={async () => {
-            await api.logout();
-            setUser(null);
-          }}
-        />
-      )}
-    </ThemeProvider>
-  );
-}
-
-function Wordmark({ size = 22 }: { size?: number }) {
-  return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-      <img src="/logo.svg" width={size + 6} height={size + 6} alt="" />
-      <Typography sx={{ fontSize: size, fontWeight: 700, letterSpacing: -0.5 }}>
-        Veltab
-      </Typography>
-    </Box>
-  );
-}
-
-function LocaleButton() {
-  const { locale, setLocale } = useT();
-  return (
-    <Button
-      size="small"
-      color="inherit"
-      startIcon={<Language />}
-      onClick={() => setLocale(locale === "zh-CN" ? "en" : "zh-CN")}
-    >
-      {locale === "zh-CN" ? "EN" : "中文"}
-    </Button>
-  );
-}
-
-function Login({
-  dark,
-  onToggleTheme,
-  onLogin,
+function LoginScreen({
+  zh,
+  onLoggedIn,
 }: {
-  dark: boolean;
-  onToggleTheme: () => void;
-  onLogin: (user: User) => void;
+  zh: boolean;
+  onLoggedIn: () => Promise<void>;
 }) {
-  const { t } = useT();
-  const toast = useToast();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
-  const [show, setShow] = useState(false);
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setBusy(true);
+    setError("");
     try {
-      await api.login(username, password);
-      const data = await api.me();
-      onLogin(data.user);
+      await api.login(username.trim() || "admin", password);
+      await onLoggedIn();
     } catch (err) {
-      toast.show(err instanceof Error ? err.message : t.loginFailed, "error");
+      setError(err instanceof Error ? err.message : (zh ? "登录失败" : "Sign in failed"));
     } finally {
       setBusy(false);
     }
-  }
+  };
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "grid",
-        placeItems: "center",
-        p: 2,
-        background: (theme) =>
-          `radial-gradient(720px 420px at 50% -10%, ${
-            theme.palette.mode === "dark"
-              ? "rgba(56,189,248,.16)"
-              : "rgba(56,189,248,.18)"
-          }, transparent 65%)`,
-      }}
-    >
-      <Box sx={{ position: "absolute", top: 12, right: 12, display: "flex", gap: 0.5 }}>
-        <LocaleButton />
-        <IconButton onClick={onToggleTheme}>
-          {dark ? <LightMode /> : <DarkMode />}
-        </IconButton>
-      </Box>
-      <Card sx={{ width: "100%", maxWidth: 400, p: 1 }}>
-        <CardContent>
-          <Wordmark size={30} />
-          <Typography color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>
-            {t.tagline}
-          </Typography>
-          <Box component="form" onSubmit={submit} sx={{ display: "grid", gap: 2 }}>
-            <TextField
-              label={t.username}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-              fullWidth
-            />
-            <TextField
-              label={t.password}
-              type={show ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t.passwordPlaceholder}
-              autoComplete="current-password"
-              fullWidth
-              autoFocus
-              slotProps={{
-                input: {
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton
-                        edge="end"
-                        aria-label={show ? t.hidePassword : t.showPassword}
-                        onClick={() => setShow(!show)}
-                      >
-                        {show ? <VisibilityOff /> : <Visibility />}
-                      </IconButton>
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-            <Button type="submit" variant="contained" size="large" disabled={busy || !password}>
-              {t.login}
-            </Button>
-          </Box>
-        </CardContent>
-      </Card>
-      <ToastBar toast={toast} />
-    </Box>
+    <div className="flex min-h-screen items-center justify-center px-4">
+      <form onSubmit={submit} className="vt-card w-full max-w-sm space-y-5 p-7">
+        <div className="flex items-center gap-2.5">
+          <BrandMark size={28} />
+          <div>
+            <p className="text-base font-semibold tracking-tight">Veltab</p>
+            <p className="text-xs text-[var(--vt-text-3)]">
+              {zh ? "一页一世界，彼此零关联" : "Every tab, a world apart"}
+            </p>
+          </div>
+        </div>
+        {error && (
+          <p className="rounded-lg border border-[var(--vt-danger)]/40 bg-[var(--vt-danger)]/10 px-3 py-2 text-xs text-[var(--vt-danger)]">
+            {error}
+          </p>
+        )}
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "用户名" : "Username"}</label>
+            <input className="vt-input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "密码" : "Password"}</label>
+            <input className="vt-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          </div>
+        </div>
+        <button type="submit" className="vt-btn vt-btn-primary h-10 w-full" disabled={busy || !password}>
+          {zh ? "登录" : "Sign in"}
+        </button>
+      </form>
+    </div>
   );
 }
 
-function Console({
-  user,
-  dark,
-  onToggleTheme,
-  onLogout,
+function CreateModal({
+  zh,
+  onClose,
+  onCreated,
+  toast,
 }: {
-  user: User;
-  dark: boolean;
-  onToggleTheme: () => void;
-  onLogout: () => void;
+  zh: boolean;
+  onClose: () => void;
+  onCreated: () => Promise<void>;
+  toast: ToastFn;
 }) {
-  const { t } = useT();
-  const ask = useAsk();
-  const toast = useToast();
-  const isMobile = useMediaQuery("(max-width:900px)");
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [page, setPage] = useState<"browsers" | "users">("browsers");
-  const [profiles, setProfiles] = useState<Profile[] | null>(null);
-  const [filter, setFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [view, setViewState] = useState<"list" | "grid">(() =>
-    localStorage.getItem("veltab-view") === "list" ? "list" : "grid",
-  );
-  const [selected, setSelected] = useState<Profile | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [helping, setHelping] = useState(false);
-  const restoreRef = useRef<HTMLInputElement>(null);
-  const isAdmin = user.role === "admin";
-  const canOperate = user.role !== "viewer";
+  const [name, setName] = useState("");
+  const [proxy, setProxy] = useState("");
+  const [timezone, setTimezone] = useState("auto");
+  const [lang, setLang] = useState("auto");
+  const [tags, setTags] = useState("");
+  const [startUrl, setStartUrl] = useState("");
+  const [startNow, setStartNow] = useState(true);
+  const [busy, setBusy] = useState(false);
 
-  const setView = (next: "list" | "grid") => {
-    localStorage.setItem("veltab-view", next);
-    setViewState(next);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.createProfile({
+        name: name.trim(),
+        proxy: proxy.trim(),
+        timezone: timezone.trim() || "auto",
+        lang: lang.trim() || "auto",
+        tags: tags.split(",").map((s) => s.trim()).filter(Boolean),
+        startUrl: startUrl.trim(),
+        start: startNow,
+      });
+      await onCreated();
+      toast(zh ? "浏览器已创建" : "Browser created", "success");
+      onClose();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : (zh ? "创建失败" : "Create failed"), "error");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const refresh = useCallback(async () => {
-    try {
-      const data = await api.profiles();
-      setProfiles(data.profiles);
-    } catch (err) {
-      if (err instanceof Error && err.message.toLowerCase().includes("unauthorized")) {
-        onLogout();
-        return;
-      }
-      toast.show(err instanceof Error ? err.message : t.loadFailed, "error");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+      <form onSubmit={submit} className="vt-elevated w-full max-w-md space-y-4 p-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold">{zh ? "新建指纹浏览器" : "New browser profile"}</h2>
+          <button type="button" className="vt-btn vt-btn-ghost h-8 w-8 p-0" onClick={onClose}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "名称" : "Name"}</label>
+            <input className="vt-input" required placeholder="us-shop-01" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "代理（可选，时区/语言默认自动跟随出口 IP）" : "Proxy (optional; TZ & lang auto-follow exit IP)"}</label>
+            <input className="vt-input font-mono text-xs" placeholder="socks5://user:pass@host:1080" value={proxy} onChange={(e) => setProxy(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "时区" : "Timezone"}</label>
+              <input className="vt-input font-mono text-xs" value={timezone} onChange={(e) => setTimezone(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "语言" : "Language"}</label>
+              <input className="vt-input font-mono text-xs" value={lang} onChange={(e) => setLang(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "标签（逗号分隔）" : "Tags"}</label>
+            <input className="vt-input text-xs" placeholder="amazon, us" value={tags} onChange={(e) => setTags(e.target.value)} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[var(--vt-text-2)]">{zh ? "启动页 URL（可选）" : "Start URL (optional)"}</label>
+            <input className="vt-input font-mono text-xs" placeholder="https://..." value={startUrl} onChange={(e) => setStartUrl(e.target.value)} />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[var(--vt-text-2)]">
+            <input type="checkbox" checked={startNow} onChange={(e) => setStartNow(e.target.checked)} />
+            {zh ? "创建后立即启动" : "Start immediately after creation"}
+          </label>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" className="vt-btn vt-btn-outline" onClick={onClose}>
+            {zh ? "取消" : "Cancel"}
+          </button>
+          <button type="submit" className="vt-btn vt-btn-primary" disabled={busy || !name.trim()}>
+            <Plus className="h-4 w-4" /> {zh ? "创建" : "Create"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export default function App() {
+  const [theme, setTheme] = useState<"dark" | "light">(() =>
+    localStorage.getItem("veltab-theme") === "light" ? "light" : "dark",
+  );
+  const [zh, setZh] = useState<boolean>(() => {
+    const saved = localStorage.getItem("veltab-lang");
+    if (saved) return saved === "zh";
+    return navigator.language.toLowerCase().startsWith("zh");
+  });
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [page, setPage] = useState<"browsers" | "users" | "audit">("browsers");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "running" | "automation" | "human" | "stopped">("all");
+  const [creating, setCreating] = useState(false);
+  const [toastState, setToastState] = useState<ToastState>(null);
+  const [thumbTick, setThumbTick] = useState(0);
+  const restoreRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.remove("dark", "light");
+    document.documentElement.classList.add(theme);
+    localStorage.setItem("veltab-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem("veltab-lang", zh ? "zh" : "en");
+  }, [zh]);
+
+  const toast: ToastFn = useCallback((message, severity = "success") => {
+    setToastState({ message, severity });
   }, []);
 
   useEffect(() => {
-    void refresh();
-    const timer = setInterval(refresh, 8000);
-    return () => clearInterval(timer);
-  }, [refresh]);
+    if (!toastState) return;
+    const t = setTimeout(() => setToastState(null), 4000);
+    return () => clearTimeout(t);
+  }, [toastState]);
 
-  const running = profiles?.filter((p) => p.running).length ?? 0;
-  const visible = (profiles ?? []).filter((profile) => {
-    const query = filter.trim().toLowerCase();
-    const matchesQuery =
-      !query ||
-      profile.name.toLowerCase().includes(query) ||
-      (profile.tags ?? []).some((tag) => tag.toLowerCase().includes(query)) ||
-      profile.timezone.toLowerCase().includes(query);
-    const matchesStatus =
+  const loadMe = useCallback(async () => {
+    try {
+      const res = await api.me();
+      setUser(res.user);
+    } catch {
+      setUser(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMe();
+  }, [loadMe]);
+
+  const refresh = useCallback(async () => {
+    if (!user) return;
+    try {
+      const res = await api.profiles();
+      setProfiles(res.profiles ?? []);
+      setThumbTick((n) => n + 1);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setUser(null);
+        return;
+      }
+      toast(err instanceof Error ? err.message : "Failed to load profiles", "error");
+    }
+  }, [user, toast]);
+
+  useEffect(() => {
+    if (!user) return;
+    void refresh();
+    const t = setInterval(refresh, 8000);
+    return () => clearInterval(t);
+  }, [user, refresh]);
+
+  if (user === undefined) {
+    return <div className="flex min-h-screen items-center justify-center text-xs text-[var(--vt-text-3)]">Loading…</div>;
+  }
+  if (user === null) {
+    return <LoginScreen zh={zh} onLoggedIn={loadMe} />;
+  }
+
+  const isAdmin = user.role === "admin";
+  const canOperate = user.role !== "viewer";
+  const selectedProfile = selectedId ? profiles.find((p) => p.id === selectedId) ?? null : null;
+
+  const visible = profiles.filter((p) => {
+    const q = search.trim().toLowerCase();
+    const matchQ =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      p.timezone.toLowerCase().includes(q) ||
+      (p.tags ?? []).some((t) => t.toLowerCase().includes(q));
+    const matchS =
       statusFilter === "all" ||
-      (statusFilter === "stopped" && !profile.running) ||
-      (statusFilter === "automation" && profile.controller === "automation") ||
-      (statusFilter === "idle" &&
-        profile.running &&
-        profile.controller === "idle");
-    return matchesQuery && matchesStatus;
+      (statusFilter === "running" && p.running) ||
+      (statusFilter === "automation" && p.running && p.controller === "automation") ||
+      (statusFilter === "human" && p.running && p.controller === "human") ||
+      (statusFilter === "stopped" && !p.running);
+    return matchQ && matchS;
   });
 
-  async function backup() {
-    const password = await ask.prompt({
-      title: t.backupTitle,
-      description: t.backupBody,
-      label: t.backupPassword,
-      password: true,
-      confirmLabel: t.downloadBackup,
-    });
-    if (password === null) return;
-    if (
-      !password &&
-      !(await ask.confirm({
-        title: t.backupPlainTitle,
-        description: t.backupPlainBody,
-        confirmLabel: t.backupPlainConfirm,
-        destructive: true,
-      }))
-    ) {
-      return;
-    }
+  const downloadBackup = async () => {
+    const pwd = window.prompt(zh ? "输入加密密码（留空则明文导出）" : "Encryption password (leave blank for plain backup)");
+    if (pwd === null) return;
     try {
-      const blob = password
-        ? await api.backupEncrypted(password)
-        : await api.backupPlain();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = password ? "veltab-backup.tar.gz.enc" : "veltab-backup.tar.gz";
-      link.click();
-      URL.revokeObjectURL(url);
-      toast.show(t.backupDone);
-    } catch {
-      toast.show(t.backupFailed, "error");
-    }
-  }
-
-  async function restore(file: File) {
-    const password = await ask.prompt({
-      title: t.restoreTitle,
-      description: t.restoreBody,
-      label: t.restorePassword,
-      password: true,
-      confirmLabel: t.startRestore,
-    });
-    if (password === null) return;
-    try {
-      const result = await api.restore(file, password);
-      toast.show(
-        t.restoreDone(result.restored.join(", "), result.skipped.join(", ")),
-      );
-      await refresh();
+      const blob = pwd ? await api.backupEncrypted(pwd) : await api.backupPlain();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `veltab-backup-${new Date().toISOString().slice(0, 10)}.tar.gz${pwd ? ".enc" : ""}`;
+      a.click();
+      toast(zh ? "备份已下载" : "Backup downloaded", "success");
     } catch (err) {
-      toast.show(err instanceof Error ? err.message : t.restoreFailed, "error");
+      toast(err instanceof Error ? err.message : "Backup failed", "error");
     }
-  }
-
-  const nav = (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <Box sx={{ px: 3, py: 2.5 }}>
-        <Wordmark />
-      </Box>
-      <List sx={{ px: 1.5, flex: 1 }}>
-        <ListItem disablePadding>
-          <ListItemButton
-            selected={page === "browsers"}
-            onClick={() => {
-              setPage("browsers");
-              setMobileOpen(false);
-            }}
-            sx={{ borderRadius: 3 }}
-          >
-            <ListItemIcon sx={{ minWidth: 40 }}>
-              <Monitor />
-            </ListItemIcon>
-            <ListItemText primary={t.browsers} />
-            <Chip size="small" label={profiles?.length ?? "…"} />
-          </ListItemButton>
-        </ListItem>
-        {isAdmin && (
-          <ListItem disablePadding>
-            <ListItemButton
-              selected={page === "users"}
-              onClick={() => {
-                setPage("users");
-                setMobileOpen(false);
-              }}
-              sx={{ borderRadius: 3 }}
-            >
-              <ListItemIcon sx={{ minWidth: 40 }}>
-                <People />
-              </ListItemIcon>
-              <ListItemText primary={t.users} />
-            </ListItemButton>
-          </ListItem>
-        )}
-        {isAdmin && (
-          <>
-            <ListItem disablePadding>
-              <ListItemButton onClick={backup} sx={{ borderRadius: 3 }}>
-                <ListItemIcon sx={{ minWidth: 40 }}>
-                  <Backup />
-                </ListItemIcon>
-                <ListItemText primary={t.backup} />
-              </ListItemButton>
-            </ListItem>
-            <ListItem disablePadding>
-              <ListItemButton
-                onClick={() => restoreRef.current?.click()}
-                sx={{ borderRadius: 3 }}
-              >
-                <ListItemIcon sx={{ minWidth: 40 }}>
-                  <Restore />
-                </ListItemIcon>
-                <ListItemText primary={t.restore} />
-              </ListItemButton>
-            </ListItem>
-            <input
-              ref={restoreRef}
-              type="file"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void restore(file);
-                e.target.value = "";
-              }}
-            />
-          </>
-        )}
-        <ListItem disablePadding>
-          <ListItemButton onClick={() => setHelping(true)} sx={{ borderRadius: 3 }}>
-            <ListItemIcon sx={{ minWidth: 40 }}>
-              <HelpOutlined />
-            </ListItemIcon>
-            <ListItemText primary={t.help} />
-          </ListItemButton>
-        </ListItem>
-      </List>
-      <Divider />
-      <Box sx={{ p: 2, display: "grid", gap: 1.5 }}>
-        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <LocaleButton />
-          <IconButton onClick={onToggleTheme} size="small">
-            {dark ? <LightMode /> : <DarkMode />}
-          </IconButton>
-        </Box>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-          <Avatar sx={{ width: 34, height: 34, bgcolor: "primary.main", color: "primary.contrastText", fontSize: 14 }}>
-            {user.username.slice(0, 1).toUpperCase()}
-          </Avatar>
-          <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-              {user.username}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              {user.role}
-            </Typography>
-          </Box>
-          <Tooltip title={t.logout}>
-            <IconButton onClick={onLogout} size="small">
-              <Logout />
-            </IconButton>
-          </Tooltip>
-        </Box>
-      </Box>
-    </Box>
-  );
+  };
 
   return (
-    <Box sx={{ display: "flex", minHeight: "100vh" }}>
-      <AppBar
-        position="fixed"
-        color="inherit"
-        elevation={0}
-        sx={{
-          width: { md: `calc(100% - ${drawerWidth}px)` },
-          ml: { md: `${drawerWidth}px` },
-          borderBottom: "1px solid",
-          borderColor: "divider",
-          bgcolor: "background.default",
-        }}
-      >
-        <Toolbar sx={{ gap: 1.5, flexWrap: "wrap", py: 1 }}>
-          {isMobile && (
-            <IconButton edge="start" onClick={() => setMobileOpen(true)}>
-              <MenuIcon />
-            </IconButton>
-          )}
-          <Typography variant="h6" sx={{ fontWeight: 700 }}>
-            {page === "users" ? t.users : t.browsers}
-          </Typography>
-          {page === "browsers" && (
-            <Typography variant="body2" color="text.secondary">
-              {profiles ? t.summary(profiles.length, running) : "…"}
-            </Typography>
-          )}
-          <Box sx={{ flex: 1 }} />
-          {page === "browsers" && (
-            <>
-              <TextField
-                size="small"
-                placeholder={t.searchPlaceholder}
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                sx={{ width: { xs: 150, sm: 300 } }}
-                slotProps={{
-                  input: {
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <Search fontSize="small" />
-                      </InputAdornment>
-                    ),
-                  },
-                }}
-              />
-              <ToggleButtonGroup
-                size="small"
-                exclusive
-                value={view}
-                onChange={(_, value) => value && setView(value)}
-              >
-                <ToggleButton value="grid" aria-label={t.gridView}>
-                  <GridView fontSize="small" />
-                </ToggleButton>
-                <ToggleButton value="list" aria-label={t.listView}>
-                  <ViewList fontSize="small" />
-                </ToggleButton>
-              </ToggleButtonGroup>
-              <Tooltip title={t.refresh}>
-                <IconButton onClick={() => void refresh()}>
-                  <Refresh />
-                </IconButton>
-              </Tooltip>
-              {canOperate && (
-                <>
-                  <Button
-                    variant="outlined"
-                    startIcon={<PlayArrow />}
-                    sx={{ display: { xs: "none", md: "inline-flex" } }}
-                    onClick={() => api.batch("start").then(refresh)}
-                  >
-                    {t.startAll}
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    startIcon={<StopCircle />}
-                    sx={{ display: { xs: "none", md: "inline-flex" } }}
-                    onClick={() => api.batch("stop").then(refresh)}
-                  >
-                    {t.stopAll}
-                  </Button>
-                  <Button
-                    variant="contained"
-                    startIcon={<Add />}
-                    onClick={() => setCreating(true)}
-                  >
-                    {t.newBrowser}
-                  </Button>
-                </>
-              )}
-            </>
-          )}
-        </Toolbar>
-      </AppBar>
-
-      <Drawer
-        variant={isMobile ? "temporary" : "permanent"}
-        open={isMobile ? mobileOpen : true}
-        onClose={() => setMobileOpen(false)}
-        sx={{
-          width: drawerWidth,
-          flexShrink: 0,
-          "& .MuiDrawer-paper": {
-            width: drawerWidth,
-            boxSizing: "border-box",
-            bgcolor: "background.paper",
-          },
-        }}
-      >
-        {nav}
-      </Drawer>
-
-      <Box component="main" sx={{ flex: 1, minWidth: 0, p: { xs: 2, sm: 4 }, maxWidth: 1680, mx: "auto", width: "100%" }}>
-        <Toolbar sx={{ mb: 1 }} />
-        {page === "browsers" && profiles !== null && (
-          <Box sx={{ display: "flex", gap: 1, mb: 3, flexWrap: "wrap", alignItems: "center" }}>
-            {[
-              ["all", t.all, profiles.length],
-              ["automation", t.aiWorking, profiles.filter((p) => p.controller === "automation").length],
-              ["idle", t.idle, profiles.filter((p) => p.running && p.controller !== "automation").length],
-              ["stopped", t.stopped, profiles.filter((p) => !p.running).length],
-            ].map(([value, label, count]) => (
-              <Chip
-                key={value as string}
-                label={`${label} ${count}`}
-                color={statusFilter === value ? "primary" : "default"}
-                variant={statusFilter === value ? "filled" : "outlined"}
-                onClick={() => setStatusFilter(value as string)}
-              />
-            ))}
-          </Box>
-        )}
-        {page === "users" && isAdmin ? (
-          <Suspense fallback={<LinearProgress />}><UsersPage profiles={profiles ?? []} toast={toast} /></Suspense>
-        ) : profiles === null ? (
-          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fill,minmax(320px,1fr))" }}>
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} variant="rounded" height={320} />
-            ))}
-          </Box>
-        ) : visible.length === 0 ? (
-          <Paper sx={{ p: 6, textAlign: "center" }}>
-            <Monitor sx={{ fontSize: 56, color: "primary.main", opacity: 0.6 }} />
-            <Typography variant="h6" sx={{ mt: 2 }}>
-              {t.emptyTitle}
-            </Typography>
-            <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
-              {t.emptyBody}
-            </Typography>
-            {canOperate && (
-              <Button variant="contained" startIcon={<Add />} onClick={() => setCreating(true)}>
-                {t.createFirst}
-              </Button>
-            )}
-            <Typography variant="caption" color="text.secondary" sx={{ mt: 2, display: "block" }}>
-              {t.emptyHint}
-            </Typography>
-          </Paper>
-        ) : view === "grid" ? (
-          <Box
-            sx={{
-              display: "grid",
-              gap: 3,
-              gridTemplateColumns: {
-                xs: "1fr",
-                sm: "repeat(auto-fill,minmax(380px,1fr))",
-                xl: "repeat(auto-fill,minmax(420px,1fr))",
-              },
+    <div className="min-h-screen">
+      {/* Unified Stitch v2 Topbar */}
+      <header className="sticky top-0 z-30 border-b border-[var(--vt-border)] bg-[var(--vt-surface)]/90 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
+          <button
+            type="button"
+            className="flex items-center gap-2 font-semibold tracking-tight"
+            onClick={() => {
+              setSelectedId(null);
+              setPage("browsers");
             }}
           >
-            {visible.map((profile) => (
-              <ProfileCard
-                key={profile.id}
-                profile={profile}
-                canOperate={canOperate}
-                toast={toast}
-                onChanged={refresh}
-                onSelect={() => setSelected(profile)}
-              />
-            ))}
-          </Box>
+            <BrandMark size={24} />
+            <span>Veltab</span>
+            <span className="vt-pill text-[11px]">Self-hosted</span>
+          </button>
+
+          <nav className="ml-4 flex items-center gap-1">
+            <button
+              type="button"
+              className={`vt-btn h-8 px-3 text-xs ${page === "browsers" ? "vt-btn-outline" : "vt-btn-ghost"}`}
+              onClick={() => {
+                setSelectedId(null);
+                setPage("browsers");
+              }}
+            >
+              <Monitor className="h-3.5 w-3.5" /> {zh ? "浏览器" : "Browsers"}
+            </button>
+            {isAdmin && (
+              <>
+                <button
+                  type="button"
+                  className={`vt-btn h-8 px-3 text-xs ${page === "users" ? "vt-btn-outline" : "vt-btn-ghost"}`}
+                  onClick={() => {
+                    setSelectedId(null);
+                    setPage("users");
+                  }}
+                >
+                  <Users className="h-3.5 w-3.5" /> {zh ? "用户" : "Users"}
+                </button>
+                <button
+                  type="button"
+                  className={`vt-btn h-8 px-3 text-xs ${page === "audit" ? "vt-btn-outline" : "vt-btn-ghost"}`}
+                  onClick={() => {
+                    setSelectedId(null);
+                    setPage("audit");
+                  }}
+                >
+                  <Shield className="h-3.5 w-3.5" /> {zh ? "审计" : "Audit"}
+                </button>
+              </>
+            )}
+          </nav>
+
+          <span className="flex-1" />
+
+          <div className="flex items-center gap-1.5">
+            {isAdmin && (
+              <>
+                <button type="button" className="vt-btn vt-btn-ghost h-8 px-2.5 text-xs" onClick={downloadBackup}>
+                  <Download className="h-3.5 w-3.5" /> {zh ? "备份" : "Backup"}
+                </button>
+                <input
+                  ref={restoreRef}
+                  type="file"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    const pwd = window.prompt(zh ? "如备份已加密请输入密码（未加密留空）" : "Backup password (leave blank if unencrypted)") ?? "";
+                    try {
+                      await api.restore(f, pwd);
+                      await refresh();
+                      toast(zh ? "备份已恢复" : "Backup restored", "success");
+                    } catch (err) {
+                      toast(err instanceof Error ? err.message : "Restore failed", "error");
+                    }
+                    e.target.value = "";
+                  }}
+                />
+                <button type="button" className="vt-btn vt-btn-ghost h-8 px-2.5 text-xs" onClick={() => restoreRef.current?.click()}>
+                  <Upload className="h-3.5 w-3.5" /> {zh ? "恢复" : "Restore"}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="vt-btn vt-btn-ghost h-8 px-2 text-xs"
+              onClick={() => setZh((v) => !v)}
+              title="Language"
+            >
+              <Globe className="h-3.5 w-3.5" /> {zh ? "EN" : "中文"}
+            </button>
+            <button
+              type="button"
+              className="vt-btn vt-btn-ghost h-8 w-8 p-0"
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              title="Theme"
+            >
+              {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+            <span className="hidden font-mono text-xs text-[var(--vt-text-3)] sm:inline">{user.username}</span>
+            <button
+              type="button"
+              className="vt-btn vt-btn-ghost h-8 w-8 p-0"
+              onClick={async () => {
+                await api.logout();
+                setUser(null);
+              }}
+              title={zh ? "退出" : "Sign out"}
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        {selectedProfile ? (
+          <BrowserDetail
+            profile={selectedProfile}
+            canOperate={canOperate}
+            zh={zh}
+            toast={toast}
+            onBack={() => setSelectedId(null)}
+            onChanged={refresh}
+          />
+        ) : page === "users" && isAdmin ? (
+          <UsersView zh={zh} toast={toast} />
+        ) : page === "audit" && isAdmin ? (
+          <AuditView zh={zh} toast={toast} />
         ) : (
-          <Paper sx={{ overflow: "hidden" }}>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t.browsers}</TableCell>
-                  <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>
-                    {t.detailTimezone}
-                  </TableCell>
-                  <TableCell>{t.actions}</TableCell>
-                  <TableCell align="right" />
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {visible.map((profile) => (
-                  <ProfileRow
-                    key={profile.id}
-                    profile={profile}
-                    canOperate={canOperate}
-                    toast={toast}
-                    onChanged={refresh}
-                    onSelect={() => setSelected(profile)}
-                  />
+          <div className="space-y-5">
+            {/* Toolbar */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="relative min-w-56 flex-1 max-w-md">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--vt-text-3)]" />
+                <input
+                  className="vt-input pl-9 text-xs"
+                  placeholder={zh ? "搜索名称、标签、时区…" : "Search name, tags, timezone…"}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["all", zh ? "全部" : "All"],
+                    ["running", zh ? "运行中" : "Running"],
+                    ["automation", zh ? "AI" : "AI"],
+                    ["human", zh ? "人工" : "Human"],
+                    ["stopped", zh ? "已停止" : "Stopped"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`vt-btn h-8 px-3 text-xs ${statusFilter === k ? "vt-btn-primary" : "vt-btn-outline"}`}
+                    onClick={() => setStatusFilter(k)}
+                  >
+                    {label}
+                  </button>
                 ))}
-              </TableBody>
-            </Table>
-          </Paper>
+              </div>
+              <span className="flex-1" />
+              {canOperate && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="vt-btn vt-btn-outline h-9 px-3 text-xs"
+                    onClick={async () => {
+                      try {
+                        await api.batch("stop");
+                        await refresh();
+                      } catch (err) {
+                        toast(err instanceof Error ? err.message : "Failed", "error");
+                      }
+                    }}
+                  >
+                    <Square className="h-3.5 w-3.5" /> {zh ? "全部停止" : "Stop all"}
+                  </button>
+                  <button type="button" className="vt-btn vt-btn-primary h-9 px-4" onClick={() => setCreating(true)}>
+                    <Plus className="h-4 w-4" /> {zh ? "新建" : "New"}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Grid */}
+            {!visible.length ? (
+              <div className="vt-card flex flex-col items-center justify-center gap-3 py-16 text-center">
+                <Monitor className="h-10 w-10 text-[var(--vt-text-3)]" />
+                <p className="text-sm font-medium">{zh ? "还没有浏览器环境" : "No browser profiles yet"}</p>
+                <p className="max-w-sm text-xs text-[var(--vt-text-2)]">
+                  {zh ? "创建一个持久化指纹浏览器，支持代理自动校准、MCP 自动化与随时人工接管。" : "Create a persistent fingerprint browser with proxy calibration, MCP automation, and instant human takeover."}
+                </p>
+                {canOperate && (
+                  <button type="button" className="vt-btn vt-btn-primary mt-1" onClick={() => setCreating(true)}>
+                    <Plus className="h-4 w-4" /> {zh ? "新建浏览器" : "New browser"}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {visible.map((p) => (
+                  <div key={p.id} className="vt-card flex flex-col overflow-hidden transition-colors hover:border-[var(--vt-brand)]/50">
+                    <div
+                      className="relative aspect-video cursor-pointer bg-[var(--vt-muted)]"
+                      onClick={() => setSelectedId(p.id)}
+                    >
+                      {p.running && p.cdpReady ? (
+                        <img
+                          src={`/api/profiles/${p.id}/screenshot?t=${thumbTick}`}
+                          alt={p.name}
+                          className="h-full w-full object-cover object-top"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center">
+                          <Monitor className="h-8 w-8 text-[var(--vt-text-3)]/50" />
+                        </div>
+                      )}
+                      <span
+                        className={`vt-pill absolute top-2.5 left-2.5 ${
+                          !p.running
+                            ? ""
+                            : p.controller === "human"
+                              ? "vt-pill-warn"
+                              : "vt-pill-running"
+                        }`}
+                      >
+                        <span
+                          className={`console-dot ${
+                            !p.running
+                              ? "console-dot-idle"
+                              : p.controller === "human"
+                                ? "console-dot-warn"
+                                : ""
+                          }`}
+                        />
+                        {!p.running
+                          ? zh ? "已停止" : "Stopped"
+                          : p.controller === "human"
+                            ? zh ? "人工控制" : "Human"
+                            : p.controller === "automation"
+                              ? zh ? "AI 操作中" : "AI"
+                              : zh ? "运行中" : "Running"}
+                      </span>
+                    </div>
+                    <div className="flex flex-1 flex-col gap-2 p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          className="truncate text-left font-mono text-sm font-semibold hover:text-[var(--vt-brand)]"
+                          onClick={() => setSelectedId(p.id)}
+                        >
+                          {p.name}
+                        </button>
+                        <span className="shrink-0 font-mono text-[11px] text-[var(--vt-text-3)]">#{p.seed}</span>
+                      </div>
+                      <p className="truncate font-mono text-xs text-[var(--vt-text-2)]">
+                        {p.proxy || (zh ? "直连" : "Direct")} · {p.timezone} · {p.lang}
+                      </p>
+                      <span className="flex-1" />
+                      <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--vt-border)] pt-3">
+                        {p.running ? (
+                          <>
+                            <button type="button" className="vt-btn vt-btn-outline h-8 px-2.5 text-xs" onClick={() => setSelectedId(p.id)}>
+                              <Eye className="h-3.5 w-3.5" /> {zh ? "工作台" : "Open"}
+                            </button>
+                            {canOperate && (
+                              <button
+                                type="button"
+                                className="vt-btn vt-btn-primary h-8 px-2.5 text-xs"
+                                onClick={async () => {
+                                  try {
+                                    const d = await api.takeoverUrl(p.id, "control");
+                                    window.open(d.url, "_blank");
+                                    await refresh();
+                                  } catch (err) {
+                                    toast(err instanceof Error ? err.message : "Failed", "error");
+                                  }
+                                }}
+                              >
+                                <Hand className="h-3.5 w-3.5" /> {zh ? "接管" : "Take over"}
+                              </button>
+                            )}
+                            <span className="flex-1" />
+                            {canOperate && (
+                              <button
+                                type="button"
+                                className="vt-btn vt-btn-danger h-8 px-2 text-xs"
+                                onClick={async () => {
+                                  await api.action(p.id, "stop");
+                                  await refresh();
+                                }}
+                              >
+                                <Square className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {canOperate && (
+                              <button
+                                type="button"
+                                className="vt-btn vt-btn-primary h-8 px-3 text-xs"
+                                onClick={async () => {
+                                  try {
+                                    await api.action(p.id, "start");
+                                    await refresh();
+                                  } catch (err) {
+                                    toast(err instanceof Error ? err.message : "Start failed", "error");
+                                  }
+                                }}
+                              >
+                                <Play className="h-3.5 w-3.5" /> {zh ? "启动" : "Start"}
+                              </button>
+                            )}
+                            <button type="button" className="vt-btn vt-btn-outline h-8 px-2.5 text-xs" onClick={() => setSelectedId(p.id)}>
+                              {zh ? "详情" : "Details"}
+                            </button>
+                            <span className="flex-1" />
+                            {canOperate && (
+                              <button
+                                type="button"
+                                className="vt-btn vt-btn-danger h-8 px-2 text-xs"
+                                onClick={async () => {
+                                  if (!window.confirm(zh ? `确定删除 ${p.name} 及其数据？` : `Delete ${p.name} and its data?`)) return;
+                                  await api.deleteProfile(p.id, true);
+                                  await refresh();
+                                }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
-      </Box>
+      </main>
 
-      {canOperate && page === "browsers" && isMobile && (
-        <Fab
-          color="primary"
-          aria-label={t.newBrowser}
-          onClick={() => setCreating(true)}
-          sx={{ position: "fixed", right: 20, bottom: 20 }}
-        >
-          <Add />
-        </Fab>
-      )}
-
-      {selected && (
-        <Suspense fallback={null}>
-        <DetailDrawer
-          profile={profiles?.find((p) => p.id === selected.id) ?? selected}
-          canOperate={canOperate}
+      {creating && (
+        <CreateModal
+          zh={zh}
+          onClose={() => setCreating(false)}
+          onCreated={refresh}
           toast={toast}
-          onChanged={refresh}
-          onClose={() => setSelected(null)}
         />
-        </Suspense>
       )}
 
-      <Suspense fallback={null}>
-      <CreateDialog
-        open={creating}
-        toast={toast}
-        onClose={() => setCreating(false)}
-        onCreated={async () => {
-          setCreating(false);
-          await refresh();
-        }}
-      />
-      </Suspense>
-
-      <Dialog open={helping} onClose={() => setHelping(false)} fullWidth maxWidth="sm">
-        <DialogTitle>{t.helpTitle}</DialogTitle>
-        <DialogContent>
-          <List dense>
-            {t.helpBody.map((line, index) => (
-              <ListItem key={index} alignItems="flex-start">
-                <ListItemText primary={`${index + 1}. ${line}`} />
-              </ListItem>
-            ))}
-          </List>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setHelping(false)}>{t.close}</Button>
-        </DialogActions>
-      </Dialog>
-
-      <ToastBar toast={toast} />
-    </Box>
+      {toastState && (
+        <div className="fixed right-4 bottom-4 z-50">
+          <div
+            className={`vt-elevated flex items-center gap-2 px-4 py-2.5 text-xs font-medium shadow-lg ${
+              toastState.severity === "error"
+                ? "border-[var(--vt-danger)]/50 text-[var(--vt-danger)]"
+                : toastState.severity === "info"
+                  ? "border-[var(--vt-brand)]/50 text-[var(--vt-text)]"
+                  : "border-[var(--vt-ok)]/50 text-[var(--vt-ok)]"
+            }`}
+          >
+            <span>{toastState.message}</span>
+            <button type="button" onClick={() => setToastState(null)}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
-

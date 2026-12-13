@@ -15,6 +15,7 @@ export interface Profile {
   browserVersion?: string;
   controller: "idle" | "automation" | "human";
   leaseHolder?: string;
+  leaseExpiresAt?: number;
   viewers: number;
   cdpConnections: number;
 }
@@ -23,6 +24,13 @@ export interface User {
   username: string;
   role: "admin" | "operator" | "viewer";
   profiles: string[];
+}
+
+export interface AuditEntry {
+  at: string;
+  actor: string;
+  action: string;
+  [key: string]: unknown;
 }
 
 export class ApiError extends Error {
@@ -55,7 +63,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   me: () => request<{ user: User }>("/api/me"),
   login: (username: string, password: string) =>
-    request<{ user: User }>("/api/login", {
+    request<{ ok: boolean }>("/api/login", {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
@@ -66,22 +74,26 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  updateProfile: (id: string, body: Record<string, unknown>) =>
+    request<{ profile: Profile }>(`/api/profiles/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
   action: (id: string, action: string, body?: unknown) =>
     request<{ profile: Profile }>(`/api/profiles/${id}/${action}`, {
       method: "POST",
       body: JSON.stringify(body ?? {}),
     }),
-  deleteProfile: (id: string) =>
+  deleteProfile: (id: string, deleteData = true) =>
     request(`/api/profiles/${id}`, {
       method: "DELETE",
-      body: JSON.stringify({ deleteData: true }),
+      body: JSON.stringify({ deleteData }),
     }),
   takeoverUrl: (id: string, mode: "watch" | "control") =>
-    request<{ url: string; mode: string }>(
+    request<{ url: string; mode: string; controller: string }>(
       `/api/profiles/${id}/takeover-url?mode=${mode}`,
     ),
-  logs: (id: string) =>
-    request<{ logs: string }>(`/api/profiles/${id}/logs`),
+  logs: (id: string) => request<{ logs: string }>(`/api/profiles/${id}/logs`),
   batch: (action: "start" | "stop") =>
     request("/api/profiles/batch", {
       method: "POST",
@@ -91,6 +103,19 @@ export const api = {
     request<{ geo: Record<string, unknown> }>(
       `/api/geo?force=1${proxy ? `&proxy=${encodeURIComponent(proxy)}` : ""}`,
     ),
+  proxyCheck: (id: string) =>
+    request<{
+      ok: boolean;
+      latencyMs?: number;
+      error?: string;
+      geo?: {
+        ip?: string;
+        country?: string;
+        city?: string;
+        timezone?: string;
+        lang?: string;
+      };
+    }>(`/api/profiles/${id}/proxy-check`, { method: "POST", body: "{}" }),
   snapshots: (id: string) =>
     request<{ snapshots: { name: string; size: number; createdAt: string }[] }>(
       `/api/profiles/${id}/snapshots`,
@@ -101,15 +126,14 @@ export const api = {
       body: JSON.stringify({ label }),
     }),
   deleteSnapshot: (id: string, name: string) =>
-    request(
-      `/api/profiles/${id}/snapshots/${encodeURIComponent(name)}`,
-      { method: "DELETE" },
-    ),
-  restoreSnapshot: (id: string, name: string) =>
-    request(`/api/profiles/${id}/snapshots/${encodeURIComponent(name)}/restore`, {
-      method: "POST",
-      body: "{}",
+    request(`/api/profiles/${id}/snapshots/${encodeURIComponent(name)}`, {
+      method: "DELETE",
     }),
+  restoreSnapshot: (id: string, name: string) =>
+    request(
+      `/api/profiles/${id}/snapshots/${encodeURIComponent(name)}/restore`,
+      { method: "POST", body: "{}" },
+    ),
   selfcheck: (id: string) =>
     request<{
       checks: { name: string; status: string; detail: string }[];
@@ -120,17 +144,40 @@ export const api = {
       body: JSON.stringify({ name }),
     }),
   calibrate: (id: string) =>
-    request<{ changed: boolean }>(`/api/profiles/${id}/calibrate`, {
-      method: "POST",
-      body: "{}",
-    }),
+    request<{ changed: boolean; geo?: Record<string, unknown> }>(
+      `/api/profiles/${id}/calibrate`,
+      { method: "POST", body: "{}" },
+    ),
   cleanCache: (id: string) =>
     request(`/api/profiles/${id}/clean-cache`, { method: "POST", body: "{}" }),
-  lease: (id: string, action: string) =>
+  lease: (id: string, action: string, force = false) =>
     request(`/api/profiles/${id}/lease`, {
       method: "POST",
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, force }),
     }),
+  extensions: (id: string) =>
+    request<{ extensions: string[] }>(`/api/profiles/${id}/extensions`),
+  installExtension: async (id: string, name: string, file: File) => {
+    const res = await fetch(
+      `/api/profiles/${id}/extensions?name=${encodeURIComponent(name)}`,
+      {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/zip" },
+        body: await file.arrayBuffer(),
+      },
+    );
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
+    }
+    return res.json() as Promise<{ extensions: string[] }>;
+  },
+  removeExtension: (id: string, name: string) =>
+    request<{ extensions: string[] }>(
+      `/api/profiles/${id}/extensions/${encodeURIComponent(name)}`,
+      { method: "DELETE" },
+    ),
   backupPlain: async () => {
     const res = await fetch("/api/backup", { credentials: "same-origin" });
     if (!res.ok) throw new Error("backup failed");
@@ -148,6 +195,7 @@ export const api = {
   },
   disk: (id: string) =>
     request<{ totalMb: number; cacheMb: number }>(`/api/profiles/${id}/disk`),
+  audit: () => request<{ entries: AuditEntry[] }>("/api/audit"),
   users: () =>
     request<{
       users: { username: string; role: string; profiles: string[] }[];

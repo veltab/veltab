@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/components/ask.tsx","./src/components/create-dialog.tsx","./src/components/profile.tsx","./src/components/shared.tsx","./src/components/users-page.tsx","./src/lib/api.ts","./src/lib/i18n.tsx","./vite.config.ts"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/components/admin-views.tsx","./src/components/brand.tsx","./src/components/browser-detail.tsx","./src/lib/api.ts","./vite.config.ts"],"version":"5.9.3"}
