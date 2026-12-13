@@ -7,8 +7,8 @@
  *  - no bare controls (<button>/<select>/<textarea>, <input>
  *    other than type="file") — compose @veltab/ui shadcn
  *    components instead.
- * Legacy shell.css/components.css are exempt: they remain only for
- * Cloud pages that still import them and are not used by the pilot.
+ * (Legacy shell.css/components.css were deleted in pkg-v0.8.0; no
+ * exemptions remain.)
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -16,10 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SCAN = ["apps/web/src", "packages/console/src"];
-const EXEMPT = new Set([
-  "packages/console/src/shell.css",
-  "packages/console/src/components.css",
-]);
+const EXEMPT = new Set([]);
 const failures = [];
 
 function walk(dir) {

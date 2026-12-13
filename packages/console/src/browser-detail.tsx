@@ -53,6 +53,7 @@ import type {
 } from "./adapter";
 import {
   backendLabel,
+  chromeVersionLabel,
   controllerLabel,
   CopyButton,
   ErrorRetry,
@@ -1586,8 +1587,13 @@ export function BrowserDetail({
                           ] as const,
                         ]
                       : []),
-                    ...(detail.chromeVersion
-                      ? [["Chrome", detail.chromeVersion] as const]
+                    ...(chromeVersionLabel(detail.chromeVersion)
+                      ? [
+                          [
+                            "Chrome",
+                            chromeVersionLabel(detail.chromeVersion),
+                          ] as const,
+                        ]
                       : []),
                     ...(detail.screen
                       ? [[t.screenLabel, screenLabel(detail.screen)] as const]

@@ -2,6 +2,7 @@ import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import { Card, CardContent } from "@veltab/ui/components/ui/card";
 import { Input } from "@veltab/ui/components/ui/input";
+import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import { Label } from "@veltab/ui/components/ui/label";
 import {
   SidebarGroup,
@@ -18,8 +19,7 @@ import {
   Shield,
   Upload,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AuditView } from "@/components/admin-views";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandMark } from "@/components/brand";
 import { api, ApiError, type User } from "@/lib/api";
 import { browserAdapter } from "@/lib/adapter";
@@ -29,12 +29,12 @@ import {
   ShellSkeleton,
   type ShellNavItem,
 } from "@veltab/console/app-shell";
-import { BackupDialog } from "@veltab/console/backup-dialog";
-import { BrowserDetail } from "@veltab/console/browser-detail";
-import { BrowserList } from "@veltab/console/browser-list";
+import {
+  BrowserList,
+  clearBrowserListCache,
+} from "@veltab/console/browser-list";
 import { CommandPalette } from "@veltab/console/command-palette";
 import { CreateBrowserDialog } from "@veltab/console/create-browser-dialog";
-import { DesignSystemGallery } from "@veltab/console/design-system";
 import {
   initialLocale,
   messages,
@@ -42,6 +42,38 @@ import {
 } from "@veltab/console/i18n";
 import { LocaleSwitcher } from "@veltab/console/locale-select";
 import { Toast, useToast } from "@veltab/console/toast";
+
+// Route-level code splits: gallery, detail, audit and the backup
+// dialog are not on the first-paint path, so they load on demand.
+const DesignSystemGallery = lazy(() =>
+  import("@veltab/console/design-system").then((m) => ({
+    default: m.DesignSystemGallery,
+  })),
+);
+const BrowserDetail = lazy(() =>
+  import("@veltab/console/browser-detail").then((m) => ({
+    default: m.BrowserDetail,
+  })),
+);
+const BackupDialog = lazy(() =>
+  import("@veltab/console/backup-dialog").then((m) => ({
+    default: m.BackupDialog,
+  })),
+);
+const AuditView = lazy(() =>
+  import("@/components/admin-views").then((m) => ({
+    default: m.AuditView,
+  })),
+);
+
+function LazyFallback() {
+  return (
+    <div className="space-y-3" aria-hidden>
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-40 w-full rounded-xl" />
+    </div>
+  );
+}
 
 type Page = "browsers" | "audit" | "design-system";
 
@@ -338,8 +370,10 @@ export default function App() {
       if (seq !== meSeqRef.current) return;
       // Only a real 401 means signed out. Network/timeout keeps the
       // shell frame with a retry instead of flashing the login page.
-      if (err instanceof ApiError && err.status === 401) setUser(null);
-      else setMeError(messages(localeRef.current).loadFailed);
+      if (err instanceof ApiError && err.status === 401) {
+        clearBrowserListCache(browserAdapter);
+        setUser(null);
+      } else setMeError(messages(localeRef.current).loadFailed);
     }
   }, [pulseNavigating]);
 
@@ -351,7 +385,10 @@ export default function App() {
     setProfiles(next);
   }, []);
   const onLoadError = useCallback((error: unknown) => {
-    if (error instanceof ApiError && error.status === 401) setUser(null);
+    if (error instanceof ApiError && error.status === 401) {
+      clearBrowserListCache(browserAdapter);
+      setUser(null);
+    }
   }, []);
 
   if (user === undefined) {
@@ -457,6 +494,11 @@ export default function App() {
         navigating={navigating}
         onSignOut={async () => {
           await api.logout();
+          // Drop the shared list cache + host state so the next
+          // account never flashes this account's browsers.
+          clearBrowserListCache(browserAdapter);
+          setProfiles([]);
+          setSelectedId(null);
           setUser(null);
         }}
         sidebarExtra={
@@ -518,6 +560,7 @@ export default function App() {
                   />
                 </div>
                 {selectedId && (
+                  <Suspense fallback={<LazyFallback />}>
                   <BrowserDetail
                     adapter={browserAdapter}
                     locale={locale}
@@ -529,6 +572,7 @@ export default function App() {
                     toast={toast}
                     onBack={closeBrowser}
                   />
+                  </Suspense>
                 )}
               </>
             ),
@@ -537,7 +581,11 @@ export default function App() {
             ? [
                 {
                   key: "audit",
-                  node: <AuditView locale={locale} toast={toast} />,
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <AuditView locale={locale} toast={toast} />
+                    </Suspense>
+                  ),
                 },
               ]
             : []),
@@ -546,11 +594,13 @@ export default function App() {
                 {
                   key: "design-system",
                   node: (
-                    <DesignSystemGallery
-                      locale={locale}
-                      theme={theme}
-                      onThemeChange={setTheme}
-                    />
+                    <Suspense fallback={<LazyFallback />}>
+                      <DesignSystemGallery
+                        locale={locale}
+                        theme={theme}
+                        onThemeChange={setTheme}
+                      />
+                    </Suspense>
                   ),
                 },
               ]
@@ -598,6 +648,7 @@ export default function App() {
         onCreated={bumpReload}
       />
       {backupDialog && (
+        <Suspense fallback={null}>
         <BackupDialog
           adapter={browserAdapter}
           locale={locale}
@@ -607,6 +658,7 @@ export default function App() {
           onClose={() => setBackupDialog(null)}
           onImported={bumpReload}
         />
+        </Suspense>
       )}
       <Toast state={toastState} onDismiss={dismissToast} theme={theme} />
     </>

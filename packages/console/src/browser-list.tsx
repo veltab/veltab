@@ -246,6 +246,16 @@ interface ListCache {
 const listCache = new WeakMap<BrowserAdapter, ListCache>();
 const LIST_CACHE_TTL_MS = 120_000;
 
+/**
+ * Drop the cached list for an adapter. Hosts call this on sign-out
+ * (and on a 401 that ends the session) so a different account signing
+ * in on the same tab never flashes the previous account's rows from
+ * the 120s return cache.
+ */
+export function clearBrowserListCache(adapter: BrowserAdapter): void {
+  listCache.delete(adapter);
+}
+
 function readListCache(adapter: BrowserAdapter): ListCache | null {
   const cached = listCache.get(adapter);
   if (!cached || Date.now() - cached.savedAt > LIST_CACHE_TTL_MS)
@@ -856,10 +866,14 @@ export function BrowserList({
               className="mt-1 flex items-center gap-2 text-[13px] text-muted-foreground"
               aria-live="polite"
             >
-              <span>
-                {t.summary(totalSize ?? profiles.length, running, starting)} ·{" "}
-                {stopped} {t.stopped}
-              </span>
+              {loaded ? (
+                <span>
+                  {t.summary(totalSize ?? profiles.length, running, starting)}{" "}
+                  · {stopped} {t.stopped}
+                </span>
+              ) : (
+                <Skeleton className="h-4 w-56" aria-hidden />
+              )}
               <Loader2
                 aria-hidden={!refreshing}
                 aria-label={refreshing ? t.loading : undefined}

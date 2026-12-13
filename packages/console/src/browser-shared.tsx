@@ -26,6 +26,22 @@ export function screenLabel(value: string): string {
   return value.replace(/x/i, "×");
 }
 
+/**
+ * Normalize a browser engine string to a bare dotted version.
+ * Sources disagree: CDP /json/version reports "Chrome/141.0.7390.0",
+ * other backends store "141.0.7390.0" or "Chrome 141". Stripping the
+ * engine prefix here keeps displays from rendering "Chrome Chrome/141".
+ */
+export function chromeVersionLabel(
+  version?: string | null,
+): string | null {
+  if (!version) return null;
+  const cleaned = version
+    .trim()
+    .replace(/^(?:Google\s+)?(?:Chrome|Chromium)\s*\/?\s*/i, "");
+  return cleaned || null;
+}
+
 export function platformLabel(platform?: string | null): string | null {
   if (!platform) return null;
   return (
@@ -140,7 +156,7 @@ export function browserMeta(
   const line1 = profile.region
     ? `${host ?? t.direct} · ${profile.region}`
     : (host ?? t.direct);
-  const chrome = profile.chromeVersion;
+  const chrome = chromeVersionLabel(profile.chromeVersion);
   const os = platformLabel(profile.platform);
   const screen = profile.screen ? screenLabel(profile.screen) : null;
   const envParts = [

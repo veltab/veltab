@@ -34,10 +34,11 @@ Host setup:
 lives in a dependency, outside automatic source detection).
 Mount `<Toast>` from `@veltab/console/toast` exactly once.
 
-Legacy: `shell.css` / `components.css` remain exported only for
-Cloud pages that still import them; the shared components above
-do not use them. They will be removed once Cloud finishes
-migrating.
+Legacy `shell.css` / `components.css` were removed in pkg-v0.8.0:
+no shared component used them (all styling is Tailwind utilities
+over `@veltab/ui` tokens). Cloud's `apps/web/app/globals.css` still
+imports both paths and must drop those two `@import` lines when it
+upgrades to pkg-v0.8.0.
 
 Versioned and released together with `@veltab/contract` from
 [veltab/veltab](https://github.com/veltab/veltab) — see ADR-0006
