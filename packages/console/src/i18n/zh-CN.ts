@@ -27,6 +27,7 @@ export const zhCN: Messages = {
   proxy: "代理（可选）",
   tags: "标签",
   create: "新建",
+  creating: "创建中…",
   startImmediately: "创建后立即启动",
   advancedSettings: "高级配置",
   optional: "可选",
@@ -41,7 +42,9 @@ export const zhCN: Messages = {
   noAccount: "还没有账号？",
   hasAccount: "已有账号？",
   signOut: "退出登录",
-  summary: (total, running) => `${total} 个浏览器，${running} 个运行中`,
+  summary: (total, running, starting = 0) =>
+    `${total} 个浏览器，${running} 个运行中` +
+    (starting ? `，${starting} 个启动中` : ""),
   empty: "还没有浏览器",
   emptySteps: [
     ["新建浏览器", "选择时区、语言和代理。"],

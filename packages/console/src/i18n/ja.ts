@@ -27,6 +27,7 @@ export const ja: Messages = {
   proxy: "プロキシ（任意）",
   tags: "タグ",
   create: "作成",
+  creating: "作成中…",
   startImmediately: "作成後すぐに起動",
   advancedSettings: "詳細設定",
   optional: "任意",
@@ -41,7 +42,8 @@ export const ja: Messages = {
   noAccount: "アカウントをお持ちでないですか？",
   hasAccount: "すでにアカウントをお持ちですか？",
   signOut: "ログアウト",
-  summary: (total, running) => `ブラウザ ${total} 件（${running} 件稼働中）`,
+  summary: (total, running, starting = 0) =>
+    `ブラウザ ${total} 件（${running} 件稼働中${starting ? `、${starting} 件起動中` : ""}）`,
   empty: "ブラウザがまだありません",
   emptySteps: [
     ["ブラウザを作成", "タイムゾーン・言語・プロキシを設定します。"],

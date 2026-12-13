@@ -27,6 +27,7 @@ export const es: Messages = {
   proxy: "Proxy (opcional)",
   tags: "Etiquetas",
   create: "Crear",
+  creating: "Creando…",
   startImmediately: "Iniciar inmediatamente al crear",
   advancedSettings: "Ajustes avanzados",
   optional: "Opcional",
@@ -41,7 +42,9 @@ export const es: Messages = {
   noAccount: "¿No tienes cuenta?",
   hasAccount: "¿Ya tienes cuenta?",
   signOut: "Cerrar sesión",
-  summary: (total, running) => `${total} navegadores, ${running} en ejecución`,
+  summary: (total, running, starting = 0) =>
+    `${total} navegador${total === 1 ? "" : "es"}, ${running} en ejecución` +
+    (starting ? `, ${starting} iniciando` : ""),
   empty: "Aún no hay navegadores",
   emptySteps: [
     ["Crea un navegador", "Elige zona horaria, idioma y proxy."],

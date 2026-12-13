@@ -27,6 +27,7 @@ export const ko: Messages = {
   proxy: "프록시 (선택)",
   tags: "태그",
   create: "생성",
+  creating: "생성 중…",
   startImmediately: "생성 후 바로 시작",
   advancedSettings: "고급 설정",
   optional: "선택",
@@ -41,7 +42,9 @@ export const ko: Messages = {
   noAccount: "계정이 없으신가요?",
   hasAccount: "이미 계정이 있으신가요?",
   signOut: "로그아웃",
-  summary: (total, running) => `브라우저 ${total}개 · ${running}개 실행 중`,
+  summary: (total, running, starting = 0) =>
+    `브라우저 ${total}개 · ${running}개 실행 중` +
+    (starting ? ` · ${starting}개 시작 중` : ""),
   empty: "아직 브라우저가 없습니다",
   emptySteps: [
     ["브라우저 생성", "시간대, 언어, 프록시를 설정하세요."],

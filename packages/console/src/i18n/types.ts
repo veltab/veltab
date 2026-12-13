@@ -91,6 +91,7 @@ export interface Messages {
   readonly proxy: string;
   readonly tags: string;
   readonly create: string;
+  readonly creating: string;
   readonly startImmediately: string;
   readonly advancedSettings: string;
   readonly optional: string;
@@ -105,7 +106,7 @@ export interface Messages {
   readonly noAccount: string;
   readonly hasAccount: string;
   readonly signOut: string;
-  readonly summary: (total: number, running: number) => string;
+  readonly summary: (total: number, running: number, starting?: number) => string;
   readonly empty: string;
   readonly emptySteps: readonly (readonly [string, string])[];
   readonly emptyHint: string;

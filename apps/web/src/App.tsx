@@ -133,9 +133,9 @@ function CreateModal({
         startUrl: startUrl.trim(),
         start: startNow,
       });
-      await onCreated();
       toast(t.browserCreated, "success");
       onClose();
+      await onCreated();
     } catch (err) {
       toast(err instanceof Error ? err.message : t.createFailed, "error");
     } finally {
@@ -148,7 +148,7 @@ function CreateModal({
       <form onSubmit={submit} className="vt-elevated w-full max-w-md space-y-4 p-6">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">{t.newBrowserProfile}</h2>
-          <button type="button" className="vt-btn vt-btn-ghost h-8 w-8 p-0" onClick={onClose}>
+          <button type="button" className="vt-btn vt-btn-ghost h-8 w-8 p-0" disabled={busy} onClick={onClose}>
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -189,11 +189,16 @@ function CreateModal({
           </label>
         </div>
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" className="vt-btn vt-btn-outline" onClick={onClose}>
+          <button type="button" className="vt-btn vt-btn-outline" disabled={busy} onClick={onClose}>
             {t.cancel}
           </button>
-          <button type="submit" className="vt-btn vt-btn-primary" disabled={busy || !name.trim()}>
-            <Plus className="h-4 w-4" /> {t.create}
+          <button type="submit" className="vt-btn vt-btn-primary" disabled={busy || !name.trim()} aria-busy={busy}>
+            {busy ? (
+              <span className="vt-spinner" aria-hidden />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}{" "}
+            {busy ? t.creating : t.create}
           </button>
         </div>
       </form>

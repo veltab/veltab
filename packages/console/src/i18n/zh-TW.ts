@@ -27,6 +27,7 @@ export const zhTW: Messages = {
   proxy: "代理伺服器（選填）",
   tags: "標籤",
   create: "建立",
+  creating: "建立中…",
   startImmediately: "建立後立即啟動",
   advancedSettings: "進階設定",
   optional: "選填",
@@ -41,7 +42,9 @@ export const zhTW: Messages = {
   noAccount: "還沒有帳號？",
   hasAccount: "已經有帳號？",
   signOut: "登出",
-  summary: (total, running) => `共 ${total} 個瀏覽器，${running} 個執行中`,
+  summary: (total, running, starting = 0) =>
+    `共 ${total} 個瀏覽器，${running} 個執行中` +
+    (starting ? `，${starting} 個啟動中` : ""),
   empty: "尚未建立瀏覽器",
   emptySteps: [
     ["建立瀏覽器", "設定時區、語言與代理。"],

@@ -27,6 +27,7 @@ export const ru: Messages = {
   proxy: "Прокси (необязательно)",
   tags: "Теги",
   create: "Создать",
+  creating: "Создание…",
   startImmediately: "Запустить сразу после создания",
   advancedSettings: "Расширенные настройки",
   optional: "Необязательно",
@@ -41,7 +42,9 @@ export const ru: Messages = {
   noAccount: "Нет аккаунта?",
   hasAccount: "Уже есть аккаунт?",
   signOut: "Выйти",
-  summary: (total, running) => `Браузеров: ${total}, запущено: ${running}`,
+  summary: (total, running, starting = 0) =>
+    `Браузеров: ${total}, запущено: ${running}` +
+    (starting ? `, запускается: ${starting}` : ""),
   empty: "Браузеров пока нет",
   emptySteps: [
     ["Создайте браузер", "Выберите часовой пояс, язык и прокси."],
