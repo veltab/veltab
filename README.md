@@ -1,5 +1,9 @@
 # Veltab
 
+[![CI](https://github.com/veltab/veltab/actions/workflows/ci.yml/badge.svg)](https://github.com/veltab/veltab/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/veltab/veltab)](https://github.com/veltab/veltab/releases)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+
 
 **Every tab, a world apart. 一页一世界，彼此零关联。**
 
@@ -15,9 +19,29 @@ snapshot rollback.
 
 ## Quick start
 
+Prebuilt images (Docker required; profile containers are
+`linux/amd64`):
+
 ```bash
-cd deploy && ./install.sh
-# UI on http://127.0.0.1:8080 (loopback only by design)
+docker run -d --name veltab --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v veltab-data:/data \
+  -e ADMIN_PASSWORD=<choose-a-password-12+chars> \
+  ghcr.io/veltab/veltab:latest
+# UI on http://127.0.0.1:8080 — sign in as admin
+```
+
+The browser image (`ghcr.io/veltab/veltab-browser:latest`) is pulled
+automatically on first use. `API_KEY` defaults to the admin password;
+set it explicitly to separate MCP/API access from console login.
+
+Or build from source:
+
+```bash
+git clone https://github.com/veltab/veltab.git
+cd veltab/deploy && ./install.sh
+# generates deploy/.env with random credentials, builds, starts
 ```
 
 Front the agent with Cloudflare Tunnel, Tailscale Serve, or an SSH
