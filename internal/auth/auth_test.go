@@ -1,6 +1,15 @@
 package auth
 
-import "testing"
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"testing"
+	"time"
+)
 
 func TestSessionAndPassword(t *testing.T) {
 	s := NewService("admin-password-123", "api-key")
@@ -21,5 +30,58 @@ func TestSessionAndPassword(t *testing.T) {
 	}
 	if VerifyPassword("wrong", hash) {
 		t.Fatal("wrong password accepted")
+	}
+	bound := s.MakeSessionForUser("alice", hash)
+	u, ver, ok := s.ParseSessionWithVersion(bound)
+	if !ok || u != "alice" || ver != PasswordFingerprint(hash) {
+		t.Fatalf("bound session mismatch: %q %q %v", u, ver, ok)
+	}
+}
+
+func TestScopedCDPToken(t *testing.T) {
+	s := NewService("admin-password-123", "api-key")
+	tok := s.MakeCDPToken("prof-1", "alice", 5*time.Minute)
+	id, ok := s.ParseCDPToken(tok, "prof-1")
+	if !ok || id.Username != "alice" || id.Role != "operator" || !id.CanAccess("prof-1") || id.CanAccess("prof-2") {
+		t.Fatalf("unexpected cdp identity: %+v %v", id, ok)
+	}
+	if _, ok := s.ParseCDPToken(tok, "prof-2"); ok {
+		t.Fatal("cdp token accepted for wrong profile")
+	}
+}
+
+func TestCloudIdentityHMAC(t *testing.T) {
+	s := NewService("admin-password-123", "local-api-key")
+	nodeKey := "vtn_test_secret_key"
+	s.SetCloudNodeKey(nodeKey)
+
+	body := []byte(`{"action":"acquire"}`)
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	path := "/api/profiles/abc/lease"
+	mac := hmac.New(sha256.New, []byte(nodeKey))
+	mac.Write([]byte("POST\n" + path + "\n" + ts + "\n"))
+	mac.Write(body)
+	sig := hex.EncodeToString(mac.Sum(nil))
+
+	req := httptest.NewRequest(http.MethodPost, path, nil)
+	req.Header.Set("Authorization", "Bearer "+nodeKey)
+	req.Header.Set("X-Veltab-Timestamp", ts)
+	req.Header.Set("X-Veltab-Signature", sig)
+	req.Header.Set("X-Veltab-Actor", "user:u_123")
+
+	id, ok := s.CloudIdentity(req, body)
+	if !ok || id.Username != "user:u_123" || id.Role != "admin" {
+		t.Fatalf("expected valid cloud identity, got %+v %v", id, ok)
+	}
+
+	// Tampered body must fail.
+	if _, ok := s.CloudIdentity(req, []byte(`{"action":"release"}`)); ok {
+		t.Fatal("tampered body accepted")
+	}
+	// Expired timestamp must fail.
+	oldTS := strconv.FormatInt(time.Now().Add(-10*time.Minute).Unix(), 10)
+	req.Header.Set("X-Veltab-Timestamp", oldTS)
+	if _, ok := s.CloudIdentity(req, body); ok {
+		t.Fatal("expired timestamp accepted")
 	}
 }

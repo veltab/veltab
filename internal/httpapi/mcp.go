@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -232,9 +233,14 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 		}
 		return textResult(map[string]any{"geo": detected}), nil
 	case "veltab_create_profile":
+		var seed int64
+		if v, ok := args["seed"].(float64); ok {
+			seed = int64(v)
+		}
 		p, err := s.Profiles.Create(ctx, profile.CreateSpec{
 			Name: argString(args, "name"), Timezone: argString(args, "timezone"),
 			Language: argString(args, "lang"), Proxy: argString(args, "proxy"),
+			Seed:  seed,
 			Start: argBool(args, "start", true),
 		})
 		if err != nil {
@@ -249,6 +255,13 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 	}
 	tabID := argString(args, "tab_id")
 
+	rejectIfHumanLease := func() error {
+		if holder := s.Lease.HumanLease(p.ID); holder != "" {
+			return fmt.Errorf("human (%s) holds the control lease; wait for release", holder)
+		}
+		return nil
+	}
+
 	switch name {
 	case "veltab_start_profile":
 		if err := s.Profiles.Start(ctx, p); err != nil {
@@ -256,14 +269,23 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 		}
 		return textResult(map[string]any{"profile": s.Profiles.Status(ctx, p)}), nil
 	case "veltab_stop_profile":
+		if err := rejectIfHumanLease(); err != nil {
+			return nil, err
+		}
 		_ = s.Profiles.Stop(ctx, p)
 		return textResult(map[string]any{"profile": s.Profiles.Status(ctx, p)}), nil
 	case "veltab_delete_profile":
+		if err := rejectIfHumanLease(); err != nil {
+			return nil, err
+		}
 		if err := s.Profiles.Delete(ctx, p, argBool(args, "delete_data", false)); err != nil {
 			return nil, err
 		}
 		return textResult(map[string]any{"ok": true, "deleted": p.Name}), nil
 	case "veltab_calibrate_profile":
+		if err := rejectIfHumanLease(); err != nil {
+			return nil, err
+		}
 		detected, changed, err := s.Profiles.Calibrate(ctx, p)
 		if err != nil {
 			return nil, err
@@ -277,7 +299,9 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			mode = "watch"
 		}
 		if mode == "control" {
-			s.Lease.Acquire(p.ID, "mcp")
+			if holder, ok := s.Lease.TryAcquire(p.ID, "mcp", false); !ok {
+				return nil, fmt.Errorf("human (%s) holds the control lease", holder)
+			}
 		}
 		return textResult(map[string]any{
 			"mode": mode,
@@ -292,7 +316,10 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 		}), nil
 	case "veltab_lease":
 		if argString(args, "action") == "release" {
-			s.Lease.Release(p.ID, "", true)
+			if holder := s.Lease.HumanLease(p.ID); holder != "" && holder != "mcp" {
+				return nil, fmt.Errorf("cannot force-release human (%s) lease from MCP", holder)
+			}
+			s.Lease.Release(p.ID, "mcp", false)
 		}
 		state := s.Lease.State(p.ID)
 		return textResult(map[string]any{
@@ -300,6 +327,9 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			"leaseHolder": state.LeaseHolder, "viewers": state.Viewers,
 		}), nil
 	case "veltab_screenshot":
+		if err := rejectIfHumanLease(); err != nil {
+			return nil, err
+		}
 		img, err := s.screenshot(ctx, p)
 		if err != nil {
 			return nil, err
@@ -472,32 +502,51 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 }
 
 func (s *Server) mcpTabs(ctx context.Context, p *store.Profile, args map[string]any) (map[string]any, error) {
+	action := argString(args, "action")
+	if action == "new" || action == "close" || action == "activate" {
+		if holder := s.Lease.HumanLease(p.ID); holder != "" {
+			return nil, fmt.Errorf("human (%s) holds the control lease; wait for release", holder)
+		}
+	}
 	ip := s.Profiles.RunningIP(ctx, p)
 	if ip == "" {
 		return nil, fmt.Errorf("profile not running")
 	}
-	switch argString(args, "action") {
+	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	switch action {
 	case "new":
 		target := argString(args, "url")
 		if target == "" {
 			target = "about:blank"
 		}
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPut,
-			"http://"+ip+":9222/json/new?"+target, nil)
-		resp, err := http.DefaultClient.Do(req)
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodPut,
+			"http://"+ip+":9222/json/new?"+url.QueryEscape(target), nil)
 		if err == nil {
-			resp.Body.Close()
+			if resp, err := http.DefaultClient.Do(req); err == nil {
+				resp.Body.Close()
+			}
 		}
 	case "close":
-		resp, err := http.Get("http://" + ip + ":9222/json/close/" + argString(args, "tab_id"))
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet,
+			"http://"+ip+":9222/json/close/"+url.PathEscape(argString(args, "tab_id")), nil)
 		if err == nil {
-			resp.Body.Close()
+			if resp, err := http.DefaultClient.Do(req); err == nil {
+				resp.Body.Close()
+			}
 		}
-		time.Sleep(800 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(800 * time.Millisecond):
+		}
 	case "activate":
-		resp, err := http.Get("http://" + ip + ":9222/json/activate/" + argString(args, "tab_id"))
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet,
+			"http://"+ip+":9222/json/activate/"+url.PathEscape(argString(args, "tab_id")), nil)
 		if err == nil {
-			resp.Body.Close()
+			if resp, err := http.DefaultClient.Do(req); err == nil {
+				resp.Body.Close()
+			}
 		}
 	}
 	pages, err := cdp.ListPages(ctx, ip)
@@ -545,6 +594,9 @@ func (s *Server) mcpDownloads(ctx context.Context, p *store.Profile, args map[st
 }
 
 func (s *Server) mcpUpload(ctx context.Context, p *store.Profile, args map[string]any) (map[string]any, error) {
+	if holder := s.Lease.HumanLease(p.ID); holder != "" {
+		return nil, fmt.Errorf("human (%s) holds the control lease; wait for release", holder)
+	}
 	safe := filepath.Base(argString(args, "filename"))
 	data, err := base64.StdEncoding.DecodeString(argString(args, "content_base64"))
 	if err != nil {

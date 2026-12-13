@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -78,16 +79,43 @@ func readJSON(r *http.Request, out any) {
 	_ = json.Unmarshal(body, out)
 }
 
-// identity resolves the caller from API key or session cookie.
-func (s *Server) identity(r *http.Request) (auth.Identity, bool) {
+// identity resolves the caller from signed cloud node key, API key,
+// scoped CDP token, or session cookie.
+func (s *Server) identity(r *http.Request, parts []string) (auth.Identity, bool) {
+	// 1. Signed Veltab Cloud control-plane request.
+	if r.Header.Get("X-Veltab-Signature") != "" {
+		var body []byte
+		if !isWebSocketUpgrade(r) && r.Body != nil {
+			var err error
+			body, err = io.ReadAll(io.LimitReader(r.Body, 16<<20))
+			if err != nil {
+				return auth.Identity{}, false
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		if id, ok := s.Auth.CloudIdentity(r, body); ok {
+			return id, true
+		}
+		return auth.Identity{}, false
+	}
+	// 2. Self-hosted API key.
 	if id, ok := s.Auth.APIKeyIdentity(r); ok {
 		return id, true
 	}
+	// 3. Scoped short-lived CDP WebSocket token (/cdp/{id}/ws/...).
+	if len(parts) >= 3 && parts[0] == "cdp" && parts[2] == "ws" {
+		if tok := r.URL.Query().Get("token"); tok != "" {
+			if id, ok := s.Auth.ParseCDPToken(tok, parts[1]); ok {
+				return id, true
+			}
+		}
+	}
+	// 4. Console session cookie.
 	cookie, err := r.Cookie("fp_session")
 	if err != nil {
 		return auth.Identity{}, false
 	}
-	username, ok := s.Auth.ParseSession(cookie.Value)
+	username, ver, ok := s.Auth.ParseSessionWithVersion(cookie.Value)
 	if !ok {
 		return auth.Identity{}, false
 	}
@@ -98,25 +126,20 @@ func (s *Server) identity(r *http.Request) (auth.Identity, bool) {
 	if user == nil {
 		return auth.Identity{}, false
 	}
+	if ver != "" && ver != auth.PasswordFingerprint(user.PasswordHash) {
+		return auth.Identity{}, false
+	}
 	return auth.Identity{Username: user.Username, Role: user.Role, Profiles: user.Profiles}, true
 }
 
+func isHTTPS(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	ip := clientIP(r)
-	s.mu.Lock()
-	recent := s.loginFails[ip][:0]
-	for _, t := range s.loginFails[ip] {
-		if time.Since(t) < time.Minute {
-			recent = append(recent, t)
-		}
-	}
-	s.loginFails[ip] = recent
-	blocked := len(recent) >= 10
-	s.mu.Unlock()
-	if blocked {
-		writeError(w, http.StatusTooManyRequests, "too many login attempts")
-		return
-	}
 	var body struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
@@ -125,15 +148,53 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if body.Username == "" {
 		body.Username = "admin"
 	}
+	key := clientIP(r, s.Cfg.TrustProxyHeaders) + ":" + body.Username
+	now := time.Now()
+	s.mu.Lock()
+	// Prune stale buckets opportunistically to bound memory.
+	if len(s.loginFails) > 512 {
+		for k, times := range s.loginFails {
+			kept := times[:0]
+			for _, t := range times {
+				if now.Sub(t) < time.Minute {
+					kept = append(kept, t)
+				}
+			}
+			if len(kept) == 0 {
+				delete(s.loginFails, k)
+			} else {
+				s.loginFails[k] = kept
+			}
+		}
+	}
+	recent := s.loginFails[key][:0]
+	for _, t := range s.loginFails[key] {
+		if now.Sub(t) < time.Minute {
+			recent = append(recent, t)
+		}
+	}
+	if len(recent) == 0 {
+		delete(s.loginFails, key)
+	} else {
+		s.loginFails[key] = recent
+	}
+	blocked := len(recent) >= 10
+	s.mu.Unlock()
+	if blocked {
+		writeError(w, http.StatusTooManyRequests, "too many login attempts")
+		return
+	}
 	ok := false
+	passHash := ""
 	if body.Username == "admin" {
 		ok = subtleEqual(body.Password, s.Cfg.AdminPassword)
 	} else if user := s.Store.UserByName(body.Username); user != nil {
 		ok = auth.VerifyPassword(body.Password, user.PasswordHash)
+		passHash = user.PasswordHash
 	}
 	if !ok {
 		s.mu.Lock()
-		s.loginFails[ip] = append(s.loginFails[ip], time.Now())
+		s.loginFails[key] = append(s.loginFails[key], now)
 		s.mu.Unlock()
 		writeError(w, http.StatusUnauthorized, "wrong username or password")
 		return
@@ -141,9 +202,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	s.Audit.Record(body.Username, "login", nil)
 	http.SetCookie(w, &http.Cookie{
 		Name:     "fp_session",
-		Value:    s.Auth.MakeSession(body.Username),
+		Value:    s.Auth.MakeSessionForUser(body.Username, passHash),
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   isHTTPS(r),
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   7 * 86400,
 	})
@@ -152,12 +214,24 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
-		Name: "fp_session", Value: "", Path: "/", MaxAge: -1, HttpOnly: true,
+		Name: "fp_session", Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func clientIP(r *http.Request) string {
+func clientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
+			return cf
+		}
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			if first, _, ok := strings.Cut(xff, ","); ok {
+				return strings.TrimSpace(first)
+			}
+			return xff
+		}
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -188,7 +262,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	id, ok := s.identity(r)
+	id, ok := s.identity(r, parts)
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
@@ -214,6 +288,10 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		}
 		s.handleMCP(w, r)
 	case r.URL.Path == "/api/geo":
+		if !id.CanOperate() {
+			writeError(w, http.StatusForbidden, "viewer role cannot probe proxies")
+			return
+		}
 		result, err := s.Geo.Detect(ctx, r.URL.Query().Get("proxy"),
 			r.URL.Query().Has("force"))
 		if err != nil {
@@ -321,38 +399,37 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request, id auth.Ide
 			Profiles []string `json:"profiles"`
 		}
 		readJSON(r, &body)
-		users := s.Store.Users()
-		found := false
-		for _, u := range users {
-			if u.Username != body.Username {
-				continue
+		var newHash string
+		if body.Password != "" {
+			if len(body.Password) < 10 {
+				writeError(w, http.StatusBadRequest, "password must be at least 10 characters")
+				return
 			}
-			found = true
+			var err error
+			newHash, err = auth.HashPassword(body.Password)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+		}
+		updated, err := s.Store.UpdateUser(body.Username, func(u *store.User) error {
 			if body.Role == "admin" || body.Role == "operator" || body.Role == "viewer" {
 				u.Role = body.Role
 			}
 			if body.Profiles != nil {
 				u.Profiles = body.Profiles
 			}
-			if body.Password != "" {
-				if len(body.Password) < 10 {
-					writeError(w, http.StatusBadRequest, "password must be at least 10 characters")
-					return
-				}
-				hash, err := auth.HashPassword(body.Password)
-				if err != nil {
-					writeError(w, http.StatusInternalServerError, err.Error())
-					return
-				}
-				u.PasswordHash = hash
+			if newHash != "" {
+				u.PasswordHash = newHash
 			}
-		}
-		if !found {
-			writeError(w, http.StatusNotFound, "user not found")
+			return nil
+		})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		if err := s.Store.SaveUsers(users); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+		if updated == nil {
+			writeError(w, http.StatusNotFound, "user not found")
 			return
 		}
 		s.Audit.Record(id.Username, "user_update", map[string]any{"username": body.Username})
@@ -391,13 +468,13 @@ func (s *Server) handleEngineCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewDecoder(resp.Body).Decode(&rel)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"bundled": browserVersion, "latest": rel.TagName, "url": rel.HTMLURL,
+		"bundled": BrowserVersion, "latest": rel.TagName, "url": rel.HTMLURL,
 	})
 }
 
-// browserVersion is set at build time via -ldflags, defaulting to
+// BrowserVersion is set at build time via -ldflags, defaulting to
 // the version pinned in image/browser/Dockerfile.
-var browserVersion = "150.0.7871.186"
+var BrowserVersion = "150.0.7871.186"
 
 func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request, id auth.Identity) {
 	if id.Role != "admin" {

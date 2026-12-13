@@ -11,7 +11,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/scrypt"
@@ -42,10 +44,13 @@ func (id Identity) CanAccess(profileID string) bool {
 	return false
 }
 
-// Service issues and verifies sessions.
+// Service issues and verifies sessions, scoped CDP tokens, and
+// cloud control-plane HMAC signatures.
 type Service struct {
-	secret string
-	APIKey string
+	secret       string
+	APIKey       string
+	mu           sync.RWMutex
+	cloudNodeKey string
 }
 
 // NewService creates an auth service. The session secret derives
@@ -55,15 +60,46 @@ func NewService(adminPassword, apiKey string) *Service {
 	return &Service{secret: adminPassword + "\x00" + apiKey, APIKey: apiKey}
 }
 
+// SetCloudNodeKey configures the decoupled Veltab Cloud node key
+// used to authenticate signed control-plane requests.
+func (s *Service) SetCloudNodeKey(nodeKey string) {
+	s.mu.Lock()
+	s.cloudNodeKey = nodeKey
+	s.mu.Unlock()
+}
+
+func (s *Service) getCloudNodeKey() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cloudNodeKey
+}
+
 type sessionPayload struct {
 	Username string `json:"u"`
+	Ver      string `json:"v,omitempty"`
 	Expires  int64  `json:"exp"`
+}
+
+// PasswordFingerprint returns a short irreversible tag of a password hash
+// so changing a user's password invalidates existing sessions.
+func PasswordFingerprint(passHash string) string {
+	if passHash == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("veltab-session-ver:" + passHash))
+	return hex.EncodeToString(sum[:8])
 }
 
 // MakeSession creates a signed, expiring session token.
 func (s *Service) MakeSession(username string) string {
+	return s.MakeSessionForUser(username, "")
+}
+
+// MakeSessionForUser creates a session token bound to the user's current password hash.
+func (s *Service) MakeSessionForUser(username, passHash string) string {
 	payload, _ := json.Marshal(sessionPayload{
 		Username: username,
+		Ver:      PasswordFingerprint(passHash),
 		Expires:  time.Now().Add(7 * 24 * time.Hour).UnixMilli(),
 	})
 	encoded := base64.RawURLEncoding.EncodeToString(payload)
@@ -78,25 +114,123 @@ func (s *Service) sign(payload string) string {
 
 // ParseSession verifies a token and returns the username.
 func (s *Service) ParseSession(token string) (string, bool) {
+	username, _, ok := s.ParseSessionWithVersion(token)
+	return username, ok
+}
+
+// ParseSessionWithVersion verifies a token and returns username and password fingerprint.
+func (s *Service) ParseSessionWithVersion(token string) (string, string, bool) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 2 || subtle.ConstantTimeCompare(
 		[]byte(parts[1]), []byte(s.sign(parts[0]))) != 1 {
-		return "", false
+		return "", "", false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	var payload sessionPayload
 	if json.Unmarshal(raw, &payload) != nil ||
 		payload.Expires < time.Now().UnixMilli() {
-		return "", false
+		return "", "", false
 	}
-	return payload.Username, true
+	return payload.Username, payload.Ver, true
 }
 
-// APIKeyIdentity returns the admin identity for a valid API key
-// presented as Bearer token or ?key= (for CDP websocket URLs).
+type cdpTokenPayload struct {
+	ProfileID string `json:"p"`
+	Username  string `json:"u"`
+	Expires   int64  `json:"exp"`
+}
+
+// MakeCDPToken creates a short-lived token scoped strictly to one profile's CDP websocket.
+func (s *Service) MakeCDPToken(profileID, username string, ttl time.Duration) string {
+	if ttl <= 0 {
+		ttl = 15 * time.Minute
+	}
+	payload, _ := json.Marshal(cdpTokenPayload{
+		ProfileID: profileID,
+		Username:  username,
+		Expires:   time.Now().Add(ttl).UnixMilli(),
+	})
+	encoded := base64.RawURLEncoding.EncodeToString(payload)
+	return "cdp." + encoded + "." + s.sign("cdp:"+encoded)
+}
+
+// ParseCDPToken validates a scoped CDP token for expectedProfileID and returns an operator identity.
+func (s *Service) ParseCDPToken(token, expectedProfileID string) (Identity, bool) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 || parts[0] != "cdp" {
+		return Identity{}, false
+	}
+	if subtle.ConstantTimeCompare([]byte(parts[2]), []byte(s.sign("cdp:"+parts[1]))) != 1 {
+		return Identity{}, false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return Identity{}, false
+	}
+	var payload cdpTokenPayload
+	if json.Unmarshal(raw, &payload) != nil ||
+		payload.Expires < time.Now().UnixMilli() ||
+		payload.ProfileID == "" || payload.ProfileID != expectedProfileID {
+		return Identity{}, false
+	}
+	return Identity{
+		Username: payload.Username,
+		Role:     "operator",
+		Profiles: []string{payload.ProfileID},
+	}, true
+}
+
+const cloudSignatureWindow = 5 * time.Minute
+
+// CloudIdentity verifies a signed control-plane request using CloudNodeKey,
+// X-Veltab-Timestamp (±5m window), and X-Veltab-Signature (HMAC-SHA256).
+// If X-Veltab-Actor is present, it is used as the identity username for lease isolation.
+func (s *Service) CloudIdentity(r *http.Request, body []byte) (Identity, bool) {
+	cloudKey := s.getCloudNodeKey()
+	if cloudKey == "" {
+		return Identity{}, false
+	}
+	authHeader := r.Header.Get("Authorization")
+	if !strings.HasPrefix(authHeader, "Bearer ") {
+		return Identity{}, false
+	}
+	bearer := strings.TrimPrefix(authHeader, "Bearer ")
+	if subtle.ConstantTimeCompare([]byte(bearer), []byte(cloudKey)) != 1 {
+		return Identity{}, false
+	}
+	tsStr := strings.TrimSpace(r.Header.Get("X-Veltab-Timestamp"))
+	sigHex := strings.TrimSpace(r.Header.Get("X-Veltab-Signature"))
+	if tsStr == "" || sigHex == "" {
+		return Identity{}, false
+	}
+	tsSec, err := strconv.ParseInt(tsStr, 10, 64)
+	if err != nil {
+		return Identity{}, false
+	}
+	delta := time.Since(time.Unix(tsSec, 0))
+	if delta < -cloudSignatureWindow || delta > cloudSignatureWindow {
+		return Identity{}, false
+	}
+	pathWithQuery := r.URL.RequestURI()
+	mac := hmac.New(sha256.New, []byte(cloudKey))
+	mac.Write([]byte(r.Method + "\n" + pathWithQuery + "\n" + tsStr + "\n"))
+	mac.Write(body)
+	expected := hex.EncodeToString(mac.Sum(nil))
+	if subtle.ConstantTimeCompare([]byte(strings.ToLower(sigHex)), []byte(expected)) != 1 {
+		return Identity{}, false
+	}
+	actor := strings.TrimSpace(r.Header.Get("X-Veltab-Actor"))
+	if actor == "" {
+		actor = "cloud"
+	}
+	return Identity{Username: actor, Role: "admin", Profiles: []string{"*"}}, true
+}
+
+// APIKeyIdentity returns the admin identity for a valid self-hosted API key
+// presented as Bearer token or ?key=.
 func (s *Service) APIKeyIdentity(r *http.Request) (Identity, bool) {
 	candidate := ""
 	if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
@@ -104,7 +238,7 @@ func (s *Service) APIKeyIdentity(r *http.Request) (Identity, bool) {
 	} else {
 		candidate = r.URL.Query().Get("key")
 	}
-	if candidate != "" && subtle.ConstantTimeCompare(
+	if candidate != "" && s.APIKey != "" && subtle.ConstantTimeCompare(
 		[]byte(candidate), []byte(s.APIKey)) == 1 {
 		return Identity{Username: "api", Role: "admin", Profiles: []string{"*"}}, true
 	}

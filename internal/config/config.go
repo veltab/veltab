@@ -34,6 +34,12 @@ type Config struct {
 	// APIKeyExplicit records whether API_KEY was set in the
 	// environment (cloud mode owns the key otherwise).
 	APIKeyExplicit bool
+	// Security & resource limits.
+	AllowPrivateProxy  bool
+	TrustProxyHeaders  bool
+	ContainerMemoryMB  int
+	ContainerCPUs      float64
+	ContainerPIDsLimit int
 }
 
 // FromEnv reads configuration, applying production defaults.
@@ -61,6 +67,11 @@ func FromEnv() (Config, error) {
 		CloudRegion:            os.Getenv("CLOUD_REGION"),
 		CloudCapacity:          envInt("CLOUD_CAPACITY_PROFILES", 8),
 		APIKeyExplicit:         os.Getenv("API_KEY") != "",
+		AllowPrivateProxy:      envBool("ALLOW_PRIVATE_PROXY", false),
+		TrustProxyHeaders:      envBool("TRUST_PROXY_HEADERS", true),
+		ContainerMemoryMB:      envInt("CONTAINER_MEMORY_MB", 2048),
+		ContainerCPUs:          envFloat("CONTAINER_CPUS", 2),
+		ContainerPIDsLimit:     envInt("CONTAINER_PIDS_LIMIT", 512),
 	}
 	if len(cfg.AdminPassword) < 12 {
 		return cfg, errors.New("ADMIN_PASSWORD must be set and at least 12 characters")
@@ -82,6 +93,24 @@ func envInt(key string, fallback int) int {
 	if v := os.Getenv(key); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			return n
+		}
+	}
+	return fallback
+}
+
+func envFloat(key string, fallback float64) float64 {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.ParseFloat(v, 64); err == nil {
+			return n
+		}
+	}
+	return fallback
+}
+
+func envBool(key string, fallback bool) bool {
+	if v := os.Getenv(key); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			return b
 		}
 	}
 	return fallback

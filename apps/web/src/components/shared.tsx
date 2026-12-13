@@ -118,13 +118,29 @@ export function statusChip(profile: Profile, t: ReturnType<typeof useT>["t"]) {
 }
 
 
+const activeLeaseHeartbeats = new Map<string, number>();
+
 export function useTakeover(profile: Profile, toast: Toast, onChanged: () => Promise<void>) {
   const { t } = useT();
   return async (mode: "watch" | "control") => {
     try {
       const data = await api.takeoverUrl(profile.id, mode);
-      window.open(data.url, "_blank");
+      const popup = window.open(data.url, "_blank");
       if (mode === "control") {
+        const existing = activeLeaseHeartbeats.get(profile.id);
+        if (existing !== undefined) window.clearInterval(existing);
+        const timer = window.setInterval(() => {
+          if (popup && popup.closed) {
+            window.clearInterval(timer);
+            activeLeaseHeartbeats.delete(profile.id);
+            return;
+          }
+          api.lease(profile.id, "heartbeat").catch(() => {
+            window.clearInterval(timer);
+            activeLeaseHeartbeats.delete(profile.id);
+          });
+        }, 2 * 60 * 1000);
+        activeLeaseHeartbeats.set(profile.id, timer);
         toast.show(t.takeoverToast, "info");
         await onChanged();
       }

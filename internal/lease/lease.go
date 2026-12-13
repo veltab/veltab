@@ -60,18 +60,32 @@ func (m *Manager) entryFor(id string) *entry {
 	return e
 }
 
-// Acquire takes the human control lease for 10 minutes.
+// Acquire takes the human control lease for 10 minutes unconditionally.
 func (m *Manager) Acquire(id, holder string) {
+	_, _ = m.TryAcquire(id, holder, true)
+}
+
+// TryAcquire attempts to take the human control lease for 10 minutes.
+// When another holder currently owns an active lease and force is false,
+// it returns (currentHolder, false) without disturbing the existing lease.
+func (m *Manager) TryAcquire(id, holder string, force bool) (string, bool) {
 	m.mu.Lock()
 	e := m.entryFor(id)
+	now := time.Now()
+	if !force && e.holder != "" && e.holder != holder && now.Before(e.expiresAt) {
+		current := e.holder
+		m.mu.Unlock()
+		return current, false
+	}
 	e.holder = holder
-	e.expiresAt = time.Now().Add(10 * time.Minute)
-	e.lastActivity = time.Now()
+	e.expiresAt = now.Add(10 * time.Minute)
+	e.lastActivity = now
 	cb := m.OnHumanAcquire
 	m.mu.Unlock()
 	if cb != nil {
 		cb(id)
 	}
+	return holder, true
 }
 
 // Heartbeat extends the lease if holder matches.

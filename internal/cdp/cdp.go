@@ -49,12 +49,17 @@ func ListPages(ctx context.Context, ip string) ([]Page, error) {
 	return out, nil
 }
 
+type callReply struct {
+	result json.RawMessage
+	err    json.RawMessage
+}
+
 // Session is one CDP websocket session.
 type Session struct {
 	conn    *websocket.Conn
 	mu      sync.Mutex
 	nextID  int
-	pending map[int]chan json.RawMessage
+	pending map[int]chan callReply
 	events  map[string][]chan json.RawMessage
 	done    chan struct{}
 }
@@ -87,7 +92,7 @@ func DialPage(ctx context.Context, ip, tabID string) (*Session, error) {
 	conn.SetReadLimit(64 << 20)
 	s := &Session{
 		conn:    conn,
-		pending: map[int]chan json.RawMessage{},
+		pending: map[int]chan callReply{},
 		events:  map[string][]chan json.RawMessage{},
 		done:    make(chan struct{}),
 	}
@@ -112,11 +117,7 @@ func (s *Session) readLoop() {
 		if msg.ID != 0 {
 			if ch, ok := s.pending[msg.ID]; ok {
 				delete(s.pending, msg.ID)
-				if msg.Error != nil {
-					ch <- msg.Error
-				} else {
-					ch <- msg.Result
-				}
+				ch <- callReply{result: msg.Result, err: msg.Error}
 			}
 		} else if msg.Method != "" {
 			for _, ch := range s.events[msg.Method] {
@@ -135,26 +136,50 @@ func (s *Session) Call(ctx context.Context, method string, params any, out any) 
 	s.mu.Lock()
 	s.nextID++
 	id := s.nextID
-	ch := make(chan json.RawMessage, 1)
+	ch := make(chan callReply, 1)
 	s.pending[id] = ch
 	s.mu.Unlock()
+
+	cleanup := func() {
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
+	}
 
 	request := map[string]any{"id": id, "method": method}
 	if params != nil {
 		request["params"] = params
 	}
 	if err := wsjson.Write(ctx, s.conn, request); err != nil {
+		cleanup()
 		return err
 	}
+	timer := time.NewTimer(30 * time.Second)
+	defer timer.Stop()
 	select {
-	case raw := <-ch:
+	case reply := <-ch:
+		if len(reply.err) > 0 {
+			var cdpErr struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			}
+			if json.Unmarshal(reply.err, &cdpErr) == nil && cdpErr.Message != "" {
+				return fmt.Errorf("cdp %s error %d: %s", method, cdpErr.Code, cdpErr.Message)
+			}
+			return fmt.Errorf("cdp %s error: %s", method, string(reply.err))
+		}
 		if out == nil {
 			return nil
 		}
-		return json.Unmarshal(raw, out)
+		return json.Unmarshal(reply.result, out)
+	case <-s.done:
+		cleanup()
+		return fmt.Errorf("cdp %s: session closed", method)
 	case <-ctx.Done():
+		cleanup()
 		return ctx.Err()
-	case <-time.After(30 * time.Second):
+	case <-timer.C:
+		cleanup()
 		return fmt.Errorf("cdp %s timeout", method)
 	}
 }

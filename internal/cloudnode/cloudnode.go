@@ -38,6 +38,7 @@ type Config struct {
 	TunnelHostname string
 	Region         string
 	Capacity       int
+	ChromeVersion  string
 }
 
 // Enabled reports whether cloud mode is configured at all.
@@ -96,6 +97,31 @@ func New(cfg Config, dataDir, version string) *Client {
 	}
 }
 
+// Validate checks the client configuration, accounting for any
+// already-persisted state in dataDir.
+func (c *Client) Validate() error {
+	if !c.Enabled() {
+		return nil
+	}
+	if c.cfg.APIURL == "" {
+		return errors.New("CLOUD_API_URL must be set in cloud mode")
+	}
+	if c.cfg.NodeKey == "" {
+		if _, ok := c.loadState(); !ok {
+			if c.cfg.RegistrationToken == "" {
+				return errors.New("CLOUD_REGISTRATION_TOKEN or CLOUD_NODE_KEY is required")
+			}
+			if c.cfg.NodeName == "" {
+				return errors.New("CLOUD_NODE_NAME is required to register")
+			}
+			if c.cfg.TunnelHostname == "" {
+				return errors.New("CLOUD_TUNNEL_HOSTNAME is required to register")
+			}
+		}
+	}
+	return nil
+}
+
 // Enabled reports whether cloud mode should run: configured
 // now, or registered before (persisted key, token env removed).
 func (c *Client) Enabled() bool {
@@ -150,14 +176,18 @@ func (c *Client) EnsureRegistered(ctx context.Context) (string, error) {
 	if c.cfg.RegistrationToken == "" {
 		return "", errors.New("cloud mode: no node key and no registration token")
 	}
-	body, err := json.Marshal(map[string]any{
+	payload := map[string]any{
 		"registrationToken": c.cfg.RegistrationToken,
 		"displayName":       c.cfg.NodeName,
 		"tunnelHostname":    c.cfg.TunnelHostname,
 		"region":            c.cfg.Region,
 		"capacityProfiles":  c.cfg.Capacity,
 		"agentVersion":      c.version,
-	})
+	}
+	if c.cfg.ChromeVersion != "" {
+		payload["chromeVersion"] = c.cfg.ChromeVersion
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return "", err
 	}
@@ -186,11 +216,18 @@ func (c *Client) Heartbeat(ctx context.Context, nodeKey string) error {
 	if c.RunningProfiles != nil {
 		running = c.RunningProfiles(ctx)
 	}
-	body, err := json.Marshal(map[string]any{
+	payload := map[string]any{
 		"runningProfiles":  running,
 		"capacityProfiles": c.cfg.Capacity,
 		"agentVersion":     c.version,
-	})
+	}
+	if c.cfg.Region != "" {
+		payload["region"] = c.cfg.Region
+	}
+	if c.cfg.ChromeVersion != "" {
+		payload["chromeVersion"] = c.cfg.ChromeVersion
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
@@ -199,6 +236,35 @@ func (c *Client) Heartbeat(ctx context.Context, nodeKey string) error {
 		return fmt.Errorf("heartbeat: %w", err)
 	}
 	return nil
+}
+
+// RunWithRegistration ensures the node is registered (retrying with
+// exponential backoff on transient failures), notifies onKey with the
+// active node key, and then runs the heartbeat loop until ctx ends.
+func (c *Client) RunWithRegistration(ctx context.Context, onKey func(string)) {
+	backoff := time.Second
+	for {
+		key, err := c.EnsureRegistered(ctx)
+		if err == nil {
+			if onKey != nil {
+				onKey(key)
+			}
+			c.Run(ctx, key)
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		log.Printf("cloudnode: %v (retry in %s)", err, backoff)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		if backoff < 30*time.Second {
+			backoff *= 2
+		}
+	}
 }
 
 // Run heartbeats until ctx ends, backing off on failure. The

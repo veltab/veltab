@@ -47,9 +47,10 @@ var languageByCountry = map[string]string{
 
 // Detector caches results per proxy for five minutes.
 type Detector struct {
-	URL   string
-	mu    sync.Mutex
-	cache map[string]cacheEntry
+	URL               string
+	AllowPrivateProxy bool
+	mu                sync.Mutex
+	cache             map[string]cacheEntry
 }
 
 type cacheEntry struct {
@@ -126,15 +127,15 @@ func (d *Detector) head(ctx context.Context, proxyURI string) (http.Header, erro
 		defer resp.Body.Close()
 		return resp.Header, nil
 	}
-	return headThroughProxy(ctx, proxyURI, d.URL)
+	return headThroughProxy(ctx, proxyURI, d.URL, d.AllowPrivateProxy)
 }
 
 // headThroughProxy issues HEAD through an http or socks5 proxy with
 // optional username/password authentication.
-func headThroughProxy(ctx context.Context, proxyURI, targetURI string) (http.Header, error) {
-	proxy, err := url.Parse(proxyURI)
+func headThroughProxy(ctx context.Context, proxyURI, targetURI string, allowPrivate bool) (http.Header, error) {
+	proxy, err := ValidateProxyURI(ctx, proxyURI, allowPrivate)
 	if err != nil {
-		return nil, fmt.Errorf("parse proxy: %w", err)
+		return nil, err
 	}
 	target, err := url.Parse(targetURI)
 	if err != nil {
@@ -142,7 +143,11 @@ func headThroughProxy(ctx context.Context, proxyURI, targetURI string) (http.Hea
 	}
 	targetPort := target.Port()
 	if targetPort == "" {
-		targetPort = "443"
+		if target.Scheme == "http" {
+			targetPort = "80"
+		} else {
+			targetPort = "443"
+		}
 	}
 	proxyPort := proxy.Port()
 	if proxyPort == "" {
@@ -250,12 +255,31 @@ func socks5Connect(conn net.Conn, proxy *url.URL, host, port string) error {
 	if _, err := conn.Write(packet); err != nil {
 		return err
 	}
-	reply := make([]byte, 10)
-	if _, err := io.ReadFull(conn, reply); err != nil {
+	header := make([]byte, 4)
+	if _, err := io.ReadFull(conn, header); err != nil {
 		return err
 	}
-	if reply[1] != 0x00 {
-		return fmt.Errorf("socks5 connect failed: %d", reply[1])
+	if header[1] != 0x00 {
+		return fmt.Errorf("socks5 connect failed: %d", header[1])
+	}
+	var addrLen int
+	switch header[3] {
+	case 0x01:
+		addrLen = 4
+	case 0x04:
+		addrLen = 16
+	case 0x03:
+		lenBuf := make([]byte, 1)
+		if _, err := io.ReadFull(conn, lenBuf); err != nil {
+			return err
+		}
+		addrLen = int(lenBuf[0])
+	default:
+		return fmt.Errorf("socks5 unknown address type: %d", header[3])
+	}
+	tail := make([]byte, addrLen+2)
+	if _, err := io.ReadFull(conn, tail); err != nil {
+		return err
 	}
 	return nil
 }

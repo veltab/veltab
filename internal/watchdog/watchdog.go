@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/veltab/veltab/internal/audit"
@@ -29,6 +30,7 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store,
 	leases *lease.Manager, auditLog *audit.Log) {
 	failures := map[string]int{}
 	lastRestart := map[string]time.Time{}
+	var backupRunning atomic.Bool
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
@@ -38,7 +40,12 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store,
 		case <-ticker.C:
 			tick(ctx, cfg, st, profiles, docker, leases, auditLog,
 				failures, lastRestart)
-			scheduledBackup(ctx, cfg, profiles, auditLog)
+			if backupRunning.CompareAndSwap(false, true) {
+				go func() {
+					defer backupRunning.Store(false)
+					scheduledBackup(ctx, cfg, profiles, auditLog)
+				}()
+			}
 		}
 	}
 }
@@ -72,7 +79,11 @@ func tick(ctx context.Context, cfg config.Config, st *store.Store,
 				continue
 			}
 		}
+		state := leases.State(p.ID)
 		if cfg.IdleStopMinutes > 0 &&
+			state.Viewers == 0 &&
+			state.CDPConnections == 0 &&
+			state.LeaseHolder == "" &&
 			time.Since(leases.LastActivity(p.ID)) >
 				time.Duration(cfg.IdleStopMinutes)*time.Minute {
 			log.Printf("profile %s idle, auto-stopping", p.Name)

@@ -22,9 +22,10 @@ type Client struct {
 // New creates a client for the given socket path.
 func New(socketPath string) *Client {
 	return &Client{http: &http.Client{
+		Timeout: 60 * time.Second,
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
+				return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "unix", socketPath)
 			},
 		},
 	}}
@@ -119,31 +120,46 @@ func (c *Client) ImageID(ctx context.Context, image string) string {
 
 // CreateSpec describes a profile container.
 type CreateSpec struct {
-	Name     string
-	Image    string
-	Platform string
-	Env      []string
-	Labels   map[string]string
-	Volume   string
-	Network  string
+	Name        string
+	Image       string
+	Platform    string
+	Env         []string
+	Labels      map[string]string
+	Volume      string
+	Network     string
+	MemoryBytes int64
+	NanoCPUs    int64
+	PIDsLimit   int64
 }
 
 // Create creates (but does not start) a profile container.
 func (c *Client) Create(ctx context.Context, spec CreateSpec) error {
-	body := map[string]any{
-		"Image":  spec.Image,
-		"Env":    spec.Env,
-		"Labels": spec.Labels,
-		"HostConfig": map[string]any{
-			"Binds":         []string{spec.Volume + ":/data"},
-			"NetworkMode":   spec.Network,
-			"ShmSize":       1024 * 1024 * 1024,
-			"RestartPolicy": map[string]any{"Name": "unless-stopped"},
-			"LogConfig": map[string]any{
-				"Type":   "json-file",
-				"Config": map[string]string{"max-size": "10m", "max-file": "3"},
-			},
+	hostConfig := map[string]any{
+		"Binds":         []string{spec.Volume + ":/data"},
+		"NetworkMode":   spec.Network,
+		"ShmSize":       1024 * 1024 * 1024,
+		"RestartPolicy": map[string]any{"Name": "unless-stopped"},
+		"CapDrop":       []string{"ALL"},
+		"SecurityOpt":   []string{"no-new-privileges:true"},
+		"LogConfig": map[string]any{
+			"Type":   "json-file",
+			"Config": map[string]string{"max-size": "10m", "max-file": "3"},
 		},
+	}
+	if spec.MemoryBytes > 0 {
+		hostConfig["Memory"] = spec.MemoryBytes
+	}
+	if spec.NanoCPUs > 0 {
+		hostConfig["NanoCpus"] = spec.NanoCPUs
+	}
+	if spec.PIDsLimit > 0 {
+		hostConfig["PidsLimit"] = spec.PIDsLimit
+	}
+	body := map[string]any{
+		"Image":      spec.Image,
+		"Env":        spec.Env,
+		"Labels":     spec.Labels,
+		"HostConfig": hostConfig,
 	}
 	path := "/containers/create?name=" + url.QueryEscape(spec.Name) +
 		"&platform=" + url.QueryEscape(spec.Platform)
@@ -171,26 +187,50 @@ func (c *Client) Start(ctx context.Context, name string) error {
 
 // Stop stops a container with a grace period.
 func (c *Client) Stop(ctx context.Context, name string) error {
-	_, _, err := c.do(ctx, http.MethodPost, "/containers/"+name+"/stop?t=10", nil)
-	return err
+	status, data, err := c.do(ctx, http.MethodPost, "/containers/"+name+"/stop?t=10", nil)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusNoContent && status != http.StatusNotModified && status != http.StatusNotFound {
+		return fmt.Errorf("stop %s: status %d: %s", name, status, data)
+	}
+	return nil
 }
 
 // Restart restarts a container.
 func (c *Client) Restart(ctx context.Context, name string) error {
-	_, _, err := c.do(ctx, http.MethodPost, "/containers/"+name+"/restart?t=10", nil)
-	return err
+	status, data, err := c.do(ctx, http.MethodPost, "/containers/"+name+"/restart?t=10", nil)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusNoContent {
+		return fmt.Errorf("restart %s: status %d: %s", name, status, data)
+	}
+	return nil
 }
 
 // Remove force-removes a container.
 func (c *Client) Remove(ctx context.Context, name string) error {
-	_, _, err := c.do(ctx, http.MethodDelete, "/containers/"+name+"?force=true", nil)
-	return err
+	status, data, err := c.do(ctx, http.MethodDelete, "/containers/"+name+"?force=true", nil)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusNoContent && status != http.StatusNotFound {
+		return fmt.Errorf("remove %s: status %d: %s", name, status, data)
+	}
+	return nil
 }
 
 // RemoveVolume force-removes a volume.
 func (c *Client) RemoveVolume(ctx context.Context, name string) error {
-	_, _, err := c.do(ctx, http.MethodDelete, "/volumes/"+name+"?force=true", nil)
-	return err
+	status, data, err := c.do(ctx, http.MethodDelete, "/volumes/"+name+"?force=true", nil)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusNoContent && status != http.StatusNotFound {
+		return fmt.Errorf("remove volume %s: status %d: %s", name, status, data)
+	}
+	return nil
 }
 
 // ArchiveGet returns a tar of a path inside the container.
@@ -229,10 +269,13 @@ func (c *Client) ArchivePut(ctx context.Context, name, path string, tarData []by
 
 // Logs returns demultiplexed container logs.
 func (c *Client) Logs(ctx context.Context, name string) (string, error) {
-	_, data, err := c.do(ctx, http.MethodGet,
+	status, data, err := c.do(ctx, http.MethodGet,
 		"/containers/"+name+"/logs?stdout=1&stderr=1&tail=200", nil)
 	if err != nil {
 		return "", err
+	}
+	if status != http.StatusOK {
+		return "", fmt.Errorf("logs %s: status %d: %s", name, status, data)
 	}
 	return demultiplex(data), nil
 }
@@ -270,10 +313,13 @@ func (c *Client) Exec(ctx context.Context, name string, cmd []string) (string, e
 	if err := json.Unmarshal(data, &created); err != nil {
 		return "", err
 	}
-	_, out, err := c.do(ctx, http.MethodPost, "/exec/"+created.ID+"/start",
+	startStatus, out, err := c.do(ctx, http.MethodPost, "/exec/"+created.ID+"/start",
 		map[string]any{"Detach": false})
 	if err != nil {
 		return "", err
+	}
+	if startStatus != http.StatusOK {
+		return "", fmt.Errorf("exec start %s: status %d: %s", name, startStatus, out)
 	}
 	return demultiplex(out), nil
 }

@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,6 +68,10 @@ func Public(p *store.Profile) *store.Profile {
 	return &clone
 }
 
+const maxRestoreBytes = 512 << 20
+
+var validProfileID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
+
 func containerName(id string) string { return "fp-" + id }
 func volumeName(id string) string    { return "fp-data-" + id }
 
@@ -98,9 +103,15 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*store.Profile, 
 	if s.Store.ProfileByIDOrName(name) != nil {
 		return nil, fmt.Errorf("profile name already exists")
 	}
+	proxy := strings.TrimSpace(spec.Proxy)
+	if proxy != "" {
+		if _, err := geo.ValidateProxyURI(ctx, proxy, s.Cfg.AllowPrivateProxy); err != nil {
+			return nil, err
+		}
+	}
 	timezone, language := spec.Timezone, spec.Language
 	if timezone == "" || timezone == "auto" || language == "" || language == "auto" {
-		if detected, err := s.Geo.Detect(ctx, spec.Proxy, false); err == nil {
+		if detected, err := s.Geo.Detect(ctx, proxy, false); err == nil {
 			if timezone == "" || timezone == "auto" {
 				timezone = detected.Timezone
 			}
@@ -158,13 +169,16 @@ func (s *Service) createContainer(ctx context.Context, p *store.Profile) error {
 		env = append(env, "START_URL="+p.StartURL)
 	}
 	return s.Docker.Create(ctx, dockerapi.CreateSpec{
-		Name:     containerName(p.ID),
-		Image:    s.Cfg.BrowserImage,
-		Platform: s.Cfg.BrowserPlatform,
-		Env:      env,
-		Labels:   map[string]string{"fp.profile": p.ID, "fp.managed-by": "veltab"},
-		Volume:   volumeName(p.ID),
-		Network:  s.Cfg.DockerNetwork,
+		Name:        containerName(p.ID),
+		Image:       s.Cfg.BrowserImage,
+		Platform:    s.Cfg.BrowserPlatform,
+		Env:         env,
+		Labels:      map[string]string{"fp.profile": p.ID, "fp.managed-by": "veltab"},
+		Volume:      volumeName(p.ID),
+		Network:     s.Cfg.DockerNetwork,
+		MemoryBytes: int64(s.Cfg.ContainerMemoryMB) * 1024 * 1024,
+		NanoCPUs:    int64(s.Cfg.ContainerCPUs * 1e9),
+		PIDsLimit:   int64(s.Cfg.ContainerPIDsLimit),
 	})
 }
 
@@ -277,19 +291,30 @@ func (s *Service) Calibrate(ctx context.Context, p *store.Profile) (geo.Result, 
 		return detected, false, err
 	}
 	changed := false
+	newTZ := p.Timezone
+	newLang := p.Language
 	if detected.Timezone != "" && detected.Timezone != p.Timezone {
-		p.Timezone = detected.Timezone
+		newTZ = detected.Timezone
 		changed = true
 	}
 	if detected.Language != "" && detected.Language != p.Language {
-		p.Language = detected.Language
+		newLang = detected.Language
 		changed = true
 	}
 	if !changed {
 		return detected, false, nil
 	}
-	if err := s.Store.SaveProfiles(); err != nil {
+	updated, err := s.Store.UpdateProfile(p.ID, func(cur *store.Profile) error {
+		cur.Timezone = newTZ
+		cur.Language = newLang
+		return nil
+	})
+	if err != nil {
 		return detected, false, err
+	}
+	if updated != nil {
+		p.Timezone = updated.Timezone
+		p.Language = updated.Language
 	}
 	info, _ := s.Docker.Inspect(ctx, containerName(p.ID))
 	wasRunning := info != nil && info.State.Running
@@ -457,13 +482,19 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, ove
 		return nil, nil, err
 	}
 	if gz, gzErr := gzip.NewReader(bytes.NewReader(data)); gzErr == nil {
-		data, err = io.ReadAll(gz)
-		if err != nil {
-			return nil, nil, err
+		defer gz.Close()
+		uncompressed, readErr := io.ReadAll(io.LimitReader(gz, maxRestoreBytes+1))
+		if readErr != nil {
+			return nil, nil, readErr
 		}
+		if int64(len(uncompressed)) > maxRestoreBytes {
+			return nil, nil, fmt.Errorf("backup exceeds %d MB uncompressed limit", maxRestoreBytes>>20)
+		}
+		data = uncompressed
 	}
 	entries := map[string][]byte{}
 	tr := tar.NewReader(bytes.NewReader(data))
+	var totalTar int64
 	for {
 		header, tarErr := tr.Next()
 		if tarErr == io.EOF {
@@ -472,7 +503,14 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, ove
 		if tarErr != nil {
 			return nil, nil, tarErr
 		}
-		content, _ := io.ReadAll(tr)
+		content, readErr := io.ReadAll(io.LimitReader(tr, maxRestoreBytes+1))
+		if readErr != nil {
+			return nil, nil, readErr
+		}
+		totalTar += int64(len(content))
+		if totalTar > maxRestoreBytes {
+			return nil, nil, fmt.Errorf("backup archive exceeds %d MB limit", maxRestoreBytes>>20)
+		}
 		entries[header.Name] = content
 	}
 	var manifest struct {
@@ -482,6 +520,9 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, ove
 		return nil, nil, fmt.Errorf("manifest.json not found in backup")
 	}
 	for _, mp := range manifest.Profiles {
+		if mp == nil || !validProfileID.MatchString(mp.ID) {
+			return restored, skipped, fmt.Errorf("invalid profile id in backup manifest")
+		}
 		existing := s.Store.ProfileByIDOrName(mp.ID)
 		if existing == nil {
 			existing = s.Store.ProfileByIDOrName(mp.Name)
@@ -491,7 +532,7 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, ove
 			continue
 		}
 		if existing != nil {
-			_ = s.Delete(ctx, existing, false)
+			_ = s.Delete(ctx, existing, true)
 		}
 		if err := s.Store.AddProfile(mp); err != nil {
 			return restored, skipped, err

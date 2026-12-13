@@ -80,32 +80,73 @@ func readJSON(path string, out any) error {
 	return nil
 }
 
+func cloneProfile(p *Profile) *Profile {
+	if p == nil {
+		return nil
+	}
+	cp := *p
+	if p.Tags != nil {
+		cp.Tags = append([]string(nil), p.Tags...)
+	}
+	if p.Extensions != nil {
+		cp.Extensions = append([]string(nil), p.Extensions...)
+	}
+	return &cp
+}
+
+func cloneUser(u *User) *User {
+	if u == nil {
+		return nil
+	}
+	cp := *u
+	if u.Profiles != nil {
+		cp.Profiles = append([]string(nil), u.Profiles...)
+	}
+	return &cp
+}
+
 func writeJSONAtomic(path string, value any) error {
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", tmp, err)
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
 		return fmt.Errorf("write %s: %w", tmp, err)
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("sync %s: %w", tmp, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close %s: %w", tmp, err)
 	}
 	return os.Rename(tmp, path)
 }
 
-// Profiles returns a snapshot of all profiles.
+// Profiles returns a deep-copied snapshot of all profiles.
 func (s *Store) Profiles() []*Profile {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]*Profile(nil), s.profiles...)
+	out := make([]*Profile, len(s.profiles))
+	for i, p := range s.profiles {
+		out[i] = cloneProfile(p)
+	}
+	return out
 }
 
-// ProfileByIDOrName finds a profile by id or exact name.
+// ProfileByIDOrName finds a profile by id or exact name, returning a copy.
 func (s *Store) ProfileByIDOrName(key string) *Profile {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range s.profiles {
 		if p.ID == key || p.Name == key {
-			return p
+			return cloneProfile(p)
 		}
 	}
 	return nil
@@ -115,15 +156,38 @@ func (s *Store) ProfileByIDOrName(key string) *Profile {
 func (s *Store) AddProfile(p *Profile) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.profiles = append(s.profiles, p)
+	s.profiles = append(s.profiles, cloneProfile(p))
 	return s.saveProfilesLocked()
+}
+
+// UpdateProfile mutates a profile under the store lock and persists it.
+// Returns nil, nil if the profile does not exist.
+func (s *Store) UpdateProfile(id string, fn func(*Profile) error) (*Profile, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, p := range s.profiles {
+		if p.ID != id {
+			continue
+		}
+		candidate := cloneProfile(p)
+		if err := fn(candidate); err != nil {
+			return nil, err
+		}
+		s.profiles[i] = candidate
+		if err := s.saveProfilesLocked(); err != nil {
+			s.profiles[i] = p
+			return nil, err
+		}
+		return cloneProfile(candidate), nil
+	}
+	return nil, nil
 }
 
 // RemoveProfile deletes a profile from the registry.
 func (s *Store) RemoveProfile(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	kept := s.profiles[:0]
+	kept := make([]*Profile, 0, len(s.profiles))
 	for _, p := range s.profiles {
 		if p.ID != id {
 			kept = append(kept, p)
@@ -133,7 +197,7 @@ func (s *Store) RemoveProfile(id string) error {
 	return s.saveProfilesLocked()
 }
 
-// SaveProfiles persists the current profile list after mutation.
+// SaveProfiles persists the current profile list.
 func (s *Store) SaveProfiles() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -145,29 +209,60 @@ func (s *Store) saveProfilesLocked() error {
 		registry{Profiles: s.profiles})
 }
 
-// Users returns all console users.
+// Users returns deep copies of all console users.
 func (s *Store) Users() []*User {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]*User(nil), s.users...)
+	out := make([]*User, len(s.users))
+	for i, u := range s.users {
+		out[i] = cloneUser(u)
+	}
+	return out
 }
 
-// UserByName finds a user by username.
+// UserByName finds a user by username, returning a copy.
 func (s *Store) UserByName(name string) *User {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, u := range s.users {
 		if u.Username == name {
-			return u
+			return cloneUser(u)
 		}
 	}
 	return nil
+}
+
+// UpdateUser mutates a user under the store lock and persists it.
+// Returns nil, nil if the user does not exist.
+func (s *Store) UpdateUser(username string, fn func(*User) error) (*User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, u := range s.users {
+		if u.Username != username {
+			continue
+		}
+		candidate := cloneUser(u)
+		if err := fn(candidate); err != nil {
+			return nil, err
+		}
+		s.users[i] = candidate
+		if err := writeJSONAtomic(filepath.Join(s.dir, "users.json"), s.users); err != nil {
+			s.users[i] = u
+			return nil, err
+		}
+		return cloneUser(candidate), nil
+	}
+	return nil, nil
 }
 
 // SaveUsers replaces and persists the user list.
 func (s *Store) SaveUsers(users []*User) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.users = users
-	return writeJSONAtomic(filepath.Join(s.dir, "users.json"), users)
+	cloned := make([]*User, len(users))
+	for i, u := range users {
+		cloned[i] = cloneUser(u)
+	}
+	s.users = cloned
+	return writeJSONAtomic(filepath.Join(s.dir, "users.json"), s.users)
 }

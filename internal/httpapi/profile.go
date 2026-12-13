@@ -14,6 +14,7 @@ import (
 
 	"github.com/veltab/veltab/internal/auth"
 	"github.com/veltab/veltab/internal/cdp"
+	"github.com/veltab/veltab/internal/geo"
 	"github.com/veltab/veltab/internal/profile"
 	"github.com/veltab/veltab/internal/store"
 )
@@ -55,12 +56,16 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 	case r.Method == http.MethodPost && action == "lease":
 		var body struct {
 			Action string `json:"action"`
+			Force  bool   `json:"force"`
 		}
 		readJSON(r, &body)
 		s.Audit.Record(id.Username, "lease:"+body.Action, map[string]any{"profile": p.Name})
 		switch body.Action {
 		case "acquire":
-			s.Lease.Acquire(p.ID, id.Username)
+			if holder, ok := s.Lease.TryAcquire(p.ID, id.Username, body.Force && id.Role == "admin"); !ok {
+				writeError(w, http.StatusConflict, "profile is currently controlled by "+holder)
+				return
+			}
 		case "heartbeat":
 			s.Lease.Heartbeat(p.ID, id.Username)
 		case "release":
@@ -137,7 +142,10 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 			mode = "watch"
 		}
 		if mode == "control" {
-			s.Lease.Acquire(p.ID, id.Username)
+			if holder, ok := s.Lease.TryAcquire(p.ID, id.Username, false); !ok {
+				writeError(w, http.StatusConflict, "profile is currently controlled by "+holder)
+				return
+			}
 		}
 		wsPath := url.QueryEscape("takeover/" + p.ID + "/websockify?mode=" + mode)
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -200,45 +208,63 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *store.Profile) {
 	var body map[string]json.RawMessage
 	readJSON(r, &body)
+	if raw, ok := body["proxy"]; ok {
+		var proxy string
+		if json.Unmarshal(raw, &proxy) == nil && strings.TrimSpace(proxy) != "" {
+			if _, err := geo.ValidateProxyURI(r.Context(), proxy, s.Cfg.AllowPrivateProxy); err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+	}
 	changed := false
-	for _, key := range []string{"timezone", "lang", "proxy", "startUrl"} {
-		raw, ok := body[key]
-		if !ok {
-			continue
-		}
-		var value string
-		if json.Unmarshal(raw, &value) != nil {
-			continue
-		}
-		switch key {
-		case "timezone":
-			if value != p.Timezone {
-				p.Timezone, changed = value, true
+	updated, err := s.Store.UpdateProfile(p.ID, func(cur *store.Profile) error {
+		for _, key := range []string{"timezone", "lang", "proxy", "startUrl"} {
+			raw, ok := body[key]
+			if !ok {
+				continue
 			}
-		case "lang":
-			if value != p.Language {
-				p.Language, changed = value, true
+			var value string
+			if json.Unmarshal(raw, &value) != nil {
+				continue
 			}
-		case "proxy":
-			if value != p.Proxy {
-				p.Proxy, changed = value, true
-			}
-		case "startUrl":
-			if value != p.StartURL {
-				p.StartURL, changed = value, true
+			switch key {
+			case "timezone":
+				if value != cur.Timezone {
+					cur.Timezone, changed = value, true
+				}
+			case "lang":
+				if value != cur.Language {
+					cur.Language, changed = value, true
+				}
+			case "proxy":
+				value = strings.TrimSpace(value)
+				if value != cur.Proxy {
+					cur.Proxy, changed = value, true
+				}
+			case "startUrl":
+				if value != cur.StartURL {
+					cur.StartURL, changed = value, true
+				}
 			}
 		}
-	}
-	if raw, ok := body["tags"]; ok {
-		var tags []string
-		if json.Unmarshal(raw, &tags) == nil {
-			p.Tags = tags
+		if raw, ok := body["tags"]; ok {
+			var tags []string
+			if json.Unmarshal(raw, &tags) == nil {
+				cur.Tags = tags
+			}
 		}
-	}
-	if err := s.Store.SaveProfiles(); err != nil {
+		return nil
+	})
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if updated == nil {
+		writeError(w, http.StatusNotFound, "profile not found")
+		return
+	}
+	p = updated
 	if changed {
 		info, _ := s.Docker.Inspect(r.Context(), "fp-"+p.ID)
 		wasRunning := info != nil && info.State.Running
@@ -411,8 +437,15 @@ func (s *Server) handleExtensions(w http.ResponseWriter, r *http.Request, id aut
 			"note": "restart profile to load",
 		})
 	case r.Method == http.MethodDelete && len(parts) == 5:
-		name, _ := url.PathUnescape(parts[4])
-		_ = s.Profiles.RemoveExtension(ctx, p, name)
+		name, err := url.PathUnescape(parts[4])
+		if err != nil || !profile.ValidExtensionName(name) {
+			writeError(w, http.StatusBadRequest, "invalid extension name")
+			return
+		}
+		if err := s.Profiles.RemoveExtension(ctx, p, name); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok": true, "extensions": p.Extensions,
 		})
@@ -456,6 +489,11 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 		port := 6080
 		if watch {
 			port = 6081
+		} else {
+			if holder, ok := s.Lease.TryAcquire(p.ID, id.Username, false); !ok {
+				writeError(w, http.StatusConflict, "profile is currently controlled by "+holder)
+				return
+			}
 		}
 		s.Lease.ViewerJoined(p.ID)
 		defer s.Lease.ViewerLeft(p.ID)
@@ -497,23 +535,42 @@ func (s *Server) handleCDPProxy(w http.ResponseWriter, r *http.Request, id auth.
 		s.Lease.AutomationSeen(p.ID)
 		endpoint := "version"
 		if len(parts) > 3 {
-			endpoint = parts[3]
+			endpoint = strings.Join(parts[3:], "/")
 		}
-		resp, err := http.Get("http://" + ip + ":9222/json/" + endpoint)
+		cdpURL := "http://" + ip + ":9222/json/" + endpoint
+		if r.URL.RawQuery != "" {
+			cdpURL += "?" + r.URL.RawQuery
+		}
+		cdpCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(cdpCtx, r.Method, cdpURL, nil)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			writeError(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		defer resp.Body.Close()
-		data, _ := io.ReadAll(resp.Body)
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		var decoded any
 		if json.Unmarshal(data, &decoded) == nil {
+			wsScheme := "ws"
+			if isHTTPS(r) {
+				wsScheme = "wss"
+			}
+			cdpToken := s.Auth.MakeCDPToken(p.ID, id.Username, 15*time.Minute)
 			rewrite := func(obj map[string]any) {
 				if wsURL, ok := obj["webSocketDebuggerUrl"].(string); ok {
-					guid := wsURL[strings.LastIndex(wsURL, "/devtools/")+len("/devtools/"):]
-					obj["webSocketDebuggerUrl"] = fmt.Sprintf(
-						"ws://%s/cdp/%s/ws/devtools/%s?key=%s",
-						r.Host, p.ID, guid, url.QueryEscape(s.Cfg.APIKey))
+					idx := strings.LastIndex(wsURL, "/devtools/")
+					if idx >= 0 {
+						guid := wsURL[idx+len("/devtools/"):]
+						obj["webSocketDebuggerUrl"] = fmt.Sprintf(
+							"%s://%s/cdp/%s/ws/devtools/%s?token=%s",
+							wsScheme, r.Host, p.ID, guid, url.QueryEscape(cdpToken))
+					}
 				}
 			}
 			switch v := decoded.(type) {
@@ -584,12 +641,12 @@ func (s *Server) proxyUpgrade(w http.ResponseWriter, r *http.Request, ip string,
 			s.mu.Unlock()
 		}()
 	}
-	// Replay request line + headers to upstream.
+	// Replay request line + non-sensitive headers to upstream.
 	var head strings.Builder
 	fmt.Fprintf(&head, "%s %s HTTP/1.1\r\n", r.Method, path)
 	fmt.Fprintf(&head, "Host: %s:%d\r\n", ip, port)
 	for key, values := range r.Header {
-		if strings.EqualFold(key, "Host") {
+		if isSensitiveHeader(key) {
 			continue
 		}
 		for _, value := range values {
@@ -608,4 +665,13 @@ func (s *Server) proxyUpgrade(w http.ResponseWriter, r *http.Request, ip string,
 	go func() { _, _ = io.Copy(upstream, client); done <- struct{}{} }()
 	go func() { _, _ = io.Copy(client, upstream); done <- struct{}{} }()
 	<-done
+}
+
+func isSensitiveHeader(key string) bool {
+	lower := strings.ToLower(key)
+	switch lower {
+	case "host", "authorization", "cookie", "proxy-authorization":
+		return true
+	}
+	return strings.HasPrefix(lower, "x-veltab-")
 }
