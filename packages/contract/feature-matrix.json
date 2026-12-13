@@ -94,8 +94,8 @@
         "evidence": "/api/geo"
       },
       "cloud": {
-        "status": "na",
-        "reason": "arbitrary proxy probing unsupported in Cloud; proxyCheck on saved profile instead"
+        "status": "done",
+        "evidence": "/v1/geo"
       }
     },
     {
