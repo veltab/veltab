@@ -2,6 +2,8 @@
 # the agent supervises it with the tunnel token from registration.
 ARG CLOUDFLARED_VERSION=2026.12.0
 
+FROM cloudflare/cloudflared:${CLOUDFLARED_VERSION} AS cloudflared
+
 FROM golang:1.25-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -13,11 +15,10 @@ ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /veltab ./cmd/veltab
 
 FROM alpine:3.21
-ARG CLOUDFLARED_VERSION
 LABEL org.opencontainers.image.source="https://github.com/veltab/veltab"
 RUN apk add --no-cache ca-certificates tzdata
 COPY --from=build /veltab /usr/local/bin/veltab
-COPY --from=cloudflare/cloudflared:${CLOUDFLARED_VERSION} /usr/local/bin/cloudflared /usr/local/bin/cloudflared
+COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 RUN cloudflared --version
 EXPOSE 8080
 ENTRYPOINT ["veltab", "serve"]
