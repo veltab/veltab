@@ -1,7 +1,6 @@
 {
   "name": "@veltab/console",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "exports": {
     "./i18n": "./src/i18n/index.ts",
@@ -22,5 +21,24 @@
     "@types/react-dom": "^19.2.0",
     "lucide-react": "^0.562.0",
     "react": "^19.2.0"
-  }
+  },
+  "description": "Shared Veltab console UI: i18n, locale selects, confirm dialog, toast, shell CSS.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/veltab/veltab.git",
+    "directory": "packages/console"
+  },
+  "homepage": "https://veltab.app",
+  "files": [
+    "src",
+    "assets",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ]
 }

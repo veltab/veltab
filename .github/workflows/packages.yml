@@ -1,0 +1,64 @@
+name: Packages
+# Publishes @veltab/console + @veltab/contract as versioned tarballs on
+# a GitHub Release (tag pkg-vX.Y.Z). Cloud consumes them as plain
+# package dependencies pinned to that release — see docs/adr/0006.
+on:
+  push:
+    tags: ["pkg-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, e.g. 0.2.0 (creates tag pkg-v<version>)"
+        required: true
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - uses: oven-sh/setup-bun@v2
+      - name: Resolve version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            version="${{ inputs.version }}"
+          else
+            version="${GITHUB_REF_NAME#pkg-v}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Publishing shared packages $version"
+      - name: Stamp package versions
+        run: |
+          for pkg in packages/console packages/contract; do
+            python3 - "$pkg/package.json" "${{ steps.version.outputs.version }}" <<'PY'
+          import json, sys
+          path, version = sys.argv[1], sys.argv[2]
+          with open(path) as f:
+              data = json.load(f)
+          data["version"] = version
+          with open(path, "w") as f:
+              json.dump(data, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          PY
+          done
+      - name: Contract check
+        run: bun packages/contract/scripts/check.mjs
+      - name: Pack tarballs
+        run: |
+          mkdir -p dist
+          for pkg in packages/console packages/contract; do
+            (cd "$pkg" && npm pack --pack-destination "$GITHUB_WORKSPACE/dist")
+          done
+          cd dist && sha256sum *.tgz > SHA256SUMS && ls -l
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          gh release create "pkg-v$version" dist/*.tgz dist/SHA256SUMS \
+            --title "Shared packages $version" \
+            --notes "@veltab/console@$version and @veltab/contract@$version. Cloud upgrade: bump the tarball URLs in veltab-cloud (see ADR-0006)."

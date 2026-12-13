@@ -1,1 +1,35 @@
-{"exports":{".":"./src/index.ts","./conformance/cases.json":"./conformance/cases.json","./contract.json":"./contract.json"},"name":"@veltab/contract","private":true,"scripts":{"check":"bun scripts/check.mjs","generate":"bun scripts/generate.mjs"},"type":"module","version":"0.1.0"}
+{
+  "exports": {
+    ".": "./src/index.ts",
+    "./conformance/cases.json": "./conformance/cases.json",
+    "./contract.json": "./contract.json",
+    "./feature-matrix.json": "./feature-matrix.json",
+    "./check": "./scripts/check.mjs"
+  },
+  "name": "@veltab/contract",
+  "scripts": {
+    "check": "bun scripts/check.mjs",
+    "generate": "bun scripts/generate.mjs"
+  },
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Shared Veltab API/MCP contract, feature matrix, and conformance cases.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/veltab/veltab.git",
+    "directory": "packages/contract"
+  },
+  "homepage": "https://veltab.app",
+  "files": [
+    "src",
+    "contract.json",
+    "feature-matrix.json",
+    "conformance",
+    "scripts/check.mjs",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -3,10 +3,13 @@
  * Contract / feature-matrix / i18n consistency check.
  *
  *   bun packages/contract/scripts/check.mjs [--oss <root>] [--cloud <root>]
+ *   bun node_modules/@veltab/contract/scripts/check.mjs --edition cloud --root .
  *
- * Defaults: --oss is this repo (relative to the script). Cloud CI passes
- * --oss vendor/veltab --cloud . so both editions are checked against the
- * same contract and matrix. Any inconsistency exits 1 (CI red).
+ * Defaults: --oss is this repo (relative to the script). Cloud consumes
+ * this package as a versioned dependency (see ADR-0006) and runs the
+ * cloud-edition mode against its own tree; the contract and feature
+ * matrix come from the installed package, so both editions are checked
+ * against the same pinned contract. Any inconsistency exits 1.
  *
  * Checks:
  *  1. Generated TS/Go contract files are fresh.
@@ -27,8 +30,14 @@ function argValue(flag) {
   const i = args.indexOf(flag);
   return i >= 0 ? resolve(args[i + 1]) : null;
 }
-const ossRoot = argValue("--oss") ?? resolve(here, "..", "..", "..");
-const cloudRoot = argValue("--cloud");
+const editionIndex = args.indexOf("--edition");
+const edition = editionIndex >= 0 ? args[editionIndex + 1] : null;
+const cloudOnly = edition === "cloud";
+const ossRoot = cloudOnly
+  ? null
+  : (argValue("--oss") ?? resolve(here, "..", "..", ".."));
+const cloudRoot = cloudOnly ? (argValue("--root") ?? process.cwd()) : argValue("--cloud");
+const contractDir = resolve(here, "..");
 
 const failures = [];
 function fail(message) {
@@ -40,14 +49,15 @@ function ok(message) {
 }
 
 const contract = JSON.parse(
-  readFileSync(join(ossRoot, "packages/contract/contract.json"), "utf8"),
+  readFileSync(join(contractDir, "contract.json"), "utf8"),
 );
 const matrix = JSON.parse(
-  readFileSync(join(ossRoot, "docs/feature-matrix.json"), "utf8"),
+  readFileSync(join(contractDir, "feature-matrix.json"), "utf8"),
 );
 
-// 1. Generated files fresh.
-try {
+// 1. Generated files fresh (open-source tree only; the published
+// package ships the generated TypeScript view as-is).
+if (!cloudOnly) try {
   execFileSync(
     "bun",
     [join(ossRoot, "packages/contract/scripts/generate.mjs"), "--check"],
@@ -84,7 +94,7 @@ function corpus(root) {
   walk(root);
   return chunks.join("\n");
 }
-const corpora = { oss: corpus(ossRoot) };
+const corpora = cloudOnly ? {} : { oss: corpus(ossRoot) };
 if (cloudRoot) corpora.cloud = corpus(cloudRoot);
 
 // 2. Feature matrix.
@@ -119,18 +129,20 @@ const contractTools = contract.mcpTools.map((t) => t.name).sort();
 if (contractTools.length !== 22) {
   fail(`contract: expected 22 MCP tools, got ${contractTools.length}`);
 }
-const goGenerated = readFileSync(
-  join(ossRoot, "internal/contract/contract.go"),
-  "utf8",
-);
-const goTools = [...goGenerated.matchAll(/Name:\s*"(veltab_[a-z_]+)"/g)]
-  .map((m) => m[1])
-  .sort();
-if (JSON.stringify(goTools) !== JSON.stringify(contractTools)) {
-  fail("mcp: generated Go tool table diverges from contract");
-}
-if (!corpora.oss.includes("contract.MCPTools")) {
-  fail("mcp: open-source server does not serve contract.MCPTools");
+if (!cloudOnly) {
+  const goGenerated = readFileSync(
+    join(ossRoot, "internal/contract/contract.go"),
+    "utf8",
+  );
+  const goTools = [...goGenerated.matchAll(/Name:\s*"(veltab_[a-z_]+)"/g)]
+    .map((m) => m[1])
+    .sort();
+  if (JSON.stringify(goTools) !== JSON.stringify(contractTools)) {
+    fail("mcp: generated Go tool table diverges from contract");
+  }
+  if (!corpora.oss.includes("contract.MCPTools")) {
+    fail("mcp: open-source server does not serve contract.MCPTools");
+  }
 }
 if (cloudRoot) {
   if (!corpora.cloud.includes("MCP_TOOLS")) {
@@ -152,12 +164,14 @@ if (cloudRoot) {
     }
   }
 }
-if (!failures.length) ok("mcp tool surface (22 tools, both editions)");
+if (!failures.length)
+  ok(`mcp tool surface (22 tools${cloudOnly ? ", cloud" : ", both editions"})`);
 
-// 4. i18n key alignment across shared console locales.
-const i18nDir = join(ossRoot, "packages/console/src/i18n");
+// 4. i18n key alignment across shared console locales (OSS tree only;
+// Cloud pins the same console package version this contract shipped with).
+const i18nDir = cloudOnly ? null : join(ossRoot, "packages/console/src/i18n");
 const localeKeys = {};
-for (const file of readdirSync(i18nDir)) {
+for (const file of i18nDir ? readdirSync(i18nDir) : []) {
   if (!file.endsWith(".ts") || file === "index.ts" || file === "types.ts") {
     continue;
   }
@@ -179,7 +193,8 @@ if (locales.length > 1) {
     }
   }
 }
-if (!failures.length) ok(`i18n keys aligned (${locales.length} locales)`);
+if (!cloudOnly && !failures.length)
+  ok(`i18n keys aligned (${locales.length} locales)`);
 
 // Defaults sanity: the values both editions promise in copy/docs.
 const d = contract.defaults;
