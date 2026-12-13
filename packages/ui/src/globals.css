@@ -1,0 +1,266 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+/* Scan this package's components when a consumer imports globals.css;
+   Tailwind's automatic source detection does not look inside
+   dependencies. */
+@source "./components";
+@source "./hooks";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Veiled Tab tokens mapped onto shadcn semantic variables.
+ * Single source: apps must not redefine --vt-* or the shadcn
+ * variables; light on :root/.light, dark on .dark, in that order.
+ * Light values follow veltab-cloud packages/ui (same hue family);
+ * dark values are the design-system spec (canvas #090b0f, surface
+ * #12151c, elevated #1a1f2b, indigo #5e6ad2, cyan #38bdf8).
+ */
+:root,
+.light {
+  color-scheme: light;
+  --radius: 0.5rem;
+
+  --vt-brand-indigo: #4f5cc4;
+  --vt-brand-indigo-hover: #4350b3;
+  --vt-brand-cyan: #0284c7;
+  --vt-link: #3f4cb8;
+  --vt-brand-gradient: linear-gradient(135deg, #5e6ad2, #38bdf8);
+  --vt-status-running: #0f766e;
+  --vt-status-running-bg: rgba(15, 118, 110, 0.12);
+  --vt-status-warn: #b45309;
+  --vt-status-warn-bg: rgba(180, 83, 9, 0.12);
+  --vt-status-error: #b91c1c;
+  --vt-status-error-bg: rgba(185, 28, 28, 0.1);
+  --vt-status-idle: #475569;
+  --vt-status-idle-bg: rgba(71, 85, 105, 0.12);
+
+  --vt-bg-canvas: #edf0f7;
+  --vt-bg-surface: #ffffff;
+  --vt-bg-elevated: #ffffff;
+  --vt-bg-veil: rgba(255, 255, 255, 0.85);
+  --vt-text-primary: #0b0d11;
+  --vt-text-secondary: #475569;
+  --vt-text-muted: #64748b;
+  --vt-border-subtle: rgba(15, 23, 42, 0.14);
+  --vt-border-default: rgba(15, 23, 42, 0.28);
+  --vt-border-focus: rgba(79, 92, 196, 0.55);
+
+  --background: var(--vt-bg-canvas);
+  --foreground: var(--vt-text-primary);
+  --card: var(--vt-bg-surface);
+  --card-foreground: var(--vt-text-primary);
+  --popover: var(--vt-bg-elevated);
+  --popover-foreground: var(--vt-text-primary);
+  --primary: var(--vt-brand-indigo);
+  --primary-foreground: #ffffff;
+  --secondary: #e6eaf4;
+  --secondary-foreground: var(--vt-text-primary);
+  --muted: #e9edf6;
+  --muted-foreground: var(--vt-text-secondary);
+  --accent: #e0e7ff;
+  --accent-foreground: #1e2a5a;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: var(--vt-border-subtle);
+  --input: var(--vt-border-default);
+  --ring: #5e6ad2;
+  --chart-1: #5e6ad2;
+  --chart-2: #0284c7;
+  --chart-3: #0f766e;
+  --chart-4: #b45309;
+  --chart-5: #b91c1c;
+  --sidebar: var(--vt-bg-surface);
+  --sidebar-foreground: var(--vt-text-primary);
+  --sidebar-primary: var(--vt-brand-indigo);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--vt-border-subtle);
+  --sidebar-ring: var(--ring);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --vt-brand-indigo: #5e6ad2;
+  --vt-brand-indigo-hover: #6c7bff;
+  --vt-brand-cyan: #38bdf8;
+  --vt-link: #a5b4fc;
+  --vt-status-running: #2dd4bf;
+  --vt-status-running-bg: rgba(45, 212, 191, 0.14);
+  --vt-status-warn: #fbbf24;
+  --vt-status-warn-bg: rgba(251, 191, 36, 0.14);
+  --vt-status-error: #f87171;
+  --vt-status-error-bg: rgba(248, 113, 113, 0.14);
+  --vt-status-idle: #94a3b8;
+  --vt-status-idle-bg: rgba(148, 163, 184, 0.14);
+
+  --vt-bg-canvas: #090b0f;
+  --vt-bg-surface: #12151c;
+  --vt-bg-elevated: #1a1f2b;
+  --vt-bg-veil: rgba(21, 25, 34, 0.72);
+  --vt-text-primary: #f8fafc;
+  --vt-text-secondary: #94a3b8;
+  --vt-text-muted: #475569;
+  --vt-border-subtle: rgba(255, 255, 255, 0.06);
+  --vt-border-default: rgba(255, 255, 255, 0.12);
+  --vt-border-focus: rgba(94, 106, 210, 0.65);
+
+  --background: var(--vt-bg-canvas);
+  --foreground: var(--vt-text-primary);
+  --card: var(--vt-bg-surface);
+  --card-foreground: var(--vt-text-primary);
+  --popover: var(--vt-bg-elevated);
+  --popover-foreground: var(--vt-text-primary);
+  --primary: var(--vt-brand-indigo);
+  --primary-foreground: #ffffff;
+  --secondary: #232a3a;
+  --secondary-foreground: var(--vt-text-primary);
+  --muted: #171c27;
+  --muted-foreground: var(--vt-text-secondary);
+  --accent: #232a3a;
+  --accent-foreground: var(--vt-text-primary);
+  --destructive: #f87171;
+  --destructive-foreground: #090b0f;
+  --border: var(--vt-border-subtle);
+  --input: var(--vt-border-default);
+  --ring: rgba(94, 106, 210, 0.65);
+  --chart-1: #818cf8;
+  --chart-2: #38bdf8;
+  --chart-3: #2dd4bf;
+  --chart-4: #fbbf24;
+  --chart-5: #f87171;
+  --sidebar: var(--vt-bg-surface);
+  --sidebar-foreground: var(--vt-text-primary);
+  --sidebar-primary: var(--vt-brand-indigo);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--vt-border-subtle);
+  --sidebar-ring: var(--ring);
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", "Geist", "Inter", "HarmonyOS Sans SC",
+    "PingFang SC", system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: "JetBrains Mono", "Geist Mono", ui-monospace, SFMono-Regular,
+    Menlo, monospace;
+  /* controls 6px (md + data-slot rule below), menus 8px (lg),
+     cards/dialogs 12px (xl) */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+  --radius-4xl: 24px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+  html {
+    @apply font-sans;
+  }
+  code,
+  .font-mono,
+  [data-mono] {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/*
+ * Density + visibility layer. Generated components stay untouched;
+ * upstream defaults that fight Veiled Tab (controls sharing the
+ * menu radius, canvas-colored popovers, default easing) are
+ * corrected here by data-slot.
+ */
+@layer components {
+  [data-slot="button"],
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select-trigger"],
+  [data-slot="input-group"],
+  [data-slot="tabs-list"] {
+    border-radius: 6px;
+  }
+  [data-slot="dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="context-menu-content"],
+  [data-slot="context-menu-sub-content"],
+  [data-slot="select-content"],
+  [data-slot="command"] {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    border: 1px solid var(--vt-border-default);
+    box-shadow:
+      0 24px 64px -16px rgba(0, 0, 0, 0.55),
+      0 4px 16px -4px rgba(0, 0, 0, 0.35);
+  }
+  [data-slot="dialog-overlay"],
+  [data-slot="sheet-overlay"],
+  [data-slot="alert-dialog-overlay"] {
+    background-color: rgba(3, 5, 9, 0.62);
+    backdrop-filter: blur(2px);
+  }
+  [data-slot="button"][data-variant="default"]:hover {
+    background-color: var(--vt-brand-indigo-hover);
+  }
+  [data-slot="button"],
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select-trigger"],
+  [data-slot="tabs-trigger"],
+  [data-slot="sidebar-menu-button"] {
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}

@@ -14,6 +14,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Contract, feature matrix, i18n alignment
         run: bun packages/contract/scripts/check.mjs
+      - name: UI rules (no raw colors, no bare controls)
+        run: bun scripts/check-ui.mjs
   go:
     runs-on: ubuntu-latest
     steps:
@@ -32,6 +34,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
         working-directory: apps/web
+      - name: Shared UI packages typecheck
+        run: |
+          (cd packages/ui && bun install --frozen-lockfile && bun run typecheck)
+          (cd packages/console && bun install --frozen-lockfile && bun run typecheck)
       - run: bun run build
         working-directory: apps/web
       - name: Built UI assets must be committed

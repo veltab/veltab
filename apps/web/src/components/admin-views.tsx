@@ -1,8 +1,20 @@
+import { Badge } from "@veltab/ui/components/ui/badge";
+import { Button } from "@veltab/ui/components/ui/button";
+import { Card } from "@veltab/ui/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@veltab/ui/components/ui/table";
 import { RefreshCw, Shield } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type AuditEntry } from "@/lib/api";
+import { PageHeader } from "@veltab/console/page-header";
 import { messages, type Locale } from "@veltab/console/i18n";
-import type { ToastFn } from "@/components/browser-detail";
+import type { ToastFn } from "@veltab/console/toast";
 
 export function AuditView({ locale, toast }: { locale: Locale; toast: ToastFn }) {
   const t = messages(locale);
@@ -22,55 +34,61 @@ export function AuditView({ locale, toast }: { locale: Locale; toast: ToastFn })
   }, [load]);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Shield className="h-5 w-5 text-[var(--vt-brand)]" />
-          <h1 className="text-lg font-semibold">{t.auditLog}</h1>
-        </div>
-        <button type="button" className="vt-btn vt-btn-outline h-8 px-3 text-xs" onClick={load}>
-          <RefreshCw className="h-3.5 w-3.5" /> {t.refresh}
-        </button>
-      </div>
+    <section>
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Shield className="size-5 text-primary" />
+            {t.auditLog}
+          </span>
+        }
+      >
+        <Button type="button" variant="outline" size="sm" onClick={load}>
+          <RefreshCw /> {t.refresh}
+        </Button>
+      </PageHeader>
 
-      <div className="vt-card overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--vt-border-default)] text-[var(--vt-text-tertiary)]">
-              <th className="px-4 py-2.5 font-medium">{t.time}</th>
-              <th className="px-4 py-2.5 font-medium">{t.actor}</th>
-              <th className="px-4 py-2.5 font-medium">{t.action}</th>
-              <th className="px-4 py-2.5 font-medium">{t.detail}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--vt-border-default)] font-mono">
+      <Card className="overflow-x-auto p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t.time}</TableHead>
+              <TableHead>{t.actor}</TableHead>
+              <TableHead>{t.action}</TableHead>
+              <TableHead>{t.detail}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="font-mono text-xs">
             {entries.map((entry, idx) => {
               const { at, actor, action, ...rest } = entry;
               return (
-                <tr key={`${at}-${idx}`} className="hover:bg-[var(--vt-bg-muted)]/50">
-                  <td className="whitespace-nowrap px-4 py-2.5 text-[var(--vt-text-tertiary)]">
+                <TableRow key={`${at}-${idx}`}>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
                     {String(at ?? "").slice(0, 19).replace("T", " ")}
-                  </td>
-                  <td className="px-4 py-2.5">{actor}</td>
-                  <td className="px-4 py-2.5">
-                    <span className="vt-pill">{action}</span>
-                  </td>
-                  <td className="max-w-md truncate px-4 py-2.5 text-[var(--vt-text-secondary)]">
+                  </TableCell>
+                  <TableCell>{actor}</TableCell>
+                  <TableCell>
+                    <Badge variant="outline">{action}</Badge>
+                  </TableCell>
+                  <TableCell className="max-w-md truncate text-muted-foreground">
                     {Object.keys(rest).length ? JSON.stringify(rest) : "—"}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
             {!entries.length && (
-              <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-[var(--vt-text-tertiary)]">
+              <TableRow>
+                <TableCell
+                  colSpan={4}
+                  className="py-8 text-center text-muted-foreground"
+                >
                   {t.auditEmpty}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </TableBody>
+        </Table>
+      </Card>
+    </section>
   );
 }

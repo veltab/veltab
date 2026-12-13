@@ -1,9 +1,22 @@
 /**
  * Shared confirmation dialog (@veltab/console), replacing native
- * confirm() in both editions. Same props as the former Cloud
- * @veltab/ui confirm-dialog. Styling: components.css.
+ * confirm() in both editions. shadcn alert-dialog implementation;
+ * props unchanged from the former hand-written version so Cloud
+ * pages keep working.
  */
-import { useEffect } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@veltab/ui/components/ui/alert-dialog";
+import { buttonVariants } from "@veltab/ui/components/ui/button";
+import { cn } from "@veltab/ui/lib/utils";
+import { Loader2 } from "lucide-react";
 
 export function ConfirmDialog({
   open,
@@ -26,48 +39,41 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, busy, onClose]);
-
-  if (!open) return null;
   return (
-    <div
-      className="vt-shared-confirm-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
       }}
     >
-      <div className="vt-shared-confirm" role="alertdialog" aria-modal="true">
-        <h2 className="vt-shared-confirm-title">{title}</h2>
-        {description && (
-          <p className="vt-shared-confirm-description">{description}</p>
-        )}
-        <div className="vt-shared-confirm-actions">
-          <button
-            type="button"
-            className="vt-shared-btn"
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {description && (
+            <AlertDialogDescription>{description}</AlertDialogDescription>
+          )}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogAction
             disabled={busy}
-            onClick={onClose}
+            className={cn(
+              buttonVariants({
+                variant: destructive ? "destructive" : "default",
+              }),
+            )}
+            onClick={(event) => {
+              // Keep the dialog mounted while the caller works; the
+              // caller closes it (busy label shows meanwhile).
+              event.preventDefault();
+              if (!busy) onConfirm();
+            }}
           >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            className={`vt-shared-btn ${destructive ? "vt-shared-btn-danger" : "vt-shared-btn-primary"}`}
-            disabled={busy}
-            autoFocus
-            onClick={onConfirm}
-          >
+            {busy && <Loader2 className="animate-spin" aria-hidden />}
             {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

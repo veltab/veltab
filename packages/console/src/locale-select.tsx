@@ -1,9 +1,31 @@
 /**
  * Shared locale/timezone/language selects (@veltab/console).
- * Styling: components.css on the --vt-* tokens; import it once per app.
+ * Combobox composition (shadcn popover + command, per @veltab/ui
+ * rule 5) and a dropdown-menu locale switcher. Props unchanged.
  */
-import { Check, ChevronsUpDown, Globe, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@veltab/ui/components/ui/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@veltab/ui/components/ui/command";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@veltab/ui/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@veltab/ui/components/ui/popover";
+import { cn } from "@veltab/ui/lib/utils";
+import { Check, ChevronsUpDown, Globe } from "lucide-react";
+import { useMemo, useState } from "react";
 import {
   getLanguageOptions,
   getTimezoneOptions,
@@ -33,125 +55,82 @@ function SearchableDropdown({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-        setQuery("");
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        setQuery("");
-      }
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   const selected = useMemo(
     () => options.find((opt) => opt.value === value),
     [options, value],
   );
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((opt) => opt.searchText.includes(q));
-  }, [options, query]);
-
   return (
-    <div ref={containerRef} className="vt-shared-select">
-      <button
-        id={id}
-        type="button"
-        disabled={disabled}
-        onClick={() => {
-          if (disabled) return;
-          setOpen((prev) => !prev);
-          setQuery("");
-        }}
-        className={`vt-shared-select-trigger ${triggerClassName ?? ""}`}
-      >
-        <span className="vt-shared-select-value">
-          {selected ? (
-            <>
-              <span >{selected.label}</span>
-              {selected.meta && selected.meta !== selected.label && (
-                <span className="vt-shared-select-meta">
-                  {selected.meta}
-                </span>
-              )}
-            </>
-          ) : value ? (
-            <span className="vt-shared-select-meta">{value}</span>
-          ) : (
-            <span className="vt-shared-select-placeholder">{placeholder}</span>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          disabled={disabled}
+          className={cn(
+            "h-9 w-full justify-between font-normal",
+            triggerClassName,
           )}
-        </span>
-        <ChevronsUpDown className="vt-shared-select-icon" />
-      </button>
-
-      {open && (
-        <div className="vt-shared-select-popover">
-          <div className="vt-shared-select-search">
-            <Search className="vt-shared-select-icon" />
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={searchPlaceholder}
-              
-            />
-          </div>
-          <div className="vt-shared-select-list">
-            {filtered.length === 0 ? (
-              <div className="vt-shared-select-empty">
-                {emptyText}
-              </div>
+        >
+          <span className="flex min-w-0 items-baseline gap-2">
+            {selected ? (
+              <>
+                <span className="truncate">{selected.label}</span>
+                {selected.meta && selected.meta !== selected.label && (
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                    {selected.meta}
+                  </span>
+                )}
+              </>
+            ) : value ? (
+              <span className="truncate font-mono text-xs">{value}</span>
             ) : (
-              filtered.map((opt) => {
-                const active = opt.value === value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      onChange(opt.value);
-                      setOpen(false);
-                      setQuery("");
-                    }}
-                    className="vt-shared-select-option" data-active={active}
-                  >
-                    <span className="vt-shared-select-value">
-                      <Check
-                        className="vt-shared-select-check"
-                        data-visible={active}
-                      />
-                      <span >{opt.label}</span>
-                    </span>
-                    {opt.meta && (
-                      <span className="vt-shared-select-meta">
-                        {opt.meta}
-                      </span>
-                    )}
-                  </button>
-                );
-              })
+              <span className="text-muted-foreground">{placeholder}</span>
             )}
-          </div>
-        </div>
-      )}
-    </div>
+          </span>
+          <ChevronsUpDown className="shrink-0 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-[var(--radix-popover-trigger-width)] min-w-64 p-0"
+        align="start"
+      >
+        <Command>
+          <CommandInput placeholder={searchPlaceholder} />
+          <CommandList>
+            <CommandEmpty>{emptyText}</CommandEmpty>
+            <CommandGroup>
+              {options.map((opt) => (
+                <CommandItem
+                  key={opt.value}
+                  value={`${opt.searchText} ${opt.value}`}
+                  onSelect={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                >
+                  <Check
+                    className={cn(
+                      "shrink-0",
+                      opt.value === value ? "opacity-100" : "opacity-0",
+                    )}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{opt.label}</span>
+                  {opt.meta && opt.meta !== opt.label && (
+                    <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                      {opt.meta}
+                    </span>
+                  )}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -232,54 +211,27 @@ export function LocaleSwitcher({
   locale: Locale;
   onChange: (next: Locale) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   const current =
     LOCALE_OPTIONS.find((opt) => opt.code === locale) ?? LOCALE_OPTIONS[0]!;
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   return (
-    <div ref={ref} className="vt-shared-select">
-      <button
-        type="button"
-        className="vt-shared-locale-trigger"
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <Globe className="vt-shared-select-icon" /> {current.short}
-      </button>
-      {open && (
-        <div className="vt-shared-locale-menu">
-          {LOCALE_OPTIONS.map((opt) => (
-            <button
-              key={opt.code}
-              type="button"
-              onClick={() => {
-                onChange(opt.code);
-                setOpen(false);
-              }}
-              className="vt-shared-select-option" data-active={opt.code === locale}
-            >
-              <span>{opt.label}</span>
-              {opt.code === locale && <Check className="vt-shared-select-check" />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="sm">
+          <Globe /> {current.short}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-40">
+        {LOCALE_OPTIONS.map((opt) => (
+          <DropdownMenuItem
+            key={opt.code}
+            onClick={() => onChange(opt.code)}
+            className="justify-between"
+          >
+            <span>{opt.label}</span>
+            {opt.code === locale && <Check />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

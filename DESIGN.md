@@ -20,7 +20,13 @@ veltab (Go binary, this repo)
   internal/httpapi     REST API (AIP-style), takeover/CDP proxy,
                        embedded web UI
   internal/httpapi/mcp.go  MCP server (Streamable HTTP)
-apps/web/              management UI source (Vite + React + Material UI)
+apps/web/              management UI source (Vite + React + shadcn)
+packages/ui/           @veltab/ui: shadcn CLI-generated components +
+                       Veiled Tab tokens (globals.css, single source)
+packages/console/      @veltab/console: shared console UI for both
+                       editions (shell, browser list/detail, ⌘K,
+                       design-system gallery, i18n x8) over the
+                       BrowserAdapter contract
 internal/webui/        built UI assets, embedded via go:embed
 image/browser/         fingerprint-chromium profile image
 deploy/                compose + install assets
@@ -35,16 +41,26 @@ deploy/                compose + install assets
 - Watch mode is server-enforced view-only VNC; control mode holds
   a lease that drops CDP and pauses MCP page operations.
 
-## Visual design (Material)
+## Visual design (shadcn, shared layer)
 
-Material UI (MUI) component system, Roboto typeface.
-Navigation drawer + app bar shell; profile cards (default) or
-table list; right detail drawer with snapshots/logs/self-check
-tabs. Dark ink-blue canvas, sky accent, status chips
-(AI working = green, human control = amber, idle = blue,
-stopped = grey). Copy is short and plain in both zh-CN and en;
+Base components are shadcn CLI-generated in `packages/ui`
+(style radix-nova, Tailwind v4, CSS variables) and themed only
+through `globals.css` tokens — generated files stay unedited.
+`packages/console` composes them into the console both editions
+share: sidebar shell with mobile top bar + bottom tabs, browser
+list (cards/list, live thumbnails, batch actions), browser
+detail (embedded remote view, self-check, settings, snapshots,
+extensions, logs/disk, lease/connection/status rail), create
+dialog, ⌘K command palette, and a design-system gallery
+(`#/design-system` in the open-source console). Edition
+differences (nodes, migrate, platform/screen, idle/auto-snapshot,
+roles, backup, quota, server search, pagination) are
+`BrowserAdapter` capabilities, never UI forks. Copy is concise
+with direct verbs (观看 / 接管 / 启动 / 停止) in 8 locales;
 locale follows the browser on first visit, then local storage.
-View mode (grid/list) and theme also persist locally.
+View mode (grid/list) and theme also persist locally. No raw
+color values or bare controls outside `packages/ui` — enforced
+by `scripts/check-ui.mjs`.
 
 ## Design system (2026-12-12, dark-first)
 

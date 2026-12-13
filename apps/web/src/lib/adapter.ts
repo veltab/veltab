@@ -1,0 +1,149 @@
+/**
+ * Open-source BrowserAdapter over /api/* (see lib/api.ts). Maps the
+ * Go profile rows onto the shared normalized profile; capabilities
+ * declare what this edition supports (roles + backup, no nodes /
+ * migrate / platform-screen / idle-auto-snapshot / quota / server
+ * search / pagination).
+ */
+import type {
+  BrowserAdapter,
+  BrowserProfile,
+} from "@veltab/console/adapter";
+import { api, type Profile } from "./api";
+
+function proxyHost(masked?: string): string | null {
+  if (!masked) return null;
+  return masked
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+    .replace(/^\*\*\*@/, "");
+}
+
+const cdpReadyById = new Map<string, boolean>();
+
+function normalize(p: Profile): BrowserProfile {
+  cdpReadyById.set(p.id, p.cdpReady);
+  return {
+    id: p.id,
+    displayName: p.name,
+    state: p.running ? "running" : "stopped",
+    controller: p.controller,
+    seed: p.seed,
+    timezone: p.timezone,
+    language: p.lang,
+    proxyHost: proxyHost(p.proxy),
+    hasProxy: Boolean(p.proxy),
+    proxyUriMasked: p.proxy ?? null,
+    tags: p.tags ?? [],
+    startUrl: p.startUrl ?? null,
+    chromeVersion: p.browserVersion ?? null,
+    backend: "node",
+    createdAt: p.createdAt,
+    viewerCount: p.viewers,
+    lease: p.leaseExpiresAt
+      ? {
+          holderType: p.controller === "human" ? "human" : "unknown",
+          holder: p.leaseHolder ?? null,
+          expiresAt: new Date(p.leaseExpiresAt).toISOString(),
+        }
+      : null,
+    connection: {
+      cdpEndpoint: `${window.location.origin}/cdp/${p.id}`,
+      mcpEndpoint: `${window.location.origin}/mcp`,
+    },
+    cdpReady: p.cdpReady,
+  };
+}
+
+export const browserAdapter: BrowserAdapter = {
+  capabilities: { roles: true, backup: true },
+
+  async list() {
+    const res = await api.profiles();
+    const profiles = (res.profiles ?? []).map(normalize);
+    return { profiles, totalSize: profiles.length };
+  },
+  async get(id) {
+    const res = await api.profiles();
+    const found = (res.profiles ?? []).find((p) => p.id === id);
+    if (!found) throw new Error("browser not found");
+    return normalize(found);
+  },
+  create: (input) =>
+    api.createProfile({
+      name: input.displayName,
+      proxy: input.proxyUri ?? "",
+      timezone: input.timezone,
+      lang: input.language,
+      tags: input.tags,
+      startUrl: input.startUrl ?? "",
+      start: input.startImmediately,
+    }),
+  update: (id, input) => {
+    const body: Record<string, unknown> = {};
+    if (input.displayName !== undefined) body.name = input.displayName;
+    if (input.timezone !== undefined) body.timezone = input.timezone;
+    if (input.language !== undefined) body.lang = input.language;
+    // Three-state proxy: omitted = unchanged, null = clear (""),
+    // string = replace. Masked values never reach here.
+    if (input.proxyUri !== undefined) body.proxy = input.proxyUri ?? "";
+    if (input.tags !== undefined) body.tags = input.tags;
+    if (input.startUrl !== undefined) body.startUrl = input.startUrl ?? "";
+    return api.updateProfile(id, body);
+  },
+  start: (id) => api.action(id, "start"),
+  stop: (id) => api.action(id, "stop"),
+  remove: (id) => api.deleteProfile(id, true),
+  batch: (action, ids) => api.batch(action, ids),
+  clone: async (id, name) => {
+    if (name) return api.clone(id, name);
+    const profile = await browserAdapter.get(id);
+    return api.clone(id, `${profile.displayName}-copy`);
+  },
+  screenshotUrl: (id, tick) =>
+    cdpReadyById.get(id) ? `/api/profiles/${id}/screenshot?t=${tick}` : null,
+  remoteUrl: async (id, mode) => {
+    const res = await api.takeoverUrl(id, mode);
+    return { url: res.url };
+  },
+  lease: (id, action, force) => api.lease(id, action, force),
+  proxyCheck: (id) => api.proxyCheck(id),
+  calibrate: async (id) => {
+    const res = await api.calibrate(id);
+    return {
+      changed: res.changed,
+      geo: res.geo as
+        | { ip?: string; country?: string; city?: string; timezone?: string; lang?: string }
+        | undefined,
+    };
+  },
+  selfcheck: (id) => api.selfcheck(id),
+  listSnapshots: async (id) => {
+    const res = await api.snapshots(id);
+    return (res.snapshots ?? []).map((s) => ({
+      id: s.name,
+      label: s.name,
+      sizeBytes: s.size,
+      createdAt: s.createdAt,
+    }));
+  },
+  createSnapshot: (id, label) => api.createSnapshot(id, label),
+  restoreSnapshot: (id, snapshotId) => api.restoreSnapshot(id, snapshotId),
+  deleteSnapshot: (id, snapshotId) => api.deleteSnapshot(id, snapshotId),
+  listExtensions: async (id) => (await api.extensions(id)).extensions ?? [],
+  installExtension: (id, file) => api.installExtension(id, file),
+  removeExtension: (id, name) => api.removeExtension(id, name),
+  logs: async (id) => (await api.logs(id)).logs ?? "",
+  disk: (id) => api.disk(id),
+  cleanCache: (id) => api.cleanCache(id),
+  backup: {
+    export: (password) =>
+      password ? api.backupEncrypted(password) : api.backupPlain(),
+    import: async (file, password, overwrite) => {
+      const result = await api.restore(file, password, overwrite);
+      return {
+        restored: Array.isArray(result?.restored) ? result.restored.length : 0,
+        skipped: Array.isArray(result?.skipped) ? result.skipped.length : 0,
+      };
+    },
+  },
+};

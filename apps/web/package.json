@@ -10,9 +10,11 @@
   },
   "dependencies": {
     "@veltab/console": "file:../../packages/console",
-    "lucide-react": "^0.562.0",
+    "@veltab/ui": "file:../../packages/ui",
+    "lucide-react": "^1.91.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "sonner": "^2.0.8"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.18",

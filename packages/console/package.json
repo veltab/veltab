@@ -1,45 +1,72 @@
 {
-  "name": "@veltab/console",
-  "version": "0.1.0",
-  "type": "module",
-  "exports": {
-    "./i18n": "./src/i18n/index.ts",
-    "./locale-options": "./src/locale-options.ts",
-    "./logo.svg": "./assets/logo.svg",
-    "./shell.css": "./src/shell.css",
-    "./locale-select": "./src/locale-select.tsx",
-    "./confirm-dialog": "./src/confirm-dialog.tsx",
-    "./toast": "./src/toast.tsx",
-    "./components.css": "./src/components.css",
-    "./form-controls": "./src/form-controls.tsx"
-  },
-  "peerDependencies": {
-    "react": "^19.0.0",
-    "lucide-react": "^0.562.0"
-  },
+  "description": "Shared Veltab console UI: app shell, browser list/detail, command palette, design-system gallery, i18n (8 locales), composed from @veltab/ui shadcn components.",
   "devDependencies": {
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "lucide-react": "^0.562.0",
-    "react": "^19.2.0"
+    "@veltab/ui": "file:../ui",
+    "class-variance-authority": "^0.7.1",
+    "cmdk": "^1.1.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.91.0",
+    "next-themes": "^0.4.6",
+    "radix-ui": "^1.8.4",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "sonner": "^2.0.8",
+    "typescript": "^5.9.0"
   },
-  "description": "Shared Veltab console UI: i18n, locale selects, confirm dialog, toast, shell CSS.",
-  "license": "AGPL-3.0-only",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/veltab/veltab.git",
-    "directory": "packages/console"
+  "exports": {
+    "./adapter": "./src/adapter.ts",
+    "./app-shell": "./src/app-shell.tsx",
+    "./backup-dialog": "./src/backup-dialog.tsx",
+    "./browser-detail": "./src/browser-detail.tsx",
+    "./browser-list": "./src/browser-list.tsx",
+    "./command-palette": "./src/command-palette.tsx",
+    "./components.css": "./src/components.css",
+    "./confirm-dialog": "./src/confirm-dialog.tsx",
+    "./console.css": "./src/console.css",
+    "./create-browser-dialog": "./src/create-browser-dialog.tsx",
+    "./design-system": "./src/design-system.tsx",
+    "./form-controls": "./src/form-controls.tsx",
+    "./i18n": "./src/i18n/index.ts",
+    "./locale-options": "./src/locale-options.ts",
+    "./locale-select": "./src/locale-select.tsx",
+    "./logo.svg": "./assets/logo.svg",
+    "./page-header": "./src/page-header.tsx",
+    "./platform-banner": "./src/platform-banner.tsx",
+    "./shell.css": "./src/shell.css",
+    "./snapshots-dialog": "./src/snapshots-dialog.tsx",
+    "./toast": "./src/toast.tsx"
   },
-  "homepage": "https://veltab.app",
   "files": [
     "src",
     "assets",
     "README.md"
   ],
+  "homepage": "https://veltab.app",
+  "license": "AGPL-3.0-only",
+  "name": "@veltab/console",
+  "peerDependencies": {
+    "@veltab/ui": "*",
+    "lucide-react": "^1.91.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "sonner": "^2.0.8"
+  },
   "publishConfig": {
     "access": "public"
   },
+  "repository": {
+    "directory": "packages/console",
+    "type": "git",
+    "url": "git+https://github.com/veltab/veltab.git"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
   "sideEffects": [
     "**/*.css"
-  ]
+  ],
+  "type": "module",
+  "version": "0.1.0"
 }

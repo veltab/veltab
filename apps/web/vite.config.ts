@@ -6,7 +6,22 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { "@": path.resolve(__dirname, "./src") },
+    // Pin the shared packages to their workspace source: bun copies
+    // file: dependencies (including any nested node_modules), which
+    // would otherwise duplicate @veltab/ui module instances and
+    // break its React contexts (sidebar, tooltip).
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      {
+        find: /^@veltab\/console\/(.+)$/,
+        replacement: path.resolve(__dirname, "../../packages/console/src/$1"),
+      },
+      {
+        find: /^@veltab\/ui\/(.+)$/,
+        replacement: path.resolve(__dirname, "../../packages/ui/src/$1"),
+      },
+    ],
+    dedupe: ["react", "react-dom"],
   },
   build: {
     // Embedded into the Go binary via internal/webui go:embed.

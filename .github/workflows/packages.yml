@@ -1,5 +1,5 @@
 name: Packages
-# Publishes @veltab/console + @veltab/contract as versioned tarballs on
+# Publishes @veltab/console + @veltab/contract + @veltab/ui as versioned tarballs on
 # a GitHub Release (tag pkg-vX.Y.Z). Cloud consumes them as plain
 # package dependencies pinned to that release — see docs/adr/0006.
 on:
@@ -33,7 +33,7 @@ jobs:
           echo "Publishing shared packages $version"
       - name: Stamp package versions
         run: |
-          for pkg in packages/console packages/contract; do
+          for pkg in packages/console packages/contract packages/ui; do
             python3 - "$pkg/package.json" "${{ steps.version.outputs.version }}" <<'PY'
           import json, sys
           path, version = sys.argv[1], sys.argv[2]
@@ -50,7 +50,7 @@ jobs:
       - name: Pack tarballs
         run: |
           mkdir -p dist
-          for pkg in packages/console packages/contract; do
+          for pkg in packages/console packages/contract packages/ui; do
             (cd "$pkg" && npm pack --pack-destination "$GITHUB_WORKSPACE/dist")
           done
           cd dist && sha256sum *.tgz > SHA256SUMS && ls -l
@@ -61,4 +61,4 @@ jobs:
           version="${{ steps.version.outputs.version }}"
           gh release create "pkg-v$version" dist/*.tgz dist/SHA256SUMS \
             --title "Shared packages $version" \
-            --notes "@veltab/console@$version and @veltab/contract@$version. Cloud upgrade: bump the tarball URLs in veltab-cloud (see ADR-0006)."
+            --notes "@veltab/console@$version, @veltab/contract@$version and @veltab/ui@$version. Cloud upgrade: bump the tarball URLs in veltab-cloud (see ADR-0006)."

@@ -1,0 +1,236 @@
+/**
+ * Browser data adapter (@veltab/console): the single contract the
+ * shared browser list / detail / create components run against.
+ * Each edition implements it over its own API (open-source /api/*,
+ * Cloud /api/v1/*) and declares what it supports via capabilities;
+ * the UI gates on capabilities, never on edition checks.
+ */
+
+export type BrowserState =
+  | "running"
+  | "starting"
+  | "stopped"
+  | "failed"
+  | "unknown";
+
+export type BrowserController = "idle" | "automation" | "human" | "unknown";
+
+export interface BrowserLease {
+  holderType: "human" | "automation" | "unknown";
+  /** Display label for the holder, when the edition exposes one. */
+  holder?: string | null;
+  expiresAt?: string | null;
+}
+
+export interface BrowserConnection {
+  cdpEndpoint?: string | null;
+  mcpEndpoint?: string | null;
+}
+
+/** Normalized profile both editions map their API rows onto. */
+export interface BrowserProfile {
+  id: string;
+  displayName: string;
+  state: BrowserState;
+  controller: BrowserController;
+  seed?: number | string | null;
+  timezone: string;
+  language: string;
+  /** host:port only, never credentials. */
+  proxyHost?: string | null;
+  hasProxy?: boolean;
+  /** Masked proxy URI for the settings form; never send it back. */
+  proxyUriMasked?: string | null;
+  tags: string[];
+  startUrl?: string | null;
+  platform?: string | null;
+  /** e.g. "1920x1080". */
+  screen?: string | null;
+  chromeVersion?: string | null;
+  region?: string | null;
+  backend?: string | null;
+  nodeId?: string | null;
+  idleStopMinutes?: number | null;
+  autoSnapshotHours?: number | null;
+  createdAt?: string | null;
+  viewerCount?: number | null;
+  lease?: BrowserLease | null;
+  connection?: BrowserConnection | null;
+  /** Screenshot/CDP actually reachable (open-source list signal). */
+  cdpReady?: boolean;
+}
+
+export interface BrowserCapabilities {
+  /** Placement on self-hosted nodes (create dialog node picker). */
+  nodes?: boolean;
+  /** Move a browser between cloud and node backends. */
+  migrate?: boolean;
+  /** Platform (Windows/macOS/Linux) + screen size fields. */
+  platformScreen?: boolean;
+  /** Idle-stop + auto-snapshot fields. */
+  idleAutoSnapshot?: boolean;
+  /** Role-based gating (viewer read-only) applies. */
+  roles?: boolean;
+  /** Whole-account backup export/import. */
+  backup?: boolean;
+  /** Plan quota summary on the list page. */
+  quota?: boolean;
+  /** list() honors query/state server-side. */
+  serverSearch?: boolean;
+  /** list() honors pageToken and returns nextPageToken. */
+  pagination?: boolean;
+}
+
+export interface BrowserListParams {
+  query?: string;
+  state?: "running" | "stopped";
+  pageToken?: string;
+  pageSize?: number;
+}
+
+export interface BrowserListResult {
+  profiles: BrowserProfile[];
+  totalSize?: number;
+  nextPageToken?: string | null;
+}
+
+export interface CreateBrowserInput {
+  displayName: string;
+  timezone: string;
+  language: string;
+  proxyUri?: string;
+  tags: string[];
+  startUrl?: string;
+  startImmediately: boolean;
+  platform?: string;
+  screen?: string;
+  /** "containers" for cloud placement, "node" with nodeId. */
+  backend?: string;
+  nodeId?: string;
+}
+
+/**
+ * Partial update. proxyUri is three-state: undefined leaves the
+ * proxy unchanged, null clears it, a string replaces it. The masked
+ * value from BrowserProfile.proxyUriMasked must never be sent back.
+ */
+export interface UpdateBrowserInput {
+  displayName?: string;
+  timezone?: string;
+  language?: string;
+  proxyUri?: string | null;
+  tags?: string[];
+  startUrl?: string | null;
+  platform?: string;
+  screen?: string;
+  idleStopMinutes?: number | null;
+  autoSnapshotHours?: number | null;
+}
+
+export interface BatchResult {
+  results: { id: string; ok: boolean; error?: string }[];
+}
+
+export interface BrowserSnapshot {
+  id: string;
+  label?: string | null;
+  kind?: string | null;
+  sizeBytes?: number | null;
+  createdAt?: string | null;
+}
+
+export interface ProxyCheckResult {
+  ok: boolean;
+  latencyMs?: number;
+  error?: string;
+  geo?: {
+    ip?: string;
+    country?: string;
+    city?: string;
+    timezone?: string;
+    lang?: string;
+  };
+}
+
+export interface SelfcheckItem {
+  name: string;
+  status: string;
+  detail: string;
+}
+
+export interface BrowserNode {
+  id: string;
+  displayName: string;
+  healthy: boolean;
+  disabled?: boolean;
+  runningProfiles: number;
+  capacityProfiles: number;
+}
+
+export interface UsageSummary {
+  profileCount: number;
+  profileLimit?: number | null;
+  runningCount: number;
+  concurrentLimit?: number | null;
+  activeHours: number;
+  activeHoursLimit?: number | null;
+}
+
+export interface BackupResult {
+  restored: number;
+  skipped: number;
+}
+
+export interface BrowserAdapter {
+  capabilities: BrowserCapabilities;
+  list(params?: BrowserListParams): Promise<BrowserListResult>;
+  get(id: string): Promise<BrowserProfile>;
+  create(input: CreateBrowserInput): Promise<unknown>;
+  update(id: string, input: UpdateBrowserInput): Promise<unknown>;
+  start(id: string): Promise<unknown>;
+  stop(id: string): Promise<unknown>;
+  remove(id: string): Promise<unknown>;
+  /** ids omitted = every browser (stop-all). */
+  batch(
+    action: "start" | "stop" | "delete",
+    ids?: string[],
+  ): Promise<BatchResult>;
+  clone(id: string, name?: string): Promise<unknown>;
+  /** Screenshot URL for a running browser, or null when unavailable. */
+  screenshotUrl(id: string, tick: number): string | null;
+  remoteUrl(
+    id: string,
+    mode: "watch" | "control",
+  ): Promise<{ url: string }>;
+  lease(
+    id: string,
+    action: "acquire" | "release" | "heartbeat",
+    force?: boolean,
+  ): Promise<unknown>;
+  proxyCheck(id: string): Promise<ProxyCheckResult>;
+  calibrate(
+    id: string,
+  ): Promise<{ changed: boolean; geo?: ProxyCheckResult["geo"] }>;
+  selfcheck(id: string): Promise<{ checks: SelfcheckItem[] }>;
+  listSnapshots(id: string): Promise<BrowserSnapshot[]>;
+  createSnapshot(id: string, label: string): Promise<unknown>;
+  restoreSnapshot(id: string, snapshotId: string): Promise<unknown>;
+  deleteSnapshot(id: string, snapshotId: string): Promise<unknown>;
+  listExtensions(id: string): Promise<string[]>;
+  installExtension(id: string, file: File): Promise<unknown>;
+  removeExtension(id: string, name: string): Promise<unknown>;
+  logs(id: string): Promise<string>;
+  disk(id: string): Promise<{ totalMb: number; cacheMb: number }>;
+  cleanCache(id: string): Promise<unknown>;
+  listNodes?(): Promise<BrowserNode[]>;
+  migrate?(id: string, target: "node" | "containers"): Promise<unknown>;
+  usage?(): Promise<UsageSummary>;
+  backup?: {
+    export(password: string): Promise<Blob | void>;
+    import(
+      file: File,
+      password: string,
+      overwrite: boolean,
+    ): Promise<BackupResult>;
+  };
+}

@@ -1,8 +1,43 @@
 # @veltab/console
 
-Shared Veltab console UI used by the open-source edition and Veltab
-Cloud: i18n (8 locales), locale/timezone/language selects,
-`ConfirmDialog`, toast, shell CSS and design tokens.
+Shared Veltab console UI used by the open-source edition and
+Veltab Cloud, composed only from `@veltab/ui` shadcn components
+(peer dependency, together with `lucide-react`, `react`,
+`react-dom`, `sonner`):
+
+- `adapter` — `BrowserAdapter` contract + normalized
+  `BrowserProfile` + capabilities (nodes / migrate /
+  platformScreen / idleAutoSnapshot / roles / backup / quota /
+  serverSearch / pagination). Each edition implements it over its
+  own API; the UI gates on capabilities, never on edition checks.
+- `app-shell` — sidebar shell (brand, injected nav, user menu with
+  8-language switch / theme / sign out + injected items, mobile
+  top bar + bottom tabs, host-controlled page keep-alive).
+- `browser-list`, `browser-detail`, `create-browser-dialog`,
+  `snapshots-dialog`, `backup-dialog`, `command-palette` (⌘K /
+  Ctrl+K), `platform-banner`, `page-header`, `design-system`
+  (gallery of every `@veltab/ui` component).
+- `confirm-dialog` (shadcn alert-dialog), `toast` (shadcn
+  sonner), `form-controls` (TagInput, AdvancedSection),
+  `locale-select` (timezone/language combobox, locale switcher) —
+  export APIs unchanged from the hand-written versions.
+- `i18n` — 8 locales; new strings land in all 8 at once.
+
+Host setup:
+
+```css
+@import "@veltab/ui/globals.css";
+@import "@veltab/console/console.css";
+```
+
+`console.css` registers this package as a Tailwind source (it
+lives in a dependency, outside automatic source detection).
+Mount `<Toast>` from `@veltab/console/toast` exactly once.
+
+Legacy: `shell.css` / `components.css` remain exported only for
+Cloud pages that still import them; the shared components above
+do not use them. They will be removed once Cloud finishes
+migrating.
 
 Versioned and released together with `@veltab/contract` from
 [veltab/veltab](https://github.com/veltab/veltab) — see ADR-0006

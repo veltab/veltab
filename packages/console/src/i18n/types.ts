@@ -404,4 +404,30 @@ export interface Messages {
   readonly totalLabel: string;
   readonly humanHolder: (holder: string) => string;
   readonly confirmDeleteExtension: (name: string) => string;
+  // Shared console pilot (command palette, migrate, banner, gallery)
+  readonly commandPlaceholder: string;
+  readonly commandPages: string;
+  readonly commandBrowsers: string;
+  readonly commandActions: string;
+  readonly resetFilters: string;
+  readonly migrate: string;
+  readonly migrateToNode: string;
+  readonly migrateToCloud: string;
+  readonly migrateConfirmNode: string;
+  readonly migrateConfirmCloud: string;
+  readonly maintenanceMode: string;
+  readonly maintenanceTitle: string;
+  readonly maintenanceHint: string;
+  readonly dismissAnnouncement: string;
+  readonly designSystem: string;
+  readonly designSystemHint: string;
+  readonly dsVariants: string;
+  readonly dsSizes: string;
+  readonly dsStates: string;
+  readonly dsDisabled: string;
+  readonly remove: string;
+  readonly dismiss: string;
+  readonly discardChanges: string;
+  readonly unsavedChanges: string;
+  readonly menu: string;
 }

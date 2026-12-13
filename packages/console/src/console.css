@@ -1,0 +1,10 @@
+/*
+ * @veltab/console Tailwind source registration. Import once after
+ * @veltab/ui/globals.css so Tailwind scans the shared console
+ * components (they live in a dependency, outside automatic source
+ * detection):
+ *
+ *   @import "@veltab/ui/globals.css";
+ *   @import "@veltab/console/console.css";
+ */
+@source "./";
