@@ -1,7 +1,7 @@
 # Veltab
 
 [![CI](https://github.com/veltab/veltab/actions/workflows/ci.yml/badge.svg)](https://github.com/veltab/veltab/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/veltab/veltab)](https://github.com/veltab/veltab/releases)
+[![Release](https://img.shields.io/github/v/release/veltab/veltab?filter=v*)](https://github.com/veltab/veltab/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
 

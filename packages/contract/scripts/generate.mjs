@@ -238,13 +238,27 @@ ${goTools}
 }
 `;
 
-// Generated Go is gofmt-formatted when gofmt is available (CI sets up
-// Go in both repos); the committed file is the formatted form.
+// Generated Go is gofmt-formatted (CI sets up Go in both repos); the
+// committed file is the formatted form. gofmt is required: silently
+// falling back to unformatted output would make --check report a
+// false "stale" for contract.go, so fail loudly instead.
 function gofmt(source) {
   try {
     return execFileSync("gofmt", [], { input: source, encoding: "utf8" });
-  } catch {
-    return source;
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      console.error(
+        "error: gofmt not found on PATH. Install Go (which provides " +
+          "gofmt) or add its bin directory to PATH, e.g. " +
+          'export PATH="$HOME/.local/go/bin:$PATH", then re-run.',
+      );
+    } else {
+      const detail = error.stderr?.toString().trim();
+      console.error(
+        `error: gofmt failed${detail ? `: ${detail}` : `: ${error.message}`}`,
+      );
+    }
+    process.exit(1);
   }
 }
 
