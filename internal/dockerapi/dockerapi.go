@@ -3,6 +3,7 @@
 package dockerapi
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -116,6 +118,61 @@ func (c *Client) ImageID(ctx context.Context, image string) string {
 	}
 	_ = json.Unmarshal(data, &out)
 	return out.ID
+}
+
+// PullImage pulls an image from its registry. Unlike the other
+// calls it has no client timeout: a first browser-image pull can
+// take minutes on a slow link, bounded only by ctx.
+func (c *Client) PullImage(ctx context.Context, image, platform string) error {
+	fromImage, tag := splitImageTag(image)
+	query := url.Values{"fromImage": {fromImage}}
+	if tag != "" {
+		query.Set("tag", tag)
+	}
+	if platform != "" {
+		query.Set("platform", platform)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		"http://docker/v1.44/images/create?"+query.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Transport: c.http.Transport}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("pull %s: %w", image, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		return fmt.Errorf("pull %s: status %d: %s", image, resp.StatusCode, data)
+	}
+	// The pull progress stream reports failures as JSON error
+	// objects on an otherwise-200 response.
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 64*1024), 1<<20)
+	for scanner.Scan() {
+		var event struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(scanner.Bytes(), &event) == nil && event.Error != "" {
+			return fmt.Errorf("pull %s: %s", image, event.Error)
+		}
+	}
+	return scanner.Err()
+}
+
+// splitImageTag splits "repo/name:tag" into name and tag. A
+// digest reference ("name@sha256:...") stays whole with no tag,
+// as does an untagged name (Docker defaults to latest).
+func splitImageTag(image string) (name, tag string) {
+	if strings.Contains(image, "@") {
+		return image, ""
+	}
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		return image[:i], image[i+1:]
+	}
+	return image, ""
 }
 
 // CreateSpec describes a profile container.

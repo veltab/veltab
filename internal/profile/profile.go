@@ -226,6 +226,14 @@ func (s *Service) EnsureContainer(ctx context.Context, p *store.Profile) (*docke
 		}
 	}
 	if info == nil {
+		// Zero-config installs have no local browser image yet;
+		// pull it (published GHCR image by default) on first use.
+		if s.Docker.ImageID(ctx, s.Cfg.BrowserImage) == "" {
+			if err := s.Docker.PullImage(ctx, s.Cfg.BrowserImage,
+				s.Cfg.BrowserPlatform); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.createContainer(ctx, p); err != nil {
 			return nil, err
 		}

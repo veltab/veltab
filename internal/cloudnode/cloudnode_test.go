@@ -15,10 +15,14 @@ import (
 // mockControlPlane implements the cloud register/heartbeat
 // protocol shapes from veltab-cloud apps/api.
 type mockControlPlane struct {
-	registers  atomic.Int32
-	heartbeats atomic.Int32
-	lastBeat   atomic.Value // map[string]any
-	lastAuth   atomic.Value // string
+	registers    atomic.Int32
+	heartbeats   atomic.Int32
+	lastBeat     atomic.Value // map[string]any
+	lastAuth     atomic.Value // string
+	lastRegister atomic.Value // map[string]any
+	// Tunnel fields returned by registration, when set.
+	tunnelToken    string
+	tunnelHostname string
 }
 
 func (m *mockControlPlane) handler() http.Handler {
@@ -26,18 +30,24 @@ func (m *mockControlPlane) handler() http.Handler {
 	mux.HandleFunc("/v1/nodes:register", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		if body["registrationToken"] != "vtr_test" ||
-			body["displayName"] != "Mac mini" ||
-			body["tunnelHostname"] != "node-a.example.com" {
+		m.lastRegister.Store(body)
+		if body["registrationToken"] != "vtr_test" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
 		m.registers.Add(1)
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		resp := map[string]any{
 			"name":    "nodes/node_1",
 			"nodeKey": "vtn_testkey",
-		})
+		}
+		if m.tunnelToken != "" {
+			resp["tunnelToken"] = m.tunnelToken
+		}
+		if m.tunnelHostname != "" {
+			resp["tunnelHostname"] = m.tunnelHostname
+		}
+		_ = json.NewEncoder(w).Encode(resp)
 	})
 	mux.HandleFunc("/v1/nodes:heartbeat", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
@@ -136,13 +146,18 @@ func TestValidate(t *testing.T) {
 	if err := (Config{}).Validate(); err != nil {
 		t.Fatalf("disabled config should validate: %v", err)
 	}
+	// Zero-config: name and tunnel hostname are optional.
 	cfg := Config{APIURL: "https://veltab.app/api", RegistrationToken: "vtr_x"}
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("registration without name/hostname should fail")
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("zero-config registration should validate: %v", err)
 	}
 	cfg.NodeName, cfg.TunnelHostname = "n", "h.example.com"
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
+	}
+	cfg.APIURL = ""
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("cloud mode without API URL should fail")
 	}
 }
 

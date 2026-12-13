@@ -2,9 +2,14 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/veltab/veltab/internal/contract"
 )
@@ -31,6 +36,8 @@ type Config struct {
 	CloudNodeKey           string
 	CloudNodeName          string
 	CloudTunnelHostname    string
+	CloudTunnelToken       string
+	CloudflaredPath        string
 	CloudRegion            string
 	CloudCapacity          int
 	// APIKeyExplicit records whether API_KEY was set in the
@@ -50,7 +57,7 @@ func FromEnv() (Config, error) {
 		ListenAddr:             envOr("LISTEN_ADDR", ":8080"),
 		AdminPassword:          os.Getenv("ADMIN_PASSWORD"),
 		APIKey:                 os.Getenv("API_KEY"),
-		BrowserImage:           envOr("BROWSER_IMAGE", "veltab-browser:latest"),
+		BrowserImage:           envOr("BROWSER_IMAGE", "ghcr.io/veltab/veltab-browser:latest"),
 		BrowserPlatform:        envOr("BROWSER_PLATFORM", "linux/amd64"),
 		DockerNetwork:          envOr("DOCKER_NETWORK", "fp-net"),
 		DockerSocket:           envOr("DOCKER_SOCKET", "/var/run/docker.sock"),
@@ -66,6 +73,8 @@ func FromEnv() (Config, error) {
 		CloudNodeKey:           os.Getenv("CLOUD_NODE_KEY"),
 		CloudNodeName:          os.Getenv("CLOUD_NODE_NAME"),
 		CloudTunnelHostname:    os.Getenv("CLOUD_TUNNEL_HOSTNAME"),
+		CloudTunnelToken:       os.Getenv("CLOUD_TUNNEL_TOKEN"),
+		CloudflaredPath:        envOr("CLOUDFLARED_PATH", "cloudflared"),
 		CloudRegion:            os.Getenv("CLOUD_REGION"),
 		CloudCapacity:          envInt("CLOUD_CAPACITY_PROFILES", 8),
 		APIKeyExplicit:         os.Getenv("API_KEY") != "",
@@ -74,6 +83,18 @@ func FromEnv() (Config, error) {
 		ContainerMemoryMB:      envInt("CONTAINER_MEMORY_MB", 2048),
 		ContainerCPUs:          envFloat("CONTAINER_CPUS", 2),
 		ContainerPIDsLimit:     envInt("CONTAINER_PIDS_LIMIT", 512),
+	}
+	if cfg.AdminPassword == "" && cfg.cloudMode() {
+		// Zero-config cloud node: the operator only supplies
+		// CLOUD_REGISTRATION_TOKEN. Generate the local admin
+		// password once and persist it (0600) so sessions stay
+		// stable across restarts; set ADMIN_PASSWORD to choose
+		// one and enable local console login.
+		password, err := loadOrGenerateAdminPassword(cfg.DataDir)
+		if err != nil {
+			return cfg, err
+		}
+		cfg.AdminPassword = password
 	}
 	if len(cfg.AdminPassword) < 12 {
 		return cfg, errors.New("ADMIN_PASSWORD must be set and at least 12 characters")
@@ -116,4 +137,47 @@ func envBool(key string, fallback bool) bool {
 		}
 	}
 	return fallback
+}
+
+// cloudMode reports whether the agent runs as a Veltab Cloud
+// node: configured now, or registered before (persisted state,
+// registration token env since removed).
+func (c Config) cloudMode() bool {
+	if c.CloudRegistrationToken != "" || c.CloudNodeKey != "" {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(c.DataDir, "cloud-node.json"))
+	return err == nil
+}
+
+const adminPasswordFile = "admin-password"
+
+// loadOrGenerateAdminPassword returns the persisted generated
+// admin password, creating it (0600) on first use.
+func loadOrGenerateAdminPassword(dataDir string) (string, error) {
+	path := filepath.Join(dataDir, adminPasswordFile)
+	if raw, err := os.ReadFile(path); err == nil {
+		if password := strings.TrimSpace(string(raw)); len(password) >= 12 {
+			return password, nil
+		}
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("generate admin password: %w", err)
+	}
+	password := base64.RawURLEncoding.EncodeToString(raw)
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return "", fmt.Errorf("persist admin password: %w", err)
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(password+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("persist admin password: %w", err)
+	}
+	if err := os.Chmod(tmp, 0o600); err != nil {
+		return "", fmt.Errorf("persist admin password: %w", err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return "", fmt.Errorf("persist admin password: %w", err)
+	}
+	return password, nil
 }

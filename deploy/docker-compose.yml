@@ -9,22 +9,26 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
     environment:
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?set in .env}"
-      API_KEY: "${API_KEY:?set in .env}"
-      BROWSER_IMAGE: "veltab-browser:latest"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      API_KEY: "${API_KEY:-}"
+      BROWSER_IMAGE: "${BROWSER_IMAGE:-ghcr.io/veltab/veltab-browser:latest}"
       DOCKER_NETWORK: "fp-net"
       DATA_DIR: "/data"
       IDLE_STOP_MINUTES: "${IDLE_STOP_MINUTES:-30}"
       BACKUP_INTERVAL_HOURS: "${BACKUP_INTERVAL_HOURS:-24}"
       BACKUP_PASSWORD: "${BACKUP_PASSWORD:-}"
       NOTIFY_WEBHOOK: "${NOTIFY_WEBHOOK:-}"
-      # Cloud mode (optional): register as a Veltab Cloud node.
-      # CLOUD_API_URL: "https://veltab.app/api"
-      # CLOUD_REGISTRATION_TOKEN: "${CLOUD_REGISTRATION_TOKEN:-}"
-      # CLOUD_NODE_NAME: "${CLOUD_NODE_NAME:-}"
-      # CLOUD_TUNNEL_HOSTNAME: "${CLOUD_TUNNEL_HOSTNAME:-}"
-      # CLOUD_REGION: "${CLOUD_REGION:-}"
-      # CLOUD_CAPACITY_PROFILES: "${CLOUD_CAPACITY_PROFILES:-8}"
+      # Cloud mode (optional): set only CLOUD_REGISTRATION_TOKEN
+      # to join Veltab Cloud — Cloud assigns the tunnel hostname
+      # (*.nodes.veltab.app) and the agent runs the bundled
+      # cloudflared itself. Name/hostname below are optional
+      # (hostname = legacy manual-tunnel mode).
+      CLOUD_API_URL: "${CLOUD_API_URL:-https://veltab.app/api}"
+      CLOUD_REGISTRATION_TOKEN: "${CLOUD_REGISTRATION_TOKEN:-}"
+      CLOUD_NODE_NAME: "${CLOUD_NODE_NAME:-}"
+      CLOUD_TUNNEL_HOSTNAME: "${CLOUD_TUNNEL_HOSTNAME:-}"
+      CLOUD_REGION: "${CLOUD_REGION:-}"
+      CLOUD_CAPACITY_PROFILES: "${CLOUD_CAPACITY_PROFILES:-8}"
     ports:
       # Loopback only: front with Cloudflare Tunnel / Tailscale /
       # SSH tunnel. The agent holds Docker socket access.

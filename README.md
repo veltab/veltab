@@ -24,6 +24,30 @@ Front the agent with Cloudflare Tunnel, Tailscale Serve, or an SSH
 tunnel. **Never expose port 8080 directly**: the agent holds Docker
 socket access, which is host-root equivalent.
 
+## Veltab Cloud node (zero-config)
+
+Join a machine to [Veltab Cloud](https://veltab.app) with one
+command — the only setting is the registration token from the
+console:
+
+```bash
+docker run -d --name veltab --restart unless-stopped \
+  -e CLOUD_REGISTRATION_TOKEN=vtr_... \
+  -v veltab-data:/data \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/veltab/veltab:latest
+```
+
+No ports to publish and no tunnel to set up: Cloud assigns the
+node a `*.nodes.veltab.app` hostname, and the agent runs the
+bundled `cloudflared` itself (token persisted in the data volume,
+0600, never logged). The browser image is pulled automatically
+on first use. Recreating the container without the token reuses
+the registration from the volume. Optional overrides:
+`CLOUD_NODE_NAME`, `CLOUD_REGION`, `CLOUD_CAPACITY_PROFILES`;
+setting `CLOUD_TUNNEL_HOSTNAME` instead switches to a manually
+operated tunnel (legacy mode).
+
 ## Highlights
 
 - Management UI, REST API, MCP server (snapshot/click/type/wait/

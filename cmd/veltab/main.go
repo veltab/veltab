@@ -72,6 +72,8 @@ func run() error {
 		NodeKey:           cfg.CloudNodeKey,
 		NodeName:          cfg.CloudNodeName,
 		TunnelHostname:    cfg.CloudTunnelHostname,
+		TunnelToken:       cfg.CloudTunnelToken,
+		CloudflaredPath:   cfg.CloudflaredPath,
 		Region:            cfg.CloudRegion,
 		Capacity:          cfg.CloudCapacity,
 		ChromeVersion:     httpapi.BrowserVersion,

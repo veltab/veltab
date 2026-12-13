@@ -4,6 +4,13 @@
 // data directory, and heartbeats capacity every 30 seconds
 // (the control plane marks nodes offline after 90 seconds).
 //
+// Zero-config tunnel: when the registration response carries a
+// tunnel token and hostname (*.nodes.veltab.app), the agent
+// persists the token (0600) and supervises a bundled cloudflared
+// itself — the operator only supplies the registration token.
+// A manually configured tunnel hostname (legacy mode, operator
+// runs their own tunnel) keeps working unchanged.
+//
 // The node key doubles as the agent API_KEY: the control plane
 // forwards commands to the tunnel hostname with it, so cloud
 // mode owns the API key. Secrets are never logged.
@@ -33,12 +40,24 @@ type Config struct {
 	RegistrationToken string
 	// NodeKey is a previously exchanged vtn_ key, if provided
 	// directly instead of via the state file.
-	NodeKey        string
-	NodeName       string
+	NodeKey string
+	// NodeName is optional: registration defaults to the host
+	// name when unset.
+	NodeName string
+	// TunnelHostname is the legacy manual mode: the operator
+	// runs their own tunnel for this hostname. Optional; when
+	// unset, Cloud assigns a *.nodes.veltab.app hostname and
+	// returns a tunnel token the agent runs cloudflared with.
 	TunnelHostname string
-	Region         string
-	Capacity       int
-	ChromeVersion  string
+	// TunnelToken is an explicit Cloudflare Tunnel token,
+	// overriding the one from registration/state.
+	TunnelToken string
+	// CloudflaredPath is the cloudflared binary; empty means
+	// "cloudflared" on PATH (bundled in the agent image).
+	CloudflaredPath string
+	Region          string
+	Capacity        int
+	ChromeVersion   string
 }
 
 // Enabled reports whether cloud mode is configured at all.
@@ -54,21 +73,19 @@ func (c Config) Validate() error {
 	if c.APIURL == "" {
 		return errors.New("CLOUD_API_URL must be set in cloud mode")
 	}
-	if c.NodeKey == "" && c.RegistrationToken != "" {
-		if c.NodeName == "" {
-			return errors.New("CLOUD_NODE_NAME is required to register")
-		}
-		if c.TunnelHostname == "" {
-			return errors.New("CLOUD_TUNNEL_HOSTNAME is required to register")
-		}
-	}
+	// Node name and tunnel hostname are optional: the name
+	// defaults to the host name and Cloud assigns the tunnel.
 	return nil
 }
 
 // State is the persisted registration result (0600 in data dir).
+// TunnelToken is a secret: it is only ever written to the 0600
+// state/token files, never logged.
 type State struct {
-	NodeID  string `json:"nodeId"`
-	NodeKey string `json:"nodeKey"`
+	NodeID         string `json:"nodeId"`
+	NodeKey        string `json:"nodeKey"`
+	TunnelHostname string `json:"tunnelHostname,omitempty"`
+	TunnelToken    string `json:"tunnelToken,omitempty"`
 }
 
 const stateFile = "cloud-node.json"
@@ -84,6 +101,9 @@ type Client struct {
 	RunningProfiles func(ctx context.Context) int
 	// Interval between heartbeats; zero means 30s.
 	Interval time.Duration
+	// Tunnel restart backoff bounds; zero means 1s..30s.
+	tunnelMinBackoff time.Duration
+	tunnelMaxBackoff time.Duration
 }
 
 // New builds a client. version is the agent version string.
@@ -111,12 +131,9 @@ func (c *Client) Validate() error {
 			if c.cfg.RegistrationToken == "" {
 				return errors.New("CLOUD_REGISTRATION_TOKEN or CLOUD_NODE_KEY is required")
 			}
-			if c.cfg.NodeName == "" {
-				return errors.New("CLOUD_NODE_NAME is required to register")
-			}
-			if c.cfg.TunnelHostname == "" {
-				return errors.New("CLOUD_TUNNEL_HOSTNAME is required to register")
-			}
+			// Node name defaults to the host name; the tunnel
+			// hostname is assigned by Cloud unless the operator
+			// configured a manual tunnel.
 		}
 	}
 	return nil
@@ -178,11 +195,16 @@ func (c *Client) EnsureRegistered(ctx context.Context) (string, error) {
 	}
 	payload := map[string]any{
 		"registrationToken": c.cfg.RegistrationToken,
-		"displayName":       c.cfg.NodeName,
-		"tunnelHostname":    c.cfg.TunnelHostname,
+		"displayName":       c.nodeName(),
 		"region":            c.cfg.Region,
 		"capacityProfiles":  c.cfg.Capacity,
 		"agentVersion":      c.version,
+	}
+	if c.cfg.TunnelHostname != "" {
+		// Legacy manual tunnel: tell Cloud where to reach us.
+		// Omitted in zero-config mode so Cloud assigns a
+		// *.nodes.veltab.app hostname and tunnel token.
+		payload["tunnelHostname"] = c.cfg.TunnelHostname
 	}
 	if c.cfg.ChromeVersion != "" {
 		payload["chromeVersion"] = c.cfg.ChromeVersion
@@ -195,19 +217,91 @@ func (c *Client) EnsureRegistered(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("register node: %w", err)
 	}
-	var result struct {
-		Name    string `json:"name"`
-		NodeKey string `json:"nodeKey"`
-	}
+	var result registerResponse
 	if err := json.Unmarshal(resp, &result); err != nil || result.NodeKey == "" {
 		return "", errors.New("register node: response missing nodeKey")
 	}
-	nodeID := strings.TrimPrefix(result.Name, "nodes/")
-	if err := c.saveState(State{NodeID: nodeID, NodeKey: result.NodeKey}); err != nil {
+	tunnelToken, tunnelHostname := result.tunnel()
+	if tunnelHostname == "" {
+		tunnelHostname = c.cfg.TunnelHostname
+	}
+	state := State{
+		NodeID:         strings.TrimPrefix(result.Name, "nodes/"),
+		NodeKey:        result.NodeKey,
+		TunnelHostname: tunnelHostname,
+		TunnelToken:    tunnelToken,
+	}
+	if err := c.saveState(state); err != nil {
 		return "", fmt.Errorf("persist node key: %w", err)
 	}
-	log.Printf("cloudnode: registered as %s (%s)", c.cfg.NodeName, result.Name)
+	if tunnelToken != "" {
+		if err := c.writeTunnelToken(tunnelToken); err != nil {
+			return "", fmt.Errorf("persist tunnel token: %w", err)
+		}
+	}
+	if tunnelHostname != "" {
+		log.Printf("cloudnode: registered as %s (%s), tunnel hostname %s",
+			c.nodeName(), result.Name, tunnelHostname)
+	} else {
+		log.Printf("cloudnode: registered as %s (%s)", c.nodeName(), result.Name)
+	}
 	return result.NodeKey, nil
+}
+
+// nodeName is the display name sent at registration: the
+// configured name, else the host name, else a fixed fallback.
+func (c *Client) nodeName() string {
+	if c.cfg.NodeName != "" {
+		return c.cfg.NodeName
+	}
+	if host, err := os.Hostname(); err == nil && host != "" {
+		return host
+	}
+	return "veltab-node"
+}
+
+// registerResponse is the control-plane registration result.
+// Canonical tunnel fields are tunnelToken/tunnelHostname;
+// alias spellings and a nested tunnel object are accepted so a
+// control-plane rename cannot strand deployed agents.
+type registerResponse struct {
+	Name           string `json:"name"`
+	NodeKey        string `json:"nodeKey"`
+	TunnelToken    string `json:"tunnelToken"`
+	TunnelHostname string `json:"tunnelHostname"`
+
+	CloudflareTunnelToken string `json:"cloudflareTunnelToken"`
+	TunnelTokenSnake      string `json:"tunnel_token"`
+	TunnelHostnameSnake   string `json:"tunnel_hostname"`
+	Hostname              string `json:"hostname"`
+	Tunnel                *struct {
+		Token          string `json:"token"`
+		TunnelToken    string `json:"tunnelToken"`
+		Hostname       string `json:"hostname"`
+		TunnelHostname string `json:"tunnelHostname"`
+	} `json:"tunnel"`
+}
+
+func (r registerResponse) tunnel() (token, hostname string) {
+	token = firstNonEmpty(r.TunnelToken, r.CloudflareTunnelToken,
+		r.TunnelTokenSnake)
+	hostname = firstNonEmpty(r.TunnelHostname, r.TunnelHostnameSnake,
+		r.Hostname)
+	if r.Tunnel != nil {
+		token = firstNonEmpty(token, r.Tunnel.Token, r.Tunnel.TunnelToken)
+		hostname = firstNonEmpty(hostname, r.Tunnel.Hostname,
+			r.Tunnel.TunnelHostname)
+	}
+	return token, hostname
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // Heartbeat posts one capacity report.
@@ -277,6 +371,9 @@ func (c *Client) RunWithRegistration(ctx context.Context, onKey func(string)) {
 			if onKey != nil {
 				onKey(key)
 			}
+			// Bring the tunnel up alongside heartbeats; on
+			// restart this reuses the persisted tunnel token.
+			c.startTunnel(ctx)
 			c.Run(ctx, key)
 			return
 		}
