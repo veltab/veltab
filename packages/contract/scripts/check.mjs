@@ -137,8 +137,14 @@ if (cloudRoot) {
     fail("mcp: Cloud does not import MCP_TOOLS from @veltab/contract");
   }
   // Any hardcoded tool names in Cloud code must be contract tools.
+  // Tool-name positions only (case labels / name fields), so
+  // unrelated identifiers like Stripe meter names don't false-fire.
   const hardcoded = new Set(
-    [...corpora.cloud.matchAll(/"(veltab_[a-z_]+)"/g)].map((m) => m[1]),
+    [
+      ...corpora.cloud.matchAll(
+        /(?:case|name:)\s*"(veltab_[a-z_]+)"/g,
+      ),
+    ].map((m) => m[1]),
   );
   for (const name of hardcoded) {
     if (!contractTools.includes(name)) {

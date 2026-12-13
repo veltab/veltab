@@ -59,7 +59,7 @@
       },
       "cloud": {
         "status": "done",
-        "evidence": ":clone"
+        "evidence": "verb === \"clone\""
       }
     },
     {
@@ -335,7 +335,7 @@
       },
       "cloud": {
         "status": "done",
-        "evidence": "thumbnail"
+        "evidence": "browser-thumb"
       }
     },
     {
@@ -371,7 +371,7 @@
       },
       "cloud": {
         "status": "done",
-        "evidence": "callback/google"
+        "evidence": "SocialProviderConfig"
       }
     },
     {
