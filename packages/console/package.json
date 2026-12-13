@@ -10,7 +10,8 @@
     "./locale-select": "./src/locale-select.tsx",
     "./confirm-dialog": "./src/confirm-dialog.tsx",
     "./toast": "./src/toast.tsx",
-    "./components.css": "./src/components.css"
+    "./components.css": "./src/components.css",
+    "./form-controls": "./src/form-controls.tsx"
   },
   "peerDependencies": {
     "react": "^19.0.0",

@@ -92,6 +92,9 @@ export interface Messages {
   readonly tags: string;
   readonly create: string;
   readonly startImmediately: string;
+  readonly advancedSettings: string;
+  readonly optional: string;
+  readonly nameRequired: string;
   readonly cancel: string;
   readonly signIn: string;
   readonly forgotSub: string;

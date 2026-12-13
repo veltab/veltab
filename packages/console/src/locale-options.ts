@@ -135,12 +135,14 @@ export function getTimezoneOptions(autoLabel?: string): SelectOption[] {
     });
   }
   if (!autoLabel) return cachedTimezones;
+  const detected =
+    Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   return [
     {
       value: "auto",
       label: autoLabel,
-      meta: "auto",
-      searchText: `auto ${autoLabel}`.toLowerCase(),
+      meta: detected,
+      searchText: `auto ${autoLabel} ${detected}`.toLowerCase(),
     },
     ...cachedTimezones,
   ];
@@ -181,12 +183,16 @@ export function getLanguageOptions(
     languageCache.set(uiLocale, base);
   }
   if (!autoLabel) return base;
+  const detected =
+    typeof navigator !== "undefined" && navigator.language
+      ? navigator.language
+      : "en-US";
   return [
     {
       value: "auto",
       label: autoLabel,
-      meta: "auto",
-      searchText: `auto ${autoLabel}`.toLowerCase(),
+      meta: detected,
+      searchText: `auto ${autoLabel} ${detected}`.toLowerCase(),
     },
     ...base,
   ];

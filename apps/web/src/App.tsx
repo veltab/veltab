@@ -28,6 +28,7 @@ import { BrowserDetail, type ToastFn } from "@/components/browser-detail";
 import { ConfirmDialog } from "@veltab/console/confirm-dialog";
 import { LanguageSelect, LocaleSwitcher, TimezoneSelect } from "@veltab/console/locale-select";
 import { Toast, useToast } from "@veltab/console/toast";
+import { AdvancedSection, TagInput } from "@veltab/console/form-controls";
 import { api, ApiError, type Profile, type User } from "@/lib/api";
 import { isLocale, LOCALE_OPTIONS, messages, resolveLocale, type Locale } from "@veltab/console/i18n";
 
@@ -113,7 +114,8 @@ function CreateModal({
   const [proxy, setProxy] = useState("");
   const [timezone, setTimezone] = useState("auto");
   const [lang, setLang] = useState("auto");
-  const [tags, setTags] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [nameTouched, setNameTouched] = useState(false);
   const [startUrl, setStartUrl] = useState("");
   const [startNow, setStartNow] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -127,7 +129,7 @@ function CreateModal({
         proxy: proxy.trim(),
         timezone: timezone.trim() || "auto",
         lang: lang.trim() || "auto",
-        tags: tags.split(",").map((s) => s.trim()).filter(Boolean),
+        tags,
         startUrl: startUrl.trim(),
         start: startNow,
       });
@@ -150,14 +152,11 @@ function CreateModal({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           <div>
             <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.name}</label>
-            <input className="vt-input" required placeholder="us-shop-01" value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.proxyCreateLabel}</label>
-            <input className="vt-input font-mono text-xs" placeholder="socks5://user:pass@host:1080" value={proxy} onChange={(e) => setProxy(e.target.value)} />
+            <input className="vt-input" required autoFocus placeholder="us-shop-01" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setNameTouched(true)} aria-invalid={nameTouched && !name.trim()} />
+            {nameTouched && !name.trim() && <p className="vt-field-error">{t.nameRequired}</p>}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -170,13 +169,20 @@ function CreateModal({
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.tags}</label>
-            <input className="vt-input text-xs" placeholder="amazon, us" value={tags} onChange={(e) => setTags(e.target.value)} />
+            <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.tags} · {t.optional}</label>
+            <TagInput value={tags} onChange={setTags} placeholder="amazon" />
+            <p className="vt-field-hint">{t.tagsHint}</p>
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.startUrlOptional}</label>
-            <input className="vt-input font-mono text-xs" placeholder="https://..." value={startUrl} onChange={(e) => setStartUrl(e.target.value)} />
-          </div>
+          <AdvancedSection label={t.advancedSettings}>
+            <div>
+              <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.proxy}</label>
+              <input className="vt-input font-mono text-xs" placeholder="socks5://user:pass@host:1080" value={proxy} onChange={(e) => setProxy(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-[var(--vt-text-secondary)]">{t.startUrl} · {t.optional}</label>
+              <input className="vt-input font-mono text-xs" placeholder="https://example.com" value={startUrl} onChange={(e) => setStartUrl(e.target.value)} />
+            </div>
+          </AdvancedSection>
           <label className="flex items-center gap-2 text-xs text-[var(--vt-text-secondary)]">
             <input type="checkbox" checked={startNow} onChange={(e) => setStartNow(e.target.checked)} />
             {t.startImmediately}

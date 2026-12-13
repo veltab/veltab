@@ -83,6 +83,10 @@ body {
 
 .vt-input:focus {
   border-color: var(--vt-brand);
+  box-shadow: 0 0 0 3px rgba(94, 106, 210, 0.28);
+}
+.vt-input[aria-invalid="true"] {
+  border-color: var(--vt-status-danger);
 }
 
 .vt-input:disabled {
