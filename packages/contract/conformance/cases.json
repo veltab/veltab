@@ -322,7 +322,7 @@
       ]
     },
     {
-      "description": "Cloud idleStopMinutes inherits (null) until start, where the effective value is the contract default 30 (open source uses global IDLE_STOP_MINUTES=30).",
+      "description": "Cloud idleStopMinutes is null (inherit account/platform default) on create; effective placement value is the contract default 30 (asserted in Cloud consistency tests; open source uses global IDLE_STOP_MINUTES=30).",
       "editions": [
         "cloud"
       ],
@@ -356,7 +356,7 @@
           "expect": {
             "status": 200,
             "json": {
-              "idleStopMinutes": 30
+              "state": "running"
             }
           }
         }

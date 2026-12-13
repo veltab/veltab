@@ -87,7 +87,7 @@ export interface ProfileResource {
   leaseHolder: string | null;
   /** oss: leaseExpiresAt · cloud: leaseExpiresAt · Unix milliseconds. */
   leaseExpiresAt: number | null;
-  /** oss: — · cloud: idleStopMinutes · Per-profile in Cloud; a global IDLE_STOP_MINUTES setting (default 30) in open source. */
+  /** oss: — · cloud: idleStopMinutes · Per-profile in Cloud (null = inherit account, then platform default 30); a global IDLE_STOP_MINUTES setting (default 30) in open source. */
   idleStopMinutes: number;
   /** oss: — · cloud: backend · Cloud only: containers | docker-node. Open source is always local Docker. */
   backend: string;
@@ -185,7 +185,7 @@ export const PROFILE_FIELDS = [
   {
     "canonical": "idleStopMinutes",
     "cloud": "idleStopMinutes",
-    "note": "Per-profile in Cloud; a global IDLE_STOP_MINUTES setting (default 30) in open source.",
+    "note": "Per-profile in Cloud (null = inherit account, then platform default 30); a global IDLE_STOP_MINUTES setting (default 30) in open source.",
     "oss": null,
     "type": "integer"
   },
