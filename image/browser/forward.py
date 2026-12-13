@@ -31,6 +31,10 @@ def pump(src, dst):
                 s.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
+            try:
+                s.close()
+            except OSError:
+                pass
 
 
 def handle(client):

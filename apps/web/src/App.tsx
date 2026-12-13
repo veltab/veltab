@@ -337,6 +337,10 @@ function Console({
       const data = await api.profiles();
       setProfiles(data.profiles);
     } catch (err) {
+      if (err instanceof Error && err.message.toLowerCase().includes("unauthorized")) {
+        onLogout();
+        return;
+      }
       toast.show(err instanceof Error ? err.message : t.loadFailed, "error");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -362,7 +366,7 @@ function Console({
       (statusFilter === "automation" && profile.controller === "automation") ||
       (statusFilter === "idle" &&
         profile.running &&
-        profile.controller !== "automation");
+        profile.controller === "idle");
     return matchesQuery && matchesStatus;
   });
 

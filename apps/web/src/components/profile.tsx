@@ -255,7 +255,7 @@ export function ProfileCard({
       }}
     >
       <Box sx={{ position: "relative", cursor: "pointer" }} onClick={onSelect}>
-        {profile.running ? (
+        {profile.running && profile.cdpReady ? (
           <CardMedia
             component="img"
             image={`/api/profiles/${profile.id}/screenshot?t=${thumbKey}`}
@@ -393,7 +393,11 @@ export function ProfileRow({
         <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
           <Box
             component="img"
-            src={profile.running ? `/api/profiles/${profile.id}/screenshot` : undefined}
+            src={
+              profile.running && profile.cdpReady
+                ? `/api/profiles/${profile.id}/screenshot`
+                : undefined
+            }
             alt=""
             sx={{
               width: 112,

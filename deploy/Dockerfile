@@ -4,8 +4,9 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
+ARG VERSION=dev
 # apps/web source is not needed: built assets live in internal/webui/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /veltab ./cmd/veltab
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /veltab ./cmd/veltab
 
 FROM alpine:3.21
 LABEL org.opencontainers.image.source="https://github.com/veltab/veltab"

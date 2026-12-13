@@ -23,6 +23,7 @@ openbox >/dev/null 2>&1 &
 
 # Human takeover channel: VNC on localhost only, exposed via noVNC/websockify.
 x11vnc -storepasswd "$VNC_PASSWORD" /tmp/vncpass >/dev/null
+chmod 600 /tmp/vncpass
 x11vnc -display :99 -rfbauth /tmp/vncpass -listen 127.0.0.1 -forever -shared -bg -quiet
 # View-only VNC for watching automation without disturbing it (server-side
 # enforced: -viewonly drops all input).

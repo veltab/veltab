@@ -72,6 +72,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Toolbar,
+  Alert,
   Tooltip,
   Typography,
   createTheme,
@@ -102,9 +103,17 @@ export function ToastBar({ toast }: { toast: Toast }) {
       open={toast.toast !== null}
       autoHideDuration={4000}
       onClose={toast.close}
-      message={toast.toast?.message}
       anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-    />
+    >
+      <Alert
+        severity={toast.toast?.severity ?? "info"}
+        onClose={toast.close}
+        variant="filled"
+        sx={{ width: "100%" }}
+      >
+        {toast.toast?.message}
+      </Alert>
+    </Snackbar>
   );
 }
 
