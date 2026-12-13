@@ -15,9 +15,15 @@
  * Veiled Tab tokens mapped onto shadcn semantic variables.
  * Single source: apps must not redefine --vt-* or the shadcn
  * variables; light on :root/.light, dark on .dark, in that order.
- * Light values follow veltab-cloud packages/ui (same hue family);
- * dark values are the design-system spec (canvas #090b0f, surface
+ * Dark values are the design-system spec (canvas #090b0f, surface
  * #12151c, elevated #1a1f2b, indigo #5e6ad2, cyan #38bdf8).
+ * Light is a neutral recalibration of the same family: grey
+ * canvas (no violet cast), white cards with a visible border and
+ * a whisper of shadow, sidebar one neutral step deeper than the
+ * canvas instead of pure white. Text has three tiers (primary /
+ * secondary / muted); --muted-foreground is the muted tier and
+ * the sidebar foreground is the secondary tier, so nav rests
+ * quieter than content and the active item steps up to primary.
  */
 :root,
 .light {
@@ -30,24 +36,30 @@
   --vt-link: #3f4cb8;
   --vt-brand-gradient: linear-gradient(135deg, #5e6ad2, #38bdf8);
   --vt-status-running: #0f766e;
-  --vt-status-running-bg: rgba(15, 118, 110, 0.12);
+  --vt-status-running-bg: rgba(15, 118, 110, 0.1);
   --vt-status-warn: #b45309;
-  --vt-status-warn-bg: rgba(180, 83, 9, 0.12);
-  --vt-status-error: #b91c1c;
-  --vt-status-error-bg: rgba(185, 28, 28, 0.1);
-  --vt-status-idle: #475569;
-  --vt-status-idle-bg: rgba(71, 85, 105, 0.12);
+  --vt-status-warn-bg: rgba(180, 83, 9, 0.1);
+  --vt-status-error: #b3261e;
+  --vt-status-error-bg: rgba(179, 38, 30, 0.09);
+  --vt-status-idle: #525b68;
+  --vt-status-idle-bg: rgba(82, 91, 104, 0.1);
 
-  --vt-bg-canvas: #edf0f7;
+  --vt-bg-canvas: #f6f7f9;
   --vt-bg-surface: #ffffff;
   --vt-bg-elevated: #ffffff;
-  --vt-bg-veil: rgba(255, 255, 255, 0.85);
-  --vt-text-primary: #0b0d11;
-  --vt-text-secondary: #475569;
-  --vt-text-muted: #64748b;
-  --vt-border-subtle: rgba(15, 23, 42, 0.14);
-  --vt-border-default: rgba(15, 23, 42, 0.28);
+  --vt-bg-sidebar: #eef0f3;
+  --vt-bg-veil: rgba(246, 247, 249, 0.85);
+  --vt-text-primary: #171a21;
+  --vt-text-secondary: #454e5c;
+  --vt-text-muted: #6d7582;
+  --vt-border-subtle: rgba(23, 26, 33, 0.12);
+  --vt-border-default: rgba(23, 26, 33, 0.2);
   --vt-border-focus: rgba(79, 92, 196, 0.55);
+  --vt-card-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --vt-popover-shadow:
+    0 16px 40px -12px rgba(16, 24, 40, 0.18),
+    0 4px 12px -4px rgba(16, 24, 40, 0.1);
+  --vt-overlay: rgba(23, 26, 33, 0.45);
 
   --background: var(--vt-bg-canvas);
   --foreground: var(--vt-text-primary);
@@ -57,13 +69,14 @@
   --popover-foreground: var(--vt-text-primary);
   --primary: var(--vt-brand-indigo);
   --primary-foreground: #ffffff;
-  --secondary: #e6eaf4;
+  --secondary: #eceef1;
   --secondary-foreground: var(--vt-text-primary);
-  --muted: #e9edf6;
-  --muted-foreground: var(--vt-text-secondary);
-  --accent: #e0e7ff;
-  --accent-foreground: #1e2a5a;
-  --destructive: #dc2626;
+  --muted: #eef0f3;
+  --vt-skeleton: #dde1e8;
+  --muted-foreground: var(--vt-text-muted);
+  --accent: #e8eaee;
+  --accent-foreground: var(--vt-text-primary);
+  --destructive: #b3261e;
   --destructive-foreground: #ffffff;
   --border: var(--vt-border-subtle);
   --input: var(--vt-border-default);
@@ -73,12 +86,12 @@
   --chart-3: #0f766e;
   --chart-4: #b45309;
   --chart-5: #b91c1c;
-  --sidebar: var(--vt-bg-surface);
-  --sidebar-foreground: var(--vt-text-primary);
+  --sidebar: var(--vt-bg-sidebar);
+  --sidebar-foreground: var(--vt-text-secondary);
   --sidebar-primary: var(--vt-brand-indigo);
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-accent: #e1e4ea;
+  --sidebar-accent-foreground: var(--vt-text-primary);
   --sidebar-border: var(--vt-border-subtle);
   --sidebar-ring: var(--ring);
 }
@@ -102,13 +115,19 @@
   --vt-bg-canvas: #090b0f;
   --vt-bg-surface: #12151c;
   --vt-bg-elevated: #1a1f2b;
+  --vt-bg-sidebar: #0c0e13;
   --vt-bg-veil: rgba(21, 25, 34, 0.72);
   --vt-text-primary: #f8fafc;
-  --vt-text-secondary: #94a3b8;
-  --vt-text-muted: #475569;
-  --vt-border-subtle: rgba(255, 255, 255, 0.06);
-  --vt-border-default: rgba(255, 255, 255, 0.12);
+  --vt-text-secondary: #a7aeba;
+  --vt-text-muted: #6e7787;
+  --vt-border-subtle: rgba(255, 255, 255, 0.09);
+  --vt-border-default: rgba(255, 255, 255, 0.16);
   --vt-border-focus: rgba(94, 106, 210, 0.65);
+  --vt-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --vt-popover-shadow:
+    0 24px 64px -16px rgba(0, 0, 0, 0.55),
+    0 4px 16px -4px rgba(0, 0, 0, 0.35);
+  --vt-overlay: rgba(3, 5, 9, 0.62);
 
   --background: var(--vt-bg-canvas);
   --foreground: var(--vt-text-primary);
@@ -118,11 +137,12 @@
   --popover-foreground: var(--vt-text-primary);
   --primary: var(--vt-brand-indigo);
   --primary-foreground: #ffffff;
-  --secondary: #232a3a;
+  --secondary: #1e2431;
   --secondary-foreground: var(--vt-text-primary);
-  --muted: #171c27;
-  --muted-foreground: var(--vt-text-secondary);
-  --accent: #232a3a;
+  --muted: #161a23;
+  --vt-skeleton: #202634;
+  --muted-foreground: var(--vt-text-muted);
+  --accent: #1f2533;
   --accent-foreground: var(--vt-text-primary);
   --destructive: #f87171;
   --destructive-foreground: #090b0f;
@@ -134,12 +154,12 @@
   --chart-3: #2dd4bf;
   --chart-4: #fbbf24;
   --chart-5: #f87171;
-  --sidebar: var(--vt-bg-surface);
-  --sidebar-foreground: var(--vt-text-primary);
+  --sidebar: var(--vt-bg-sidebar);
+  --sidebar-foreground: var(--vt-text-secondary);
   --sidebar-primary: var(--vt-brand-indigo);
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-accent: #1c222f;
+  --sidebar-accent-foreground: var(--vt-text-primary);
   --sidebar-border: var(--vt-border-subtle);
   --sidebar-ring: var(--ring);
 }
@@ -207,6 +227,9 @@
   html {
     @apply font-sans;
   }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 22%, transparent);
+  }
   code,
   .font-mono,
   [data-mono] {
@@ -242,14 +265,12 @@
     background-color: var(--popover);
     color: var(--popover-foreground);
     border: 1px solid var(--vt-border-default);
-    box-shadow:
-      0 24px 64px -16px rgba(0, 0, 0, 0.55),
-      0 4px 16px -4px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--vt-popover-shadow);
   }
   [data-slot="dialog-overlay"],
   [data-slot="sheet-overlay"],
   [data-slot="alert-dialog-overlay"] {
-    background-color: rgba(3, 5, 9, 0.62);
+    background-color: var(--vt-overlay);
     backdrop-filter: blur(2px);
   }
   [data-slot="button"][data-variant="default"]:hover {
@@ -262,5 +283,101 @@
   [data-slot="tabs-trigger"],
   [data-slot="sidebar-menu-button"] {
     transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /*
+   * Theme switch: color-only transition on the large surfaces,
+   * so flipping .dark/.light cross-fades instead of flashing.
+   * Scoped (not *) to keep control transitions and first paint
+   * untouched; initial values never animate.
+   */
+  body,
+  [data-slot="card"],
+  [data-slot="sidebar-inner"],
+  [data-slot="sidebar-inset"] {
+    transition:
+      background-color 0.18s ease,
+      border-color 0.18s ease,
+      color 0.18s ease;
+  }
+
+  /* Route progress bar (AppShell `navigating`): slides while
+     loading, fades in after 150ms so fast switches never
+     flash it. */
+  .vt-nav-progress {
+    animation:
+      vt-nav-progress 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite,
+      vt-nav-progress-appear 0.18s ease-out 0.15s both;
+  }
+  @keyframes vt-nav-progress {
+    0% {
+      transform: translateX(-110%);
+    }
+    55% {
+      transform: translateX(160%);
+    }
+    100% {
+      transform: translateX(320%);
+    }
+  }
+  @keyframes vt-nav-progress-appear {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body,
+    [data-slot="card"],
+    [data-slot="sidebar-inner"],
+    [data-slot="sidebar-inset"] {
+      transition: none;
+    }
+    .vt-nav-progress {
+      animation: none;
+      width: 100%;
+      opacity: 0.7;
+    }
+  }
+}
+
+/*
+ * Card edge: upstream ring-1 ring-foreground/10 is nearly
+ * invisible on the light canvas, so cards floated borderless.
+ * Replace it with the border token plus a whisper of shadow.
+ * Unlayered on purpose: @layer components loses to the
+ * utilities layer regardless of specificity, so a layered rule
+ * cannot override the generated ring. Consequence: a shadow-*
+ * utility on a Card will not win; restyle via --vt-card-shadow.
+ */
+[data-slot="card"] {
+  box-shadow:
+    0 0 0 1px var(--border),
+    var(--vt-card-shadow);
+}
+
+/*
+ * Skeleton pulse, quieter than upstream animate-pulse (opacity
+ * 1↔0.6 over 2s instead of 1↔0.5). Unlayered for the same
+ * reason as the card edge: it must beat the generated utility.
+ */
+@keyframes vt-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+[data-slot="skeleton"] {
+  animation: vt-skeleton-pulse 2s ease-in-out infinite;
+  background-color: var(--vt-skeleton);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="skeleton"] {
+    animation: none;
   }
 }

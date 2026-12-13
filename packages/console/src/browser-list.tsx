@@ -1,12 +1,14 @@
 /**
  * Browser list page (@veltab/console): header summary, search,
  * five-state filter, grid/list toggle (remembered as veltab-view),
- * multi-select batch bar, cards with lazy live thumbnails, row
- * actions, delete confirmation, empty states, skeleton, error
+ * select-all + batch bar, equal-height cards with a 16/10
+ * thumbnail frame in every state (live screenshot while running,
+ * dimmed last frame or quiet placeholder otherwise), one primary
+ * action per state, delete only in the overflow menu, delayed
+ * isomorphic skeleton, stale-while-revalidate return cache, error
  * retry, and optional server search + pagination. All data flows
  * through the BrowserAdapter; edition differences are capabilities.
  */
-import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import { Card } from "@veltab/ui/components/ui/card";
 import { Checkbox } from "@veltab/ui/components/ui/checkbox";
@@ -14,6 +16,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@veltab/ui/components/ui/dropdown-menu";
 import {
@@ -38,6 +41,7 @@ import {
   TableHeader,
   TableRow,
 } from "@veltab/ui/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@veltab/ui/components/ui/tabs";
 import { cn } from "@veltab/ui/lib/utils";
 import {
   Camera,
@@ -56,13 +60,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   BrowserAdapter,
   BrowserProfile,
@@ -72,31 +70,45 @@ import {
   browserMeta,
   ErrorRetry,
   openRemoteWindow,
+  statusLabel,
   StatusPill,
+  TagPill,
 } from "./browser-shared";
 import { ConfirmDialog } from "./confirm-dialog";
 import { CreateBrowserDialog } from "./create-browser-dialog";
-import { messages, type Locale } from "./i18n/index";
+import { messages, type Locale, type Messages } from "./i18n/index";
 import { PageHeader } from "./page-header";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
 
 type Filter = "all" | "running" | "ai" | "human" | "stopped";
 
-/** Full-bleed card screenshot, fetched only when scrolled into view. */
-function LazyThumb({
+/**
+ * Card thumbnail, same 16/10 frame in every state so cards stay
+ * equal height and nothing jumps when a browser starts or stops.
+ * Running browsers show the live screenshot (lazy, refreshed every
+ * 15s while on screen, one retry on failure). Stopped / failed
+ * browsers try the last screenshot and show it dimmed; when there
+ * is none, a quiet placeholder (small icon + status) fills the
+ * frame instead of a lone glyph in a blank field.
+ */
+function BrowserThumb({
   adapter,
   profile,
-  badge,
+  t,
 }: {
   adapter: BrowserAdapter;
   profile: BrowserProfile;
-  badge: ReactNode;
+  t: Messages;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [tick, setTick] = useState(0);
   const [visible, setVisible] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failures, setFailures] = useState(0);
+  const [shownSrc, setShownSrc] = useState<string | null>(null);
+  const running = profile.state === "running";
+  const starting = profile.state === "starting";
+
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
@@ -107,31 +119,138 @@ function LazyThumb({
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+
+  // A state change (start/stop) earns a fresh attempt: the live
+  // frame after start, the historical frame after stop. The last
+  // shown frame stays up meanwhile (dimmed once stopped), so the
+  // thumbnail never blanks between states or 15s refreshes.
+  useEffect(() => {
+    setFailures(0);
+  }, [profile.id, profile.state]);
+  useEffect(() => {
+    setShownSrc(null);
+  }, [profile.id]);
+  // Each refresh cycle gets its own first try + one retry.
+  useEffect(() => {
+    setFailures(0);
+  }, [tick]);
+
   // Live screenshot while the card is on screen.
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || !running) return;
     const timer = setInterval(() => setTick((v) => v + 1), 15000);
     return () => clearInterval(timer);
-  }, [visible]);
-  const src = visible && !failed ? adapter.screenshotUrl(profile.id, tick) : null;
+  }, [visible, running]);
+
+  // failures doubles as the retry cache-buster: 0 = first try,
+  // 1 = the single retry, 2 = give up and keep the placeholder.
+  const src =
+    visible && failures < 2
+      ? adapter.screenshotUrl(profile.id, tick * 2 + failures)
+      : null;
+
   return (
-    <div ref={ref} className="relative aspect-video bg-muted">
-      {src ? (
+    <div
+      ref={ref}
+      className="relative aspect-[16/10] w-full shrink-0 overflow-hidden border-b border-border/60 bg-muted/50"
+    >
+      <div
+        aria-hidden
+        className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle, var(--border) 1px, transparent 1px)",
+          backgroundSize: "14px 14px",
+        }}
+      >
+        <span className="flex size-9 items-center justify-center rounded-full border border-border/80 bg-background/70">
+          {starting ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Monitor className="size-4" />
+          )}
+        </span>
+        <span
+          className={cn(
+            "text-xs leading-4 font-medium",
+            profile.state === "failed" && "text-destructive",
+          )}
+        >
+          {statusLabel(t, profile)}
+        </span>
+      </div>
+      {shownSrc && (
+        <img
+          src={shownSrc}
+          alt={profile.displayName}
+          className={cn(
+            "absolute inset-0 h-full w-full animate-in object-cover object-top fade-in duration-300",
+            !running && !starting && "opacity-55 grayscale",
+          )}
+        />
+      )}
+      {shownSrc && !running && !starting && (
+        <span aria-hidden className="absolute inset-0 bg-muted/25" />
+      )}
+      {/* Next frame preloads invisibly, then swaps in — the
+          visible frame never flashes back to the placeholder. */}
+      {src && src !== shownSrc && (
         <img
           src={src}
-          alt={profile.displayName}
+          alt=""
+          aria-hidden
           loading="lazy"
-          className="h-full w-full object-cover object-top"
-          onError={() => setFailed(true)}
+          className="absolute inset-0 h-full w-full opacity-0"
+          onLoad={() => setShownSrc(src)}
+          onError={() => setFailures((v) => v + 1)}
         />
-      ) : (
-        <div className="flex h-full items-center justify-center">
-          <Monitor className="size-8 text-muted-foreground/50" />
-        </div>
       )}
-      <span className="absolute top-2.5 left-2.5">{badge}</span>
     </div>
   );
+}
+
+/** Tag row capped to one line; the empty row keeps cards equal. */
+function TagRow({ tags }: { tags: string[] }) {
+  const shown = tags.slice(0, 3);
+  const extra = tags.length - shown.length;
+  return (
+    <div
+      className="flex h-5 items-center gap-1 overflow-hidden"
+      title={tags.length ? tags.join(", ") : undefined}
+    >
+      {shown.map((tag) => (
+        <TagPill key={tag} label={tag} />
+      ))}
+      {extra > 0 && <TagPill label={`+${extra}`} />}
+    </div>
+  );
+}
+
+
+/**
+ * Last loaded list, kept per adapter so returning from a detail
+ * page (which unmounts the list in some hosts) paints instantly
+ * with the same data / search / filter / scroll, then refreshes
+ * silently — no skeleton flash on the way back. Short TTL bounds
+ * staleness (and how long a signed-out session's rows can linger).
+ */
+interface ListCache {
+  profiles: BrowserProfile[];
+  totalSize: number | null;
+  nextToken: string | null;
+  query: string;
+  filter: Filter;
+  scrollY: number;
+  savedAt: number;
+}
+const listCache = new WeakMap<BrowserAdapter, ListCache>();
+const LIST_CACHE_TTL_MS = 120_000;
+
+function readListCache(adapter: BrowserAdapter): ListCache | null {
+  const cached = listCache.get(adapter);
+  if (!cached || Date.now() - cached.savedAt > LIST_CACHE_TTL_MS)
+    return null;
+  return cached;
 }
 
 export function BrowserList({
@@ -162,15 +281,20 @@ export function BrowserList({
 }) {
   const t = messages(locale);
   const caps = adapter.capabilities;
-  const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
+  const [restored] = useState(() => readListCache(adapter));
+  const [profiles, setProfiles] = useState<BrowserProfile[]>(
+    () => restored?.profiles ?? [],
+  );
   const [view, setView] = useState<"grid" | "list">(() =>
     typeof localStorage !== "undefined" &&
     localStorage.getItem("veltab-view") === "list"
       ? "list"
       : "grid",
   );
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState(() => restored?.query ?? "");
+  const [filter, setFilter] = useState<Filter>(
+    () => restored?.filter ?? "all",
+  );
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<BrowserProfile | null>(
     null,
@@ -183,11 +307,21 @@ export function BrowserList({
     null,
   );
   const [busy, setBusy] = useState<Record<string, string>>({});
-  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchBusy, setBatchBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [loaded, setLoaded] = useState(false);
-  const [totalSize, setTotalSize] = useState<number | null>(null);
-  const [nextToken, setNextToken] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(() => restored !== null);
+  const [totalSize, setTotalSize] = useState<number | null>(
+    () => restored?.totalSize ?? null,
+  );
+  const [nextToken, setNextToken] = useState<string | null>(
+    () => restored?.nextToken ?? null,
+  );
+  // Skeleton only after 200ms so fast loads never flash it; a
+  // refresh over existing data shows just a small spinner (after
+  // 300ms) in the summary line instead of blanking the grid.
+  const [showSkeleton, setShowSkeleton] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const loadedRef = useRef(restored !== null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [usage, setUsage] = useState<UsageSummary | null>(null);
@@ -195,6 +329,48 @@ export function BrowserList({
   useEffect(() => {
     localStorage.setItem("veltab-view", view);
   }, [view]);
+
+  useEffect(() => {
+    if (loaded) {
+      setShowSkeleton(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowSkeleton(true), 200);
+    return () => clearTimeout(timer);
+  }, [loaded]);
+
+  // Keep the return-trip cache current; scroll is tracked live so
+  // an unmount (opening a detail page) loses nothing.
+  useEffect(() => {
+    if (!loaded) return;
+    listCache.set(adapter, {
+      profiles,
+      totalSize,
+      nextToken,
+      query,
+      filter,
+      scrollY: listCache.get(adapter)?.scrollY ?? window.scrollY,
+      savedAt: Date.now(),
+    });
+  }, [adapter, loaded, profiles, totalSize, nextToken, query, filter]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const cached = listCache.get(adapter);
+      if (cached) cached.scrollY = window.scrollY;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [adapter]);
+
+  useEffect(() => {
+    if (restored && restored.scrollY > 0) {
+      const y = restored.scrollY;
+      requestAnimationFrame(() => window.scrollTo(0, y));
+    }
+    // Mount only: later scrolls belong to the user.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     onProfilesChange?.(profiles);
@@ -229,6 +405,11 @@ export function BrowserList({
   );
 
   const load = useCallback(async () => {
+    // Refresh over existing data: local spinner only, and only if
+    // the request is actually slow — polls stay invisible.
+    const spinner = loadedRef.current
+      ? setTimeout(() => setRefreshing(true), 300)
+      : null;
     try {
       const result = await fetchPage();
       setProfiles(result.profiles);
@@ -239,6 +420,9 @@ export function BrowserList({
       setError(e instanceof Error ? e.message : t.loadFailed);
       onLoadError?.(e);
     } finally {
+      if (spinner) clearTimeout(spinner);
+      setRefreshing(false);
+      loadedRef.current = true;
       setLoaded(true);
     }
   }, [fetchPage, t, onLoadError]);
@@ -335,7 +519,7 @@ export function BrowserList({
   };
 
   const runBatch = async (action: "start" | "stop", ids?: string[]) => {
-    setBatchBusy(true);
+    setBatchBusy(ids ? action : "stopAll");
     setError("");
     try {
       const { results } = await adapter.batch(action, ids);
@@ -352,12 +536,12 @@ export function BrowserList({
       if (toast) toast(message, "error");
       else setError(message);
     } finally {
-      setBatchBusy(false);
+      setBatchBusy(null);
     }
   };
 
   const batchDelete = async () => {
-    setBatchBusy(true);
+    setBatchBusy("delete");
     try {
       const { results } = await adapter.batch("delete", [...selected]);
       await load();
@@ -374,7 +558,7 @@ export function BrowserList({
       if (toast) toast(message, "error");
       else setError(message);
     } finally {
-      setBatchBusy(false);
+      setBatchBusy(null);
       setConfirmBatchDelete(false);
     }
   };
@@ -425,6 +609,26 @@ export function BrowserList({
   const openCreate = () => (onCreate ? onCreate() : setCreating(true));
   const allShownSelected =
     shown.length > 0 && shown.every((p) => selected.has(p.id));
+  const someShownSelected =
+    !allShownSelected && shown.some((p) => selected.has(p.id));
+  const toggleAllShown = (checked: boolean | "indeterminate") =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const p of shown) {
+        if (checked === true) next.add(p.id);
+        else next.delete(p.id);
+      }
+      return next;
+    });
+  const selectAllCheckbox = () => (
+    <Checkbox
+      aria-label={t.selectAll}
+      checked={
+        allShownSelected ? true : someShownSelected ? "indeterminate" : false
+      }
+      onCheckedChange={toggleAllShown}
+    />
+  );
 
   const moreMenu = (p: BrowserProfile) => (
     <span onClick={(e) => e.stopPropagation()}>
@@ -436,12 +640,15 @@ export function BrowserList({
             variant="ghost"
             aria-label={t.more}
             disabled={Boolean(busy[p.id])}
-            className="max-md:size-10"
+            className="-mr-1.5 shrink-0 text-muted-foreground max-md:size-10"
           >
             <MoreVertical />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => onOpen(p)}>
+            <Monitor /> {t.detail}
+          </DropdownMenuItem>
           {canOperate && (
             <DropdownMenuItem
               onClick={() =>
@@ -455,41 +662,40 @@ export function BrowserList({
             <Camera /> {t.snapshots}
           </DropdownMenuItem>
           {canOperate && (
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={p.state === "running"}
-              onClick={() => setConfirmDelete(p)}
-            >
-              <Trash2 /> {t.delete}
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={p.state === "running"}
+                onClick={() => setConfirmDelete(p)}
+              >
+                <Trash2 /> {t.delete}
+              </DropdownMenuItem>
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
     </span>
   );
 
-  const actions = (p: BrowserProfile) => {
+  /**
+   * One primary action per state (接管 / 启动, solid), secondary
+   * actions outline/ghost, 停止 quiet until hover, and 删除 only
+   * in the overflow menu — no candy-pink buttons on the card.
+   */
+  const actions = (p: BrowserProfile, align: "start" | "end" = "start") => {
     const busyAction = busy[p.id];
+    const starting = p.state === "starting";
     return (
       <div
-        className="flex flex-wrap items-center gap-2"
+        className={cn(
+          "flex min-h-7 flex-wrap items-center gap-2",
+          align === "end" && "justify-end",
+        )}
         onClick={(e) => e.stopPropagation()}
       >
         {p.state === "running" ? (
           <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={Boolean(busyAction)}
-              onClick={() =>
-                void act(p, "watch", () =>
-                  openRemoteWindow(adapter, p.id, "watch"),
-                )
-              }
-            >
-              <Eye /> {t.watch}
-            </Button>
             {canOperate && (
               <Button
                 type="button"
@@ -504,15 +710,38 @@ export function BrowserList({
                   )
                 }
               >
-                <Hand /> {t.takeover}
+                {busyAction === "takeover" ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Hand />
+                )}
+                {t.takeover}
               </Button>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={Boolean(busyAction)}
+              onClick={() =>
+                void act(p, "watch", () =>
+                  openRemoteWindow(adapter, p.id, "watch"),
+                )
+              }
+            >
+              {busyAction === "watch" ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Eye />
+              )}
+              {t.watch}
+            </Button>
             {canOperate && (
               <Button
                 type="button"
-                variant="destructive"
+                variant="ghost"
                 size="sm"
-                className="ml-auto max-md:ml-0"
+                className="ml-auto text-muted-foreground hover:bg-destructive/10 hover:text-destructive max-md:ml-0"
                 disabled={Boolean(busyAction)}
                 onClick={() =>
                   void act(p, "stop", () => adapter.stop(p.id))
@@ -532,46 +761,31 @@ export function BrowserList({
             {canOperate && (
               <Button
                 type="button"
-                variant="outline"
                 size="sm"
-                disabled={Boolean(busyAction) || p.state === "starting"}
+                disabled={Boolean(busyAction) || starting}
                 onClick={() =>
                   void act(p, "start", () => adapter.start(p.id))
                 }
               >
-                {busyAction === "start" ? (
+                {busyAction === "start" || starting ? (
                   <Loader2 className="animate-spin" />
                 ) : (
                   <Play />
                 )}
-                {busyAction === "start" ? t.startingLabel : t.start}
+                {busyAction === "start" || starting
+                  ? t.startingLabel
+                  : t.start}
               </Button>
             )}
             <Button
               type="button"
               variant="ghost"
               size="sm"
+              className="text-muted-foreground hover:text-foreground"
               onClick={() => onOpen(p)}
             >
               {t.detail}
             </Button>
-            {canOperate && (
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                className="ml-auto max-md:ml-0"
-                disabled={Boolean(busyAction) || p.state === "starting"}
-                onClick={() => setConfirmDelete(p)}
-              >
-                {busyAction === "delete" ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <Trash2 />
-                )}
-                {busyAction === "delete" ? t.deleting : t.delete}
-              </Button>
-            )}
           </>
         )}
       </div>
@@ -638,9 +852,22 @@ export function BrowserList({
         title={t.browsers}
         sub={
           <>
-            <p className="mt-1 text-[13px] text-muted-foreground" aria-live="polite">
-              {t.summary(totalSize ?? profiles.length, running, starting)} ·{" "}
-              {stopped} {t.stopped}
+            <p
+              className="mt-1 flex items-center gap-2 text-[13px] text-muted-foreground"
+              aria-live="polite"
+            >
+              <span>
+                {t.summary(totalSize ?? profiles.length, running, starting)} ·{" "}
+                {stopped} {t.stopped}
+              </span>
+              <Loader2
+                aria-hidden={!refreshing}
+                aria-label={refreshing ? t.loading : undefined}
+                className={cn(
+                  "size-3.5 shrink-0 animate-spin transition-opacity",
+                  refreshing ? "opacity-100" : "opacity-0",
+                )}
+              />
             </p>
             {usage && (
               <p className="mt-0.5 font-mono text-xs text-muted-foreground">
@@ -674,8 +901,15 @@ export function BrowserList({
         )}
       </PageHeader>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2.5">
-        <InputGroup className="w-full sm:w-96">
+      {/*
+        Toolbar: search, state filter, then select-all / stop-all /
+        view toggle on the right — one row, all controls h-8. The
+        segmented controls are Tabs (muted track, raised selected
+        chip) instead of solid-primary buttons. On mobile the
+        search takes the full row and the filter scrolls sideways.
+      */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <InputGroup className="w-full shrink-0 sm:w-60 lg:w-72">
           <InputGroupAddon>
             <Search />
           </InputGroupAddon>
@@ -687,135 +921,148 @@ export function BrowserList({
             aria-label={t.search}
           />
         </InputGroup>
-        <span className="hidden flex-1 md:block" />
-        <div
-          className="flex flex-wrap rounded-lg border border-border p-0.5"
-          role="group"
-          aria-label={t.browsers}
-        >
-          {(
-            [
-              ["all", t.all],
-              ["running", t.running],
-              ["ai", t.ai],
-              ["human", t.human],
-              ["stopped", t.stopped],
-            ] as const
-          ).map(([key, label]) => (
+        <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] sm:flex-none [&::-webkit-scrollbar]:hidden">
+          <Tabs
+            value={filter}
+            onValueChange={(value) => setFilter(value as Filter)}
+            className="gap-0"
+          >
+            <TabsList aria-label={t.browsers} className="h-8">
+              {(
+                [
+                  ["all", t.all],
+                  ["running", t.running],
+                  ["ai", t.ai],
+                  ["human", t.human],
+                  ["stopped", t.stopped],
+                ] as const
+              ).map(([key, label]) => (
+                <TabsTrigger
+                  key={key}
+                  value={key}
+                  className="px-2.5 text-[13px]"
+                >
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        </div>
+        <div className="ml-auto flex items-center gap-1">
+          {canOperate && shown.length > 0 && (
+            <label className="hidden cursor-pointer items-center gap-2 px-1.5 text-[13px] text-muted-foreground select-none hover:text-foreground sm:flex">
+              {selectAllCheckbox()}
+              <span className="hidden sm:inline">{t.selectAll}</span>
+            </label>
+          )}
+          {canOperate && running > 0 && (
             <Button
-              key={key}
               type="button"
               size="sm"
-              variant={filter === key ? "default" : "ghost"}
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
+              variant="ghost"
+              aria-label={t.stopAll}
+              title={t.stopAll}
+              className="hidden text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:inline-flex"
+              disabled={batchBusy !== null}
+              onClick={() => void runBatch("stop")}
             >
-              {label}
+              {batchBusy === "stopAll" ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Square />
+              )}
+              <span className="hidden sm:inline">
+                {batchBusy === "stopAll" ? t.stopping : t.stopAll}
+              </span>
             </Button>
-          ))}
-        </div>
-        <div
-          className="ml-auto hidden rounded-lg border border-border p-0.5 md:flex"
-          role="group"
-          aria-label={view === "grid" ? t.list : t.grid}
-        >
-          <Button
-            type="button"
-            size="icon-sm"
-            variant={view === "grid" ? "default" : "ghost"}
-            aria-pressed={view === "grid"}
-            aria-label={t.grid}
-            onClick={() => setView("grid")}
+          )}
+          <Tabs
+            value={view}
+            onValueChange={(value) => setView(value as "grid" | "list")}
+            className="hidden gap-0 md:block"
           >
-            <LayoutGrid />
-          </Button>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant={view === "list" ? "default" : "ghost"}
-            aria-pressed={view === "list"}
-            aria-label={t.list}
-            onClick={() => setView("list")}
-          >
-            <List />
-          </Button>
+            <TabsList aria-label={view === "grid" ? t.list : t.grid} className="h-8">
+              <TabsTrigger
+                value="grid"
+                aria-label={t.grid}
+                title={t.grid}
+                className="px-2"
+              >
+                <LayoutGrid className="size-4" />
+              </TabsTrigger>
+              <TabsTrigger
+                value="list"
+                aria-label={t.list}
+                title={t.list}
+                className="px-2"
+              >
+                <List className="size-4" />
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
       </div>
 
-      {canOperate && (selected.size > 0 || running > 0) && (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-            <Checkbox
-              aria-label={t.selectAll}
-              checked={allShownSelected}
-              onCheckedChange={(checked) =>
-                setSelected((prev) => {
-                  const next = new Set(prev);
-                  for (const p of shown) {
-                    if (checked === true) next.add(p.id);
-                    else next.delete(p.id);
-                  }
-                  return next;
-                })
-              }
-            />
-            {t.selectAll}
-          </label>
-          {selected.size > 0 && (
-            <>
-              <span className="text-xs text-muted-foreground">
-                {t.selectedCount(selected.size)}
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={batchBusy}
-                onClick={() => void runBatch("start", [...selected])}
-              >
-                <Play /> {t.startSelected}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={batchBusy}
-                onClick={() => void runBatch("stop", [...selected])}
-              >
-                <Square /> {t.stopSelected}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="destructive"
-                disabled={batchBusy}
-                onClick={() => setConfirmBatchDelete(true)}
-              >
-                <Trash2 /> {t.deleteSelected}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={batchBusy}
-                onClick={() => setSelected(new Set())}
-              >
-                {t.clearSelection}
-              </Button>
-            </>
-          )}
-          <span className="flex-1" />
-          {running > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              disabled={batchBusy}
-              onClick={() => void runBatch("stop")}
-            >
-              <Square /> {t.stopAll}
-            </Button>
-          )}
+      {canOperate && selected.size > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+          <span className="text-[13px] font-medium">
+            {t.selectedCount(selected.size)}
+          </span>
+          <span aria-hidden className="mx-1 h-4 w-px bg-border" />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={batchBusy !== null}
+            onClick={() => void runBatch("start", [...selected])}
+          >
+            {batchBusy === "start" ? (
+              <Loader2 className="animate-spin" />
+            ) : (
+              <Play />
+            )}
+            {batchBusy === "start" ? t.startingLabel : t.startSelected}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+            disabled={batchBusy !== null}
+            onClick={() => void runBatch("stop", [...selected])}
+          >
+            {batchBusy === "stop" ? (
+              <Loader2 className="animate-spin" />
+            ) : (
+              <Square />
+            )}
+            {batchBusy === "stop" ? t.stopping : t.stopSelected}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            disabled={batchBusy !== null}
+            onClick={() => setConfirmBatchDelete(true)}
+          >
+            {batchBusy === "delete" ? (
+              <Loader2 className="animate-spin" />
+            ) : (
+              <Trash2 />
+            )}
+            {batchBusy === "delete" ? t.deleting : t.deleteSelected}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="ml-auto text-muted-foreground hover:text-foreground"
+            disabled={batchBusy !== null}
+            onClick={() => setSelected(new Set())}
+          >
+            {t.clearSelection}
+          </Button>
         </div>
       )}
 
@@ -824,10 +1071,55 @@ export function BrowserList({
           <ErrorRetry message={error} retryLabel={t.retry} onRetry={load} />
         </div>
       )}
-      {!loaded && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
+      {!loaded && showSkeleton && view === "grid" && (
+        <div
+          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          aria-hidden
+        >
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-64 w-full rounded-xl" />
+            <div
+              key={i}
+              className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
+            >
+              <Skeleton className="aspect-[16/10] w-full rounded-none" />
+              <div className="flex flex-col gap-3 p-4">
+                <div className="flex min-h-7 items-center gap-2">
+                  <Skeleton className="size-4 shrink-0 rounded-[4px]" />
+                  <Skeleton className="h-4 w-2/5" />
+                  <Skeleton className="ml-auto h-5 w-14 shrink-0 rounded-full" />
+                  <Skeleton className="size-7 shrink-0 rounded-lg" />
+                </div>
+                <div className="space-y-1">
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-5 w-1/2" />
+                </div>
+                <Skeleton className="h-5 w-20 rounded-full" />
+                <div className="flex items-center gap-2 border-t border-border pt-3">
+                  <Skeleton className="h-7 w-20 rounded-lg" />
+                  <Skeleton className="h-7 w-16 rounded-lg" />
+                  <Skeleton className="ml-auto h-7 w-16 rounded-lg" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!loaded && showSkeleton && view === "list" && (
+        <div
+          className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
+          aria-hidden
+        >
+          {Array.from({ length: 6 }, (_, i) => (
+            <div
+              key={i}
+              className="flex items-center gap-4 border-b border-border/60 px-4 py-3.5 last:border-b-0"
+            >
+              <Skeleton className="size-4 shrink-0 rounded-[4px]" />
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-5 w-16 shrink-0 rounded-full" />
+              <Skeleton className="hidden h-4 w-48 md:block" />
+              <Skeleton className="ml-auto h-7 w-36 shrink-0 rounded-lg" />
+            </div>
           ))}
         </div>
       )}
@@ -852,69 +1144,61 @@ export function BrowserList({
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((p) => {
             const [line1, line2] = browserMeta(t, p);
-            const showThumb = p.state === "running";
+            const isSelected = selected.has(p.id);
             return (
               <Card
                 key={p.id}
                 className={cn(
-                  "cursor-pointer gap-0 overflow-hidden p-0 transition-colors hover:border-primary/50",
-                  p.state === "running" &&
-                    "border-l-2 border-l-[var(--vt-status-running)]",
+                  "h-full cursor-pointer gap-0 overflow-hidden p-0 transition-shadow hover:ring-foreground/25",
+                  isSelected && "ring-2 ring-primary/60 hover:ring-primary/60",
                 )}
                 onClick={() => onOpen(p)}
               >
-                {showThumb && (
-                  <LazyThumb
-                    adapter={adapter}
-                    profile={p}
-                    badge={<StatusPill t={t} profile={p} />}
-                  />
-                )}
-                <div className="flex flex-1 flex-col p-4">
-                  <div className="mb-3 flex items-center gap-2">
+                <BrowserThumb adapter={adapter} profile={p} t={t} />
+                <div className="flex flex-1 flex-col gap-3 p-4">
+                  <div className="flex min-h-7 items-center gap-2">
                     {canOperate && (
-                      <span onClick={(e) => e.stopPropagation()}>
+                      <span
+                        className="flex shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <Checkbox
                           aria-label={p.displayName}
-                          checked={selected.has(p.id)}
+                          checked={isSelected}
                           onCheckedChange={() => toggleSelected(p.id)}
                         />
                       </span>
                     )}
-                    <h2 className="min-w-0 flex-1 truncate font-mono text-[15px] font-semibold">
+                    <h2
+                      className="min-w-0 flex-1 truncate text-sm leading-5 font-semibold tracking-tight"
+                      title={p.displayName}
+                    >
                       {p.displayName}
                     </h2>
-                    {p.seed != null && p.seed !== "" && (
-                      <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                        #{p.seed}
-                      </span>
-                    )}
-                    {!showThumb && <StatusPill t={t} profile={p} />}
+                    <StatusPill t={t} profile={p} />
                     {moreMenu(p)}
                   </div>
-                  <div className="mb-4 space-y-1.5">
-                    <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-                      <Network className="size-3.5 shrink-0" />
-                      <span className="truncate font-mono">{line1}</span>
+                  <div className="space-y-1">
+                    <p className="flex h-5 items-center gap-2 text-muted-foreground">
+                      <Network className="size-3.5 shrink-0 text-muted-foreground/70" />
+                      <span
+                        className="min-w-0 truncate font-mono text-xs leading-5"
+                        title={line1}
+                      >
+                        {line1}
+                      </span>
                     </p>
-                    <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-                      <Monitor className="size-3.5 shrink-0" />
-                      <span className="truncate font-mono">{line2}</span>
+                    <p className="flex h-5 items-center gap-2 text-muted-foreground">
+                      <Monitor className="size-3.5 shrink-0 text-muted-foreground/70" />
+                      <span
+                        className="min-w-0 truncate font-mono text-xs leading-5"
+                        title={line2}
+                      >
+                        {line2}
+                      </span>
                     </p>
-                    {p.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {p.tags.map((tag) => (
-                          <Badge
-                            key={tag}
-                            variant="secondary"
-                            className="px-1.5 py-0 text-[11px]"
-                          >
-                            {tag}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
                   </div>
+                  <TagRow tags={p.tags} />
                   <div className="mt-auto border-t border-border pt-3">
                     {actions(p)}
                   </div>
@@ -931,22 +1215,7 @@ export function BrowserList({
             <TableHeader>
               <TableRow>
                 {canOperate && (
-                  <TableHead className="w-10">
-                    <Checkbox
-                      aria-label={t.selectAll}
-                      checked={allShownSelected}
-                      onCheckedChange={(checked) =>
-                        setSelected((prev) => {
-                          const next = new Set(prev);
-                          for (const p of shown) {
-                            if (checked === true) next.add(p.id);
-                            else next.delete(p.id);
-                          }
-                          return next;
-                        })
-                      }
-                    />
-                  </TableHead>
+                  <TableHead className="w-10">{selectAllCheckbox()}</TableHead>
                 )}
                 <TableHead>{t.name}</TableHead>
                 <TableHead>{t.statusInfo}</TableHead>
@@ -964,7 +1233,10 @@ export function BrowserList({
                 return (
                   <TableRow
                     key={p.id}
-                    className="cursor-pointer"
+                    className={cn(
+                      "cursor-pointer",
+                      selected.has(p.id) && "bg-primary/5",
+                    )}
                     onClick={() => onOpen(p)}
                   >
                     {canOperate && (
@@ -976,42 +1248,35 @@ export function BrowserList({
                         />
                       </TableCell>
                     )}
-                    <TableCell>
-                      <span className="flex items-center gap-2">
-                        <span className="font-mono font-semibold">
-                          {p.displayName}
-                        </span>
-                        {p.seed != null && p.seed !== "" && (
-                          <span className="font-mono text-xs text-muted-foreground">
-                            #{p.seed}
-                          </span>
-                        )}
+                    <TableCell className="max-w-56">
+                      <span
+                        className="block truncate text-sm leading-5 font-semibold tracking-tight"
+                        title={p.displayName}
+                      >
+                        {p.displayName}
                       </span>
                       {p.tags.length > 0 && (
-                        <span className="mt-1 flex flex-wrap gap-1">
-                          {p.tags.map((tag) => (
-                            <Badge
-                              key={tag}
-                              variant="secondary"
-                              className="px-1.5 py-0 text-[11px]"
-                            >
-                              {tag}
-                            </Badge>
-                          ))}
+                        <span className="mt-1 block">
+                          <TagRow tags={p.tags} />
                         </span>
                       )}
                     </TableCell>
                     <TableCell>
                       <StatusPill t={t} profile={p} />
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      {p.timezone} · {p.language}
-                      <span className="block">{line2}</span>
+                    <TableCell className="font-mono text-xs leading-5 text-muted-foreground">
+                      <span className="block truncate">
+                        {p.timezone} · {p.language}
+                      </span>
+                      <span className="block truncate">{line2}</span>
                     </TableCell>
-                    <TableCell className="max-w-52 truncate font-mono text-xs text-muted-foreground">
+                    <TableCell
+                      className="max-w-52 truncate font-mono text-xs leading-5 text-muted-foreground"
+                      title={line1}
+                    >
                       {line1}
                     </TableCell>
-                    <TableCell className="text-right">{actions(p)}</TableCell>
+                    <TableCell>{actions(p, "end")}</TableCell>
                     <TableCell>{moreMenu(p)}</TableCell>
                   </TableRow>
                 );
@@ -1062,7 +1327,7 @@ export function BrowserList({
         description={t.deleteProfileBody}
         confirmLabel={batchBusy ? t.deleting : t.delete}
         cancelLabel={t.cancel}
-        busy={batchBusy}
+        busy={batchBusy !== null}
         onClose={() => setConfirmBatchDelete(false)}
         onConfirm={() => void batchDelete()}
       />

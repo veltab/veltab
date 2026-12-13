@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@veltab/ui/components/ui/select";
 import { Separator } from "@veltab/ui/components/ui/separator";
+import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import {
   ArrowLeft,
   Camera,
@@ -56,7 +57,6 @@ import {
   CopyButton,
   ErrorRetry,
   formatDate,
-  ListSkeleton,
   openRemoteWindow,
   platformLabel,
   SCREEN_OPTIONS,
@@ -105,6 +105,142 @@ function formFrom(profile: BrowserProfile): SettingsForm {
   };
 }
 
+/** Skeleton blocks reserve their final size from the first paint
+ * but only fade in after `delayMs`, so fast loads never flash. */
+function useDelayedVisible(active: boolean, delayMs = 200): boolean {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setVisible(false);
+      return;
+    }
+    const timer = setTimeout(() => setVisible(true), delayMs);
+    return () => clearTimeout(timer);
+  }, [active, delayMs]);
+  return visible;
+}
+
+/** Reject after `ms` so a hung request surfaces the retry state
+ * instead of an endless skeleton. The underlying request may still
+ * land later; the next poll clears the error. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("timeout")), ms),
+    ),
+  ]);
+}
+
+/** Loading placeholder isomorphic to the real detail layout: same
+ * header row, remote-view card chrome, grid and rail card sizes, so
+ * content replacing it does not shift anything. */
+function DetailSkeleton({ visible }: { visible: boolean }) {
+  return (
+    <div
+      aria-hidden
+      className={`transition-opacity duration-200 motion-reduce:transition-none ${
+        visible ? "opacity-100" : "opacity-0"
+      }`}
+    >
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <Skeleton className="size-9 shrink-0 rounded-md" />
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex items-center gap-2.5">
+            <Skeleton className="h-6 w-44" />
+            <Skeleton className="h-6 w-16 rounded-full" />
+          </div>
+          <Skeleton className="h-3.5 w-64 max-w-full" />
+        </div>
+        <span className="flex-1" />
+        <Skeleton className="hidden h-9 w-24 sm:block" />
+        <Skeleton className="hidden h-9 w-24 sm:block" />
+      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-4">
+          <Card className="gap-0 overflow-hidden p-0">
+            <div className="flex items-end gap-3 border-b border-border px-3 pt-2.5">
+              <span className="flex gap-1.5 pb-2.5">
+                <Skeleton className="size-2.5 rounded-full" />
+                <Skeleton className="size-2.5 rounded-full" />
+                <Skeleton className="size-2.5 rounded-full" />
+              </span>
+              <Skeleton className="h-8 w-40 rounded-b-none" />
+            </div>
+            <div className="border-b border-border px-3 py-2">
+              <Skeleton className="h-8 w-full" />
+            </div>
+            <div className="flex min-h-72 flex-col items-center justify-center gap-2.5 px-6 py-10">
+              <Skeleton className="size-8 rounded-lg" />
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-4 w-72 max-w-full" />
+              <Skeleton className="mt-2 h-9 w-28" />
+            </div>
+          </Card>
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-5 w-36" />
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="h-4 w-64 max-w-full" />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-5 w-32" />
+            </CardHeader>
+            <CardContent className="space-y-3.5">
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                {Array.from({ length: 4 }, (_, i) => (
+                  <div key={i} className="space-y-1.5">
+                    <Skeleton className="h-4 w-20" />
+                    <Skeleton className="h-9 w-full" />
+                  </div>
+                ))}
+              </div>
+              <Skeleton className="h-9 w-24" />
+            </CardContent>
+          </Card>
+        </div>
+        <div className="min-w-0 space-y-4">
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-5 w-28" />
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              <Skeleton className="h-4 w-48 max-w-full" />
+              <Skeleton className="h-9 w-full" />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-5 w-24" />
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-5 w-24" />
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className="flex items-center justify-between gap-4">
+                  <Skeleton className="h-3.5 w-16" />
+                  <Skeleton className="h-3.5 w-28" />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ExtensionsCard({
   adapter,
   locale,
@@ -136,6 +272,7 @@ function ExtensionsCard({
   useEffect(() => {
     void load();
   }, [load]);
+  const skeletonVisible = useDelayedVisible(extensions === null && !error);
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -188,6 +325,14 @@ function ExtensionsCard({
         {error && <p className="text-[13px] text-destructive">{error}</p>}
         {notice && (
           <p className="text-[13px] text-muted-foreground">{notice}</p>
+        )}
+        {extensions === null && !error && (
+          <Skeleton
+            aria-hidden
+            className={`h-9 w-full rounded-lg transition-opacity duration-200 motion-reduce:transition-none ${
+              skeletonVisible ? "opacity-100" : "opacity-0"
+            }`}
+          />
         )}
         {extensions !== null && extensions.length === 0 && (
           <p className="text-[13px] text-muted-foreground">{t.noExtensions}</p>
@@ -256,6 +401,7 @@ function LogsDiskCard({
     null,
   );
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const load = useCallback(async () => {
     try {
       const [logResult, diskResult] = await Promise.all([
@@ -267,11 +413,14 @@ function LogsDiskCard({
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : t.loadFailed);
+    } finally {
+      setLoaded(true);
     }
   }, [adapter, id, t]);
   useEffect(() => {
     void load();
   }, [load]);
+  const skeletonVisible = useDelayedVisible(!loaded && !error);
   return (
     <Card>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
@@ -322,9 +471,18 @@ function LogsDiskCard({
         {notice && (
           <p className="mb-2 text-[13px] text-muted-foreground">{notice}</p>
         )}
-        <pre className="max-h-64 overflow-auto rounded-lg border border-border bg-muted/30 p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all">
-          {logs || t.noLogs}
-        </pre>
+        {!loaded && !error ? (
+          <Skeleton
+            aria-hidden
+            className={`h-24 w-full rounded-lg transition-opacity duration-200 motion-reduce:transition-none ${
+              skeletonVisible ? "opacity-100" : "opacity-0"
+            }`}
+          />
+        ) : (
+          <pre className="max-h-64 overflow-auto rounded-lg border border-border bg-muted/30 p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all">
+            {logs || t.noLogs}
+          </pre>
+        )}
       </CardContent>
     </Card>
   );
@@ -334,6 +492,7 @@ export function BrowserDetail({
   adapter,
   locale,
   profileId,
+  initialProfile,
   canOperate = true,
   toast,
   onBack,
@@ -342,6 +501,10 @@ export function BrowserDetail({
   adapter: BrowserAdapter;
   locale: Locale;
   profileId: string;
+  /** Row the list already has: rendered immediately (actions locked)
+   * while the full detail loads silently behind it, so opening a
+   * browser never flashes a skeleton. */
+  initialProfile?: BrowserProfile | null;
   canOperate?: boolean;
   toast?: ToastFn;
   onBack: () => void;
@@ -349,7 +512,12 @@ export function BrowserDetail({
 }) {
   const t = messages(locale);
   const caps = adapter.capabilities;
-  const [detail, setDetail] = useState<BrowserProfile | null>(null);
+  const initial =
+    initialProfile?.id === profileId ? initialProfile : null;
+  const [detail, setDetail] = useState<BrowserProfile | null>(initial);
+  // False until the first full detail lands; known list data is shown
+  // meanwhile with actions locked, then silently completed in place.
+  const [hydrated, setHydrated] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -368,32 +536,64 @@ export function BrowserDetail({
   const [now, setNow] = useState(() => Date.now());
   // Settings form; initialized once per browser so polling the
   // detail never clobbers edits in progress.
-  const [form, setForm] = useState<SettingsForm | null>(null);
+  const [form, setForm] = useState<SettingsForm | null>(() =>
+    initial ? formFrom(initial) : null,
+  );
+  const [liveLoadedUrl, setLiveLoadedUrl] = useState<string | null>(null);
+  const initialRef = useRef(initialProfile);
+  initialRef.current = initialProfile;
+  const tRef = useRef(t);
+  tRef.current = t;
+  const hydratedRef = useRef(false);
+  const loadSeqRef = useRef(0);
 
   const load = useCallback(
     async (resetForm = false) => {
+      const seq = ++loadSeqRef.current;
       try {
-        const next = await adapter.get(profileId);
+        const next = await withTimeout(adapter.get(profileId), 15000);
+        if (seq !== loadSeqRef.current) return;
         setDetail(next);
         setError("");
+        // Before hydration the form only mirrors list data (inputs are
+        // locked), so completing it from the full detail is safe;
+        // afterwards polling never clobbers edits in progress.
         setForm((current) =>
-          resetForm || !current ? formFrom(next) : current,
+          resetForm || !current || !hydratedRef.current
+            ? formFrom(next)
+            : current,
         );
+        hydratedRef.current = true;
+        setHydrated(true);
       } catch (e) {
-        setError(e instanceof Error ? e.message : t.loadFailed);
+        if (seq !== loadSeqRef.current) return;
+        setError(
+          e instanceof Error && e.message !== "timeout"
+            ? e.message
+            : tRef.current.loadFailed,
+        );
       }
     },
-    [adapter, profileId, t],
+    [adapter, profileId],
   );
 
   useEffect(() => {
-    setDetail(null);
-    setForm(null);
+    const seed =
+      initialRef.current?.id === profileId ? initialRef.current : null;
+    setDetail(seed);
+    setForm(seed ? formFrom(seed) : null);
+    hydratedRef.current = false;
+    setHydrated(false);
+    setError("");
+    setNotice("");
     setLive(null);
+    setLiveLoadedUrl(null);
+    setSelfcheck(null);
+    setProxyResult(null);
     void load();
     const timer = setInterval(() => void load(), 15000);
     return () => clearInterval(timer);
-  }, [load]);
+  }, [load, profileId]);
 
   const leaseExpiresAt = detail?.lease?.expiresAt ?? null;
   useEffect(() => {
@@ -435,25 +635,39 @@ export function BrowserDetail({
       if (mode === "control") toast?.(t.controlAcquired, "info");
     });
 
+  const skeletonVisible = useDelayedVisible(!detail && !error);
   if (!detail || !form) {
     return (
-      <section>
-        <Button
-          type="button"
-          variant="ghost"
-          className="mb-5"
-          onClick={onBack}
-        >
-          <ArrowLeft /> {t.back}
-        </Button>
+      <section aria-busy={!error}>
+        <span className="sr-only" role="status">
+          {error ? "" : t.loading}
+        </span>
         {error ? (
-          <ErrorRetry message={error} retryLabel={t.retry} onRetry={load} />
+          <>
+            <div className="mb-5 flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={t.back}
+                onClick={onBack}
+              >
+                <ArrowLeft />
+              </Button>
+            </div>
+            <ErrorRetry
+              message={error}
+              retryLabel={t.retry}
+              onRetry={() => void load()}
+            />
+          </>
         ) : (
-          <ListSkeleton rows={4} />
+          <DetailSkeleton visible={skeletonVisible} />
         )}
       </section>
     );
   }
+  const locked = busy || !hydrated;
 
   const running = detail.state === "running";
   const origin = window.location.origin;
@@ -549,7 +763,7 @@ export function BrowserDetail({
       : "containers";
 
   return (
-    <section>
+    <section aria-busy={!hydrated}>
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <Button
           type="button"
@@ -571,6 +785,12 @@ export function BrowserDetail({
             id: {detail.id}
             {detail.seed != null && ` · seed: ${detail.seed}`} ·{" "}
             {detail.timezone} · {detail.language}
+            {!hydrated && !error && (
+              <Loader2
+                aria-label={t.loading}
+                className="ml-2 inline size-3 animate-spin align-[-1px] text-muted-foreground"
+              />
+            )}
           </p>
         </div>
         <span className="flex-1" />
@@ -579,7 +799,7 @@ export function BrowserDetail({
             <Button
               type="button"
               variant="outline"
-              disabled={busy}
+              disabled={locked}
               onClick={() => void startLive("watch")}
             >
               <Eye /> {t.watch}
@@ -587,7 +807,7 @@ export function BrowserDetail({
             {canOperate && (
               <Button
                 type="button"
-                disabled={busy}
+                disabled={locked}
                 onClick={() => void startLive("control")}
               >
                 <Hand /> {t.takeover}
@@ -596,8 +816,9 @@ export function BrowserDetail({
             {canOperate && (
               <Button
                 type="button"
-                variant="destructive"
-                disabled={busy}
+                variant="outline"
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                disabled={locked}
                 onClick={() =>
                   void act(async () => {
                     setLive(null);
@@ -618,7 +839,7 @@ export function BrowserDetail({
           canOperate && (
             <Button
               type="button"
-              disabled={busy || detail.state === "starting"}
+              disabled={locked || detail.state === "starting"}
               onClick={() =>
                 void act(() => adapter.start(profileId), "start")
               }
@@ -687,7 +908,7 @@ export function BrowserDetail({
                     <Button
                       type="button"
                       size="sm"
-                      disabled={busy}
+                      disabled={locked}
                       onClick={() => void startLive("control")}
                     >
                       <Hand /> {t.takeover}
@@ -697,7 +918,7 @@ export function BrowserDetail({
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={busy}
+                      disabled={locked}
                       onClick={() =>
                         void act(async () => {
                           await adapter.lease(profileId, "release");
@@ -733,13 +954,24 @@ export function BrowserDetail({
               )}
             </div>
             {running && live ? (
-              <iframe
-                key={live.url}
-                src={live.url}
-                title={detail.displayName}
-                className="h-[520px] w-full border-0 bg-black"
-                allow="clipboard-read; clipboard-write"
-              />
+              <div className="relative h-[520px] w-full bg-muted">
+                {liveLoadedUrl !== live.url && (
+                  <Skeleton
+                    aria-hidden
+                    className="absolute inset-0 rounded-none"
+                  />
+                )}
+                <iframe
+                  key={live.url}
+                  src={live.url}
+                  title={detail.displayName}
+                  onLoad={() => setLiveLoadedUrl(live.url)}
+                  className={`absolute inset-0 h-full w-full border-0 bg-black transition-opacity duration-300 motion-reduce:transition-none ${
+                    liveLoadedUrl === live.url ? "opacity-100" : "opacity-0"
+                  }`}
+                  allow="clipboard-read; clipboard-write"
+                />
+              </div>
             ) : (
               <div className="relative flex min-h-72 flex-col items-center justify-center gap-2.5 px-6 py-10 text-center">
                 {running && (
@@ -755,7 +987,7 @@ export function BrowserDetail({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={busy}
+                      disabled={locked}
                       onClick={() => void startLive("watch")}
                     >
                       <Eye /> {t.watch}
@@ -763,7 +995,7 @@ export function BrowserDetail({
                     {canOperate && (
                       <Button
                         type="button"
-                        disabled={busy}
+                        disabled={locked}
                         onClick={() => void startLive("control")}
                       >
                         <Hand /> {t.takeover}
@@ -775,7 +1007,7 @@ export function BrowserDetail({
                     <Button
                       type="button"
                       className="mt-2"
-                      disabled={busy || detail.state === "starting"}
+                      disabled={locked || detail.state === "starting"}
                       onClick={() =>
                         void act(() => adapter.start(profileId), "start")
                       }
@@ -799,7 +1031,7 @@ export function BrowserDetail({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={busy}
+                  disabled={locked}
                   onClick={() =>
                     void act(async () => {
                       setProxyResult(await adapter.proxyCheck(profileId));
@@ -813,7 +1045,7 @@ export function BrowserDetail({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={busy}
+                    disabled={locked}
                     onClick={() =>
                       void act(async () => {
                         const res = await adapter.calibrate(profileId);
@@ -832,7 +1064,7 @@ export function BrowserDetail({
                 <Button
                   type="button"
                   size="sm"
-                  disabled={!running || busy}
+                  disabled={!running || locked}
                   onClick={() =>
                     void act(async () => {
                       const res = await adapter.selfcheck(profileId);
@@ -923,7 +1155,7 @@ export function BrowserDetail({
                   <Input
                     id="detail-name"
                     value={form.displayName}
-                    disabled={!canOperate}
+                    disabled={!canOperate || !hydrated}
                     onChange={(e) =>
                       setForm({ ...form, displayName: e.target.value })
                     }
@@ -933,7 +1165,7 @@ export function BrowserDetail({
                   <Label>{t.tags}</Label>
                   <TagInput
                     value={form.tags}
-                    disabled={!canOperate}
+                    disabled={!canOperate || !hydrated}
                     locale={locale}
                     placeholder={t.tagsHint}
                     onChange={(tags) => setForm({ ...form, tags })}
@@ -943,7 +1175,7 @@ export function BrowserDetail({
                   <Label>{t.timezone}</Label>
                   <TimezoneSelect
                     locale={locale}
-                    disabled={running || !canOperate}
+                    disabled={running || !canOperate || !hydrated}
                     value={form.timezone}
                     onChange={(timezone) => setForm({ ...form, timezone })}
                   />
@@ -952,7 +1184,7 @@ export function BrowserDetail({
                   <Label>{t.language}</Label>
                   <LanguageSelect
                     locale={locale}
-                    disabled={running || !canOperate}
+                    disabled={running || !canOperate || !hydrated}
                     value={form.language}
                     onChange={(language) => setForm({ ...form, language })}
                   />
@@ -963,7 +1195,7 @@ export function BrowserDetail({
                       <Label>{t.platformLabel}</Label>
                       <Select
                         value={form.platform}
-                        disabled={running || !canOperate}
+                        disabled={running || !canOperate || !hydrated}
                         onValueChange={(platform) =>
                           setForm({ ...form, platform })
                         }
@@ -982,7 +1214,7 @@ export function BrowserDetail({
                       <Label>{t.screenLabel}</Label>
                       <Select
                         value={form.screen}
-                        disabled={running || !canOperate}
+                        disabled={running || !canOperate || !hydrated}
                         onValueChange={(screen) =>
                           setForm({ ...form, screen })
                         }
@@ -1008,7 +1240,7 @@ export function BrowserDetail({
                   <Input
                     id="detail-proxy"
                     className="font-mono text-xs"
-                    disabled={running || !canOperate}
+                    disabled={running || !canOperate || !hydrated}
                     placeholder={t.proxyPlaceholder}
                     value={form.proxyUri}
                     onChange={(e) =>
@@ -1029,7 +1261,7 @@ export function BrowserDetail({
                     id="detail-start-url"
                     className="font-mono text-xs"
                     placeholder="https://example.com"
-                    disabled={!canOperate}
+                    disabled={!canOperate || !hydrated}
                     value={form.startUrl}
                     onChange={(e) =>
                       setForm({ ...form, startUrl: e.target.value })
@@ -1045,7 +1277,7 @@ export function BrowserDetail({
                         type="number"
                         min={0}
                         max={1440}
-                        disabled={!canOperate}
+                        disabled={!canOperate || !hydrated}
                         value={form.idleStopMinutes}
                         onChange={(e) =>
                           setForm({
@@ -1064,7 +1296,7 @@ export function BrowserDetail({
                         type="number"
                         min={0}
                         max={720}
-                        disabled={!canOperate}
+                        disabled={!canOperate || !hydrated}
                         value={form.autoSnapshotHours}
                         onChange={(e) =>
                           setForm({
@@ -1082,7 +1314,7 @@ export function BrowserDetail({
                 {canOperate && (
                   <Button
                     type="button"
-                    disabled={busy || !dirty || !form.displayName.trim()}
+                    disabled={locked || !dirty || !form.displayName.trim()}
                     onClick={() => void save()}
                   >
                     {t.save}
@@ -1096,7 +1328,7 @@ export function BrowserDetail({
                     <Button
                       type="button"
                       variant="ghost"
-                      disabled={busy}
+                      disabled={locked}
                       onClick={() => setForm(formFrom(detail))}
                     >
                       {t.discardChanges}
@@ -1107,7 +1339,7 @@ export function BrowserDetail({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={busy}
+                  disabled={locked}
                   onClick={() => setSnapshotsOpen(true)}
                 >
                   <Camera /> {t.snapshots}
@@ -1116,7 +1348,7 @@ export function BrowserDetail({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={busy}
+                    disabled={locked}
                     onClick={() =>
                       void act(
                         () => adapter.clone(profileId),
@@ -1131,7 +1363,7 @@ export function BrowserDetail({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={busy || running}
+                    disabled={locked || running}
                     onClick={() => setConfirmMigrate(true)}
                   >
                     {migrateTarget === "node"
@@ -1142,8 +1374,9 @@ export function BrowserDetail({
                 {canOperate && (
                   <Button
                     type="button"
-                    variant="destructive"
-                    disabled={busy || running}
+                    variant="outline"
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    disabled={locked || running}
                     onClick={() => setConfirmDelete(true)}
                   >
                     <Trash2 />
@@ -1228,7 +1461,7 @@ export function BrowserDetail({
                       type="button"
                       variant="outline"
                       className="w-full"
-                      disabled={busy}
+                      disabled={locked}
                       onClick={() =>
                         void act(() =>
                           openRemoteWindow(adapter, profileId, "control"),
@@ -1263,7 +1496,7 @@ export function BrowserDetail({
                         type="button"
                         variant="secondary"
                         className="w-full"
-                        disabled={busy}
+                        disabled={locked}
                         onClick={() => void releaseLease()}
                       >
                         {t.releaseControl}
@@ -1272,7 +1505,7 @@ export function BrowserDetail({
                         type="button"
                         variant="outline"
                         className="w-full"
-                        disabled={busy}
+                        disabled={locked}
                         onClick={() =>
                           void act(async () => {
                             await adapter.lease(profileId, "acquire", true);

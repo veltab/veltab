@@ -98,6 +98,12 @@ export interface Messages {
   readonly deleteProfileBody: string;
   readonly startImmediately: string;
   readonly advancedSettings: string;
+  readonly sectionBasic: string;
+  readonly sectionFingerprint: string;
+  readonly startImmediatelyHint: string;
+  readonly proxyInvalid: string;
+  readonly startUrlInvalid: string;
+  readonly tagLimitHint: string;
   readonly optional: string;
   readonly nameRequired: string;
   readonly cancel: string;

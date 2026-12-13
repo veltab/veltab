@@ -81,7 +81,9 @@ function SearchableDropdown({
                 <span className="truncate">{selected.label}</span>
                 {selected.meta && selected.meta !== selected.label && (
                   <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                    {selected.meta}
+                    {selected.value === "auto"
+                      ? `· ${selected.meta}`
+                      : selected.meta}
                   </span>
                 )}
               </>
@@ -121,7 +123,7 @@ function SearchableDropdown({
                   <span className="min-w-0 flex-1 truncate">{opt.label}</span>
                   {opt.meta && opt.meta !== opt.label && (
                     <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                      {opt.meta}
+                      {opt.value === "auto" ? `· ${opt.meta}` : opt.meta}
                     </span>
                   )}
                 </CommandItem>

@@ -24,7 +24,11 @@ import { BrandMark } from "@/components/brand";
 import { api, ApiError, type User } from "@/lib/api";
 import { browserAdapter } from "@/lib/adapter";
 import type { BrowserProfile } from "@veltab/console/adapter";
-import { AppShell, type ShellNavItem } from "@veltab/console/app-shell";
+import {
+  AppShell,
+  ShellSkeleton,
+  type ShellNavItem,
+} from "@veltab/console/app-shell";
 import { BackupDialog } from "@veltab/console/backup-dialog";
 import { BrowserDetail } from "@veltab/console/browser-detail";
 import { BrowserList } from "@veltab/console/browser-list";
@@ -45,6 +49,76 @@ function pageFromHash(): Page {
   return window.location.hash.replace(/^#\/?/, "") === "design-system"
     ? "design-system"
     : "browsers";
+}
+
+/** Skeleton blocks reserve their final size from the first paint
+ * but only fade in after `delayMs`, so fast loads never flash. */
+function useDelayedVisible(active: boolean, delayMs = 200): boolean {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setVisible(false);
+      return;
+    }
+    const timer = setTimeout(() => setVisible(true), delayMs);
+    return () => clearTimeout(timer);
+  }, [active, delayMs]);
+  return visible;
+}
+
+/**
+ * First paint while /api/me is in flight: shared ShellSkeleton
+ * (isomorphic to the real shell + list) instead of a blank page or
+ * a login flash. It reserves its layout immediately but fades in
+ * after 200ms, so a fast session check never flashes it; the page
+ * background is already the canvas color via index.html. A failed
+ * check keeps the frame and overlays the retry banner where the
+ * page header would sit.
+ */
+function FirstPaint({
+  locale,
+  error,
+  onRetry,
+}: {
+  locale: Locale;
+  error?: string;
+  onRetry?: () => void;
+}) {
+  const t = messages(locale);
+  const visible = useDelayedVisible(!error);
+  return (
+    <div className="relative bg-background" aria-busy={!error}>
+      <span className="sr-only" role="status">
+        {error ? "" : t.loading}
+      </span>
+      <div
+        className={`transition-opacity duration-200 motion-reduce:transition-none ${
+          visible || error ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        <ShellSkeleton navItems={3} cards={6} />
+      </div>
+      {error && (
+        <div className="absolute inset-x-0 top-14 md:top-0 md:left-60">
+          <div className="mx-auto w-full max-w-6xl px-4 pt-5 sm:px-6">
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
+              <p className="min-w-0 flex-1 text-sm text-destructive">
+                {error}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onRetry}
+              >
+                {t.retry}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function LoginScreen({
@@ -140,6 +214,10 @@ export default function App() {
     return saved === "light" || saved === "dark";
   });
   const [theme, setThemeState] = useState<"dark" | "light">(() => {
+    // index.html sets this class before first paint; trust it so the
+    // first React render matches what is already on screen.
+    if (document.documentElement.classList.contains("dark")) return "dark";
+    if (document.documentElement.classList.contains("light")) return "light";
     const saved = localStorage.getItem("veltab-theme");
     if (saved === "light" || saved === "dark") return saved;
     return window.matchMedia?.("(prefers-color-scheme: light)").matches
@@ -153,6 +231,39 @@ export default function App() {
   const [locale, setLocale] = useState<Locale>(() => initialLocale());
   const t = messages(locale);
   const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [meError, setMeError] = useState("");
+  const meSeqRef = useRef(0);
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  // Scroll is window-level; keep-alive pages stay mounted but hidden,
+  // so remember each surface's offset and restore it on return
+  // instead of landing wherever the shorter page clamped to.
+  const listScrollRef = useRef(0);
+  const pageScrollRef = useRef<Partial<Record<Page, number>>>({});
+  const [navigating, setNavigating] = useState(false);
+  const navigatingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  // Top progress bar (AppShell `navigating`, itself delayed 150ms):
+  // only for transitions that actually load — entering the shell,
+  // first visit to a page. Keep-alive switches and opening a
+  // browser with known list data are instant and stay bar-free.
+  const pulseNavigating = useCallback(() => {
+    setNavigating(true);
+    if (navigatingTimerRef.current)
+      clearTimeout(navigatingTimerRef.current);
+    navigatingTimerRef.current = setTimeout(
+      () => setNavigating(false),
+      1200,
+    );
+  }, []);
+  useEffect(
+    () => () => {
+      if (navigatingTimerRef.current)
+        clearTimeout(navigatingTimerRef.current);
+    },
+    [],
+  );
   const [page, setPageState] = useState<Page>(() => pageFromHash());
   const [visited, setVisited] = useState<Record<Page, boolean>>(() => ({
     browsers: true,
@@ -208,13 +319,29 @@ export default function App() {
   }, [locale]);
 
   const loadMe = useCallback(async () => {
+    const seq = ++meSeqRef.current;
+    setMeError("");
     try {
-      const res = await api.me();
+      // A hung /api/me must not pin the first screen on the skeleton
+      // forever; 10s lands on the retry state below. (The request
+      // layer itself has no timeout yet — see api.ts.)
+      const res = await Promise.race([
+        api.me(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("timeout")), 10000),
+        ),
+      ]);
+      if (seq !== meSeqRef.current) return;
       setUser(res.user);
-    } catch {
-      setUser(null);
+      pulseNavigating();
+    } catch (err) {
+      if (seq !== meSeqRef.current) return;
+      // Only a real 401 means signed out. Network/timeout keeps the
+      // shell frame with a retry instead of flashing the login page.
+      if (err instanceof ApiError && err.status === 401) setUser(null);
+      else setMeError(messages(localeRef.current).loadFailed);
     }
-  }, []);
+  }, [pulseNavigating]);
 
   useEffect(() => {
     void loadMe();
@@ -229,9 +356,14 @@ export default function App() {
 
   if (user === undefined) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-background text-xs text-muted-foreground">
-        {t.loading}
-      </div>
+      <>
+        <FirstPaint
+          locale={locale}
+          error={meError || undefined}
+          onRetry={() => void loadMe()}
+        />
+        <Toast state={toastState} onDismiss={dismissToast} theme={theme} />
+      </>
     );
   }
   if (user === null) {
@@ -256,9 +388,34 @@ export default function App() {
       : []),
     { key: "design-system", label: t.designSystem, icon: Palette },
   ];
+  const restoreScroll = (y: number) =>
+    requestAnimationFrame(() => window.scrollTo(0, y));
   const navigate = (key: string) => {
+    const next = key as Page;
+    if (page !== next && !(page === "browsers" && selectedId))
+      pageScrollRef.current[page] = window.scrollY;
+    if (!visited[next]) pulseNavigating();
     setSelectedId(null);
-    setPage(key as Page);
+    setPage(next);
+    restoreScroll(
+      page === next && !selectedId
+        ? 0
+        : next === "browsers"
+          ? listScrollRef.current
+          : (pageScrollRef.current[next] ?? 0),
+    );
+  };
+  const openBrowser = (profile: BrowserProfile) => {
+    if (!selectedId && page === "browsers")
+      listScrollRef.current = window.scrollY;
+    setPage("browsers");
+    setSelectedId(profile.id);
+    restoreScroll(0);
+  };
+  const closeBrowser = () => {
+    setSelectedId(null);
+    bumpReload();
+    restoreScroll(listScrollRef.current);
   };
   const bumpReload = () => setReloadKey((n) => n + 1);
   const paletteAction = async (fn: () => Promise<unknown>) => {
@@ -297,6 +454,7 @@ export default function App() {
         onLocaleChange={setLocale}
         theme={theme}
         onThemeChange={setTheme}
+        navigating={navigating}
         onSignOut={async () => {
           await api.logout();
           setUser(null);
@@ -354,7 +512,7 @@ export default function App() {
                     onCreate={
                       canOperate ? () => setCreating(true) : undefined
                     }
-                    onOpen={(profile) => setSelectedId(profile.id)}
+                    onOpen={openBrowser}
                     onProfilesChange={onProfilesChange}
                     onLoadError={onLoadError}
                   />
@@ -364,12 +522,12 @@ export default function App() {
                     adapter={browserAdapter}
                     locale={locale}
                     profileId={selectedId}
+                    initialProfile={
+                      profiles.find((p) => p.id === selectedId) ?? null
+                    }
                     canOperate={canOperate}
                     toast={toast}
-                    onBack={() => {
-                      setSelectedId(null);
-                      bumpReload();
-                    }}
+                    onBack={closeBrowser}
                   />
                 )}
               </>
@@ -408,10 +566,7 @@ export default function App() {
         actions={{
           onNavigate: navigate,
           onCreate: canOperate ? () => setCreating(true) : undefined,
-          onOpenBrowser: (profile) => {
-            setPage("browsers");
-            setSelectedId(profile.id);
-          },
+          onOpenBrowser: openBrowser,
           onStart: (profile) =>
             void paletteAction(() => browserAdapter.start(profile.id)),
           onStop: (profile) =>

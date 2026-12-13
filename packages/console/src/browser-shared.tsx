@@ -47,7 +47,26 @@ export function controllerLabel(t: Messages, controller: string): string {
   return t.controllerUnknown;
 }
 
-/** Status pill: state, plus controller while running (AI / human). */
+/** Status text: state, plus controller while running (AI / human). */
+export function statusLabel(
+  t: Messages,
+  profile: Pick<BrowserProfile, "state" | "controller" | "lease">,
+): string {
+  if (profile.state === "starting") return t.starting;
+  if (profile.state === "failed") return t.failed;
+  if (profile.state !== "running") return t.stopped;
+  if (profile.controller === "human")
+    return profile.lease?.holder
+      ? t.humanHolder(profile.lease.holder)
+      : t.humanControl;
+  return profile.controller === "automation" ? t.aiOperating : t.running;
+}
+
+/**
+ * Status pill. Lives in the card name row / list status column for
+ * every state — never overlaid on the thumbnail — so its position
+ * does not jump between running and stopped browsers.
+ */
 export function StatusPill({
   t,
   profile,
@@ -59,54 +78,55 @@ export function StatusPill({
 }) {
   const running = profile.state === "running";
   const human = running && profile.controller === "human";
-  const label =
-    profile.state === "starting"
-      ? t.starting
-      : profile.state === "failed"
-        ? t.failed
-        : !running
-          ? t.stopped
-          : human
-            ? profile.lease?.holder
-              ? t.humanHolder(profile.lease.holder)
-              : t.humanControl
-            : profile.controller === "automation"
-              ? t.aiOperating
-              : t.running;
+  const starting = profile.state === "starting";
+  const failed = profile.state === "failed";
   return (
     <Badge
       variant="outline"
       className={cn(
-        "gap-1.5 bg-card/85 backdrop-blur",
+        "h-5 shrink-0 gap-1.5 border-transparent px-1.5 text-[11px] leading-4 font-medium",
         running &&
           !human &&
-          "border-[var(--vt-status-running)]/40 text-[var(--vt-status-running)]",
+          "bg-[var(--vt-status-running-bg)] text-[var(--vt-status-running)]",
         human &&
-          "border-[var(--vt-status-warn)]/40 text-[var(--vt-status-warn)]",
-        profile.state === "failed" &&
-          "border-destructive/40 text-destructive",
+          "bg-[var(--vt-status-warn-bg)] text-[var(--vt-status-warn)]",
+        starting && "bg-primary/10 text-primary",
+        failed && "bg-[var(--vt-status-error-bg)] text-destructive",
         !running &&
-          profile.state !== "failed" &&
-          profile.state !== "starting" &&
-          "text-muted-foreground",
+          !starting &&
+          !failed &&
+          "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
         className,
       )}
     >
       <span
         aria-hidden
         className={cn(
-          "size-1.5 rounded-full",
+          "size-1.5 shrink-0 rounded-full",
           running && !human && "bg-[var(--vt-status-running)]",
           human && "bg-[var(--vt-status-warn)]",
-          profile.state === "starting" && "animate-pulse bg-primary",
-          profile.state === "failed" && "bg-destructive",
+          starting && "animate-pulse bg-primary",
+          failed && "bg-destructive",
           !running &&
-            profile.state !== "failed" &&
-            profile.state !== "starting" &&
-            "bg-muted-foreground/60",
+            !starting &&
+            !failed &&
+            "bg-[var(--vt-status-idle)]",
         )}
       />
-      {label}
+      <span className="truncate">{statusLabel(t, profile)}</span>
+    </Badge>
+  );
+}
+
+/** Quiet tag chip: hairline border on a muted wash, never solid. */
+export function TagPill({ label }: { label: string }) {
+  return (
+    <Badge
+      variant="outline"
+      title={label}
+      className="h-5 max-w-28 shrink-0 border-border/80 bg-muted/50 px-1.5 text-[11px] leading-4 font-normal text-muted-foreground"
+    >
+      <span className="truncate">{label}</span>
     </Badge>
   );
 }
@@ -185,7 +205,7 @@ export function ErrorRetry({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3">
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
       <p className="min-w-0 flex-1 text-sm text-destructive">{message}</p>
       <Button type="button" size="sm" variant="outline" onClick={onRetry}>
         {retryLabel}

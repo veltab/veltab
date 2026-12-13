@@ -1,7 +1,7 @@
 /**
  * Shared console shell (@veltab/console): shadcn sidebar with brand,
  * injected nav, user menu (8-language switch, theme, sign out, plus
- * injected items), mobile top bar + bottom tab bar. Page keep-alive
+ * injected items), mobile top bar with sidebar drawer. Page keep-alive
  * is host-controlled: pass `pages` with only the visited pages and
  * inactive ones stay mounted but hidden; or pass `children` and
  * control mounting entirely.
@@ -13,9 +13,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@veltab/ui/components/ui/dropdown-menu";
 import {
@@ -33,10 +30,12 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@veltab/ui/components/ui/sidebar";
+import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import { TooltipProvider } from "@veltab/ui/components/ui/tooltip";
 import { cn } from "@veltab/ui/lib/utils";
 import {
   Check,
+  ChevronDown,
   ChevronsUpDown,
   Globe,
   LogOut,
@@ -44,7 +43,13 @@ import {
   Sun,
   type LucideIcon,
 } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { LOCALE_OPTIONS, messages, type Locale } from "./i18n/index";
 
 export interface ShellNavItem {
@@ -80,6 +85,12 @@ export interface AppShellProps {
   sidebarExtra?: ReactNode;
   /** Banner above the page content (announcement, verify email…). */
   banner?: ReactNode;
+  /**
+   * Route/data loading in flight: shows a 2px top progress bar.
+   * The bar fades in after a short delay, so fast switches
+   * never flash it.
+   */
+  navigating?: boolean;
   /** Keep-alive pages; inactive stay mounted, hidden. */
   pages?: { key: string; node: ReactNode }[];
   children?: ReactNode;
@@ -109,16 +120,61 @@ export function AppShell({
   userMenuItems,
   sidebarExtra,
   banner,
+  navigating,
   pages,
   children,
 }: AppShellProps) {
   const t = messages(locale);
+  const [langOpen, setLangOpen] = useState(false);
   const initials = user.initials ?? initialsOf(user.name);
+
+  // Page-switch transition: fade + 4px rise on the incoming page
+  // via WAAPI, so keep-alive pages are never remounted. Skips the
+  // first paint and honors prefers-reduced-motion.
+  const pageRefs = useRef(new Map<string, HTMLDivElement>());
+  const contentRef = useRef<HTMLDivElement>(null);
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (firstPage.current) {
+      firstPage.current = false;
+      return;
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    const el = pages ? pageRefs.current.get(activeKey) : contentRef.current;
+    el?.animate(
+      [
+        { opacity: 0, transform: "translateY(4px)" },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration: 180, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+    );
+    // pages identity changes per render in hosts; key on activeKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeKey]);
+
+  const avatar = (
+    <Avatar className="size-8 rounded-lg after:rounded-lg">
+      <AvatarFallback className="rounded-lg bg-primary/12 text-xs font-semibold tracking-wide text-primary">
+        {initials}
+      </AvatarFallback>
+    </Avatar>
+  );
 
   const userMenu = (trigger: ReactNode) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="w-60">
+      <DropdownMenuContent align="end" side="top" collisionPadding={8} className="w-60 max-w-[calc(100vw-1rem)] rounded-xl">
+        <div className="px-2 py-1.5">
+          <p className="truncate text-sm font-medium">{user.name}</p>
+          {user.detail && (
+            <p className="truncate text-xs text-muted-foreground">
+              {user.detail}
+            </p>
+          )}
+        </div>
+        <DropdownMenuSeparator />
         {userMenuItems?.map((item) => (
           <DropdownMenuItem
             key={item.key}
@@ -131,11 +187,26 @@ export function AppShell({
         {userMenuItems && userMenuItems.length > 0 && (
           <DropdownMenuSeparator />
         )}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
+        <DropdownMenuItem
+          aria-expanded={langOpen}
+          onSelect={(e) => {
+            e.preventDefault();
+            setLangOpen((v) => !v);
+          }}
+          className="justify-between"
+        >
+          <span className="flex items-center gap-2">
             <Globe /> {t.switchLanguageLabel}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-40">
+          </span>
+          <ChevronDown
+            className={cn(
+              "size-3.5 text-muted-foreground transition-transform",
+              langOpen && "rotate-180",
+            )}
+          />
+        </DropdownMenuItem>
+        {langOpen && (
+          <div className="max-h-56 overflow-y-auto py-0.5 pl-4">
             {LOCALE_OPTIONS.map((opt) => (
               <DropdownMenuItem
                 key={opt.code}
@@ -143,11 +214,11 @@ export function AppShell({
                 className="justify-between"
               >
                 <span>{opt.label}</span>
-                {opt.code === locale && <Check />}
+                {opt.code === locale && <Check className="text-primary" />}
               </DropdownMenuItem>
             ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+          </div>
+        )}
         <DropdownMenuItem
           onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}
         >
@@ -167,16 +238,25 @@ export function AppShell({
       style={{ "--sidebar-width": "15rem" } as CSSProperties}
       className="bg-background"
     >
+      {navigating && (
+        <div
+          role="progressbar"
+          aria-label={t.loading}
+          className="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden"
+        >
+          <div className="vt-nav-progress h-full w-1/3 rounded-r-full bg-primary" />
+        </div>
+      )}
       <Sidebar collapsible="icon">
-        <SidebarHeader className="px-3 pt-4 pb-2">
-          <div className="flex items-center gap-2.5 px-1 group-data-[collapsible=icon]:justify-center">
+        <SidebarHeader className="px-3 pt-5 pb-3">
+          <div className="flex min-h-8 items-center gap-2.5 px-1 text-foreground group-data-[collapsible=icon]:justify-center">
             {brand}
           </div>
         </SidebarHeader>
         <SidebarContent>
-          <SidebarGroup>
+          <SidebarGroup className="py-1">
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SidebarMenu className="gap-0.5">
                 {nav.map((item) => (
                   <SidebarMenuItem key={item.key}>
                     <SidebarMenuButton
@@ -184,34 +264,33 @@ export function AppShell({
                       isActive={activeKey === item.key}
                       aria-current={activeKey === item.key ? "page" : undefined}
                       onClick={() => onNavigate(item.key)}
+                      className="h-9 gap-2.5 text-sm data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:text-muted-foreground data-active:[&_svg]:text-primary"
                     >
                       <item.icon />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
                     {item.badge && (
-                      <SidebarMenuBadge>{item.badge}</SidebarMenuBadge>
+                      <SidebarMenuBadge className="rounded-full bg-primary/10 px-1.5 text-[11px] font-medium text-primary">
+                        {item.badge}
+                      </SidebarMenuBadge>
                     )}
                   </SidebarMenuItem>
                 ))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
-          {sidebarExtra}
+          {sidebarExtra && <div className="mt-auto">{sidebarExtra}</div>}
         </SidebarContent>
-        <SidebarFooter className="border-t border-sidebar-border">
+        <SidebarFooter className="border-t border-sidebar-border p-2.5">
           {userMenu(
             <SidebarMenuButton
               size="lg"
               tooltip={user.name}
-              className="data-[state=open]:bg-sidebar-accent"
+              className="gap-2.5 px-2 data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground"
             >
-              <Avatar className="size-8 rounded-lg">
-                <AvatarFallback className="rounded-lg bg-primary/15 text-xs font-semibold text-primary">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
+              {avatar}
               <span className="grid min-w-0 flex-1 text-left leading-tight">
-                <span className="truncate text-sm font-medium">
+                <span className="truncate text-sm font-medium text-foreground">
                   {user.name}
                 </span>
                 {user.detail && (
@@ -220,7 +299,7 @@ export function AppShell({
                   </span>
                 )}
               </span>
-              <ChevronsUpDown className="ml-auto size-4 shrink-0 text-muted-foreground" />
+              <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
             </SidebarMenuButton>,
           )}
         </SidebarFooter>
@@ -228,67 +307,112 @@ export function AppShell({
 
       <SidebarInset className="min-w-0 bg-background">
         {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur md:hidden">
-          <SidebarTrigger aria-label={t.menu} />
-          <div className="flex min-w-0 items-center gap-2">{brand}</div>
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-1.5 border-b border-border bg-background/85 px-3 backdrop-blur md:hidden">
+          <SidebarTrigger aria-label={t.menu} className="text-muted-foreground" />
+          <div className="flex min-w-0 items-center gap-2 px-1 text-foreground">
+            {brand}
+          </div>
           <span className="flex-1" />
-          {userMenu(
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={user.name}
-              className="rounded-lg"
-            >
-              <Avatar className="size-8 rounded-lg">
-                <AvatarFallback className="rounded-lg bg-primary/15 text-xs font-semibold text-primary">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
-            </Button>,
-          )}
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-24 sm:px-6 md:pb-10">
+        <main
+          aria-busy={navigating || undefined}
+          className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-10 sm:px-6"
+        >
           {banner}
-          {pages
-            ? pages.map((page) => (
-                <div
-                  key={page.key}
-                  className={cn(page.key === activeKey ? undefined : "hidden")}
-                >
-                  {page.node}
-                </div>
-              ))
-            : children}
+          {pages ? (
+            pages.map((page) => (
+              <div
+                key={page.key}
+                ref={(el) => {
+                  if (el) pageRefs.current.set(page.key, el);
+                  else pageRefs.current.delete(page.key);
+                }}
+                className={cn(page.key === activeKey ? undefined : "hidden")}
+              >
+                {page.node}
+              </div>
+            ))
+          ) : (
+            <div ref={contentRef}>{children}</div>
+          )}
         </main>
 
-        {/* Mobile bottom tab bar */}
-        <nav
-          aria-label={t.browsers}
-          className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-background/92 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
-        >
-          {nav.map((item) => (
-            <Button
-              key={item.key}
-              type="button"
-              variant="ghost"
-              aria-current={activeKey === item.key ? "page" : undefined}
-              onClick={() => onNavigate(item.key)}
-              className={cn(
-                "min-h-14 flex-1 flex-col gap-0.5 rounded-none px-1 text-[11px]",
-                activeKey === item.key
-                  ? "font-medium text-primary hover:text-primary"
-                  : "text-muted-foreground",
-              )}
-            >
-              <item.icon className="size-5" />
-              <span className="max-w-full truncate">{item.label}</span>
-            </Button>
-          ))}
-        </nav>
       </SidebarInset>
     </SidebarProvider>
     </TooltipProvider>
+  );
+}
+
+/**
+ * First-paint placeholder shaped like the real shell + list page
+ * (15rem sidebar, account footer, PageHeader, toolbar, card
+ * grid), so content landing does not shift layout. Hosts render
+ * this while session/data load, then swap in AppShell.
+ */
+export function ShellSkeleton({
+  navItems = 5,
+  cards = 6,
+}: {
+  navItems?: number;
+  cards?: number;
+}) {
+  return (
+    <div aria-hidden className="flex min-h-svh w-full bg-background">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex">
+        <div className="px-3 pt-5 pb-3">
+          <Skeleton className="mx-1 h-8 w-28 rounded-lg" />
+        </div>
+        <div className="flex flex-col gap-0.5 px-2 py-1">
+          {Array.from({ length: navItems }, (_, i) => (
+            <Skeleton
+              key={i}
+              className={cn("h-8 rounded-md", i % 3 === 2 && "w-4/5")}
+            />
+          ))}
+        </div>
+        <div className="mt-auto border-t border-sidebar-border p-2.5">
+          <div className="flex h-12 items-center gap-2.5 px-2">
+            <Skeleton className="size-8 shrink-0 rounded-lg" />
+            <div className="grid flex-1 gap-1.5">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-3 w-16" />
+            </div>
+          </div>
+        </div>
+      </aside>
+      <div className="min-w-0 flex-1">
+        <div className="flex h-14 items-center gap-2 border-b border-border px-3 md:hidden">
+          <Skeleton className="size-8 rounded-md" />
+          <Skeleton className="h-6 w-24 rounded-md" />
+          <span className="flex-1" />
+          <Skeleton className="size-8 rounded-lg" />
+        </div>
+        <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-10 sm:px-6">
+          <div className="mb-5 flex flex-wrap items-center gap-3">
+            <div className="min-w-0">
+              <Skeleton className="h-7 w-36 rounded-md" />
+              <Skeleton className="mt-1.5 h-3.5 w-56" />
+            </div>
+            <span className="flex-1" />
+            <Skeleton className="h-9 w-28 rounded-md" />
+          </div>
+          <div className="mb-4 flex items-center gap-2">
+            <Skeleton className="h-9 w-full max-w-xs rounded-md" />
+            <Skeleton className="hidden h-9 w-40 rounded-md sm:block" />
+            <span className="flex-1" />
+            <Skeleton className="hidden h-9 w-20 rounded-md sm:block" />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: cards }, (_, i) => (
+              <Skeleton
+                key={i}
+                className="h-64 w-full rounded-xl bg-card ring-1 ring-border"
+              />
+            ))}
+          </div>
+        </main>
+      </div>
+    </div>
   );
 }

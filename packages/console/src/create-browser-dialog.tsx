@@ -1,11 +1,17 @@
 /**
- * Create-browser dialog (@veltab/console): name (required),
+ * Create-browser dialog (@veltab/console): grouped Field layout —
+ * basic (name, tag chips), fingerprint (platform segmented, screen,
  * timezone/language defaulting to auto with the detected value
- * shown, tag chips, advanced proxy/start URL, start-immediately,
- * and capability-gated platform/screen/node placement.
+ * shown), collapsed advanced (proxy, start URL, node placement) —
+ * plus a start-immediately switch. Full-screen on mobile, fixed
+ * header/footer with a scrolling body on desktop.
+ *
+ * Proxy testing is not wired here: BrowserAdapter.proxyCheck takes
+ * an existing profile id, so it cannot run before creation. The
+ * proxy field validates format inline instead (scheme + host,
+ * mirroring the server rules); egress checks stay in browser detail.
  */
 import { Button } from "@veltab/ui/components/ui/button";
-import { Checkbox } from "@veltab/ui/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -13,8 +19,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@veltab/ui/components/ui/dialog";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldTitle,
+} from "@veltab/ui/components/ui/field";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@veltab/ui/components/ui/input-group";
 import { Input } from "@veltab/ui/components/ui/input";
-import { Label } from "@veltab/ui/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -22,14 +40,59 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@veltab/ui/components/ui/select";
-import { Loader2, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Separator } from "@veltab/ui/components/ui/separator";
+import { Switch } from "@veltab/ui/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@veltab/ui/components/ui/tabs";
+import { Check, Loader2, Plus } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BrowserAdapter, BrowserNode } from "./adapter";
 import { SCREEN_OPTIONS, screenLabel } from "./browser-shared";
 import { AdvancedSection, TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
 import type { ToastFn } from "./toast";
+
+const PROXY_SCHEMES = ["http:", "https:", "socks5:", "socks5h:"];
+
+function isValidProxy(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return PROXY_SCHEMES.includes(url.protocol) && url.hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
+function isValidStartUrl(value: string): boolean {
+  if (value === "about:blank") return true;
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      url.hostname !== ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** scheme://host:port for the collapsed summary — never credentials. */
+function proxySummary(value: string): string {
+  try {
+    const url = new URL(value);
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return "";
+  }
+}
+
+function SectionHeading({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="text-xs font-medium tracking-wide text-muted-foreground">
+      {children}
+    </h3>
+  );
+}
 
 export function CreateBrowserDialog({
   adapter,
@@ -54,7 +117,10 @@ export function CreateBrowserDialog({
   const [language, setLanguage] = useState("auto");
   const [nameTouched, setNameTouched] = useState(false);
   const [proxyUri, setProxyUri] = useState("");
+  const [proxyTouched, setProxyTouched] = useState(false);
   const [startUrl, setStartUrl] = useState("");
+  const [startUrlTouched, setStartUrlTouched] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [startNow, setStartNow] = useState(true);
   const [error, setError] = useState("");
@@ -62,6 +128,9 @@ export function CreateBrowserDialog({
   const [placement, setPlacement] = useState("containers");
   const [platform, setPlatform] = useState("windows");
   const [screen, setScreen] = useState<string>("1920x1080");
+  const nameRef = useRef<HTMLInputElement>(null);
+  const proxyRef = useRef<HTMLInputElement>(null);
+  const startUrlRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open || !caps.nodes || !adapter.listNodes) return;
@@ -71,7 +140,45 @@ export function CreateBrowserDialog({
       .catch(() => setNodes([]));
   }, [open, caps.nodes, adapter]);
 
+  const nameInvalid = nameTouched && !displayName.trim();
+  const proxyInvalid =
+    proxyTouched && proxyUri.trim() !== "" && !isValidProxy(proxyUri.trim());
+  const startUrlInvalid =
+    startUrlTouched &&
+    startUrl.trim() !== "" &&
+    !isValidStartUrl(startUrl.trim());
+  const onNode = caps.nodes === true && placement !== "containers";
+
+  const advancedSummary = [
+    proxyUri.trim() && isValidProxy(proxyUri.trim())
+      ? proxySummary(proxyUri.trim())
+      : "",
+    startUrl.trim() && isValidStartUrl(startUrl.trim())
+      ? startUrl.trim()
+      : "",
+    onNode
+      ? (nodes.find((node) => `node:${node.id}` === placement)
+          ?.displayName ?? t.backendNode)
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   const submit = async () => {
+    // Field errors live inline; expanding advanced + focusing the
+    // first invalid field is the feedback, no summary duplicate.
+    if (proxyUri.trim() && !isValidProxy(proxyUri.trim())) {
+      setProxyTouched(true);
+      setAdvancedOpen(true);
+      requestAnimationFrame(() => proxyRef.current?.focus());
+      return;
+    }
+    if (startUrl.trim() && !isValidStartUrl(startUrl.trim())) {
+      setStartUrlTouched(true);
+      setAdvancedOpen(true);
+      requestAnimationFrame(() => startUrlRef.current?.focus());
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -99,6 +206,9 @@ export function CreateBrowserDialog({
       setStartUrl("");
       setTags([]);
       setNameTouched(false);
+      setProxyTouched(false);
+      setStartUrlTouched(false);
+      setAdvancedOpen(false);
       toast?.(t.browserCreated, "success");
       onClose();
       await onCreated();
@@ -111,173 +221,278 @@ export function CreateBrowserDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent
+        className="top-0 left-0 flex h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[92dvh] sm:max-w-xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          nameRef.current?.focus();
+        }}
+      >
+        <DialogHeader className="shrink-0 border-b border-border px-5 py-4">
           <DialogTitle>{t.newBrowser}</DialogTitle>
         </DialogHeader>
         <form
-          className="space-y-3.5"
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
             if (displayName.trim() && !busy) void submit();
           }}
         >
-          <div className="space-y-1.5">
-            <Label htmlFor="create-name">{t.name}</Label>
-            <Input
-              id="create-name"
-              autoFocus
-              placeholder="us-shop-01"
-              value={displayName}
-              aria-invalid={nameTouched && !displayName.trim()}
-              onBlur={() => setNameTouched(true)}
-              onChange={(e) => setDisplayName(e.target.value)}
-            />
-            {nameTouched && !displayName.trim() && (
-              <p className="text-xs text-destructive">{t.nameRequired}</p>
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>{t.timezone}</Label>
-              <TimezoneSelect
-                locale={locale}
-                value={timezone}
-                onChange={setTimezone}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t.language}</Label>
-              <LanguageSelect
-                locale={locale}
-                value={language}
-                onChange={setLanguage}
-              />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label>
-              {t.tags} · {t.optional}
-            </Label>
-            <TagInput
-              value={tags}
-              onChange={setTags}
-              placeholder="amazon"
-              locale={locale}
-            />
-            <p className="text-xs text-muted-foreground">{t.tagsHint}</p>
-          </div>
-          {caps.platformScreen && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>{t.platformLabel}</Label>
-                <Select
-                  value={platform}
-                  disabled={caps.nodes && placement !== "containers"}
-                  onValueChange={setPlatform}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="windows">Windows</SelectItem>
-                    <SelectItem value="macos">macOS</SelectItem>
-                    <SelectItem value="linux">Linux</SelectItem>
-                  </SelectContent>
-                </Select>
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+            <section className="space-y-3.5">
+              <SectionHeading>{t.sectionBasic}</SectionHeading>
+              <Field
+                data-invalid={nameInvalid || undefined}
+                className="gap-1.5"
+              >
+                <FieldLabel htmlFor="create-name">{t.name}</FieldLabel>
+                <Input
+                  id="create-name"
+                  ref={nameRef}
+                  maxLength={64}
+                  placeholder="us-shop-01"
+                  value={displayName}
+                  aria-invalid={nameInvalid}
+                  onBlur={() => setNameTouched(true)}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                />
+                {nameInvalid && (
+                  <FieldError className="text-xs">{t.nameRequired}</FieldError>
+                )}
+              </Field>
+              <Field className="gap-1.5">
+                <FieldLabel htmlFor="create-tags">
+                  {t.tags}
+                  <span className="font-normal text-muted-foreground">
+                    · {t.optional}
+                  </span>
+                </FieldLabel>
+                <TagInput
+                  id="create-tags"
+                  value={tags}
+                  onChange={setTags}
+                  placeholder="amazon"
+                  locale={locale}
+                />
+                <FieldDescription className="text-xs">
+                  {t.tagsHint}
+                </FieldDescription>
+              </Field>
+            </section>
+
+            <Separator />
+
+            <section className="space-y-3.5">
+              <SectionHeading>{t.sectionFingerprint}</SectionHeading>
+              {caps.platformScreen && (
+                <div className="grid gap-3.5 sm:grid-cols-[1fr_11rem]">
+                  <Field className="gap-1.5">
+                    <FieldLabel>{t.platformLabel}</FieldLabel>
+                    <Tabs value={platform} onValueChange={setPlatform}>
+                      <TabsList className="grid h-9 w-full grid-cols-3">
+                        {(
+                          [
+                            ["windows", "Windows"],
+                            ["macos", "macOS"],
+                            ["linux", "Linux"],
+                          ] as const
+                        ).map(([value, label]) => (
+                          <TabsTrigger
+                            key={value}
+                            value={value}
+                            disabled={onNode}
+                          >
+                            {label}
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                    </Tabs>
+                  </Field>
+                  <Field className="gap-1.5">
+                    <FieldLabel>{t.screenLabel}</FieldLabel>
+                    <Select
+                      value={screen}
+                      disabled={onNode}
+                      onValueChange={setScreen}
+                    >
+                      <SelectTrigger className="h-9 w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SCREEN_OPTIONS.map((value) => (
+                          <SelectItem key={value} value={value}>
+                            {screenLabel(value)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+              )}
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor="create-timezone">
+                    {t.timezone}
+                  </FieldLabel>
+                  <TimezoneSelect
+                    id="create-timezone"
+                    locale={locale}
+                    value={timezone}
+                    onChange={setTimezone}
+                  />
+                </Field>
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor="create-language">
+                    {t.language}
+                  </FieldLabel>
+                  <LanguageSelect
+                    id="create-language"
+                    locale={locale}
+                    value={language}
+                    onChange={setLanguage}
+                  />
+                </Field>
               </div>
-              <div className="space-y-1.5">
-                <Label>{t.screenLabel}</Label>
-                <Select
-                  value={screen}
-                  disabled={caps.nodes && placement !== "containers"}
-                  onValueChange={setScreen}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SCREEN_OPTIONS.map((value) => (
-                      <SelectItem key={value} value={value}>
-                        {screenLabel(value)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          )}
-          {caps.nodes && (
-            <div className="space-y-1.5">
-              <Label>{t.backend}</Label>
-              <Select value={placement} onValueChange={setPlacement}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="containers">{t.backendCloud}</SelectItem>
-                  {nodes.length === 0 ? (
-                    <SelectItem value="node" disabled>
-                      {t.backendNode} · {t.noNodes}
-                    </SelectItem>
-                  ) : (
-                    nodes.map((node) => {
-                      const full =
-                        node.runningProfiles >= node.capacityProfiles;
-                      const unavailable = !node.healthy || node.disabled || full;
-                      return (
-                        <SelectItem
-                          key={node.id}
-                          value={`node:${node.id}`}
-                          disabled={unavailable}
-                        >
-                          {t.backendNode} · {node.displayName} ·{" "}
-                          {node.runningProfiles}/{node.capacityProfiles}
-                          {unavailable ? ` · ${t.nodeOffline}` : ""}
-                        </SelectItem>
-                      );
-                    })
+            </section>
+
+            <Separator />
+
+            <AdvancedSection
+              label={t.advancedSettings}
+              open={advancedOpen}
+              onOpenChange={setAdvancedOpen}
+              summary={advancedSummary}
+              error={proxyInvalid || startUrlInvalid}
+            >
+              <Field
+                data-invalid={proxyInvalid || undefined}
+                className="gap-1.5"
+              >
+                <FieldLabel htmlFor="create-proxy">{t.proxy}</FieldLabel>
+                <InputGroup className="h-9">
+                  <InputGroupInput
+                    id="create-proxy"
+                    ref={proxyRef}
+                    className="font-mono text-xs"
+                    value={proxyUri}
+                    placeholder="socks5://user:pass@host:1080"
+                    aria-invalid={proxyInvalid}
+                    onBlur={() => setProxyTouched(true)}
+                    onChange={(e) => setProxyUri(e.target.value)}
+                  />
+                  {proxyUri.trim() && isValidProxy(proxyUri.trim()) && (
+                    <InputGroupAddon align="inline-end">
+                      <Check aria-hidden className="size-4" />
+                    </InputGroupAddon>
                   )}
-                </SelectContent>
-              </Select>
-            </div>
+                </InputGroup>
+                {proxyInvalid && (
+                  <FieldError className="text-xs">{t.proxyInvalid}</FieldError>
+                )}
+              </Field>
+              <Field
+                data-invalid={startUrlInvalid || undefined}
+                className="gap-1.5"
+              >
+                <FieldLabel htmlFor="create-start-url">
+                  {t.startUrlOptional}
+                </FieldLabel>
+                <InputGroup className="h-9">
+                  <InputGroupInput
+                    id="create-start-url"
+                    ref={startUrlRef}
+                    className="font-mono text-xs"
+                    value={startUrl}
+                    placeholder="https://example.com"
+                    aria-invalid={startUrlInvalid}
+                    onBlur={() => setStartUrlTouched(true)}
+                    onChange={(e) => setStartUrl(e.target.value)}
+                  />
+                  {startUrl.trim() && isValidStartUrl(startUrl.trim()) && (
+                    <InputGroupAddon align="inline-end">
+                      <Check aria-hidden className="size-4" />
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
+                {startUrlInvalid && (
+                  <FieldError className="text-xs">
+                    {t.startUrlInvalid}
+                  </FieldError>
+                )}
+              </Field>
+              {caps.nodes && (
+                <Field className="gap-1.5">
+                  <FieldLabel>{t.backend}</FieldLabel>
+                  <Select value={placement} onValueChange={setPlacement}>
+                    <SelectTrigger className="h-9 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="containers">
+                        {t.backendCloud}
+                      </SelectItem>
+                      {nodes.length === 0 ? (
+                        <SelectItem value="node" disabled>
+                          {t.backendNode} · {t.noNodes}
+                        </SelectItem>
+                      ) : (
+                        nodes.map((node) => {
+                          const full =
+                            node.runningProfiles >= node.capacityProfiles;
+                          const unavailable =
+                            !node.healthy || node.disabled || full;
+                          return (
+                            <SelectItem
+                              key={node.id}
+                              value={`node:${node.id}`}
+                              disabled={unavailable}
+                            >
+                              {t.backendNode} · {node.displayName} ·{" "}
+                              {node.runningProfiles}/{node.capacityProfiles}
+                              {unavailable ? ` · ${t.nodeOffline}` : ""}
+                            </SelectItem>
+                          );
+                        })
+                      )}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+            </AdvancedSection>
+
+            <FieldLabel
+              htmlFor="create-start-now"
+              className="w-full cursor-pointer"
+            >
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle>{t.startImmediately}</FieldTitle>
+                  <FieldDescription className="text-xs">
+                    {t.startImmediatelyHint}
+                  </FieldDescription>
+                </FieldContent>
+                <Switch
+                  id="create-start-now"
+                  checked={startNow}
+                  onCheckedChange={setStartNow}
+                />
+              </Field>
+            </FieldLabel>
+          </div>
+
+          {error && (
+            <p
+              role="alert"
+              className="shrink-0 px-5 pt-3 text-[13px] text-destructive"
+            >
+              {error}
+            </p>
           )}
-          <AdvancedSection label={t.advancedSettings}>
-            <div className="space-y-1.5">
-              <Label htmlFor="create-proxy">{t.proxy}</Label>
-              <Input
-                id="create-proxy"
-                className="font-mono text-xs"
-                value={proxyUri}
-                placeholder="socks5://user:pass@host:1080"
-                onChange={(e) => setProxyUri(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="create-start-url">
-                {t.startUrl} · {t.optional}
-              </Label>
-              <Input
-                id="create-start-url"
-                className="font-mono text-xs"
-                value={startUrl}
-                placeholder="https://example.com"
-                onChange={(e) => setStartUrl(e.target.value)}
-              />
-            </div>
-          </AdvancedSection>
-          <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[13px]">
-            <Checkbox
-              checked={startNow}
-              onCheckedChange={(checked) => setStartNow(checked === true)}
-            />
-            {t.startImmediately}
-          </label>
-          {error && <p className="text-[13px] text-destructive">{error}</p>}
-          <DialogFooter>
+          <DialogFooter className="mx-0 mt-0 mb-0 shrink-0 flex-row px-5 py-3.5">
             <Button
               type="button"
               variant="ghost"
+              className="flex-1 sm:flex-none"
               disabled={busy}
               onClick={onClose}
             >
@@ -285,6 +500,7 @@ export function CreateBrowserDialog({
             </Button>
             <Button
               type="submit"
+              className="flex-[2] sm:flex-none"
               disabled={busy || !displayName.trim()}
               aria-busy={busy}
             >
