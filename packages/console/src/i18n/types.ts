@@ -102,12 +102,9 @@ export interface Messages {
   readonly hasAccount: string;
   readonly goSignIn: string;
   readonly signOut: string;
-  readonly createOrg: string;
-  readonly orgName: string;
   readonly summary: (total: number, running: number) => string;
   readonly empty: string;
   readonly emptySteps: readonly (readonly [string, string])[];
-  readonly organization: string;
   readonly emptyHint: string;
   readonly noMatch: string;
   readonly confirmDelete: string;
@@ -222,17 +219,6 @@ export interface Messages {
   readonly changePassword: string;
   readonly currentPassword: string;
   readonly passwordChanged: string;
-  readonly members: string;
-  readonly inviteMember: string;
-  readonly inviteEmail: string;
-  readonly invite: string;
-  readonly inviteSent: string;
-  readonly role: string;
-  readonly roleOwner: string;
-  readonly roleAdmin: string;
-  readonly roleMember: string;
-  readonly removeMember: string;
-  readonly confirmRemoveMember: (name: string) => string;
   readonly nodes: string;
   readonly nodeHealthy: string;
   readonly nodeCapacity: (running: number, capacity: number) => string;
@@ -270,7 +256,6 @@ export interface Messages {
   readonly noAccess: string;
   readonly console: string;
   readonly adminUsers: string;
-  readonly adminOrganizations: string;
   readonly adminBrowsers: string;
   readonly adminNodes: string;
   readonly showPassword: string;
@@ -280,7 +265,6 @@ export interface Messages {
   readonly adminSearch: string;
   readonly adminEmpty: string;
   readonly cloned: string;
-  readonly invitePending: string;
   // Additional UI strings unified across console, auth, admin & pickers
   readonly authCreateTitle: string;
   readonly authLoginTitle: string;
