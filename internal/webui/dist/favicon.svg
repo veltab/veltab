@@ -1,17 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#5E6AD2"/>
-      <stop offset="1" stop-color="#38BDF8"/>
+    <clipPath id="vt-silhouette">
+      <path d="M 48 140
+               C 48 113.5 69.5 92 96 92
+               L 188 92
+               C 209 92 225 103 236 121
+               L 302 236
+               Q 312 253 322 236
+               L 368 156
+               C 378 139 393 130 412 130
+               L 416 130
+               C 442.5 130 464 151.5 464 178
+               L 464 372
+               C 464 398.5 442.5 420 416 420
+               L 96 420
+               C 69.5 420 48 398.5 48 372 Z" />
+    </clipPath>
+    <linearGradient id="vt-left-grad" x1="48" y1="92" x2="312" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6C7BFF" />
+      <stop offset="55%" stop-color="#5E6AD2" />
+      <stop offset="100%" stop-color="#4338CA" />
     </linearGradient>
-    <linearGradient id="v" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F8FAFC" stop-opacity=".85"/>
-      <stop offset="1" stop-color="#F8FAFC" stop-opacity=".35"/>
+    <linearGradient id="vt-right-grad" x1="312" y1="130" x2="464" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="60%" stop-color="#0EA5E9" />
+      <stop offset="100%" stop-color="#2563EB" />
     </linearGradient>
+    <linearGradient id="vt-fold-left" x1="176" y1="120" x2="312" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72" />
+      <stop offset="45%" stop-color="#C7D2FE" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.22" />
+    </linearGradient>
+    <linearGradient id="vt-fold-right" x1="452" y1="140" x2="312" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.62" />
+      <stop offset="55%" stop-color="#7DD3FC" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.14" />
+    </linearGradient>
+    <filter id="vt-fold-shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="-6" dy="10" stdDeviation="14" flood-color="#0B0D11" flood-opacity="0.32" />
+    </filter>
   </defs>
-  <rect x="4" y="8" width="56" height="48" rx="12" fill="url(#g)"/>
-  <path d="M44 8h4a12 12 0 0 1 12 12v4L44 8z" fill="#F8FAFC" opacity=".28"/>
-  <path d="M44 8l16 16H48a4 4 0 0 1-4-4V8z" fill="#09090F" opacity=".18"/>
-  <path d="M18 20l14 26L46 20h-9L32 34l-5-14z" fill="url(#v)"/>
-  <path d="M32 46L46 20h-9L32 34z" fill="#F8FAFC" opacity=".22"/>
+  <g clip-path="url(#vt-silhouette)">
+    <rect x="240" y="92" width="224" height="328" fill="url(#vt-right-grad)" />
+    <path d="M 48 92 L 240 92 L 320 250 L 320 420 L 48 420 Z" fill="url(#vt-left-grad)" />
+    <path d="M 222 92
+             C 208 124 192 152 178 176
+             C 172 186 172 197 178 207
+             L 304 408
+             C 308 414 316 414 320 408
+             L 312 248
+             L 234 114 Z" fill="url(#vt-fold-left)" filter="url(#vt-fold-shadow)" />
+    <path d="M 312 248
+             L 312 412
+             C 316 412 320 409 323 404
+             L 456 176
+             C 461 168 464 158 464 148
+             L 464 130
+             L 382 130
+             L 312 248 Z" fill="url(#vt-fold-right)" />
+    <path d="M 220 96 C 206 128 192 154 178 176 C 172 186 172 197 178 207 L 306 408" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round" />
+    <path d="M 312 248 L 312 408" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.5" />
+  </g>
 </svg>
