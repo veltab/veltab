@@ -436,14 +436,14 @@
     },
     {
       "id": "byo-nodes",
-      "name": "BYO / self-hosted nodes",
+      "name": "Admin-provisioned nodes (shared pool, automatic tunnel)",
       "oss": {
         "status": "na",
         "reason": "this edition IS the node agent"
       },
       "cloud": {
         "status": "done",
-        "evidence": "/v1/nodes:register"
+        "evidence": "/v1/admin/nodes"
       }
     },
     {
@@ -467,7 +467,7 @@
       },
       "cloud": {
         "status": "na",
-        "reason": "Cloud runs Containers or BYO nodes, never local Docker"
+        "reason": "Cloud runs Containers or admin-provisioned nodes, never local Docker"
       }
     },
     {
