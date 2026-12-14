@@ -2,7 +2,9 @@ import { Globe, Palette as PaletteIcon, Shield } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandBlock } from "@/components/brand";
 import { FirstPaint, LazyFallback } from "@/components/first-paint";
-import { Palette } from "@/components/palette";
+const Palette = lazy(() =>
+  import("@/components/palette").then((m) => ({ default: m.Palette })),
+);
 import { api, ApiError } from "@/lib/api";
 import { browserAdapter } from "@/lib/adapter";
 import { usePageRouting, type Page } from "@/lib/use-page-routing";
@@ -229,18 +231,20 @@ export default function App() {
             : []),
         ]}
       />
-      <Palette
-        locale={locale}
-        nav={nav}
-        browsers={profiles}
-        currentId={selectedId}
-        canOperate={canOperate}
-        toast={toast}
-        onNavigate={navigate}
-        onCreate={canOperate ? () => setCreating(true) : undefined}
-        onOpenBrowser={openBrowser}
-        onMutated={bumpReload}
-      />
+      <Suspense fallback={null}>
+        <Palette
+          locale={locale}
+          nav={nav}
+          browsers={profiles}
+          currentId={selectedId}
+          canOperate={canOperate}
+          toast={toast}
+          onNavigate={navigate}
+          onCreate={canOperate ? () => setCreating(true) : undefined}
+          onOpenBrowser={openBrowser}
+          onMutated={bumpReload}
+        />
+      </Suspense>
       <Toast state={toastState} onDismiss={dismissToast} theme={theme} />
     </>
   );

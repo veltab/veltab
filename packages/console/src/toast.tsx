@@ -6,7 +6,7 @@
  * Toaster once. Mount <Toast> exactly once per app.
  */
 import { Toaster } from "@veltab/ui/components/ui/sonner";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast as sonnerToast } from "sonner";
 
 export type ToastSeverity = "success" | "error" | "info";

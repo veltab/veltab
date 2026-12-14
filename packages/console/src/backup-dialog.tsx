@@ -50,11 +50,12 @@ export function BackupDialog({
       if (mode === "export") {
         const blob = await adapter.backup.export(password);
         if (blob) {
+          const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
-          a.href = URL.createObjectURL(blob);
+          a.href = url;
           a.download = `veltab-backup-${new Date().toISOString().slice(0, 10)}.tar.gz${password ? ".enc" : ""}`;
           a.click();
-          URL.revokeObjectURL(a.href);
+          setTimeout(() => URL.revokeObjectURL(url), 60_000);
         }
         toast?.(t.backupDownloaded, "success");
       } else if (file) {

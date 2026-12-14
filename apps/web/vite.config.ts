@@ -49,6 +49,27 @@ export default defineConfig({
     // Embedded into the Go binary via internal/webui go:embed.
     outDir: "../../internal/webui/dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (
+            id.includes("/node_modules/react/") ||
+            id.includes("/node_modules/react-dom/") ||
+            id.includes("/node_modules/scheduler/")
+          ) {
+            return "vendor-react";
+          }
+          if (
+            id.includes("/node_modules/radix-ui/") ||
+            id.includes("/node_modules/@radix-ui/") ||
+            id.includes("/node_modules/lucide-react/") ||
+            id.includes("/node_modules/cmdk/")
+          ) {
+            return "vendor-ui";
+          }
+        },
+      },
+    },
   },
   server: {
     proxy: {

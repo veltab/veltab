@@ -18,6 +18,11 @@ services:
       BACKUP_INTERVAL_HOURS: "${BACKUP_INTERVAL_HOURS:-24}"
       BACKUP_PASSWORD: "${BACKUP_PASSWORD:-}"
       NOTIFY_WEBHOOK: "${NOTIFY_WEBHOOK:-}"
+      ALLOW_PRIVATE_PROXY: "${ALLOW_PRIVATE_PROXY:-false}"
+      TRUST_PROXY_HEADERS: "${TRUST_PROXY_HEADERS:-false}"
+      CONTAINER_MEMORY_MB: "${CONTAINER_MEMORY_MB:-2048}"
+      CONTAINER_CPUS: "${CONTAINER_CPUS:-2}"
+      CONTAINER_PIDS_LIMIT: "${CONTAINER_PIDS_LIMIT:-512}"
       # Cloud mode (optional): set only CLOUD_REGISTRATION_TOKEN
       # to join Veltab Cloud — Cloud assigns the tunnel hostname
       # (*.nodes.veltab.app) and the agent runs the bundled

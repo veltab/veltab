@@ -10,7 +10,6 @@ import { lazy, Suspense, type RefObject } from "react";
 import { LazyFallback } from "@/components/first-paint";
 import type { BrowserAdapter, BrowserProfile } from "@veltab/console/adapter";
 import { BrowserList } from "@veltab/console/browser-list";
-import { CreateBrowserDialog } from "@veltab/console/create-browser-dialog";
 import { messages, type Locale } from "@veltab/console/i18n";
 import type { ToastFn } from "@veltab/console/toast";
 
@@ -24,6 +23,11 @@ const BrowserDetail = lazy(() =>
 const BackupDialog = lazy(() =>
   import("@veltab/console/backup-dialog").then((m) => ({
     default: m.BackupDialog,
+  })),
+);
+const CreateBrowserDialog = lazy(() =>
+  import("@veltab/console/create-browser-dialog").then((m) => ({
+    default: m.CreateBrowserDialog,
   })),
 );
 
@@ -108,14 +112,18 @@ export function BrowsersPage({
           />
         </Suspense>
       )}
-      <CreateBrowserDialog
-        adapter={adapter}
-        locale={locale}
-        open={creating}
-        toast={toast}
-        onClose={onCloseCreate}
-        onCreated={onCreated}
-      />
+      {creating && (
+        <Suspense fallback={null}>
+          <CreateBrowserDialog
+            adapter={adapter}
+            locale={locale}
+            open={creating}
+            toast={toast}
+            onClose={onCloseCreate}
+            onCreated={onCreated}
+          />
+        </Suspense>
+      )}
       {backupDialog && (
         <Suspense fallback={null}>
           <BackupDialog

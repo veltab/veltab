@@ -77,7 +77,6 @@ ARGS=(
   --no-sandbox
   # Suppress the "unsupported command-line flag: --no-sandbox" infobar.
   --test-type
-  --disable-dev-shm-usage
   --disable-gpu
   --user-data-dir=/data
   --remote-debugging-address=0.0.0.0
