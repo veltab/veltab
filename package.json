@@ -11,7 +11,8 @@
     "test": "go test -race -count=1 ./...",
     "check": "bun scripts/check.ts",
     "prepare": "lefthook install || true",
-    "build:web": "bun scripts/build-web.ts"
+    "build:web": "bun scripts/build-web.ts",
+    "check:fast": "bun scripts/check.ts --fast"
   },
   "devDependencies": {
     "lefthook": "^2.3.2"
