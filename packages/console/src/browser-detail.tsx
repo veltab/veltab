@@ -58,13 +58,11 @@ import {
   CopyButton,
   ErrorRetry,
   formatDate,
-  openRemoteWindow,
   platformLabel,
   SCREEN_OPTIONS,
   screenLabel,
   StatusPill,
   stopRemoteHeartbeat,
-  trackRemoteHeartbeat,
   useVisiblePolling,
 } from "./browser-shared";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -670,6 +668,39 @@ export function BrowserDetail({
       if (session.mode === "control") toast?.(t.controlAcquired, "info");
     });
 
+  // Restore the live view after a page refresh (or in a pop-out
+  // window): a human lease still held on the server means *this*
+  // user was controlling — silently re-enter control mode (the
+  // server re-issues the session for the same holder; if the
+  // lease turns out to be someone else's, the acquire fails and
+  // we simply stay out). An explicit ?live= mode (pop-out) wins
+  // over the lease guess. Runs once per profile mount.
+  const liveRestoredRef = useRef(false);
+  useEffect(() => {
+    if (liveRestoredRef.current || live || !detail) return;
+    if (detail.state !== "running") return;
+    const wanted =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("live")
+        : null;
+    const mode =
+      wanted === "control" || wanted === "watch"
+        ? wanted
+        : detail.lease?.holderType === "human"
+          ? "control"
+          : null;
+    if (!mode) return;
+    liveRestoredRef.current = true;
+    void (async () => {
+      try {
+        const session = await adapter.remoteSession(profileId, mode);
+        setLive(session);
+      } catch {
+        // Not our lease / not running: stay on the idle view.
+      }
+    })();
+  }, [detail, live, adapter, profileId]);
+
   const skeletonVisible = useDelayedVisible(!detail && !error);
   if (!detail || !form) {
     return (
@@ -942,6 +973,12 @@ export function BrowserDetail({
                       disabled={locked}
                       onClick={() =>
                         void act(async () => {
+                          // Drop the control view first: the
+                          // countdown and the player stop the
+                          // moment the user commits to releasing,
+                          // instead of running on through the
+                          // release + watch-session round trips.
+                          setLive(null);
                           await adapter.lease(profileId, "release");
                           setLive(
                             await adapter.remoteSession(profileId, "watch"),
@@ -957,11 +994,17 @@ export function BrowserDetail({
                     size="sm"
                     variant="ghost"
                     onClick={() => {
-                      const popup = window.open(live.pageUrl, "_blank");
-                      if (popup && live.mode === "control") {
-                        trackRemoteHeartbeat(adapter, profileId, popup);
-                        setLive(null);
-                      }
+                      // Pop out into a new console tab that
+                      // restores this live mode itself (?live=):
+                      // the raw KasmVNC page is never opened
+                      // standalone (it used to land on a blank /
+                      // native-UI page), the player shell is the
+                      // only remote UI everywhere.
+                      const popup = window.open(
+                        `${window.location.pathname}?live=${live.mode}`,
+                        "_blank",
+                      );
+                      if (popup) setLive(null);
                     }}
                   >
                     {t.popOut}
@@ -993,6 +1036,7 @@ export function BrowserDetail({
                   }}
                   onLeaseExpired={() => {
                     void act(async () => {
+                      setLive(null);
                       await adapter.lease(profileId, "release");
                       setLive(
                         await adapter.remoteSession(profileId, "watch"),
@@ -1498,8 +1542,9 @@ export function BrowserDetail({
                       className="w-full"
                       disabled={locked}
                       onClick={() =>
-                        void act(() =>
-                          openRemoteWindow(adapter, profileId, "control"),
+                        window.open(
+                          `${window.location.pathname}?live=control`,
+                          "_blank",
                         )
                       }
                     >
@@ -1545,10 +1590,9 @@ export function BrowserDetail({
                         onClick={() =>
                           void act(async () => {
                             await adapter.lease(profileId, "acquire", true);
-                            await openRemoteWindow(
-                              adapter,
-                              profileId,
-                              "control",
+                            window.open(
+                              `${window.location.pathname}?live=control`,
+                              "_blank",
                             );
                           })
                         }

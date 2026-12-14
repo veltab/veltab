@@ -125,7 +125,7 @@ yaml = f"""desktop:
   pixel_depth: 24
 network:
   protocol: http
-  interface: 127.0.0.1
+  interface: 0.0.0.0
   websocket_port: 6901
   udp:
     # WebRTC UDP transit is unused (the player never enables it;
@@ -177,7 +177,7 @@ printf '%s\n%s\n' "$VNC_PASSWORD" "$VNC_PASSWORD" \
 printf '%s\n%s\n' "$WATCH_PASSWORD" "$WATCH_PASSWORD" \
   | kasmvncpasswd -u veltab-view -r "$HOME/.kasmpasswd"
 chmod 600 "$HOME/.kasmpasswd"
-kasmvncserver :99 -websocketPort 6901 -interface 127.0.0.1 \
+kasmvncserver :99 -websocketPort 6901 -interface 0.0.0.0 \
   -geometry "${SCREEN_W}x${SCREEN_H}" -depth 24 \
   -xstartup "$HOME/.vnc/xstartup" >/dev/null 2>&1 || {
     echo "kasmvncserver failed to start" >&2

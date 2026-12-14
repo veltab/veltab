@@ -496,11 +496,19 @@ export function RemotePlayer({
           <Skeleton aria-hidden className="absolute inset-0 rounded-none" />
         )}
         {status === "reconnecting" && (
-          <div className="absolute inset-x-0 top-3 flex justify-center">
-            <span className="flex items-center gap-2 rounded-full border border-border bg-background/90 px-3 py-1.5 text-[13px]">
-              <Loader2 className="size-3.5 animate-spin" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+            <span className="flex items-center gap-2 text-[15px] font-medium">
+              <Loader2 className="size-4 animate-spin" />
               {t.playerReconnecting}
             </span>
+          </div>
+        )}
+        {status === "disconnected" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+            <p className="text-[15px] font-medium">{t.playerDisconnected}</p>
+            <Button type="button" onClick={manualReconnect}>
+              <RefreshCw /> {t.playerReconnect}
+            </Button>
           </div>
         )}
         {status === "error" && (

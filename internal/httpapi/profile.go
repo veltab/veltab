@@ -839,6 +839,14 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 		query.Del("mode")
 		req.URL.RawQuery = query.Encode()
 		req.Header.Del("Cookie")
+		// KasmVNC's HTTP layer rejects authenticated asset
+		// requests whose Referer host does not match the Host it
+		// sees (the container address after this rewrite): every
+		// browser subresource request carries the console page's
+		// Referer, so the client bundle came back 401 while the
+		// page itself (exempt) and header-less probes passed.
+		// The gateway is the auth boundary; drop the Referer.
+		req.Header.Del("Referer")
 		req.Header.Set("Authorization", kasmBasicAuth(p, watch))
 	}
 	if strings.HasSuffix(rest, "vnc.html") {
