@@ -30,7 +30,8 @@ RUN curl -fsSL -o /tmp/kasmvnc.deb \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/kasmvnc.deb \
     && rm /tmp/kasmvnc.deb \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && make-ssl-cert generate-default-snakeoil --force-overwrite
 
 # gost: local unauthenticated HTTP proxy forwarding to the profile's
 # upstream proxy (Chromium cannot do proxy auth itself).
@@ -51,7 +52,10 @@ RUN curl -fsSL -o /tmp/fp.tar.xz \
     && rm /tmp/fp.tar.xz \
     && ln -s /opt/chromium/chrome /usr/local/bin/chrome
 
-RUN useradd -m -u 1000 chrome && mkdir -p /data && chown chrome:chrome /data
+# KasmVNC validates the (default) snakeoil TLS paths even with
+# require_ssl off, and the key is group-readable only: chrome
+# must be in ssl-cert to start the server.
+RUN useradd -m -u 1000 chrome && usermod -a -G ssl-cert chrome && mkdir -p /data && chown chrome:chrome /data
 
 COPY entrypoint.sh forward.py /
 RUN chmod +x /entrypoint.sh

@@ -127,11 +127,25 @@ network:
   protocol: http
   interface: 127.0.0.1
   websocket_port: 6901
+  udp:
+    # WebRTC UDP transit is unused (the player never enables it;
+    # everything rides the WebSocket through the gateway). Pinning
+    # the public IP stops Xvnc from fatally failing its STUN
+    # public-IP query on networks without UDP egress.
+    public_ip: 127.0.0.1
   ssl:
     require_ssl: false
 user_session:
   concurrent_connections_prompt: false
   idle_timeout: never
+security:
+  brute_force_protection:
+    # The gateway is the auth boundary and injects Basic Auth on
+    # every proxied request; Kasm's own blacklist would otherwise
+    # lock out the shared loopback/gateway address after a few
+    # unauthenticated asset requests. 0 disables it (verified
+    # against the 1.4.0 server: -BlacklistThreshold 0).
+    blacklist_threshold: 0
 runtime_configuration:
   allow_client_to_override_kasm_server_settings: {override}
   allow_override_standard_vnc_server_settings: {override}
@@ -167,7 +181,7 @@ kasmvncserver :99 -websocketPort 6901 -interface 127.0.0.1 \
   -geometry "${SCREEN_W}x${SCREEN_H}" -depth 24 \
   -xstartup "$HOME/.vnc/xstartup" >/dev/null 2>&1 || {
     echo "kasmvncserver failed to start" >&2
-    cat "$HOME"/.vnc/*.log >&2 2>/dev/null || true
+    cat "$HOME"/.vnc/*.log /home/chrome/.vnc/*.log >&2 2>/dev/null || true
     exit 1
   }
 for _ in $(seq 1 75); do

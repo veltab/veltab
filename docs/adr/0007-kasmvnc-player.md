@@ -44,7 +44,16 @@ image Dockerfile) is a different shape:
 1. **One KasmVNC instance per container** on display :99,
    loopback 127.0.0.1:6901, SSL off inside the container (the
    gateway is the TLS/auth boundary, as before). Openbox runs
-   from the Kasm xstartup; Chromium is unchanged.
+   from the Kasm xstartup; Chromium is unchanged. Three
+   operational details verified by running the 1.4.0 server:
+   the snakeoil TLS files must exist even with SSL off (the
+   image generates them; chrome joins the ssl-cert group);
+   `network.udp.public_ip` is pinned to 127.0.0.1 because Xvnc
+   exits when its WebRTC STUN query fails and WebRTC is unused;
+   Kasm's brute-force blacklist is disabled
+   (`blacklist_threshold: 0`) because it would blacklist the
+   shared loopback/gateway address — the gateway is the auth
+   boundary and injects auth on every request.
 2. **Mode split by Kasm user, not by instance.** Two users are
    created at container start: `veltab` (read+write, password =
    the profile's existing `VNC_PASSWORD`) and `veltab-view`
