@@ -252,6 +252,7 @@ export const ru: Messages = {
   playerQuality: "Качество",
   playerQualitySmooth: "Плавное",
   playerQualityClear: "Чёткое",
+  playerQualityClearLocked: "Чёткое качество — платная функция",
   playerScale: "Масштаб",
   playerScaleFit: "По размеру",
   playerScaleOriginal: "Оригинал",

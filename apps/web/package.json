@@ -9,7 +9,6 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@novnc/novnc": "^1.7.0",
     "@veltab/console": "file:../../packages/console",
     "@veltab/ui": "file:../../packages/ui",
     "lucide-react": "^1.91.0",

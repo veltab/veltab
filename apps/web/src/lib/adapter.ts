@@ -127,6 +127,8 @@ export const browserAdapter: BrowserAdapter = {
       wsUrl: res.wsUrl,
       pageUrl: res.url,
       mode: res.mode === "control" ? "control" : "watch",
+      qualityTier: res.qualityTier === "smooth" ? "smooth" : "clear",
+      clearQualityEntitled: res.clearQualityEntitled ?? true,
     };
   },
   lease: (id, action, force) => api.lease(id, action, force),

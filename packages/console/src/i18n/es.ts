@@ -251,6 +251,7 @@ export const es: Messages = {
   playerQuality: "Calidad",
   playerQualitySmooth: "Fluido",
   playerQualityClear: "Nítido",
+  playerQualityClearLocked: "La calidad nítida es una función de pago",
   playerScale: "Escala",
   playerScaleFit: "Ajustar",
   playerScaleOriginal: "Original",

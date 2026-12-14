@@ -248,6 +248,7 @@ export const en: Messages = {
   playerQuality: "Quality",
   playerQualitySmooth: "Smooth",
   playerQualityClear: "Clear",
+  playerQualityClearLocked: "Clear quality is a paid feature",
   playerScale: "Scale",
   playerScaleFit: "Fit",
   playerScaleOriginal: "Original",

@@ -197,15 +197,23 @@ export interface BackupResult {
 }
 
 /**
- * One remote-viewing session: wsUrl feeds the embedded player's
- * RFB core directly, pageUrl is the standalone noVNC page (kept
- * for pop-out), mode is the mode the server actually granted
- * (a viewer role asking for control gets watch).
+ * One remote-viewing session: pageUrl is the KasmVNC client page
+ * the embedded player frames inside its own shell (wsUrl is the
+ * WebSocket endpoint that page connects to), mode is the mode the
+ * server actually granted (a viewer role asking for control gets
+ * watch). qualityTier / clearQualityEntitled are optional and
+ * back-compatible: qualityTier is the server-side KasmVNC quality
+ * cap in force ("smooth" caps quality/frame rate on the server and
+ * cannot be raised by any client setting), clearQualityEntitled
+ * tells the player whether its clear option is unlocked. Adapters
+ * that omit both are treated as clear-entitled.
  */
 export interface RemoteSession {
   wsUrl: string;
   pageUrl: string;
   mode: "watch" | "control";
+  qualityTier?: "smooth" | "clear";
+  clearQualityEntitled?: boolean;
 }
 
 export interface BrowserAdapter {

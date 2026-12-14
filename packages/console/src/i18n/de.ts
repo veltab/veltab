@@ -254,6 +254,7 @@ export const de: Messages = {
   playerQuality: "Qualität",
   playerQualitySmooth: "Flüssig",
   playerQualityClear: "Scharf",
+  playerQualityClearLocked: "Scharfe Qualität ist ein kostenpflichtiges Feature",
   playerScale: "Skalierung",
   playerScaleFit: "Anpassen",
   playerScaleOriginal: "Original",

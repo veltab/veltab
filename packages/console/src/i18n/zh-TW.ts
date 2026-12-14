@@ -243,6 +243,7 @@ export const zhTW: Messages = {
   playerQuality: "畫質",
   playerQualitySmooth: "流暢",
   playerQualityClear: "清晰",
+  playerQualityClearLocked: "清晰畫質為付費版功能",
   playerScale: "縮放",
   playerScaleFit: "適應",
   playerScaleOriginal: "原始",

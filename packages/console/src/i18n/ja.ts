@@ -249,6 +249,7 @@ export const ja: Messages = {
   playerQuality: "画質",
   playerQualitySmooth: "スムーズ",
   playerQualityClear: "高画質",
+  playerQualityClearLocked: "高画質は有料版の機能です",
   playerScale: "表示",
   playerScaleFit: "フィット",
   playerScaleOriginal: "原寸",

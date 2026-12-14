@@ -303,6 +303,7 @@ export interface Messages {
   readonly playerQuality: string;
   readonly playerQualitySmooth: string;
   readonly playerQualityClear: string;
+  readonly playerQualityClearLocked: string;
   readonly playerScale: string;
   readonly playerScaleFit: string;
   readonly playerScaleOriginal: string;

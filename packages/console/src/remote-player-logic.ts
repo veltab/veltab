@@ -1,10 +1,28 @@
-/// <reference path="./novnc.d.ts" />
 /**
- * Pure logic for the remote player (kept free of the @novnc/novnc
- * runtime import so it can be unit-tested outside a browser: the
- * novnc package touches window at import time).
+ * Pure logic for the remote player (no DOM or KasmVNC runtime
+ * imports, so it can be unit-tested outside a browser).
+ *
+ * The player shell embeds the KasmVNC web client in an iframe
+ * (served by the gateway over the token-scoped takeover route)
+ * and drives it through the client's own seams, verified against
+ * the KasmVNC 1.4.0 client bundle:
+ *  - URL settings on the framed page: autoconnect, view_only,
+ *    resize, quality, dynamic_quality_min/max, framerate,
+ *    compression, video_quality. Omitting `show_control_bar`
+ *    hides the client's own control bar entirely.
+ *  - postMessage parent -> client: "setvideoquality"
+ *    ({qualityLevel, frameRate}), "resize" ({value}),
+ *    "clipboardsnd" ({value}), "terminate".
+ *  - postMessage client -> parent: "connection_state",
+ *    "clipboardrx", "fullscreen", "disconnectrx".
+ *
+ * Server-side enforcement is separate and stronger: watch
+ * sessions are proxied to the read-only Kasm user, and a smooth
+ * tier session runs with client override disabled on the server,
+ * so these client presets can never raise quality above the
+ * server cap (see docs/adr/0007-kasmvnc-player.md).
  */
-import type RFB from "@novnc/novnc";
+import type { RemoteSession } from "./adapter";
 
 export type PlayerQuality = "smooth" | "clear";
 export type PlayerScale = "fit" | "original" | "stretch";
@@ -15,13 +33,41 @@ export type PlayerStatus =
   | "error"
   | "disconnected";
 
-/** RFB quality/compression presets per quality tier. */
+/**
+ * KasmVNC client presets per quality tier. quality is the
+ * 0..9 JPEG quality setting, videoQuality the client's
+ * 0..4 video_quality level (0 static, 1 low, 2 medium, 3 high),
+ * frameRate the fps request. On a smooth-tier server these are
+ * requests the server clamps/ignores; on a clear-tier server
+ * they are the shell's smooth/clear switch.
+ */
 export const QUALITY_PRESETS: Record<
   PlayerQuality,
-  { qualityLevel: number; compressionLevel: number }
+  {
+    quality: number;
+    dynamicQualityMin: number;
+    dynamicQualityMax: number;
+    videoQuality: number;
+    frameRate: number;
+    compression: number;
+  }
 > = {
-  smooth: { qualityLevel: 6, compressionLevel: 2 },
-  clear: { qualityLevel: 9, compressionLevel: 0 },
+  smooth: {
+    quality: 4,
+    dynamicQualityMin: 3,
+    dynamicQualityMax: 5,
+    videoQuality: 1,
+    frameRate: 15,
+    compression: 2,
+  },
+  clear: {
+    quality: 8,
+    dynamicQualityMin: 7,
+    dynamicQualityMax: 9,
+    videoQuality: 3,
+    frameRate: 60,
+    compression: 0,
+  },
 };
 
 export const CONNECT_TIMEOUT_MS = 15000;
@@ -41,29 +87,84 @@ export function formatLeaseClock(msLeft: number): string {
   ).padStart(2, "0")}`;
 }
 
-export function applyViewport(rfb: RFB, scale: PlayerScale): void {
-  rfb.scaleViewport = scale !== "original";
-  rfb.clipViewport = scale === "original";
-  rfb.dragViewport = scale === "original";
-  rfb.resizeSession = false;
+/** Whether the clear option is unlocked for this session. */
+export function clearEntitled(session: RemoteSession): boolean {
+  if (typeof session.clearQualityEntitled === "boolean") {
+    return session.clearQualityEntitled;
+  }
+  return session.qualityTier !== "smooth";
+}
+
+/** Kasm resize setting per shell scale mode (stretch has no Kasm
+ * equivalent; it maps to scale, the closest client behavior). */
+export function kasmResizeMode(scale: PlayerScale): string {
+  return scale === "original" ? "off" : "scale";
 }
 
 /**
- * Stretch has no native RFB mode (scaleViewport preserves aspect),
- * so the canvas is pinned to the container with CSS. RFB recomputes
- * its layout on desktop resizes, so this is re-applied then too.
+ * Build the framed KasmVNC client URL for the shell: start from
+ * the session's pageUrl (which already carries the path + token)
+ * and set the client settings the shell owns. `show_control_bar`
+ * is deliberately never set — the Kasm client hides its control
+ * bar when the parameter is absent, so the shell is the only UI.
  */
-export function pinCanvasToContainer(
-  screen: HTMLElement | null,
-  pin: boolean,
-): void {
-  const canvas = screen?.querySelector("canvas");
-  if (!canvas) return;
-  if (pin) {
-    canvas.style.setProperty("width", "100%", "important");
-    canvas.style.setProperty("height", "100%", "important");
-  } else {
-    canvas.style.removeProperty("width");
-    canvas.style.removeProperty("height");
+export function buildKasmEmbedUrl(
+  session: RemoteSession,
+  quality: PlayerQuality,
+  scale: PlayerScale,
+): string {
+  const url = new URL(session.pageUrl, "http://veltab.invalid");
+  const preset = QUALITY_PRESETS[quality];
+  url.searchParams.set("autoconnect", "true");
+  url.searchParams.set("view_only", session.mode === "watch" ? "true" : "false");
+  url.searchParams.set("resize", kasmResizeMode(scale));
+  url.searchParams.set("quality", String(preset.quality));
+  url.searchParams.set(
+    "dynamic_quality_min",
+    String(preset.dynamicQualityMin),
+  );
+  url.searchParams.set(
+    "dynamic_quality_max",
+    String(preset.dynamicQualityMax),
+  );
+  url.searchParams.set("framerate", String(preset.frameRate));
+  url.searchParams.set("compression", String(preset.compression));
+  url.searchParams.set("video_quality", String(preset.videoQuality));
+  url.searchParams.set("reconnect", "true");
+  url.searchParams.set("reconnect_delay", "5000");
+  url.searchParams.delete("show_control_bar");
+  url.searchParams.delete("viewOnly");
+  return url.pathname + url.search;
+}
+
+/** postMessage payload switching quality on the live client. */
+export function kasmQualityMessage(quality: PlayerQuality): {
+  action: string;
+  qualityLevel: number;
+  frameRate: number;
+} {
+  const preset = QUALITY_PRESETS[quality];
+  return {
+    action: "setvideoquality",
+    qualityLevel: preset.videoQuality,
+    frameRate: preset.frameRate,
+  };
+}
+
+/** Map a Kasm client connection_state value to a shell status. */
+export function statusFromKasmState(
+  value: unknown,
+): PlayerStatus | null {
+  switch (value) {
+    case "connecting":
+    case "init":
+      return "connecting";
+    case "connected":
+      return "connected";
+    case "disconnecting":
+    case "disconnected":
+      return "disconnected";
+    default:
+      return null;
   }
 }

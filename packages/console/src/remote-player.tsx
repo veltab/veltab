@@ -1,24 +1,31 @@
-/// <reference path="./novnc.d.ts" />
 /**
- * RemotePlayer (@veltab/console): Veltab's own player shell over
- * the noVNC RFB core. The frame streams straight from the
- * websockify WebSocket (adapter.remoteSession().wsUrl) — the
- * noVNC page is no longer embedded in an iframe; it remains only
- * as the pop-out target. Server-side enforcement is unchanged:
- * watch sessions land on the view-only VNC instance and the token
- * is mode-scoped, so viewOnly here is presentation, not the only
- * barrier.
+ * RemotePlayer (@veltab/console): Veltab's own player shell
+ * around the KasmVNC web client. KasmVNC broke from the RFB
+ * spec, so the stock noVNC core can no longer drive the stream;
+ * instead the Kasm client page (adapter.remoteSession().pageUrl,
+ * served by the gateway over the token-scoped takeover route)
+ * is framed inside the shell, with its own control bar hidden
+ * (the client hides it when `show_control_bar` is absent from
+ * the URL) and its seams driven by the shell: URL settings at
+ * load, postMessage for live quality/resize/clipboard, and
+ * client -> parent messages for connection state and clipboard.
  *
- * Behavior: quality presets (smooth/clear) mapped to RFB
- * quality/compression levels, fit/original/stretch scaling from
- * RFB viewport flags, fullscreen, clipboard in control mode,
- * backoff auto-reconnect with a manual retry, a 15s connect
- * timeout into a one-line error state, and — in watch mode — a
- * 60s lease "watch" heartbeat that registers this viewer with the
- * server (drives the viewer count; Cloud meters watch minutes
- * from the same heartbeat).
+ * The shell owns: status bar, control-lease countdown, viewer
+ * count, quality presets, scaling, fullscreen, clipboard paste,
+ * backoff auto-reconnect with a manual retry, and a 15s connect
+ * timeout into a one-line error state. In watch mode a 60s lease
+ * "watch" heartbeat registers this viewer with the server
+ * (drives the viewer count; Cloud meters watch minutes from the
+ * same heartbeat).
+ *
+ * Server-side enforcement is unchanged in spirit and stronger
+ * in mechanism: watch sessions are proxied to the read-only
+ * Kasm user (the server drops their input), and a smooth-tier
+ * session runs with client override disabled on the Kasm
+ * server, so the shell's clear preset can never exceed the
+ * server cap — the clear option is locked in the UI whenever
+ * the session is not clear-entitled.
  */
-import RFB from "@novnc/novnc";
 import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import {
@@ -34,24 +41,27 @@ import {
   Eye,
   Hand,
   Loader2,
+  Lock,
   Maximize,
   Minimize,
   RefreshCw,
   Users,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BrowserAdapter, RemoteSession } from "./adapter";
 import { messages, type Locale } from "./i18n/index";
 
 import {
-  applyViewport,
+  buildKasmEmbedUrl,
+  clearEntitled,
   CONNECT_TIMEOUT_MS,
   formatLeaseClock,
+  kasmQualityMessage,
+  kasmResizeMode,
   MAX_RECONNECT_ATTEMPTS,
-  pinCanvasToContainer,
-  QUALITY_PRESETS,
   reconnectDelayMs,
+  statusFromKasmState,
   WATCH_HEARTBEAT_MS,
   type PlayerQuality,
   type PlayerScale,
@@ -59,10 +69,10 @@ import {
 } from "./remote-player-logic";
 
 export {
+  buildKasmEmbedUrl,
   CONNECT_TIMEOUT_MS,
   formatLeaseClock,
   MAX_RECONNECT_ATTEMPTS,
-  QUALITY_PRESETS,
   reconnectDelayMs,
   WATCH_HEARTBEAT_MS,
   type PlayerQuality,
@@ -99,9 +109,9 @@ export function RemotePlayer({
 }) {
   const t = messages(locale);
   const mode = session.mode;
+  const entitled = clearEntitled(session);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const screenRef = useRef<HTMLDivElement>(null);
-  const rfbRef = useRef<RFB | null>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const intentionalRef = useRef(false);
@@ -109,14 +119,19 @@ export function RemotePlayer({
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const [status, setStatus] = useState<PlayerStatus>("connecting");
   const [errorText, setErrorText] = useState("");
-  const [quality, setQuality] = useState<PlayerQuality>("smooth");
+  const [quality, setQuality] = useState<PlayerQuality>(
+    entitled ? "clear" : "smooth",
+  );
   const [scale, setScale] = useState<PlayerScale>("fit");
   const qualityRef = useRef(quality);
   qualityRef.current = quality;
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
+  const [frameKey, setFrameKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [leaseNow, setLeaseNow] = useState(() => Date.now());
+  const statusRef = useRef(status);
+  statusRef.current = status;
 
   const clearTimers = useCallback(() => {
     for (const timer of timersRef.current) clearTimeout(timer);
@@ -127,100 +142,96 @@ export function RemotePlayer({
     timersRef.current.push(setTimeout(fn, ms));
   }, []);
 
-  const connect = useCallback(() => {
-    const screen = screenRef.current;
-    if (!screen) return;
-    intentionalRef.current = false;
-    setErrorText("");
-    try {
-      rfbRef.current?.disconnect();
-    } catch {
-      // A half-open RFB may throw on disconnect; the new one replaces it.
-    }
-    rfbRef.current = null;
-    screen.replaceChildren();
-    let rfb: RFB;
-    try {
-      rfb = new RFB(screen, sessionRef.current.wsUrl, {
-        viewOnly: sessionRef.current.mode === "watch",
-        focusOnClick: sessionRef.current.mode === "control",
-        showDotCursor: true,
-        ...QUALITY_PRESETS[qualityRef.current],
-      });
-    } catch {
+  const postToFrame = useCallback((message: Record<string, unknown>) => {
+    frameRef.current?.contentWindow?.postMessage(message, "*");
+  }, []);
+
+  const scheduleReconnect = useCallback(() => {
+    if (intentionalRef.current) return;
+    if (attemptRef.current >= MAX_RECONNECT_ATTEMPTS) {
       setStatus("error");
       setErrorText(t.playerConnectFailed);
       return;
     }
-    rfbRef.current = rfb;
-    applyViewport(rfb, scaleRef.current);
-    let connected = false;
+    setStatus("reconnecting");
+    const delay = reconnectDelayMs(attemptRef.current);
+    attemptRef.current += 1;
     later(() => {
-      if (rfbRef.current === rfb && !connected) {
-        intentionalRef.current = true;
-        try {
-          rfb.disconnect();
-        } catch {
-          // Already gone.
-        }
-        if (rfbRef.current === rfb) rfbRef.current = null;
+      intentionalRef.current = false;
+      setStatus("connecting");
+      setFrameKey((key) => key + 1);
+    }, delay);
+  }, [later, t]);
+
+  // (Re)arm the connect timeout whenever a fresh frame mounts.
+  useEffect(() => {
+    if (status !== "connecting") return;
+    const timer = setTimeout(() => {
+      if (statusRef.current === "connecting") {
         setStatus("error");
         setErrorText(t.playerTimeout);
       }
     }, CONNECT_TIMEOUT_MS);
-    rfb.addEventListener("connect", () => {
-      if (rfbRef.current !== rfb) return;
-      connected = true;
-      attemptRef.current = 0;
-      setStatus("connected");
-      pinCanvasToContainer(screen, scaleRef.current === "stretch");
-    });
-    rfb.addEventListener("disconnect", () => {
-      if (rfbRef.current !== rfb) return;
-      rfbRef.current = null;
-      if (intentionalRef.current) return;
-      if (attemptRef.current >= MAX_RECONNECT_ATTEMPTS) {
-        setStatus("error");
-        setErrorText(t.playerConnectFailed);
-        return;
-      }
-      setStatus("reconnecting");
-      const delay = reconnectDelayMs(attemptRef.current);
-      attemptRef.current += 1;
-      later(() => connect(), delay);
-    });
-    rfb.addEventListener("clipboard", (event) => {
-      if (sessionRef.current.mode !== "control") return;
-      const text = event.detail?.text;
-      if (typeof text === "string" && text) {
-        // Permission failures are expected (no user gesture); the
-        // remote clipboard simply stays remote in that case.
-        void navigator.clipboard?.writeText(text).catch(() => {});
-      }
-    });
-  }, [later, t]);
+    return () => clearTimeout(timer);
+  }, [frameKey, status, t]);
 
-  // Initial connect; a new session object (mode switch, fresh
-  // token) restarts the stream. Cleanup is a real disconnect.
-  const sessionKey = `${session.mode}:${session.wsUrl}`;
-  const connectRef = useRef(connect);
-  connectRef.current = connect;
+  // Client -> shell messages from the framed KasmVNC client.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      const data = event.data as { action?: string; value?: unknown } | null;
+      if (!data || typeof data.action !== "string") return;
+      switch (data.action) {
+        case "connection_state": {
+          const next = statusFromKasmState(data.value);
+          if (!next) return;
+          if (next === "connected") {
+            attemptRef.current = 0;
+            setStatus("connected");
+          } else if (next === "disconnected") {
+            if (!intentionalRef.current) scheduleReconnect();
+          } else {
+            setStatus(next);
+          }
+          return;
+        }
+        case "disconnectrx":
+          if (!intentionalRef.current) scheduleReconnect();
+          return;
+        case "clipboardrx":
+          if (sessionRef.current.mode !== "control") return;
+          if (typeof data.value === "string" && data.value) {
+            void navigator.clipboard?.writeText(data.value).catch(() => {});
+          }
+          return;
+        case "fullscreen":
+          if (document.fullscreenElement) {
+            void document.exitFullscreen().catch(() => {});
+          } else {
+            void wrapRef.current?.requestFullscreen().catch(() => {});
+          }
+          return;
+        default:
+          return;
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [scheduleReconnect]);
+
+  // A new session object (mode switch, fresh token) restarts the
+  // stream by remounting the frame.
+  const sessionKey = `${session.mode}:${session.pageUrl}`;
   useEffect(() => {
     attemptRef.current = 0;
+    intentionalRef.current = false;
     setStatus("connecting");
-    connectRef.current();
+    setFrameKey((key) => key + 1);
     return () => {
       intentionalRef.current = true;
       clearTimers();
-      try {
-        rfbRef.current?.disconnect();
-      } catch {
-        // Already gone.
-      }
-      rfbRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionKey]);
+  }, [sessionKey, clearTimers]);
 
   // Watch heartbeat: register as a watcher on entry, refresh every
   // 60s, stop on mode switch / unmount (cleanup).
@@ -263,68 +274,41 @@ export function RemotePlayer({
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  // Re-pin the stretch canvas after RFB relayouts (window resize).
-  useEffect(() => {
-    if (scale !== "stretch") return;
-    const onResize = () =>
-      pinCanvasToContainer(screenRef.current, true);
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      pinCanvasToContainer(screenRef.current, false);
-    };
-  }, [scale]);
-
   const changeQuality = (next: PlayerQuality) => {
+    if (next === "clear" && !entitled) return;
     setQuality(next);
-    const rfb = rfbRef.current;
-    if (rfb) {
-      rfb.qualityLevel = QUALITY_PRESETS[next].qualityLevel;
-      rfb.compressionLevel = QUALITY_PRESETS[next].compressionLevel;
-    }
+    postToFrame(kasmQualityMessage(next));
   };
 
   const changeScale = (next: PlayerScale) => {
     setScale(next);
-    pinCanvasToContainer(screenRef.current, false);
-    const rfb = rfbRef.current;
-    if (rfb) applyViewport(rfb, next);
-    if (next === "stretch") {
-      // RFB lays the canvas out on the next frame after the flags flip.
-      requestAnimationFrame(() =>
-        pinCanvasToContainer(screenRef.current, true),
-      );
-    }
+    postToFrame({ action: "resize", value: kasmResizeMode(next) });
   };
 
   const manualReconnect = () => {
     attemptRef.current = 0;
     clearTimers();
+    intentionalRef.current = false;
     setStatus("connecting");
     if (onReconnectSession) {
       void onReconnectSession()
         .then((fresh) => {
           sessionRef.current = fresh;
-          connect();
+          setFrameKey((key) => key + 1);
         })
         .catch(() => {
           setStatus("error");
           setErrorText(t.playerConnectFailed);
         });
     } else {
-      connect();
+      setFrameKey((key) => key + 1);
     }
   };
 
   const disconnect = () => {
     intentionalRef.current = true;
     clearTimers();
-    try {
-      rfbRef.current?.disconnect();
-    } catch {
-      // Already gone.
-    }
-    rfbRef.current = null;
+    postToFrame({ action: "terminate" });
     setStatus("disconnected");
     onDisconnect?.();
   };
@@ -338,12 +322,11 @@ export function RemotePlayer({
   };
 
   const pasteFromClipboard = () => {
-    const rfb = rfbRef.current;
-    if (!rfb || mode !== "control") return;
+    if (mode !== "control") return;
     void navigator.clipboard
       ?.readText()
       .then((text) => {
-        if (text) rfb.clipboardPasteFrom(text);
+        if (text) postToFrame({ action: "clipboardsnd", value: text });
       })
       .catch(() => {
         // Clipboard permission denied: silent no-op by design.
@@ -365,6 +348,19 @@ export function RemotePlayer({
             ? t.playerConnectFailed
             : t.playerDisconnected;
   const controlsDisabled = status !== "connected";
+  // The framed URL is fixed per mount: live quality/scale changes
+  // go through postMessage, not a reload. The refs carry the
+  // values current at (re)mount time.
+  const frameSrc = useMemo(
+    () =>
+      buildKasmEmbedUrl(
+        sessionRef.current,
+        qualityRef.current,
+        scaleRef.current,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sessionKey, frameKey],
+  );
 
   return (
     <div ref={wrapRef} className="flex h-full flex-col bg-background">
@@ -406,6 +402,12 @@ export function RemotePlayer({
           </span>
         )}
         <span className="flex-1" />
+        {!entitled && (
+          <span className="flex items-center gap-1 text-[13px] text-muted-foreground">
+            <Lock className="size-3.5" />
+            {t.playerQualityClearLocked}
+          </span>
+        )}
         <Select
           value={quality}
           onValueChange={(value) => changeQuality(value as PlayerQuality)}
@@ -419,7 +421,10 @@ export function RemotePlayer({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="smooth">{t.playerQualitySmooth}</SelectItem>
-            <SelectItem value="clear">{t.playerQualityClear}</SelectItem>
+            <SelectItem value="clear" disabled={!entitled}>
+              {t.playerQualityClear}
+              {!entitled && <Lock className="size-3.5" />}
+            </SelectItem>
           </SelectContent>
         </Select>
         <Select
@@ -479,7 +484,14 @@ export function RemotePlayer({
           scale === "original" ? "overflow-auto" : "overflow-hidden"
         }`}
       >
-        <div ref={screenRef} className="h-full w-full [&>div]:h-full" />
+        <iframe
+          key={`${sessionKey}:${frameKey}`}
+          ref={frameRef}
+          src={status === "disconnected" ? "about:blank" : frameSrc}
+          title={statusLabel}
+          className="h-full w-full border-0"
+          allow="clipboard-read; clipboard-write; fullscreen"
+        />
         {status === "connecting" && (
           <Skeleton aria-hidden className="absolute inset-0 rounded-none" />
         )}

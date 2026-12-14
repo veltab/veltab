@@ -247,6 +247,7 @@ export const ko: Messages = {
   playerQuality: "화질",
   playerQualitySmooth: "부드럽게",
   playerQualityClear: "선명하게",
+  playerQualityClearLocked: "선명한 화질은 유료 기능입니다",
   playerScale: "크기 조정",
   playerScaleFit: "맞춤",
   playerScaleOriginal: "원본",

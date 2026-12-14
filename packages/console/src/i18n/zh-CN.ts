@@ -242,6 +242,7 @@ export const zhCN: Messages = {
   playerQuality: "画质",
   playerQualitySmooth: "流畅",
   playerQualityClear: "清晰",
+  playerQualityClearLocked: "清晰画质为付费版功能",
   playerScale: "缩放",
   playerScaleFit: "适应",
   playerScaleOriginal: "原始",
