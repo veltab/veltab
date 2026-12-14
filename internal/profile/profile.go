@@ -232,6 +232,9 @@ func (s *Service) createContainer(ctx context.Context, p *store.Profile) error {
 		// requires it; current images ignore it and rely on the
 		// gateway's scoped takeover token instead.
 		"VNC_PASSWORD=" + p.VNCPassword,
+		// KasmVNC server-side quality cap for this container
+		// (entrypoint renders it into ~/.vnc/kasmvnc.yaml).
+		"QUALITY_TIER=" + s.Cfg.QualityTier,
 		"TIMEZONE=" + p.Timezone,
 		"LANG_CODE=" + p.Language,
 		"SCREEN=" + screenForSeed(p.Seed),

@@ -40,10 +40,10 @@ func TestProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !probe(context.Background(), u.Hostname(), port, "/ok") {
+	if !probe(context.Background(), u.Hostname(), port, "/ok", "") {
 		t.Fatalf("expected probe /ok to succeed")
 	}
-	if probe(context.Background(), u.Hostname(), port, "/fail") {
+	if probe(context.Background(), u.Hostname(), port, "/fail", "") {
 		t.Fatalf("expected probe /fail to return false")
 	}
 }

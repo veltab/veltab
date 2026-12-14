@@ -124,3 +124,18 @@ func TestCloudNodeKeyBecomesAPIKey(t *testing.T) {
 		t.Fatal("old API key still accepted after node key set")
 	}
 }
+
+func TestKasmWatchPasswordDerivation(t *testing.T) {
+	// Cross-checked against the browser entrypoint's python
+	// derivation: sha256("veltab-watch-v1:"+control) hex[:32].
+	got := KasmWatchPassword("test-control-password")
+	if len(got) != 32 {
+		t.Fatalf("len = %d, want 32", len(got))
+	}
+	if got == "test-control-password" || got == KasmWatchPassword("other") {
+		t.Fatal("watch password must differ per control password")
+	}
+	if got != KasmWatchPassword("test-control-password") {
+		t.Fatal("derivation must be deterministic")
+	}
+}

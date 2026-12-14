@@ -217,7 +217,7 @@ type takeoverTokenPayload struct {
 }
 
 // MakeTakeoverToken creates a short-lived signed token scoped to
-// one profile's takeover (noVNC) routes in one mode. It replaces
+// one profile's takeover (KasmVNC) routes in one mode. It replaces
 // putting the plaintext VNC password in takeover URLs: the token
 // expires, names a single profile, and cannot escalate watch to
 // control.
@@ -359,6 +359,25 @@ func VerifyPassword(password, stored string) bool {
 	}
 	key, err := scrypt.Key([]byte(password), salt, 32768, 8, 1, 64)
 	return err == nil && subtle.ConstantTimeCompare(key, expected) == 1
+}
+
+// Kasm user names inside the browser container (see
+// image/browser/entrypoint.sh): one KasmVNC server, two users —
+// control has read+write, watch is read-only server-side.
+const (
+	KasmControlUser = "veltab"
+	KasmWatchUser   = "veltab-view"
+)
+
+// KasmWatchPassword derives the read-only Kasm user's password
+// from the profile's control password. The browser entrypoint
+// derives it identically (sha256 hex of "veltab-watch-v1:"+control,
+// first 32 chars), so the gateway can inject Basic Auth for either
+// mode without storing a second secret or putting either password
+// in a URL.
+func KasmWatchPassword(controlPassword string) string {
+	sum := sha256.Sum256([]byte("veltab-watch-v1:" + controlPassword))
+	return hex.EncodeToString(sum[:])[:32]
 }
 
 // RandomToken returns a URL-safe random token.

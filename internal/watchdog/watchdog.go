@@ -5,6 +5,7 @@ package watchdog
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/veltab/veltab/internal/audit"
+	"github.com/veltab/veltab/internal/auth"
 	"github.com/veltab/veltab/internal/config"
 	"github.com/veltab/veltab/internal/dockerapi"
 	"github.com/veltab/veltab/internal/lease"
@@ -114,8 +116,10 @@ func tick(ctx context.Context, cfg config.Config, st *store.Store,
 				doneCh <- idx
 			}()
 			healthyMap[idx] = t.ip != "" &&
-				probe(ctx, t.ip, 9222, "/json/version") &&
-				probe(ctx, t.ip, 6080, "/vnc.html")
+				probe(ctx, t.ip, 9222, "/json/version", "") &&
+				// KasmVNC serves /vnc.html on 6901 behind Basic
+				// Auth (the profile's control user).
+				probe(ctx, t.ip, 6901, "/vnc.html", kasmAuth(t.p))
 		}(i, tgt)
 	}
 	for range running {
@@ -162,10 +166,23 @@ var (
 	notifyClient = &http.Client{Timeout: 8 * time.Second}
 )
 
-func probe(ctx context.Context, ip string, port int, path string) bool {
+// kasmAuth is the Authorization header for the profile's
+// read+write Kasm user (empty when the profile has no password).
+func kasmAuth(p *store.Profile) string {
+	if p == nil || p.VNCPassword == "" {
+		return ""
+	}
+	return "Basic " + base64.StdEncoding.EncodeToString(
+		[]byte(auth.KasmControlUser+":"+p.VNCPassword))
+}
+
+func probe(ctx context.Context, ip string, port int, path, authorization string) bool {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://%s:%d%s", ip, port, path), nil)
 	if err != nil {
 		return false
+	}
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
 	}
 	resp, err := probeClient.Do(req)
 	if err != nil {

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -182,7 +183,7 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 			return
 		}
 		// Parity with Veltab Cloud: no takeover URL for a stopped
-		// browser (it would open a dead noVNC page).
+		// browser (it would open a dead KasmVNC page).
 		if !s.Profiles.Status(ctx, p).Running {
 			writeErrorReason(w, http.StatusPreconditionFailed,
 				"FAILED_PRECONDITION", "PROFILE_NOT_RUNNING",
@@ -211,6 +212,13 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 			"controller": s.Lease.State(p.ID).Controller,
 			"url":        pageURL,
 			"wsUrl":      wsURL,
+			// Server-side KasmVNC quality cap in force for this
+			// profile's container, and whether the clear tier is
+			// entitled (the shared player locks its clear option
+			// otherwise). Optional/back-compatible: older clients
+			// ignore both fields.
+			"qualityTier":          s.Cfg.QualityTier,
+			"clearQualityEntitled": s.Cfg.QualityTier == "clear",
 		})
 	case action == "snapshots":
 		s.handleSnapshots(w, r, id, p, parts)
@@ -309,28 +317,45 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 	}
 }
 
-// takeoverURL builds a noVNC URL carrying a signed, expiring,
-// profile- and mode-scoped token instead of the plaintext VNC
-// password. The token gates both the page and the websockify
+// takeoverURL builds a KasmVNC client URL carrying a signed,
+// expiring, profile- and mode-scoped token instead of any Kasm
+// password. The token gates both the page and the websocket
 // connection (see identity and handleTakeoverProxy).
 func (s *Server) takeoverURL(p *store.Profile, username, mode string) string {
 	pageURL, _ := s.takeoverURLs(nil, p, username, mode)
 	return pageURL
 }
 
-// takeoverURLs builds the noVNC page URL and the direct websockify
-// WebSocket URL for the embedded player (RFB core), sharing one
-// signed, expiring, profile- and mode-scoped token. wsUrl is
-// absolute (ws/wss derived from the request) and points straight at
-// the websockify endpoint with the mode and token as query params;
-// no VNC password exists anywhere in either URL (x11vnc runs
-// -nopw, the token is the only credential).
+// kasmPort is the single KasmVNC port inside the browser
+// container: HTTP for the web client and its WebSocket share it.
+const kasmPort = 6901
+
+// kasmBasicAuth returns the Authorization header value the gateway
+// injects when proxying to KasmVNC for the given mode. Watch uses
+// the read-only Kasm user, so the server itself drops input; the
+// passwords never leave the gateway/container pair.
+func kasmBasicAuth(p *store.Profile, watch bool) string {
+	user, password := auth.KasmControlUser, p.VNCPassword
+	if watch {
+		user, password = auth.KasmWatchUser, auth.KasmWatchPassword(p.VNCPassword)
+	}
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
+}
+
+// takeoverURLs builds the KasmVNC client page URL and the direct
+// WebSocket URL for the embedded player, sharing one signed,
+// expiring, profile- and mode-scoped token. wsUrl is absolute
+// (ws/wss derived from the request) and points straight at the
+// KasmVNC websocket endpoint with the mode and token as query
+// params; no Kasm password exists anywhere in either URL (the
+// gateway injects Basic Auth when proxying, the token is the only
+// credential the browser ever carries).
 func (s *Server) takeoverURLs(r *http.Request, p *store.Profile, username, mode string) (pageURL, wsURL string) {
 	token := s.Auth.MakeTakeoverToken(p.ID, username, mode, 10*time.Minute)
 	wsPath := url.QueryEscape("takeover/" + p.ID + "/websockify?mode=" + mode +
 		"&token=" + token)
 	pageURL = fmt.Sprintf(
-		"/takeover/%s/vnc.html?autoconnect=true&resize=scale&viewOnly=%v&path=%s&token=%s",
+		"/takeover/%s/vnc.html?autoconnect=true&resize=scale&view_only=%v&path=%s&token=%s",
 		p.ID, mode == "watch", wsPath, url.QueryEscape(token))
 	if r != nil && r.Host != "" {
 		scheme := "ws"
@@ -761,12 +786,9 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 		writeError(w, http.StatusConflict, "profile not running")
 		return
 	}
+	watch := mode != "control" || !id.CanOperate()
 	if isWebSocketUpgrade(r) {
-		watch := mode != "control" || !id.CanOperate()
-		port := 6080
-		if watch {
-			port = 6081
-		} else {
+		if !watch {
 			if holder, ok := s.Lease.TryAcquire(p.ID, id.Username, false); !ok {
 				writeError(w, http.StatusConflict, "profile is currently controlled by "+holder)
 				return
@@ -774,11 +796,14 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 		}
 		s.Lease.ViewerJoined(p.ID)
 		defer s.Lease.ViewerLeft(p.ID)
-		s.proxyUpgrade(w, r, ip, port, "/"+strings.Join(parts[2:], "/"), "")
+		// One KasmVNC port for both modes; the mode split is the
+		// injected Kasm user (read-only for watch), enforced by
+		// the Kasm server itself.
+		s.proxyUpgradeAuth(w, r, ip, kasmPort, "/"+strings.Join(parts[2:], "/"), "", kasmBasicAuth(p, watch))
 		return
 	}
 	// Page/assets: when the URL carried a scoped token, hand it
-	// back as a path-scoped cookie so the noVNC assets and the
+	// back as a path-scoped cookie so the KasmVNC assets and the
 	// websocket (which do not repeat the query) stay authorized
 	// for exactly this profile until the token expires.
 	if id.TakeoverMode != "" && r.URL.Query().Get("token") != "" {
@@ -799,21 +824,22 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 	if rest == "/" {
 		rest = "/vnc.html"
 	}
-	target := &url.URL{Scheme: "http", Host: net.JoinHostPort(ip, "6080")}
+	target := &url.URL{Scheme: "http", Host: net.JoinHostPort(ip, fmt.Sprint(kasmPort))}
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	original := proxy.Director
 	proxy.Director = func(req *http.Request) {
 		original(req)
 		req.URL.Path = rest
 		// Never forward credentials or auth parameters into the
-		// container.
+		// container; the only Authorization upstream is the Kasm
+		// Basic Auth the gateway injects for this mode.
 		query := r.URL.Query()
 		query.Del("token")
 		query.Del("password")
 		query.Del("mode")
 		req.URL.RawQuery = query.Encode()
 		req.Header.Del("Cookie")
-		req.Header.Del("Authorization")
+		req.Header.Set("Authorization", kasmBasicAuth(p, watch))
 	}
 	if strings.HasSuffix(rest, "vnc.html") {
 		proxy.ModifyResponse = func(resp *http.Response) error {
@@ -936,6 +962,13 @@ func isWebSocketUpgrade(r *http.Request) bool {
 // proxyUpgrade hijacks the connection and relays raw TCP to the
 // container port, replaying the HTTP upgrade request.
 func (s *Server) proxyUpgrade(w http.ResponseWriter, r *http.Request, ip string, port int, path, trackProfile string) {
+	s.proxyUpgradeAuth(w, r, ip, port, path, trackProfile, "")
+}
+
+// proxyUpgradeAuth is proxyUpgrade with an Authorization header
+// injected into the replayed request (KasmVNC Basic Auth; the
+// client's own Authorization, if any, is sensitive and dropped).
+func (s *Server) proxyUpgradeAuth(w http.ResponseWriter, r *http.Request, ip string, port int, path, trackProfile, authorization string) {
 	for i := 0; i < len(path); i++ {
 		if path[i] < 0x20 || path[i] == 0x7f {
 			writeError(w, http.StatusBadRequest, "invalid proxy path")
@@ -979,6 +1012,9 @@ func (s *Server) proxyUpgrade(w http.ResponseWriter, r *http.Request, ip string,
 	var head strings.Builder
 	fmt.Fprintf(&head, "%s %s HTTP/1.1\r\n", r.Method, path)
 	fmt.Fprintf(&head, "Host: %s:%d\r\n", ip, port)
+	if authorization != "" {
+		fmt.Fprintf(&head, "Authorization: %s\r\n", authorization)
+	}
 	for key, values := range r.Header {
 		if isSensitiveHeader(key) {
 			continue

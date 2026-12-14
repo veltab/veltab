@@ -21,6 +21,12 @@ type Config struct {
 	APIKey          string
 	BrowserImage    string
 	BrowserPlatform string
+	// QualityTier caps the KasmVNC server encoding for every
+	// profile container this agent starts: "smooth" (server-side
+	// quality/frame-rate cap, client override disabled) or
+	// "clear" (native quality; the player shell may switch
+	// client-side within the cap). Cloud sets it per plan.
+	QualityTier     string
 	DockerNetwork   string
 	DockerSocket    string
 	DataDir         string
@@ -59,6 +65,7 @@ func FromEnv() (Config, error) {
 		APIKey:                 os.Getenv("API_KEY"),
 		BrowserImage:           envOr("BROWSER_IMAGE", "ghcr.io/veltab/veltab-browser:latest"),
 		BrowserPlatform:        envOr("BROWSER_PLATFORM", "linux/amd64"),
+		QualityTier:            envOr("QUALITY_TIER", "clear"),
 		DockerNetwork:          envOr("DOCKER_NETWORK", "fp-net"),
 		DockerSocket:           envOr("DOCKER_SOCKET", "/var/run/docker.sock"),
 		DataDir:                envOr("DATA_DIR", "/data"),
@@ -95,6 +102,9 @@ func FromEnv() (Config, error) {
 			return cfg, err
 		}
 		cfg.AdminPassword = password
+	}
+	if cfg.QualityTier != "smooth" && cfg.QualityTier != "clear" {
+		return cfg, fmt.Errorf("QUALITY_TIER must be smooth or clear, got %q", cfg.QualityTier)
 	}
 	if len(cfg.AdminPassword) < 12 {
 		return cfg, errors.New("ADMIN_PASSWORD must be set and at least 12 characters")
