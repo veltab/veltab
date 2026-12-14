@@ -47,7 +47,7 @@ export async function openRemoteWindow(
   // there as an unexplained white page).
   try {
     popup.document.write(
-      '<!doctype html><title>Veltab</title><body style="background:#090b0f;color:#94a3b8;font:14px system-ui;display:grid;place-items:center;height:100vh;margin:0">Connecting…</body>',
+      '<!doctype html><title>Veltab</title><body style="color-scheme:dark light;font:14px system-ui;display:grid;place-items:center;height:100vh;margin:0">Connecting…</body>',
     );
     popup.document.close();
   } catch {
