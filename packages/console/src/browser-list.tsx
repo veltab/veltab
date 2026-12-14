@@ -935,7 +935,10 @@ export function BrowserList({
         view toggle on the right — one row, all controls h-8. The
         segmented controls are Tabs (muted track, raised selected
         chip) instead of solid-primary buttons. On mobile the
-        search takes the full row and the filter scrolls sideways.
+        search takes the full row, the filter scrolls sideways
+        (faded edge), and select-all is desktop-only — an
+        unlabeled checkbox alone read as a stray control; mobile
+        selection starts from the per-card checkboxes.
       */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <InputGroup className="w-full shrink-0 sm:w-60 lg:w-72">
@@ -950,7 +953,7 @@ export function BrowserList({
             aria-label={t.search}
           />
         </InputGroup>
-        <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] sm:flex-none [&::-webkit-scrollbar]:hidden">
+        <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] sm:flex-none sm:[mask-image:none] [&::-webkit-scrollbar]:hidden">
           <Tabs
             value={filter}
             onValueChange={(value) => setFilter(value as Filter)}
@@ -979,9 +982,9 @@ export function BrowserList({
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {canOperate && shown.length > 0 && (
-            <label className="flex cursor-pointer items-center gap-2 px-1.5 text-[13px] text-muted-foreground select-none hover:text-foreground">
+            <label className="hidden cursor-pointer items-center gap-2 px-1.5 text-[13px] text-muted-foreground select-none hover:text-foreground sm:flex">
               {selectAllCheckbox()}
-              <span className="hidden sm:inline">{t.selectAll}</span>
+              <span>{t.selectAll}</span>
             </label>
           )}
           {canOperate && running > 0 && (
