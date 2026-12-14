@@ -373,8 +373,10 @@ func (c *Client) RunWithRegistration(ctx context.Context, onKey func(string)) {
 			}
 			// Bring the tunnel up alongside heartbeats; on
 			// restart this reuses the persisted tunnel token.
-			c.startTunnel(ctx)
+			tunnelCtx, cancelTunnel := context.WithCancel(ctx)
+			c.startTunnel(tunnelCtx)
 			c.Run(ctx, key)
+			cancelTunnel()
 			return
 		}
 		if ctx.Err() != nil {

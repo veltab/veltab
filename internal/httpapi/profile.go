@@ -243,20 +243,25 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 		}
 		switch r.Method {
 		case http.MethodGet:
-			data, err := s.Profiles.DataTar(ctx, p)
+			stream, err := s.Docker.ArchiveGetStream(ctx, "fp-"+p.ID, "/data")
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-			s.Audit.Record(id.Username, "profile_data_export",
-				map[string]any{"profile": p.Name, "bytes": len(data)})
+			defer stream.Close()
 			w.Header().Set("Content-Type", "application/x-tar")
-			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
-			_, _ = w.Write(data)
+			n, _ := io.Copy(w, stream)
+			s.Audit.Record(id.Username, "profile_data_export",
+				map[string]any{"profile": p.Name, "bytes": n})
 		case http.MethodPut:
-			data, err := io.ReadAll(io.LimitReader(r.Body, 2<<30))
+			const maxDataTarBytes = 2 << 30
+			data, err := io.ReadAll(io.LimitReader(r.Body, maxDataTarBytes+1))
 			if err != nil {
 				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			if int64(len(data)) > maxDataTarBytes {
+				writeError(w, http.StatusRequestEntityTooLarge, "data tar exceeds 2 GiB limit")
 				return
 			}
 			if len(data) == 0 {
@@ -643,9 +648,14 @@ func (s *Server) handleExtensions(w http.ResponseWriter, r *http.Request, id aut
 	case r.Method == http.MethodPost:
 		// The extension name is derived server-side from the
 		// manifest; any client-supplied name is ignored.
-		data, err := io.ReadAll(io.LimitReader(r.Body, 100<<20))
+		const maxExtBytes = 100 << 20
+		data, err := io.ReadAll(io.LimitReader(r.Body, maxExtBytes+1))
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if int64(len(data)) > maxExtBytes {
+			writeError(w, http.StatusRequestEntityTooLarge, "extension zip exceeds 100 MiB limit")
 			return
 		}
 		name, err := s.Profiles.InstallExtension(ctx, p, data)
@@ -734,7 +744,7 @@ func (s *Server) handleTakeoverProxy(w http.ResponseWriter, r *http.Request, id 
 				Value:    r.URL.Query().Get("token"),
 				Path:     "/takeover/" + p.ID + "/",
 				HttpOnly: true,
-				Secure:   isHTTPS(r),
+				Secure:   s.isHTTPS(r),
 				SameSite: http.SameSiteStrictMode,
 				MaxAge:   maxAge,
 			})
@@ -828,7 +838,7 @@ func (s *Server) handleCDPProxy(w http.ResponseWriter, r *http.Request, id auth.
 		var decoded any
 		if json.Unmarshal(data, &decoded) == nil {
 			wsScheme := "ws"
-			if isHTTPS(r) {
+			if s.isHTTPS(r) {
 				wsScheme = "wss"
 			}
 			cdpToken := s.Auth.MakeCDPToken(p.ID, id.Username, 15*time.Minute)
@@ -914,6 +924,9 @@ func (s *Server) proxyUpgrade(w http.ResponseWriter, r *http.Request, ip string,
 		defer func() {
 			s.mu.Lock()
 			delete(s.cdpSockets[trackProfile], client)
+			if len(s.cdpSockets[trackProfile]) == 0 {
+				delete(s.cdpSockets, trackProfile)
+			}
 			s.mu.Unlock()
 		}()
 	}

@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"archive/tar"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -20,6 +22,17 @@ import (
 // The MCP tool table comes from the shared contract
 // (packages/contract/contract.json -> internal/contract), identical
 // to Veltab Cloud's tools/list.
+
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
 
 func textResult(value any) map[string]any {
 	text, ok := value.(string)
@@ -193,10 +206,7 @@ func targetExpr(args map[string]any) string {
 func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) (map[string]any, error) {
 	switch name {
 	case "veltab_list_profiles":
-		var out []profile.Status
-		for _, p := range s.Store.Profiles() {
-			out = append(out, s.Profiles.Status(ctx, p))
-		}
+		out := s.Profiles.Statuses(ctx, s.Store.Profiles())
 		if out == nil {
 			out = []profile.Status{}
 		}
@@ -391,7 +401,9 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 					return nil, err
 				}
 			}
-			time.Sleep(500 * time.Millisecond)
+			if err := sleepCtx(ctx, 500*time.Millisecond); err != nil {
+				return nil, err
+			}
 			pageURL, _ := session.Evaluate(ctx, "location.href")
 			return textResult(map[string]any{"ok": true, "url": pageURL}), nil
 		})
@@ -423,7 +435,9 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 					}, nil)
 				}
 			}
-			time.Sleep(500 * time.Millisecond)
+			if err := sleepCtx(ctx, 500*time.Millisecond); err != nil {
+				return nil, err
+			}
 			pageURL, _ := session.Evaluate(ctx, "location.href")
 			return textResult(map[string]any{"ok": true, "url": pageURL}), nil
 		})
@@ -439,7 +453,9 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 				}
 				_, _ = session.Evaluate(ctx, fmt.Sprintf("window.scrollBy(0, %v)", dy))
 			}
-			time.Sleep(300 * time.Millisecond)
+			if err := sleepCtx(ctx, 300*time.Millisecond); err != nil {
+				return nil, err
+			}
 			scrollY, _ := session.Evaluate(ctx, "window.scrollY")
 			return textResult(map[string]any{"ok": true, "scrollY": scrollY}), nil
 		})
@@ -595,28 +611,48 @@ func (s *Server) mcpTabs(ctx context.Context, p *store.Profile, args map[string]
 func (s *Server) mcpDownloads(ctx context.Context, p *store.Profile, args map[string]any) (map[string]any, error) {
 	if filename := argString(args, "filename"); filename != "" {
 		safe := filepath.Base(filename)
-		data, err := s.Docker.ArchiveGet(ctx, "fp-"+p.ID, "/data/Downloads/"+safe)
+		stream, err := s.Docker.ArchiveGetStream(ctx, "fp-"+p.ID, "/data/Downloads/"+safe)
 		if err != nil {
 			return nil, fmt.Errorf("download not found: %s", safe)
 		}
-		content := firstTarEntry(data)
-		if content == nil || len(content) > 10<<20 {
-			return nil, fmt.Errorf("file too large or empty")
+		defer stream.Close()
+		tr := tar.NewReader(stream)
+		for {
+			hdr, err := tr.Next()
+			if err != nil {
+				return nil, fmt.Errorf("download not found: %s", safe)
+			}
+			if hdr.Typeflag != tar.TypeReg {
+				continue
+			}
+			if hdr.Size <= 0 || hdr.Size > 10<<20 {
+				return nil, fmt.Errorf("file too large or empty")
+			}
+			content, err := io.ReadAll(io.LimitReader(tr, (10<<20)+1))
+			if err != nil || len(content) == 0 || len(content) > 10<<20 {
+				return nil, fmt.Errorf("file too large or empty")
+			}
+			return textResult(map[string]any{
+				"filename": safe, "size": len(content),
+				"content_base64": base64.StdEncoding.EncodeToString(content),
+			}), nil
 		}
-		return textResult(map[string]any{
-			"filename": safe, "size": len(content),
-			"content_base64": base64.StdEncoding.EncodeToString(content),
-		}), nil
 	}
-	data, err := s.Docker.ArchiveGet(ctx, "fp-"+p.ID, "/data/Downloads")
+	stream, err := s.Docker.ArchiveGetStream(ctx, "fp-"+p.ID, "/data/Downloads")
 	if err != nil {
 		return textResult(map[string]any{"downloads": []any{}}), nil
 	}
+	defer stream.Close()
 	downloads := []map[string]any{}
-	for name, content := range tarEntries(data) {
-		if !strings.HasSuffix(name, "/") {
+	tr := tar.NewReader(stream)
+	for {
+		hdr, err := tr.Next()
+		if err != nil {
+			break
+		}
+		if hdr.Typeflag == tar.TypeReg && !strings.HasSuffix(hdr.Name, "/") {
 			downloads = append(downloads, map[string]any{
-				"filename": filepath.Base(name), "size": len(content),
+				"filename": filepath.Base(hdr.Name), "size": hdr.Size,
 			})
 		}
 	}

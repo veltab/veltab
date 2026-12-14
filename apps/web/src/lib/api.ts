@@ -71,6 +71,7 @@ export const api = {
     }),
   logout: () => request("/api/logout", { method: "POST", body: "{}" }),
   profiles: () => request<{ profiles: Profile[] }>("/api/profiles"),
+  profile: (id: string) => request<{ profile: Profile }>(`/api/profiles/${id}`),
   createProfile: (body: Record<string, unknown>) =>
     request<{ profile: Profile }>("/api/profiles", {
       method: "POST",

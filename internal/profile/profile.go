@@ -35,6 +35,49 @@ import (
 	"github.com/veltab/veltab/internal/store"
 )
 
+type pullFlight struct {
+	done chan struct{}
+	err  error
+}
+
+var (
+	pullMu      sync.Mutex
+	pullFlights = map[string]*pullFlight{}
+)
+
+func (s *Service) pullImageOnce(ctx context.Context, image, platform string) error {
+	key := image + "|" + platform
+	pullMu.Lock()
+	if flight, ok := pullFlights[key]; ok {
+		pullMu.Unlock()
+		select {
+		case <-flight.done:
+			return flight.err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	flight := &pullFlight{done: make(chan struct{})}
+	pullFlights[key] = flight
+	pullMu.Unlock()
+
+	// Pull with a detached context bounded by a generous timeout so one caller
+	// canceling doesn't abort the shared pull for other waiters.
+	pullCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	flight.err = s.Docker.PullImage(pullCtx, image, platform)
+	cancel()
+	close(flight.done)
+
+	pullMu.Lock()
+	delete(pullFlights, key)
+	pullMu.Unlock()
+
+	if ctx.Err() != nil && flight.err == nil {
+		return nil
+	}
+	return flight.err
+}
+
 // Service owns profile operations.
 type Service struct {
 	Cfg    config.Config
@@ -231,8 +274,7 @@ func (s *Service) EnsureContainer(ctx context.Context, p *store.Profile) (*docke
 		// Zero-config installs have no local browser image yet;
 		// pull it (published GHCR image by default) on first use.
 		if s.Docker.ImageID(ctx, s.Cfg.BrowserImage) == "" {
-			if err := s.Docker.PullImage(ctx, s.Cfg.BrowserImage,
-				s.Cfg.BrowserPlatform); err != nil {
+			if err := s.pullImageOnce(ctx, s.Cfg.BrowserImage, s.Cfg.BrowserPlatform); err != nil {
 				return nil, err
 			}
 		}
@@ -761,7 +803,10 @@ func (s *Service) Snapshots(profileID string) []Snapshot {
 		if !strings.HasSuffix(f.Name(), ".tar") {
 			continue
 		}
-		info, _ := f.Info()
+		info, err := f.Info()
+		if err != nil {
+			continue
+		}
 		out = append(out, Snapshot{
 			Name:      f.Name(),
 			Size:      info.Size(),

@@ -80,10 +80,9 @@ export const browserAdapter: BrowserAdapter = {
     return { profiles, totalSize: profiles.length };
   },
   async get(id) {
-    const res = await api.profiles();
-    const found = (res.profiles ?? []).find((p) => p.id === id);
-    if (!found) throw new Error("browser not found");
-    return normalize(found);
+    const res = await api.profile(id);
+    if (!res.profile) throw new Error("browser not found");
+    return normalize(res.profile);
   },
   create: (input) =>
     api.createProfile({

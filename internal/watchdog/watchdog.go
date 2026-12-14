@@ -70,24 +70,72 @@ func tick(ctx context.Context, cfg config.Config, st *store.Store,
 			delete(lastRestart, id)
 		}
 	}
+	if len(currentProfiles) == 0 {
+		return
+	}
+	containers, listErr := docker.ListContainers(ctx, map[string]string{"fp.managed-by": "veltab"})
+
+	type runningTarget struct {
+		p  *store.Profile
+		ip string
+	}
+	var running []runningTarget
 	for _, p := range currentProfiles {
-		info, err := docker.Inspect(ctx, "fp-"+p.ID)
-		if err != nil || info == nil || !info.State.Running {
+		var ip string
+		var isRunning bool
+		if listErr == nil {
+			c, ok := containers["fp-"+p.ID]
+			isRunning = ok && c.State.Running
+			if isRunning {
+				ip = c.IP(cfg.DockerNetwork)
+			}
+		} else {
+			info, err := docker.Inspect(ctx, "fp-"+p.ID)
+			isRunning = err == nil && info != nil && info.State.Running
+			if isRunning {
+				ip = info.IP(cfg.DockerNetwork)
+			}
+		}
+		if !isRunning {
 			delete(failures, p.ID)
 			continue
 		}
-		ip := info.IP(cfg.DockerNetwork)
-		healthy := ip != "" && probe(ip, 9222, "/json/version") &&
-			probe(ip, 6080, "/vnc.html")
-		if healthy {
+		running = append(running, runningTarget{p: p, ip: ip})
+	}
+
+	healthyMap := make([]bool, len(running))
+	sem := make(chan struct{}, 6)
+	doneCh := make(chan int, len(running))
+	for i, tgt := range running {
+		go func(idx int, t runningTarget) {
+			sem <- struct{}{}
+			defer func() {
+				<-sem
+				doneCh <- idx
+			}()
+			healthyMap[idx] = t.ip != "" &&
+				probe(ctx, t.ip, 9222, "/json/version") &&
+				probe(ctx, t.ip, 6080, "/vnc.html")
+		}(i, tgt)
+	}
+	for range running {
+		<-doneCh
+	}
+
+	for i, tgt := range running {
+		p := tgt.p
+		if healthyMap[i] {
 			delete(failures, p.ID)
 		} else {
 			failures[p.ID]++
-			startedAt, _ := time.Parse(time.RFC3339Nano, info.State.StartedAt)
+			var startedAt time.Time
+			if info, err := docker.Inspect(ctx, "fp-"+p.ID); err == nil && info != nil {
+				startedAt, _ = time.Parse(time.RFC3339Nano, info.State.StartedAt)
+			}
 			if failures[p.ID] >= 2 && time.Since(startedAt) > 90*time.Second &&
 				time.Since(lastRestart[p.ID]) > 10*time.Minute {
 				log.Printf("profile %s unhealthy, restarting", p.Name)
-				notify(cfg, "profile_unhealthy_restart", p.Name)
+				notify(ctx, cfg, "profile_unhealthy_restart", p.Name)
 				lastRestart[p.ID] = time.Now()
 				delete(failures, p.ID)
 				leases.Touch(p.ID)
@@ -114,8 +162,12 @@ var (
 	notifyClient = &http.Client{Timeout: 8 * time.Second}
 )
 
-func probe(ip string, port int, path string) bool {
-	resp, err := probeClient.Get(fmt.Sprintf("http://%s:%d%s", ip, port, path))
+func probe(ctx context.Context, ip string, port int, path string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://%s:%d%s", ip, port, path), nil)
+	if err != nil {
+		return false
+	}
+	resp, err := probeClient.Do(req)
 	if err != nil {
 		return false
 	}
@@ -124,7 +176,7 @@ func probe(ip string, port int, path string) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-func notify(cfg config.Config, event, profileName string) {
+func notify(ctx context.Context, cfg config.Config, event, profileName string) {
 	if cfg.NotifyWebhook == "" {
 		return
 	}
@@ -132,8 +184,12 @@ func notify(cfg config.Config, event, profileName string) {
 		"source": "veltab", "event": event, "profile": profileName,
 		"at": time.Now().UTC().Format(time.RFC3339),
 	})
-	resp, err := notifyClient.Post(cfg.NotifyWebhook, "application/json",
-		bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.NotifyWebhook, bytes.NewReader(body))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := notifyClient.Do(req)
 	if err == nil {
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
@@ -179,7 +235,7 @@ func scheduledBackup(ctx context.Context, cfg config.Config,
 		_ = f.Close()
 		_ = os.Remove(tmp)
 		log.Printf("scheduled backup failed: %v", err)
-		notify(cfg, "backup_failed", "")
+		notify(ctx, cfg, "backup_failed", "")
 		return
 	}
 	info, statErr := f.Stat()

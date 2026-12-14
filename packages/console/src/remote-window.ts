@@ -38,9 +38,18 @@ export async function openRemoteWindow(
   id: string,
   mode: "watch" | "control",
 ): Promise<void> {
-  const { url } = await adapter.remoteUrl(id, mode);
-  const popup = window.open(url, "_blank");
+  // Open synchronously before await so Safari/Firefox popup blockers
+  // do not block the window outside the user gesture.
+  const popup = window.open("about:blank", "_blank");
   if (!popup) return;
-  if (mode !== "control") return;
-  trackRemoteHeartbeat(adapter, id, popup);
+  try {
+    const { url } = await adapter.remoteUrl(id, mode);
+    popup.location.href = url;
+    if (mode === "control") {
+      trackRemoteHeartbeat(adapter, id, popup);
+    }
+  } catch (err) {
+    popup.close();
+    throw err;
+  }
 }

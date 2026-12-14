@@ -207,6 +207,10 @@ func (w *redactingLogWriter) Write(p []byte) (int, error) {
 		w.emit(w.buf[:i])
 		w.buf = w.buf[i+1:]
 	}
+	if len(w.buf) > 64<<10 {
+		w.emit(w.buf)
+		w.buf = nil
+	}
 	return len(p), nil
 }
 

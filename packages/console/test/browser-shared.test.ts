@@ -36,8 +36,9 @@ describe("openRemoteWindow", () => {
   test("registers a heartbeat interval when control popup opens", async () => {
     let intervals = 0;
     let cleared = 0;
+    const popup = { closed: false, location: { href: "" }, close: () => {} };
     globalThis.window = {
-      open: () => ({ closed: false }),
+      open: () => popup,
       setInterval: (() => {
         intervals += 1;
         return 42;
@@ -53,6 +54,7 @@ describe("openRemoteWindow", () => {
     } as unknown as BrowserAdapter;
 
     await openRemoteWindow(adapter, "prof-1", "control");
+    expect(popup.location.href).toBe("https://example.com/vnc");
     expect(intervals).toBe(1);
     stopRemoteHeartbeat("prof-1");
     expect(cleared).toBe(1);

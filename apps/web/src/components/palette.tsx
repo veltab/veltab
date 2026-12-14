@@ -1,6 +1,7 @@
 import { browserAdapter } from "@/lib/adapter";
 import type { BrowserProfile } from "@veltab/console/adapter";
 import type { ShellNavItem } from "@veltab/console/app-shell";
+import { openRemoteWindow } from "@veltab/console/browser-shared";
 import { CommandPalette } from "@veltab/console/command-palette";
 import { messages, type Locale } from "@veltab/console/i18n";
 import type { ToastFn } from "@veltab/console/toast";
@@ -54,18 +55,13 @@ export function Palette({
         onStop: (profile) =>
           void action(() => browserAdapter.stop(profile.id)),
         onWatch: (profile) =>
-          void action(async () => {
-            const { url } = await browserAdapter.remoteUrl(profile.id, "watch");
-            window.open(url, "_blank");
-          }),
+          void action(() =>
+            openRemoteWindow(browserAdapter, profile.id, "watch"),
+          ),
         onTakeover: (profile) =>
-          void action(async () => {
-            const { url } = await browserAdapter.remoteUrl(
-              profile.id,
-              "control",
-            );
-            window.open(url, "_blank");
-          }),
+          void action(() =>
+            openRemoteWindow(browserAdapter, profile.id, "control"),
+          ),
       }}
     />
   );

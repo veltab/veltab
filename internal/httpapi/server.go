@@ -43,6 +43,12 @@ type Server struct {
 	mu         sync.Mutex
 	loginFails map[string][]time.Time
 	cdpSockets map[string]map[net.Conn]bool
+	engineMu   sync.Mutex
+	engineAt   time.Time
+	engineRel  struct {
+		TagName string `json:"tag_name"`
+		HTMLURL string `json:"html_url"`
+	}
 }
 
 // New builds the HTTP handler.
@@ -54,7 +60,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/login", s.handleLogin)
 	mux.HandleFunc("POST /api/logout", s.handleLogout)
 	mux.HandleFunc("/", s.route)
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) dropCDPSockets(profileID string) {
@@ -195,11 +206,11 @@ func (s *Server) identity(r *http.Request, parts []string) (auth.Identity, bool)
 	return auth.Identity{Username: user.Username, Role: user.Role, Profiles: user.Profiles}, true
 }
 
-func isHTTPS(r *http.Request) bool {
+func (s *Server) isHTTPS(r *http.Request) bool {
 	if r.TLS != nil {
 		return true
 	}
-	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	return s.Cfg.TrustProxyHeaders && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -211,10 +222,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if body.Username == "" {
 		body.Username = "admin"
 	}
-	key := clientIP(r, s.Cfg.TrustProxyHeaders) + ":" + body.Username
+	ip := clientIP(r, s.Cfg.TrustProxyHeaders)
+	key := ip + ":" + body.Username
+	ipKey := "ip:" + ip
 	now := time.Now()
 	s.mu.Lock()
-	// Prune stale buckets opportunistically to bound memory.
+	// Prune stale buckets opportunistically and hard-cap map size.
 	if len(s.loginFails) > 512 {
 		for k, times := range s.loginFails {
 			kept := times[:0]
@@ -229,19 +242,30 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 				s.loginFails[k] = kept
 			}
 		}
-	}
-	recent := s.loginFails[key][:0]
-	for _, t := range s.loginFails[key] {
-		if now.Sub(t) < time.Minute {
-			recent = append(recent, t)
+		for k := range s.loginFails {
+			if len(s.loginFails) <= 1024 {
+				break
+			}
+			delete(s.loginFails, k)
 		}
 	}
-	if len(recent) == 0 {
-		delete(s.loginFails, key)
-	} else {
-		s.loginFails[key] = recent
+	pruneRecent := func(k string) []time.Time {
+		kept := s.loginFails[k][:0]
+		for _, t := range s.loginFails[k] {
+			if now.Sub(t) < time.Minute {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			delete(s.loginFails, k)
+		} else {
+			s.loginFails[k] = kept
+		}
+		return kept
 	}
-	blocked := len(recent) >= 10
+	recent := pruneRecent(key)
+	ipRecent := pruneRecent(ipKey)
+	blocked := len(recent) >= 10 || len(ipRecent) >= 30
 	s.mu.Unlock()
 	if blocked {
 		writeError(w, http.StatusTooManyRequests, "too many login attempts")
@@ -258,6 +282,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		s.mu.Lock()
 		s.loginFails[key] = append(s.loginFails[key], now)
+		s.loginFails[ipKey] = append(s.loginFails[ipKey], now)
 		s.mu.Unlock()
 		writeError(w, http.StatusUnauthorized, "wrong username or password")
 		return
@@ -268,7 +293,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Value:    s.Auth.MakeSessionForUser(body.Username, passHash),
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   isHTTPS(r),
+		Secure:   s.isHTTPS(r),
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   7 * 86400,
 	})
@@ -278,7 +303,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name: "fp_session", Value: "", Path: "/", MaxAge: -1,
-		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode,
+		HttpOnly: true, Secure: s.isHTTPS(r), SameSite: http.SameSiteStrictMode,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -400,6 +425,17 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleEngineCheck(w http.ResponseWriter, r *http.Request) {
+	s.engineMu.Lock()
+	if !s.engineAt.IsZero() && time.Since(s.engineAt) < time.Hour {
+		rel := s.engineRel
+		s.engineMu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"bundled": BrowserVersion, "latest": rel.TagName, "url": rel.HTMLURL,
+		})
+		return
+	}
+	s.engineMu.Unlock()
+
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet,
@@ -411,11 +447,22 @@ func (s *Server) handleEngineCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		writeError(w, http.StatusBadGateway, fmt.Sprintf("upstream returned %d", resp.StatusCode))
+		return
+	}
 	var rel struct {
 		TagName string `json:"tag_name"`
 		HTMLURL string `json:"html_url"`
 	}
-	_ = json.NewDecoder(resp.Body).Decode(&rel)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&rel); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	s.engineMu.Lock()
+	s.engineRel = rel
+	s.engineAt = time.Now()
+	s.engineMu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"bundled": BrowserVersion, "latest": rel.TagName, "url": rel.HTMLURL,
 	})
@@ -531,6 +578,7 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request, id auth.Ide
 	}
 	results := []result{}
 	if body.Action == "delete" {
+		containers, listErr := s.Docker.ListContainers(r.Context(), map[string]string{"fp.managed-by": "veltab"})
 		// Requested order; unknown/inaccessible and still-running
 		// profiles are reported per item and do not block the rest.
 		for _, target := range body.IDs {
@@ -543,7 +591,14 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request, id auth.Ide
 				continue
 			}
 			res := result{ID: p.ID, Name: p.Name}
-			if s.Profiles.Status(r.Context(), p).Running {
+			var isRunning bool
+			if listErr == nil {
+				c, ok := containers["fp-"+p.ID]
+				isRunning = ok && c.State.Running
+			} else {
+				isRunning = s.Profiles.Status(r.Context(), p).Running
+			}
+			if isRunning {
 				res.Error = "Stop the profile before deleting it."
 				results = append(results, res)
 				continue

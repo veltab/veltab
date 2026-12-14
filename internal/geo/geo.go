@@ -77,8 +77,22 @@ func (d *Detector) Detect(ctx context.Context, proxyURI string, force bool) (Res
 		return Result{}, err
 	}
 	result := d.parse(headers, proxyURI != "")
+	now := time.Now()
 	d.mu.Lock()
-	d.cache[proxyURI] = cacheEntry{at: time.Now(), result: result}
+	if len(d.cache) >= 256 {
+		for k, entry := range d.cache {
+			if now.Sub(entry.at) >= 5*time.Minute {
+				delete(d.cache, k)
+			}
+		}
+		for k := range d.cache {
+			if len(d.cache) < 256 {
+				break
+			}
+			delete(d.cache, k)
+		}
+	}
+	d.cache[proxyURI] = cacheEntry{at: now, result: result}
 	d.mu.Unlock()
 	return result, nil
 }
@@ -188,7 +202,7 @@ func headThroughProxy(ctx context.Context, proxyURI, targetURI string, allowPriv
 		path = "/"
 	}
 	fmt.Fprintf(stream, "HEAD %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", path, target.Hostname())
-	resp, err := http.ReadResponse(bufReader(stream), nil)
+	resp, err := http.ReadResponse(bufReader(stream), &http.Request{Method: http.MethodHead})
 	if err != nil {
 		return nil, fmt.Errorf("read geo response: %w", err)
 	}
@@ -232,6 +246,9 @@ func socks5Connect(conn net.Conn, proxy *url.URL, host, port string) error {
 			username = proxy.User.Username()
 			password, _ = proxy.User.Password()
 		}
+		if len(username) > 255 || len(password) > 255 {
+			return fmt.Errorf("socks5 credentials exceed 255 bytes")
+		}
 		packet := []byte{0x01, byte(len(username))}
 		packet = append(packet, username...)
 		packet = append(packet, byte(len(password)))
@@ -247,6 +264,9 @@ func socks5Connect(conn net.Conn, proxy *url.URL, host, port string) error {
 		}
 	} else if buf[1] != 0x00 {
 		return fmt.Errorf("socks5 auth method rejected")
+	}
+	if len(host) > 255 {
+		return fmt.Errorf("socks5 host exceeds 255 bytes")
 	}
 	portNum, _ := strconv.Atoi(port)
 	packet := []byte{0x05, 0x01, 0x00, 0x03, byte(len(host))}

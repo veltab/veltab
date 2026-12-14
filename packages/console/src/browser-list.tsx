@@ -453,11 +453,7 @@ export function BrowserList({
   useEffect(() => {
     if (filter !== "ai" && filter !== "human") return;
     const runningIds = profiles
-      .filter(
-        (p) =>
-          p.state === "running" &&
-          (p.controller === "unknown" || !controllers[p.id]),
-      )
+      .filter((p) => p.state === "running" && p.controller === "unknown")
       .map((p) => p.id)
       .filter((id) => !(id in controllers));
     if (!runningIds.length) return;
