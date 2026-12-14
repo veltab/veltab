@@ -103,6 +103,56 @@ func TestLeaseUnknownActionAndTakeoverModeValidation(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "token=takeover.") {
 		t.Fatalf("takeover URL missing scoped token: %s", rec.Body.String())
 	}
+	// wsUrl: absolute ws URL straight at websockify, same scoped
+	// token as the page URL, for the embedded RFB player.
+	var takeover struct {
+		URL   string `json:"url"`
+		WSURL string `json:"wsUrl"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &takeover); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(takeover.WSURL, "ws://") ||
+		!strings.Contains(takeover.WSURL, "/takeover/p1/websockify?mode=watch&token=") {
+		t.Fatalf("unexpected wsUrl: %q", takeover.WSURL)
+	}
+	pageToken := takeover.URL[strings.LastIndex(takeover.URL, "&token=")+len("&token="):]
+	wsToken := takeover.WSURL[strings.LastIndex(takeover.WSURL, "&token=")+len("&token="):]
+	if pageToken == "" || pageToken != wsToken {
+		t.Fatalf("page/ws token mismatch: %q vs %q", pageToken, wsToken)
+	}
+}
+
+func TestLeaseWatchHeartbeat(t *testing.T) {
+	_, h := newTestServer(t)
+	rec := apiRequest(t, h, http.MethodPost, "/api/profiles/p1/lease",
+		map[string]any{"action": "watch"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("lease watch: got %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Profile struct {
+			Viewers int `json:"viewers"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Profile.Viewers != 1 {
+		t.Fatalf("viewers after watch heartbeat = %d, want 1", out.Profile.Viewers)
+	}
+	// Refreshing the same watcher keeps the count at one.
+	rec = apiRequest(t, h, http.MethodPost, "/api/profiles/p1/lease",
+		map[string]any{"action": "watch"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("lease watch refresh: got %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Profile.Viewers != 1 {
+		t.Fatalf("viewers after watch refresh = %d, want 1", out.Profile.Viewers)
+	}
 }
 
 func TestTakeoverWatchTokenCannotEscalate(t *testing.T) {

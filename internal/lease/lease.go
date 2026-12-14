@@ -36,9 +36,16 @@ type entry struct {
 	expiresAt      time.Time
 	viewers        int
 	cdpConns       int
+	watchers       map[string]time.Time
 	lastAutomation time.Time
 	lastActivity   time.Time
 }
+
+// WatcherTTL bounds how long a watch heartbeat keeps a watcher
+// registered. The console heartbeats every 60s while the embedded
+// player is in watch mode, so 90s tolerates one missed beat before
+// the watcher drops out of the viewer count.
+const WatcherTTL = 90 * time.Second
 
 // Manager tracks leases and presence for all profiles.
 type Manager struct {
@@ -146,6 +153,38 @@ func (m *Manager) AutomationSeen(id string) {
 	e.lastActivity = time.Now()
 }
 
+// Watch registers or refreshes a watcher heartbeat (the embedded
+// player's watch mode). Watchers are keyed by identity: repeated
+// heartbeats from the same watcher refresh its expiry instead of
+// inflating the count, and a watcher that stops heartbeating falls
+// out of State().Viewers once WatcherTTL passes. Mirrors the Cloud
+// lease watch() semantics so both editions report the same viewer
+// count for the same client behavior.
+func (m *Manager) Watch(id, watcher string) {
+	if watcher == "" {
+		watcher = "anonymous"
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.entryFor(id)
+	if e.watchers == nil {
+		e.watchers = map[string]time.Time{}
+	}
+	e.watchers[watcher] = time.Now().Add(WatcherTTL)
+	e.lastActivity = time.Now()
+}
+
+// pruneWatchers drops expired watchers and returns the live count.
+// Caller must hold m.mu.
+func (e *entry) pruneWatchers(now time.Time) int {
+	for watcher, expires := range e.watchers {
+		if !now.Before(expires) {
+			delete(e.watchers, watcher)
+		}
+	}
+	return len(e.watchers)
+}
+
 // ViewerJoined/ViewerLeft track watch connections.
 func (m *Manager) ViewerJoined(id string) { m.addViewer(id, 1) }
 func (m *Manager) ViewerLeft(id string)   { m.addViewer(id, -1) }
@@ -189,7 +228,7 @@ func (m *Manager) State(id string) State {
 	} else {
 		e.holder = ""
 	}
-	st := State{Viewers: e.viewers, CDPConnections: e.cdpConns}
+	st := State{Viewers: e.viewers + e.pruneWatchers(now), CDPConnections: e.cdpConns}
 	switch {
 	case holder != "":
 		st.Controller = Human

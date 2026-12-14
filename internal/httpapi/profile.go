@@ -33,7 +33,23 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 	readOnly := r.Method == http.MethodGet &&
 		(action == "" || action == "screenshot" || action == "logs" || action == "takeover-url" ||
 			action == "snapshots" || action == "disk" || action == "extensions")
-	if !readOnly && !id.CanOperate() {
+	// A lease "watch" heartbeat only registers the caller's own
+	// presence as a watcher; it mutates nothing, so read-only
+	// identities may send it (parity with Cloud, where watching is
+	// open to viewers). Peek at the action and restore the body for
+	// the handler below.
+	leaseWatch := false
+	if r.Method == http.MethodPost && action == "lease" && r.Body != nil {
+		raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		if err == nil {
+			var peek struct {
+				Action string `json:"action"`
+			}
+			leaseWatch = json.Unmarshal(raw, &peek) == nil && peek.Action == "watch"
+			r.Body = io.NopCloser(strings.NewReader(string(raw)))
+		}
+	}
+	if !readOnly && !id.CanOperate() && !leaseWatch {
 		writeError(w, http.StatusForbidden, "viewer role is read-only")
 		return
 	}
@@ -66,13 +82,17 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 		}
 		readJSON(r, &body)
 		switch body.Action {
-		case "acquire", "heartbeat", "release":
+		case "acquire", "heartbeat", "release", "watch":
 		default:
 			writeError(w, http.StatusBadRequest,
-				"lease action must be acquire, heartbeat, or release")
+				"lease action must be acquire, heartbeat, release, or watch")
 			return
 		}
-		s.Audit.Record(id.Username, "lease:"+body.Action, map[string]any{"profile": p.Name})
+		// Watch heartbeats arrive every minute per open player; they
+		// are presence, not an auditable action.
+		if body.Action != "watch" {
+			s.Audit.Record(id.Username, "lease:"+body.Action, map[string]any{"profile": p.Name})
+		}
 		switch body.Action {
 		case "acquire":
 			if holder, ok := s.Lease.TryAcquire(p.ID, id.Username, body.Force && id.Role == "admin"); !ok {
@@ -83,6 +103,8 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 			s.Lease.Heartbeat(p.ID, id.Username)
 		case "release":
 			s.Lease.Release(p.ID, id.Username, id.Role == "admin")
+		case "watch":
+			s.Lease.Watch(p.ID, id.Username)
 		}
 		status()
 	case r.Method == http.MethodPost && action == "clone":
@@ -183,10 +205,12 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 				return
 			}
 		}
+		pageURL, wsURL := s.takeoverURLs(r, p, id.Username, mode)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"mode":       mode,
 			"controller": s.Lease.State(p.ID).Controller,
-			"url":        s.takeoverURL(p, id.Username, mode),
+			"url":        pageURL,
+			"wsUrl":      wsURL,
 		})
 	case action == "snapshots":
 		s.handleSnapshots(w, r, id, p, parts)
@@ -290,12 +314,33 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 // password. The token gates both the page and the websockify
 // connection (see identity and handleTakeoverProxy).
 func (s *Server) takeoverURL(p *store.Profile, username, mode string) string {
+	pageURL, _ := s.takeoverURLs(nil, p, username, mode)
+	return pageURL
+}
+
+// takeoverURLs builds the noVNC page URL and the direct websockify
+// WebSocket URL for the embedded player (RFB core), sharing one
+// signed, expiring, profile- and mode-scoped token. wsUrl is
+// absolute (ws/wss derived from the request) and points straight at
+// the websockify endpoint with the mode and token as query params;
+// no VNC password exists anywhere in either URL (x11vnc runs
+// -nopw, the token is the only credential).
+func (s *Server) takeoverURLs(r *http.Request, p *store.Profile, username, mode string) (pageURL, wsURL string) {
 	token := s.Auth.MakeTakeoverToken(p.ID, username, mode, 10*time.Minute)
 	wsPath := url.QueryEscape("takeover/" + p.ID + "/websockify?mode=" + mode +
 		"&token=" + token)
-	return fmt.Sprintf(
+	pageURL = fmt.Sprintf(
 		"/takeover/%s/vnc.html?autoconnect=true&resize=scale&viewOnly=%v&path=%s&token=%s",
 		p.ID, mode == "watch", wsPath, url.QueryEscape(token))
+	if r != nil && r.Host != "" {
+		scheme := "ws"
+		if s.isHTTPS(r) {
+			scheme = "wss"
+		}
+		wsURL = fmt.Sprintf("%s://%s/takeover/%s/websockify?mode=%s&token=%s",
+			scheme, r.Host, p.ID, mode, url.QueryEscape(token))
+	}
+	return pageURL, wsURL
 }
 
 func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *store.Profile) {

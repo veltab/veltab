@@ -1,6 +1,9 @@
 package lease
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestLeaseLifecycle(t *testing.T) {
 	m := NewManager()
@@ -27,5 +30,38 @@ func TestLeaseLifecycle(t *testing.T) {
 	m.Release("p1", "alice", false)
 	if got := m.HumanLease("p1"); got != "" {
 		t.Fatal("holder release should drop lease")
+	}
+}
+
+func TestWatchHeartbeatRegistersAndExpires(t *testing.T) {
+	m := NewManager()
+	m.Watch("p1", "alice")
+	if got := m.State("p1").Viewers; got != 1 {
+		t.Fatalf("viewers after watch = %d, want 1", got)
+	}
+	// Refresh from the same watcher must not inflate the count.
+	m.Watch("p1", "alice")
+	m.Watch("p1", "bob")
+	if got := m.State("p1").Viewers; got != 2 {
+		t.Fatalf("viewers after refresh + second watcher = %d, want 2", got)
+	}
+	// Expired watchers fall out of the count.
+	m.mu.Lock()
+	for watcher := range m.entries["p1"].watchers {
+		m.entries["p1"].watchers[watcher] = time.Now().Add(-time.Second)
+	}
+	m.mu.Unlock()
+	if got := m.State("p1").Viewers; got != 0 {
+		t.Fatalf("viewers after expiry = %d, want 0", got)
+	}
+	// Watch presence never takes the control lease.
+	if got := m.State("p1").Controller; got == Human {
+		t.Fatal("watch heartbeat must not acquire the human lease")
+	}
+	// Connection-tracked viewers and heartbeat watchers add up.
+	m.ViewerJoined("p1")
+	m.Watch("p1", "carol")
+	if got := m.State("p1").Viewers; got != 2 {
+		t.Fatalf("viewers combined = %d, want 2", got)
 	}
 }
