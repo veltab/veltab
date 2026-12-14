@@ -1,9 +1,17 @@
 name: CI
+# Trigger and job design: CONTRIBUTING.md "Branching and checks"
+# (git-flow, ADR-0008).
+# - feature/* pushes never trigger CI.
+# - Jobs are layered: `fast` (static checks + unit layer) gates the
+#   heavy jobs (`go` full test run, `web` build, `images`), so heavy
+#   compute is not spent on changes that fail cheap checks.
+# - A new push to the same ref cancels the previous run.
 on:
   push:
-    branches: [main]
+    branches: [main, develop, "release/**", "hotfix/**"]
     paths-ignore: ["**/*.md", "docs/**", "LICENSE", "NOTICE"]
   pull_request:
+    branches: [main, develop]
     paths-ignore: ["**/*.md", "docs/**", "LICENSE", "NOTICE"]
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -11,17 +19,7 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  contract:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - name: Contract, feature matrix, i18n alignment
-        run: bun packages/contract/scripts/check.mjs
-      - name: UI rules (no raw colors, no bare controls)
-        run: bun scripts/check-ui.mjs
-  go:
+  fast:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -29,11 +27,39 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25"
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('**/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - name: Contract, feature matrix, i18n alignment
+        run: bun packages/contract/scripts/check.mjs
+      - name: UI rules (no raw colors, no bare controls)
+        run: bun scripts/check-ui.mjs
       - run: gofmt -l . | tee /tmp/fmt && test ! -s /tmp/fmt
       - run: go vet ./...
+      - name: Shared UI packages installs
+        run: |
+          (cd packages/ui && bun install --frozen-lockfile)
+          (cd packages/console && bun install --frozen-lockfile)
+      - name: Shared UI packages typecheck + console tests
+        run: |
+          (cd packages/ui && bun run typecheck)
+          (cd packages/console && bun run typecheck && bun test)
+  go:
+    needs: fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
       - run: go test -race -count=1 ./...
       - run: go build -o /tmp/veltab ./cmd/veltab
   web:
+    needs: fast
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -49,15 +75,14 @@ jobs:
           (cd packages/ui && bun install --frozen-lockfile)
           (cd packages/console && bun install --frozen-lockfile)
           (cd apps/web && bun install --frozen-lockfile)
-      - name: Shared UI packages typecheck + tests
-        run: |
-          (cd packages/ui && bun run typecheck)
-          (cd packages/console && bun run typecheck && bun test)
+      - run: bun run typecheck
+        working-directory: apps/web
       - run: bun run build
         working-directory: apps/web
       - name: Built UI assets must be committed
         run: git diff --exit-code -- internal/webui/dist
   images:
+    needs: fast
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
