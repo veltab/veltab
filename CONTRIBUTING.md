@@ -20,7 +20,7 @@ bun run check   # everything CI runs, locally
 ```
 
 `bun run dev` stores state in `./.dev-data` (override with `DEV_DATA=`,
-`DEV_PASSWORD=`). Rebuild the embedded UI with `bun run build:web` and
+`DEV_PASSWORD=`). Rebuild the embedded UI with `bun run build:web` (frozen installs, same as CI) and
 commit `internal/webui/dist` if the UI changed.
 
 ## Guidelines

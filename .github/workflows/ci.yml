@@ -2,7 +2,9 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE", "NOTICE"]
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE", "NOTICE"]
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -11,11 +13,9 @@ permissions:
 jobs:
   contract:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.25"
       - uses: oven-sh/setup-bun@v2
       - name: Contract, feature matrix, i18n alignment
         run: bun packages/contract/scripts/check.mjs
@@ -23,6 +23,7 @@ jobs:
         run: bun scripts/check-ui.mjs
   go:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -34,21 +35,31 @@ jobs:
       - run: go build -o /tmp/veltab ./cmd/veltab
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
-        working-directory: apps/web
-      - name: Shared UI packages typecheck
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('**/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - name: Frozen installs
         run: |
-          (cd packages/ui && bun install --frozen-lockfile && bun run typecheck)
-          (cd packages/console && bun install --frozen-lockfile && bun run typecheck && bun test)
+          (cd packages/ui && bun install --frozen-lockfile)
+          (cd packages/console && bun install --frozen-lockfile)
+          (cd apps/web && bun install --frozen-lockfile)
+      - name: Shared UI packages typecheck + tests
+        run: |
+          (cd packages/ui && bun run typecheck)
+          (cd packages/console && bun run typecheck && bun test)
       - run: bun run build
         working-directory: apps/web
       - name: Built UI assets must be committed
         run: git diff --exit-code -- internal/webui/dist
   images:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -56,15 +67,13 @@ jobs:
         with:
           context: .
           file: deploy/Dockerfile
-          load: true
           tags: veltab:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=agent
+          cache-to: type=gha,scope=agent,mode=max
       - uses: docker/build-push-action@v6
         with:
           context: image/browser
           platforms: linux/amd64
-          load: true
           tags: veltab-browser:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=browser
+          cache-to: type=gha,scope=browser,mode=max
