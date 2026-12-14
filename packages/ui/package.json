@@ -11,7 +11,7 @@
     "./cn": "./src/lib/utils.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.tsbuildinfo"
   },
   "peerDependencies": {
     "react": "^19.0.0",

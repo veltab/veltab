@@ -68,7 +68,7 @@
     "url": "git+https://github.com/veltab/veltab.git"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.tsbuildinfo"
   },
   "sideEffects": [
     "**/*.css"
