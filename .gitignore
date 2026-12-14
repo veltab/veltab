@@ -6,3 +6,4 @@ dist/
 !internal/webui/dist/**
 apps/web/node_modules/
 apps/web/tsconfig.tsbuildinfo
+.dev-data/
