@@ -260,6 +260,8 @@ export const es: Messages = {
   playerPaste: "Pegar",
   playerViewers: (count) => `${count} viendo`,
   playerHeldByOther: "Controlado por otro usuario",
+  playerHeldBySelf: "Estás controlando en otra ventana",
+  playerTakeOverHere: "Controlar aquí",
   playerLeaseExpired: "Arrendamiento vencido · de vuelta a ver",
   returnToAi: "Devolver a la IA",
   popOut: "Ventana nueva",

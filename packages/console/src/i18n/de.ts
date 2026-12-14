@@ -263,6 +263,8 @@ export const de: Messages = {
   playerPaste: "Einfügen",
   playerViewers: (count) => `${count} Zuschauer`,
   playerHeldByOther: "Von anderem Nutzer gesteuert",
+  playerHeldBySelf: "Du steuerst in einem anderen Fenster",
+  playerTakeOverHere: "Hier übernehmen",
   playerLeaseExpired: "Lease abgelaufen · zurück zur Ansicht",
   returnToAi: "An KI zurückgeben",
   popOut: "Neues Fenster",

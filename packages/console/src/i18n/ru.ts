@@ -261,6 +261,8 @@ export const ru: Messages = {
   playerPaste: "Вставить",
   playerViewers: (count) => `Зрителей: ${count}`,
   playerHeldByOther: "Управляет другой пользователь",
+  playerHeldBySelf: "Вы управляете в другом окне",
+  playerTakeOverHere: "Управлять здесь",
   playerLeaseExpired: "Аренда истекла · возврат к просмотру",
   returnToAi: "Вернуть ИИ",
   popOut: "В новом окне",

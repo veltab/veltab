@@ -72,7 +72,28 @@ export const QUALITY_PRESETS: Record<
 
 export const CONNECT_TIMEOUT_MS = 15000;
 export const MAX_RECONNECT_ATTEMPTS = 5;
-export const WATCH_HEARTBEAT_MS = 60 * 1000;
+/**
+ * Watch heartbeat period. Must stay well under the server's
+ * watcher liveness window (90s in both editions): at 60s the
+ * beat and the window raced and the viewer count flapped to 0
+ * between beats. 20s keeps three beats inside every window.
+ */
+export const WATCH_HEARTBEAT_MS = 20 * 1000;
+
+/**
+ * One watcher id per player instance (window/tab), generated
+ * once and reused for every heartbeat of that instance, so the
+ * server counts — and meters — each real stream separately
+ * instead of collapsing all of an account's windows into one
+ * watcher entry.
+ */
+export function newWatcherId(): string {
+  const cryptoRef = (
+    globalThis as { crypto?: { randomUUID?: () => string } }
+  ).crypto;
+  if (cryptoRef?.randomUUID) return cryptoRef.randomUUID();
+  return `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
 
 /** Exponential backoff for auto-reconnect: 1s, 2s, 4s, … capped. */
 export function reconnectDelayMs(attempt: number): number {

@@ -4,9 +4,11 @@ import {
   clearEntitled,
   formatLeaseClock,
   kasmQualityMessage,
+  newWatcherId,
   QUALITY_PRESETS,
   reconnectDelayMs,
   statusFromKasmState,
+  WATCH_HEARTBEAT_MS,
 } from "../src/remote-player-logic";
 import type { RemoteSession } from "../src/adapter";
 
@@ -97,5 +99,22 @@ describe("remote player helpers", () => {
     expect(formatLeaseClock(61000)).toBe("01:01");
     expect(formatLeaseClock(10 * 60 * 1000)).toBe("10:00");
     expect(formatLeaseClock(65 * 60 * 1000)).toBe("65:00");
+  });
+});
+
+describe("watch presence", () => {
+  test("heartbeat period stays well inside the 90s watcher window", () => {
+    // Server watcher liveness is 90s in both editions; the beat
+    // must land at least twice per window or the count flaps to 0.
+    expect(WATCH_HEARTBEAT_MS).toBeLessThan(45_000);
+  });
+
+  test("watcher ids are unique per player instance and key-safe", () => {
+    const a = newWatcherId();
+    const b = newWatcherId();
+    expect(a).not.toBe(b);
+    expect(a.length).toBeGreaterThanOrEqual(8);
+    expect(a.length).toBeLessThanOrEqual(64);
+    expect(/^[A-Za-z0-9_-]+$/.test(a)).toBe(true);
   });
 });
