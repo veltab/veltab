@@ -311,6 +311,7 @@ export interface Messages {
   readonly playerPaste: string;
   readonly playerViewers: (count: number) => string;
   readonly playerHeldByOther: string;
+  readonly playerLeaseExpired: string;
   readonly returnToAi: string;
   readonly popOut: string;
   readonly disconnectView: string;

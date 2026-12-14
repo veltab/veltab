@@ -255,6 +255,7 @@ export const ko: Messages = {
   playerPaste: "붙여넣기",
   playerViewers: (count) => `시청자 ${count}명`,
   playerHeldByOther: "다른 사용자가 제어 중",
+  playerLeaseExpired: "임대 만료 · 보기로 돌아왔습니다",
   returnToAi: "AI에게 넘기기",
   popOut: "새 창",
   disconnectView: "연결 닫기",

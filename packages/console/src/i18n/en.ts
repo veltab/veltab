@@ -256,6 +256,7 @@ export const en: Messages = {
   playerPaste: "Paste",
   playerViewers: (count) => `${count} watching`,
   playerHeldByOther: "Controlled by another user",
+  playerLeaseExpired: "Lease expired · back to watching",
   returnToAi: "Return to AI",
   popOut: "Pop out",
   disconnectView: "Disconnect",

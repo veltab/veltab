@@ -80,6 +80,7 @@ export function RemotePlayer({
   heldByOther = false,
   onDisconnect,
   onReconnectSession,
+  onLeaseExpired,
 }: {
   adapter: BrowserAdapter;
   profileId: string;
@@ -93,6 +94,8 @@ export function RemotePlayer({
   onDisconnect?: () => void;
   /** Fresh session for manual reconnect (tokens are short-lived). */
   onReconnectSession?: () => Promise<RemoteSession>;
+  /** Fired once when the control lease countdown reaches zero. */
+  onLeaseExpired?: () => void;
 }) {
   const t = messages(locale);
   const mode = session.mode;
@@ -237,6 +240,21 @@ export function RemotePlayer({
     const timer = setInterval(() => setLeaseNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [mode, leaseExpiresAt]);
+
+  // Lease expiry falls back to watch mode (host handles the actual
+  // release + watch session; fired once per lease).
+  const leaseExpiredFiredRef = useRef(false);
+  useEffect(() => {
+    leaseExpiredFiredRef.current = false;
+  }, [leaseExpiresAt, mode]);
+  useEffect(() => {
+    if (mode !== "control" || !leaseExpiresAt || !onLeaseExpired) return;
+    if (leaseExpiredFiredRef.current) return;
+    if (leaseNow >= new Date(leaseExpiresAt).getTime()) {
+      leaseExpiredFiredRef.current = true;
+      onLeaseExpired();
+    }
+  }, [leaseNow, leaseExpiresAt, mode, onLeaseExpired]);
 
   useEffect(() => {
     const onChange = () =>

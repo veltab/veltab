@@ -991,6 +991,15 @@ export function BrowserDetail({
                     setLive(session);
                     return session;
                   }}
+                  onLeaseExpired={() => {
+                    void act(async () => {
+                      await adapter.lease(profileId, "release");
+                      setLive(
+                        await adapter.remoteSession(profileId, "watch"),
+                      );
+                      setNotice(t.playerLeaseExpired);
+                    });
+                  }}
                 />
               </div>
             ) : (

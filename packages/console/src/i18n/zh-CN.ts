@@ -250,6 +250,7 @@ export const zhCN: Messages = {
   playerPaste: "粘贴",
   playerViewers: (count) => `${count} 人观看`,
   playerHeldByOther: "他人接管中",
+  playerLeaseExpired: "租约到期 · 已回到观看",
   returnToAi: "归还 AI",
   popOut: "新窗口",
   disconnectView: "关闭画面",

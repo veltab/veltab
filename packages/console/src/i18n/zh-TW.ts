@@ -251,6 +251,7 @@ export const zhTW: Messages = {
   playerPaste: "貼上",
   playerViewers: (count) => `${count} 人觀看`,
   playerHeldByOther: "他人接管中",
+  playerLeaseExpired: "租約到期 · 已回到觀看",
   returnToAi: "還給 AI",
   popOut: "新視窗",
   disconnectView: "關閉畫面",

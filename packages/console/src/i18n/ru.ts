@@ -260,6 +260,7 @@ export const ru: Messages = {
   playerPaste: "Вставить",
   playerViewers: (count) => `Зрителей: ${count}`,
   playerHeldByOther: "Управляет другой пользователь",
+  playerLeaseExpired: "Аренда истекла · возврат к просмотру",
   returnToAi: "Вернуть ИИ",
   popOut: "В новом окне",
   disconnectView: "Отключить экран",
