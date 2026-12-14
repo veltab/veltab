@@ -93,7 +93,7 @@ export const api = {
       body: JSON.stringify({ deleteData }),
     }),
   takeoverUrl: (id: string, mode: "watch" | "control") =>
-    request<{ url: string; mode: string; controller: string }>(
+    request<{ url: string; wsUrl: string; mode: string; controller: string }>(
       `/api/profiles/${id}/takeover-url?mode=${mode}`,
     ),
   logs: (id: string) => request<{ logs: string }>(`/api/profiles/${id}/logs`),

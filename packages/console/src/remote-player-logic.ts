@@ -1,3 +1,4 @@
+/// <reference path="./novnc.d.ts" />
 /**
  * Pure logic for the remote player (kept free of the @novnc/novnc
  * runtime import so it can be unit-tested outside a browser: the

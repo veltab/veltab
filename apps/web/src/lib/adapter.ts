@@ -121,6 +121,14 @@ export const browserAdapter: BrowserAdapter = {
     const res = await api.takeoverUrl(id, mode);
     return { url: res.url };
   },
+  remoteSession: async (id, mode) => {
+    const res = await api.takeoverUrl(id, mode);
+    return {
+      wsUrl: res.wsUrl,
+      pageUrl: res.url,
+      mode: res.mode === "control" ? "control" : "watch",
+    };
+  },
   lease: (id, action, force) => api.lease(id, action, force),
   proxyCheck: (id) => api.proxyCheck(id),
   calibrate: async (id) => {

@@ -1,3 +1,4 @@
+/// <reference path="./novnc.d.ts" />
 /**
  * RemotePlayer (@veltab/console): Veltab's own player shell over
  * the noVNC RFB core. The frame streams straight from the

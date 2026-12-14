@@ -42,13 +42,13 @@ import {
   Square,
   Trash2,
   Upload,
-  X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   BrowserAdapter,
   BrowserProfile,
   ProxyCheckResult,
+  RemoteSession,
   SelfcheckItem,
 } from "./adapter";
 import {
@@ -71,6 +71,7 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
+import { RemotePlayer } from "./remote-player";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
 
@@ -152,17 +153,6 @@ function LeaseCountdown({
       {format(clock)}
     </p>
   );
-}
-
-function LeaseControllingBadge({
-  expiresAt,
-  format,
-}: {
-  expiresAt: string | null;
-  format: (clock?: string) => string;
-}) {
-  const clock = useLeaseClock(expiresAt);
-  return <>{format(clock || undefined)}</>;
 }
 
 /** Reject after `ms` so a hung request surfaces the retry state
@@ -573,10 +563,7 @@ export function BrowserDetail({
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmMigrate, setConfirmMigrate] = useState(false);
-  const [live, setLive] = useState<{
-    mode: "watch" | "control";
-    url: string;
-  } | null>(null);
+  const [live, setLive] = useState<RemoteSession | null>(null);
   const [selfcheck, setSelfcheck] = useState<SelfcheckItem[] | null>(null);
   const [proxyResult, setProxyResult] = useState<ProxyCheckResult | null>(
     null,
@@ -586,7 +573,6 @@ export function BrowserDetail({
   const [form, setForm] = useState<SettingsForm | null>(() =>
     initial ? formFrom(initial) : null,
   );
-  const [liveLoadedUrl, setLiveLoadedUrl] = useState<string | null>(null);
   const initialRef = useRef(initialProfile);
   initialRef.current = initialProfile;
   const tRef = useRef(t);
@@ -634,7 +620,6 @@ export function BrowserDetail({
     setError("");
     setNotice("");
     setLive(null);
-    setLiveLoadedUrl(null);
     setSelfcheck(null);
     setProxyResult(null);
     void load();
@@ -680,9 +665,9 @@ export function BrowserDetail({
 
   const startLive = (mode: "watch" | "control") =>
     act(async () => {
-      const { url } = await adapter.remoteUrl(profileId, mode);
-      setLive({ mode, url });
-      if (mode === "control") toast?.(t.controlAcquired, "info");
+      const session = await adapter.remoteSession(profileId, mode);
+      setLive(session);
+      if (session.mode === "control") toast?.(t.controlAcquired, "info");
     });
 
   const skeletonVisible = useDelayedVisible(!detail && !error);
@@ -940,18 +925,6 @@ export function BrowserDetail({
               </span>
               {running && live && (
                 <div className="flex items-center gap-2">
-                  <Badge
-                    variant={live.mode === "control" ? "default" : "secondary"}
-                  >
-                    {live.mode === "control" ? (
-                      <LeaseControllingBadge
-                        expiresAt={leaseExpiresAt}
-                        format={t.controllingBadge}
-                      />
-                    ) : (
-                      t.watchingReadOnly
-                    )}
-                  </Badge>
                   {live.mode === "watch" && canOperate ? (
                     <Button
                       type="button"
@@ -970,11 +943,9 @@ export function BrowserDetail({
                       onClick={() =>
                         void act(async () => {
                           await adapter.lease(profileId, "release");
-                          const { url } = await adapter.remoteUrl(
-                            profileId,
-                            "watch",
+                          setLive(
+                            await adapter.remoteSession(profileId, "watch"),
                           );
-                          setLive({ mode: "watch", url });
                         })
                       }
                     >
@@ -986,7 +957,7 @@ export function BrowserDetail({
                     size="sm"
                     variant="ghost"
                     onClick={() => {
-                      const popup = window.open(live.url, "_blank");
+                      const popup = window.open(live.pageUrl, "_blank");
                       if (popup && live.mode === "control") {
                         trackRemoteHeartbeat(adapter, profileId, popup);
                         setLive(null);
@@ -995,35 +966,31 @@ export function BrowserDetail({
                   >
                     {t.popOut}
                   </Button>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t.disconnectView}
-                    onClick={() => setLive(null)}
-                  >
-                    <X />
-                  </Button>
                 </div>
               )}
             </div>
             {running && live ? (
-              <div className="relative h-[520px] w-full bg-muted">
-                {liveLoadedUrl !== live.url && (
-                  <Skeleton
-                    aria-hidden
-                    className="absolute inset-0 rounded-none"
-                  />
-                )}
-                <iframe
-                  key={live.url}
-                  src={live.url}
-                  title={detail.displayName}
-                  onLoad={() => setLiveLoadedUrl(live.url)}
-                  className={`absolute inset-0 h-full w-full border-0 bg-black transition-opacity duration-300 motion-reduce:transition-none ${
-                    liveLoadedUrl === live.url ? "opacity-100" : "opacity-0"
-                  }`}
-                  allow="clipboard-read; clipboard-write"
+              <div className="h-[520px] w-full">
+                <RemotePlayer
+                  key={`${live.mode}:${live.wsUrl}`}
+                  adapter={adapter}
+                  profileId={profileId}
+                  locale={locale}
+                  session={live}
+                  leaseExpiresAt={leaseExpiresAt}
+                  viewerCount={detail.viewerCount ?? null}
+                  heldByOther={
+                    live.mode === "watch" && lease?.holderType === "human"
+                  }
+                  onDisconnect={() => setLive(null)}
+                  onReconnectSession={async () => {
+                    const session = await adapter.remoteSession(
+                      profileId,
+                      live.mode,
+                    );
+                    setLive(session);
+                    return session;
+                  }}
                 />
               </div>
             ) : (

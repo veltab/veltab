@@ -6,7 +6,6 @@
 declare module "@novnc/novnc" {
   export interface RFBOptions {
     shared?: boolean;
-    credentials?: { username?: string; password?: string; target?: string };
     repeaterID?: string;
     viewOnly?: boolean;
     focusOnClick?: boolean;
@@ -46,7 +45,6 @@ declare module "@novnc/novnc" {
     focus(): void;
     blur(): void;
     clipboardPasteFrom(text: string): void;
-    sendCredentials(credentials: { username?: string; password?: string; target?: string }): void;
     sendKey(keysym: number, code: string, down?: boolean): void;
     sendCtrlAltDel(): void;
     addEventListener(type: "connect", listener: (event: CustomEvent) => void): void;
