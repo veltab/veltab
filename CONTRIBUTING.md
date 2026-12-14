@@ -29,3 +29,10 @@ commit `internal/webui/dist` if the UI changed.
 - Never log secrets (`ADMIN_PASSWORD`, `API_KEY`, `CLOUD_NODE_KEY`, proxy credentials, or VNC passwords).
 - Include tests for auth, lease, store, proxy validation, and security-sensitive changes.
 - By submitting a pull request, you agree that your contributions will be licensed under the repository's license (AGPL-3.0).
+
+### Hooks and devcontainer
+
+`bun install` at the repo root installs a pre-commit hook
+(gofmt, go vet, UI rules on staged files). `.devcontainer/` gives
+VS Code / Codespaces a ready Go + Bun + Docker environment; ports
+8080 and 5173 are forwarded, then run `bun run dev`.

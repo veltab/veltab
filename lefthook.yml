@@ -1,0 +1,16 @@
+# Git hooks (https://lefthook.dev). Installed by the root `prepare`
+# script, so `bun install` at the repo root wires them up.
+# Fast checks only; `bun run check` runs the full CI set.
+
+pre-commit:
+  parallel: true
+  commands:
+    gofmt:
+      glob: "*.go"
+      run: bun scripts/check-gofmt.ts {staged_files}
+    govet:
+      glob: "*.go"
+      run: go vet ./...
+    ui-rules:
+      glob: "{apps/web,packages/console,packages/ui}/**/*.{ts,tsx,css}"
+      run: bun scripts/check-ui.mjs

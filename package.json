@@ -10,6 +10,10 @@
     "fmt": "gofmt -w ./cmd ./internal",
     "test": "go test -race -count=1 ./...",
     "check": "bun scripts/check.ts",
+    "prepare": "lefthook install || true",
     "build:web": "cd apps/web && bun run build"
+  },
+  "devDependencies": {
+    "lefthook": "^2.3.2"
   }
 }
