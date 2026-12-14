@@ -1,0 +1,60 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import type { BrowserAdapter } from "../src/adapter";
+import {
+  openRemoteWindow,
+  stopRemoteHeartbeat,
+} from "../src/remote-window";
+
+describe("openRemoteWindow", () => {
+  const origWindow = globalThis.window;
+
+  afterEach(() => {
+    stopRemoteHeartbeat("prof-1");
+    globalThis.window = origWindow;
+  });
+
+  test("does not register a heartbeat interval when popup is blocked", async () => {
+    let intervals = 0;
+    globalThis.window = {
+      open: () => null,
+      setInterval: (() => {
+        intervals += 1;
+        return 1;
+      }) as unknown as typeof window.setInterval,
+      clearInterval: (() => {}) as unknown as typeof window.clearInterval,
+    } as unknown as Window & typeof globalThis;
+
+    const adapter = {
+      remoteUrl: async () => ({ url: "https://example.com/vnc" }),
+      lease: async () => ({}),
+    } as unknown as BrowserAdapter;
+
+    await openRemoteWindow(adapter, "prof-1", "control");
+    expect(intervals).toBe(0);
+  });
+
+  test("registers a heartbeat interval when control popup opens", async () => {
+    let intervals = 0;
+    let cleared = 0;
+    globalThis.window = {
+      open: () => ({ closed: false }),
+      setInterval: (() => {
+        intervals += 1;
+        return 42;
+      }) as unknown as typeof window.setInterval,
+      clearInterval: (() => {
+        cleared += 1;
+      }) as unknown as typeof window.clearInterval,
+    } as unknown as Window & typeof globalThis;
+
+    const adapter = {
+      remoteUrl: async () => ({ url: "https://example.com/vnc" }),
+      lease: async () => ({}),
+    } as unknown as BrowserAdapter;
+
+    await openRemoteWindow(adapter, "prof-1", "control");
+    expect(intervals).toBe(1);
+    stopRemoteHeartbeat("prof-1");
+    expect(cleared).toBe(1);
+  });
+});

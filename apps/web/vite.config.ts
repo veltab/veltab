@@ -3,8 +3,30 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+const workspacePackagesDir = path.resolve(__dirname, "../../packages");
+const appEntry = path.resolve(__dirname, "./src/main.tsx");
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: "resolve-workspace-deps-from-app",
+      resolveId(source, importer) {
+        if (
+          importer &&
+          importer.startsWith(workspacePackagesDir) &&
+          !source.startsWith(".") &&
+          !source.startsWith("/") &&
+          !source.startsWith("\0") &&
+          !source.startsWith("@veltab/")
+        ) {
+          return this.resolve(source, appEntry, { skipSelf: true });
+        }
+        return null;
+      },
+    },
+  ],
   resolve: {
     // Pin the shared packages to their workspace source: bun copies
     // file: dependencies (including any nested node_modules), which

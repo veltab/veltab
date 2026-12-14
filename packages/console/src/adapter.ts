@@ -81,6 +81,8 @@ export interface BrowserCapabilities {
   pagination?: boolean;
   /** Adapter implements listAudit (shared AuditPage). */
   audit?: boolean;
+  /** Adapter supports cleanCache action (default true when omitted). */
+  cleanCache?: boolean;
 }
 
 export interface BrowserListParams {

@@ -182,9 +182,13 @@ export function CopyButton({
 }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard API may be unavailable or denied in non-secure/restricted contexts.
+    }
   };
   if (link) {
     return (
@@ -284,35 +288,11 @@ export function useVisiblePolling(
   }, [enabled, pageVisible, intervalMs]);
 }
 
-const heartbeats = new Map<string, number>();
-
-/**
- * Open the signed watch/takeover URL in a new window. Control mode
- * heartbeats the lease until the popup closes.
- */
-export async function openRemoteWindow(
-  adapter: BrowserAdapter,
-  id: string,
-  mode: "watch" | "control",
-): Promise<void> {
-  const { url } = await adapter.remoteUrl(id, mode);
-  const popup = window.open(url, "_blank");
-  if (mode !== "control") return;
-  const existing = heartbeats.get(id);
-  if (existing !== undefined) window.clearInterval(existing);
-  const timer = window.setInterval(() => {
-    if (popup && popup.closed) {
-      window.clearInterval(timer);
-      heartbeats.delete(id);
-      return;
-    }
-    adapter.lease(id, "heartbeat").catch(() => {
-      window.clearInterval(timer);
-      heartbeats.delete(id);
-    });
-  }, 2 * 60 * 1000);
-  heartbeats.set(id, timer);
-}
+export {
+  openRemoteWindow,
+  stopRemoteHeartbeat,
+  trackRemoteHeartbeat,
+} from "./remote-window";
 
 export function formatDate(value?: string | null): string {
   if (!value) return "—";

@@ -272,6 +272,7 @@ export function BrowserList({
   onLoadError,
   reloadKey = 0,
   pollMs = 30000,
+  active = true,
 }: {
   adapter: BrowserAdapter;
   locale: Locale;
@@ -286,6 +287,8 @@ export function BrowserList({
   /** Bump to force a reload (e.g. after host-side create). */
   reloadKey?: number;
   pollMs?: number;
+  /** Pause background polling when this view is hidden. */
+  active?: boolean;
 }) {
   const t = messages(locale);
   const caps = adapter.capabilities;
@@ -330,6 +333,7 @@ export function BrowserList({
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const loadedRef = useRef(restored !== null);
+  const loadSeqRef = useRef(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [usage, setUsage] = useState<UsageSummary | null>(null);
@@ -413,6 +417,7 @@ export function BrowserList({
   );
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     // Refresh over existing data: local spinner only, and only if
     // the request is actually slow — polls stay invisible.
     const spinner = loadedRef.current
@@ -420,18 +425,23 @@ export function BrowserList({
       : null;
     try {
       const result = await fetchPage();
+      if (seq !== loadSeqRef.current) return;
       setProfiles(result.profiles);
       setTotalSize(result.totalSize ?? result.profiles.length);
       setNextToken(result.nextPageToken ?? null);
+      setControllers({});
       setError("");
     } catch (e) {
+      if (seq !== loadSeqRef.current) return;
       setError(e instanceof Error ? e.message : t.loadFailed);
       onLoadError?.(e);
     } finally {
       if (spinner) clearTimeout(spinner);
-      setRefreshing(false);
-      loadedRef.current = true;
-      setLoaded(true);
+      if (seq === loadSeqRef.current) {
+        setRefreshing(false);
+        loadedRef.current = true;
+        setLoaded(true);
+      }
     }
   }, [fetchPage, t, onLoadError]);
 
@@ -452,16 +462,21 @@ export function BrowserList({
       .filter((id) => !(id in controllers));
     if (!runningIds.length) return;
     let cancelled = false;
-    void Promise.all(
-      runningIds.map(async (id) => {
+    const entries: Array<readonly [string, string]> = [];
+    let cursor = 0;
+    const workerCount = Math.min(6, runningIds.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (!cancelled && cursor < runningIds.length) {
+        const id = runningIds[cursor++]!;
         try {
           const detail = await adapter.get(id);
-          return [id, detail.controller] as const;
+          entries.push([id, detail.controller]);
         } catch {
-          return [id, "unknown"] as const;
+          entries.push([id, "unknown"]);
         }
-      }),
-    ).then((entries) => {
+      }
+    });
+    void Promise.all(workers).then(() => {
       if (!cancelled)
         setControllers((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
     });
@@ -478,7 +493,7 @@ export function BrowserList({
       if (!nextToken) void load();
     },
     pollMs,
-    Boolean(pollMs),
+    Boolean(pollMs) && active,
   );
 
   useEffect(() => {
@@ -514,6 +529,7 @@ export function BrowserList({
     setError("");
     try {
       await fn();
+      clearBrowserListCache(adapter);
       await load();
       if (done) toast?.(done, "success");
     } catch (e) {
@@ -534,6 +550,7 @@ export function BrowserList({
     setError("");
     try {
       const { results } = await adapter.batch(action, ids);
+      clearBrowserListCache(adapter);
       await load();
       const failed = results.filter((r) => !r.ok);
       if (failed.length) {
@@ -555,6 +572,7 @@ export function BrowserList({
     setBatchBusy("delete");
     try {
       const { results } = await adapter.batch("delete", [...selected]);
+      clearBrowserListCache(adapter);
       await load();
       const failed = results.filter((r) => !r.ok);
       // Keep failures (e.g. still running) selected, drop the rest.
@@ -963,9 +981,9 @@ export function BrowserList({
             </TabsList>
           </Tabs>
         </div>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
           {canOperate && shown.length > 0 && (
-            <label className="hidden cursor-pointer items-center gap-2 px-1.5 text-[13px] text-muted-foreground select-none hover:text-foreground sm:flex">
+            <label className="flex cursor-pointer items-center gap-2 px-1.5 text-[13px] text-muted-foreground select-none hover:text-foreground">
               {selectAllCheckbox()}
               <span className="hidden sm:inline">{t.selectAll}</span>
             </label>
@@ -977,7 +995,7 @@ export function BrowserList({
               variant="ghost"
               aria-label={t.stopAll}
               title={t.stopAll}
-              className="hidden text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:inline-flex"
+              className="inline-flex text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
               disabled={batchBusy !== null}
               onClick={() => void runBatch("stop")}
             >
@@ -994,7 +1012,7 @@ export function BrowserList({
           <Tabs
             value={view}
             onValueChange={(value) => setView(value as "grid" | "list")}
-            className="hidden gap-0 md:block"
+            className="gap-0"
           >
             <TabsList aria-label={view === "grid" ? t.list : t.grid} className="h-8">
               <TabsTrigger
@@ -1163,11 +1181,20 @@ export function BrowserList({
             return (
               <Card
                 key={p.id}
+                role="button"
+                tabIndex={0}
                 className={cn(
-                  "h-full cursor-pointer gap-0 overflow-hidden p-0 transition-shadow hover:ring-foreground/25",
+                  "h-full cursor-pointer gap-0 overflow-hidden p-0 transition-shadow hover:ring-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isSelected && "ring-2 ring-primary/60 hover:ring-primary/60",
                 )}
                 onClick={() => onOpen(p)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onOpen(p);
+                  }
+                }}
               >
                 <BrowserThumb adapter={adapter} profile={p} t={t} />
                 <div className="flex flex-1 flex-col gap-3 p-4">
@@ -1248,11 +1275,19 @@ export function BrowserList({
                 return (
                   <TableRow
                     key={p.id}
+                    tabIndex={0}
                     className={cn(
-                      "cursor-pointer",
+                      "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       selected.has(p.id) && "bg-primary/5",
                     )}
                     onClick={() => onOpen(p)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onOpen(p);
+                      }
+                    }}
                   >
                     {canOperate && (
                       <TableCell onClick={(e) => e.stopPropagation()}>

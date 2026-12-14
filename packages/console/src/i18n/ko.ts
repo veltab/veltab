@@ -389,4 +389,9 @@ export const ko: Messages = {
   discardChanges: "변경 취소",
   unsavedChanges: "저장되지 않은 변경 사항",
   menu: "메뉴",
+  trialBadge: "Pro 체험 중",
+  trialDaysLeft: (days) => `${days}일 남음`,
+  trialHours: (used, cap) => `체험 시간 ${used} / ${cap}시간 사용`,
+  trialNote: "체험이 끝나면 Free로 전환되며, 업그레이드 시 즉시 적용됩니다.",
+  upgradeNow: "Pro로 업그레이드",
 };

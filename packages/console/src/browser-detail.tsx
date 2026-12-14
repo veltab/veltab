@@ -63,6 +63,8 @@ import {
   SCREEN_OPTIONS,
   screenLabel,
   StatusPill,
+  stopRemoteHeartbeat,
+  trackRemoteHeartbeat,
   useVisiblePolling,
 } from "./browser-shared";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -122,15 +124,59 @@ function useDelayedVisible(active: boolean, delayMs = 200): boolean {
   return visible;
 }
 
+function useLeaseClock(expiresAt: string | null): string | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!expiresAt) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [expiresAt]);
+  if (!expiresAt) return null;
+  const msLeft = Math.max(0, new Date(expiresAt).getTime() - now);
+  return `${String(Math.floor(msLeft / 60000)).padStart(2, "0")}:${String(
+    Math.floor((msLeft % 60000) / 1000),
+  ).padStart(2, "0")}`;
+}
+
+function LeaseCountdown({
+  expiresAt,
+  format,
+}: {
+  expiresAt: string;
+  format: (clock: string) => string;
+}) {
+  const clock = useLeaseClock(expiresAt);
+  if (!clock) return null;
+  return (
+    <p className="font-mono text-[28px] font-semibold leading-none tabular-nums">
+      {format(clock)}
+    </p>
+  );
+}
+
+function LeaseControllingBadge({
+  expiresAt,
+  format,
+}: {
+  expiresAt: string | null;
+  format: (clock?: string) => string;
+}) {
+  const clock = useLeaseClock(expiresAt);
+  return <>{format(clock || undefined)}</>;
+}
+
 /** Reject after `ms` so a hung request surfaces the retry state
  * instead of an endless skeleton. The underlying request may still
  * land later; the next poll clears the error. */
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
-    promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("timeout")), ms),
-    ),
+    promise.finally(() => {
+      if (timer !== undefined) clearTimeout(timer);
+    }),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timeout")), ms);
+    }),
   ]);
 }
 
@@ -433,7 +479,7 @@ function LogsDiskCard({
             : ""}
         </CardTitle>
         <span className="flex gap-2">
-          {canOperate && (
+          {canOperate && adapter.capabilities.cleanCache !== false && (
             <Button
               type="button"
               size="sm"
@@ -535,7 +581,6 @@ export function BrowserDetail({
   const [proxyResult, setProxyResult] = useState<ProxyCheckResult | null>(
     null,
   );
-  const [now, setNow] = useState(() => Date.now());
   // Settings form; initialized once per browser so polling the
   // detail never clobbers edits in progress.
   const [form, setForm] = useState<SettingsForm | null>(() =>
@@ -600,11 +645,6 @@ export function BrowserDetail({
   useVisiblePolling(() => void load(), 15000);
 
   const leaseExpiresAt = detail?.lease?.expiresAt ?? null;
-  useEffect(() => {
-    if (!leaseExpiresAt) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [leaseExpiresAt]);
 
   // Keep human control lease alive while embedded control is open.
   useEffect(() => {
@@ -615,17 +655,23 @@ export function BrowserDetail({
     return () => clearInterval(timer);
   }, [live?.mode, adapter, profileId]);
 
-  const act = async (fn: () => Promise<unknown>, action = "") => {
+  const act = async (
+    fn: () => Promise<unknown>,
+    action = "",
+    options?: { reload?: boolean },
+  ): Promise<boolean> => {
     setBusy(true);
     setBusyAction(action);
     setError("");
     setNotice("");
     try {
       await fn();
-      await load();
+      if (options?.reload !== false) await load();
       await onChanged?.();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : t.actionFailed);
+      return false;
     } finally {
       setBusy(false);
       setBusyAction("");
@@ -674,7 +720,8 @@ export function BrowserDetail({
   const locked = busy || !hydrated;
 
   const running = detail.state === "running";
-  const origin = window.location.origin;
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "";
   const cdpEndpoint =
     detail.connection?.cdpEndpoint ?? `${origin}/cdp/${detail.id}`;
   const mcpEndpoint = detail.connection?.mcpEndpoint ?? `${origin}/mcp`;
@@ -692,15 +739,6 @@ export function BrowserDetail({
     2,
   );
   const lease = detail.lease;
-  const leaseMsLeft = leaseExpiresAt
-    ? Math.max(0, new Date(leaseExpiresAt).getTime() - now)
-    : null;
-  const leaseClock =
-    leaseMsLeft === null
-      ? null
-      : `${String(Math.floor(leaseMsLeft / 60000)).padStart(2, "0")}:${String(
-          Math.floor((leaseMsLeft % 60000) / 1000),
-        ).padStart(2, "0")}`;
 
   const base = formFrom(detail);
   const dirty =
@@ -752,6 +790,7 @@ export function BrowserDetail({
 
   const releaseLease = () =>
     act(async () => {
+      stopRemoteHeartbeat(profileId);
       await adapter.lease(profileId, "release");
       const next = await adapter.get(profileId);
       setDetail(next);
@@ -904,9 +943,14 @@ export function BrowserDetail({
                   <Badge
                     variant={live.mode === "control" ? "default" : "secondary"}
                   >
-                    {live.mode === "control"
-                      ? t.controllingBadge(leaseClock || undefined)
-                      : t.watchingReadOnly}
+                    {live.mode === "control" ? (
+                      <LeaseControllingBadge
+                        expiresAt={leaseExpiresAt}
+                        format={t.controllingBadge}
+                      />
+                    ) : (
+                      t.watchingReadOnly
+                    )}
                   </Badge>
                   {live.mode === "watch" && canOperate ? (
                     <Button
@@ -941,7 +985,13 @@ export function BrowserDetail({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    onClick={() => window.open(live.url, "_blank")}
+                    onClick={() => {
+                      const popup = window.open(live.url, "_blank");
+                      if (popup && live.mode === "control") {
+                        trackRemoteHeartbeat(adapter, profileId, popup);
+                        setLive(null);
+                      }
+                    }}
                   >
                     {t.popOut}
                   </Button>
@@ -1357,7 +1407,9 @@ export function BrowserDetail({
                       void act(
                         () => adapter.clone(profileId),
                         "clone",
-                      ).then(() => toast?.(t.cloned, "success"))
+                      ).then((ok) => {
+                        if (ok) toast?.(t.cloned, "success");
+                      })
                     }
                   >
                     <Copy /> {t.clone}
@@ -1438,7 +1490,10 @@ export function BrowserDetail({
                   onBack();
                 },
                 "delete",
-              ).then(() => setConfirmDelete(false));
+                { reload: false },
+              ).then((ok) => {
+                if (ok) setConfirmDelete(false);
+              });
             }}
           />
         </div>
@@ -1482,10 +1537,11 @@ export function BrowserDetail({
                 </p>
               ) : (
                 <>
-                  {leaseClock && (
-                    <p className="font-mono text-[28px] font-semibold leading-none tabular-nums">
-                      {t.leaseLeft(leaseClock)}
-                    </p>
+                  {leaseExpiresAt && (
+                    <LeaseCountdown
+                      expiresAt={leaseExpiresAt}
+                      format={t.leaseLeft}
+                    />
                   )}
                   <p className="text-[13px] text-muted-foreground">
                     {lease.holder

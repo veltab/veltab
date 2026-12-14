@@ -443,4 +443,9 @@ export interface Messages {
   readonly discardChanges: string;
   readonly unsavedChanges: string;
   readonly menu: string;
+  readonly trialBadge: string;
+  readonly trialDaysLeft: (days: number) => string;
+  readonly trialHours: (used: string, cap: number) => string;
+  readonly trialNote: string;
+  readonly upgradeNow: string;
 }

@@ -6,9 +6,12 @@
 import { Button } from "@veltab/ui/components/ui/button";
 import { cn } from "@veltab/ui/lib/utils";
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { messages, type Locale } from "./i18n/index";
-import { Markdown } from "./markdown";
+
+const Markdown = lazy(() =>
+  import("./markdown").then((m) => ({ default: m.Markdown })),
+);
 
 export interface PlatformState {
   announcement: {
@@ -66,7 +69,15 @@ export function PlatformBanner({
               <p className="font-semibold">{announcement.title}</p>
             )}
             {announcement.body && (
-              <Markdown className="mt-0.5">{announcement.body}</Markdown>
+              <Suspense
+                fallback={
+                  <p className="mt-0.5 whitespace-pre-wrap">
+                    {announcement.body}
+                  </p>
+                }
+              >
+                <Markdown className="mt-0.5">{announcement.body}</Markdown>
+              </Suspense>
             )}
           </div>
           <Button

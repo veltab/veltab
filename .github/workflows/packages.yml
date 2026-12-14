@@ -45,6 +45,11 @@ jobs:
               f.write("\n")
           PY
           done
+      - name: UI & package checks
+        run: |
+          bun scripts/check-ui.mjs
+          (cd packages/console && bun test)
+          (cd apps/web && bun install --frozen-lockfile && bun run typecheck)
       - name: Contract check
         run: bun packages/contract/scripts/check.mjs
       - name: Pack tarballs

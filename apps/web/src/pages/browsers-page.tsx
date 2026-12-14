@@ -48,6 +48,7 @@ export function BrowsersPage({
   profiles,
   creating,
   backupDialog,
+  active = true,
   onCreate,
   onCloseCreate,
   onCreated,
@@ -67,6 +68,7 @@ export function BrowsersPage({
   profiles: BrowserProfile[];
   creating: boolean;
   backupDialog: BackupDialogState;
+  active?: boolean;
   onCreate?: () => void;
   onCloseCreate: () => void;
   onCreated: () => void;
@@ -86,6 +88,7 @@ export function BrowsersPage({
           canOperate={canOperate}
           toast={toast}
           reloadKey={reloadKey}
+          active={active}
           onCreate={onCreate}
           onOpen={onOpen}
           onProfilesChange={onProfilesChange}

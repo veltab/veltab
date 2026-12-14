@@ -43,7 +43,10 @@ export function useToast(timeoutMs = 4000): {
 
 // Only the first mounted <Toast> renders the Toaster, so pages that
 // each render one (legacy Cloud) do not stack duplicate viewports.
-let mountedToasters = 0;
+// If the current owner unmounts while another <Toast> is mounted,
+// ownership transfers to the next mounted instance.
+const toasterInstances = new Set<(isPrimary: boolean) => void>();
+let primaryInstance: ((isPrimary: boolean) => void) | null = null;
 
 export function Toast({
   theme,
@@ -54,7 +57,6 @@ export function Toast({
   theme?: "dark" | "light";
 }) {
   const [primary, setPrimary] = useState(false);
-  const claimed = useRef(false);
   const [classTheme, setClassTheme] = useState<"dark" | "light">(() =>
     typeof document !== "undefined" &&
     document.documentElement.classList.contains("dark")
@@ -62,13 +64,19 @@ export function Toast({
       : "light",
   );
   useEffect(() => {
-    if (mountedToasters === 0) {
-      claimed.current = true;
+    const notify = (isPrimary: boolean) => setPrimary(isPrimary);
+    toasterInstances.add(notify);
+    if (primaryInstance === null) {
+      primaryInstance = notify;
       setPrimary(true);
     }
-    mountedToasters += 1;
     return () => {
-      mountedToasters -= 1;
+      toasterInstances.delete(notify);
+      if (primaryInstance === notify) {
+        const next = toasterInstances.values().next().value ?? null;
+        primaryInstance = next;
+        if (next) next(true);
+      }
     };
   }, []);
   useEffect(() => {

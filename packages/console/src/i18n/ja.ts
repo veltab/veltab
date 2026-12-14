@@ -392,4 +392,9 @@ export const ja: Messages = {
   discardChanges: "変更を破棄",
   unsavedChanges: "未保存の変更があります",
   menu: "メニュー",
+  trialBadge: "Pro トライアル",
+  trialDaysLeft: (days) => `残り ${days} 日`,
+  trialHours: (used, cap) => `トライアル ${used} / ${cap} 時間使用`,
+  trialNote: "トライアル終了後は Free に戻ります。アップグレードは即座に反映されます。",
+  upgradeNow: "Pro にアップグレード",
 };

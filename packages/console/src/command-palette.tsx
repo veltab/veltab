@@ -164,7 +164,7 @@ export function CommandPalette({
               {ordered.map((profile) => (
                 <CommandItem
                   key={profile.id}
-                  value={`${profile.displayName} ${profile.tags.join(" ")} ${profile.timezone}`}
+                  value={`${profile.displayName} ${profile.id} ${profile.tags.join(" ")} ${profile.timezone}`}
                   onSelect={run(() => actions.onOpenBrowser(profile))}
                 >
                   <span
@@ -196,7 +196,7 @@ export function CommandPalette({
                   .map((action) => (
                     <CommandItem
                       key={`${profile.id}-${action.key}`}
-                      value={`${action.label} ${profile.displayName}`}
+                      value={`${action.label} ${profile.displayName} ${profile.id}`}
                       onSelect={run(action.fn)}
                     >
                       <action.icon />

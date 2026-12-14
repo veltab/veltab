@@ -394,4 +394,9 @@ export const ru: Messages = {
   discardChanges: "Отменить изменения",
   unsavedChanges: "Есть несохранённые изменения",
   menu: "Меню",
+  trialBadge: "Пробный Pro",
+  trialDaysLeft: (days) => `Осталось дн.: ${days}`,
+  trialHours: (used, cap) => `Использовано ${used} из ${cap} пробных ч`,
+  trialNote: "По окончании вернётся на Free. Улучшение действует сразу.",
+  upgradeNow: "Перейти на Pro",
 };

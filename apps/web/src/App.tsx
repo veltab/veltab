@@ -182,6 +182,7 @@ export default function App() {
                 profiles={profiles}
                 creating={creating}
                 backupDialog={backupDialog}
+                active={page === "browsers" && !selectedId}
                 onCreate={canOperate ? () => setCreating(true) : undefined}
                 onCloseCreate={() => setCreating(false)}
                 onCreated={bumpReload}

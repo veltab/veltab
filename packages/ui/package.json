@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./globals.css": "./src/globals.css",
+    "./tokens.css": "./src/tokens.css",
     "./lib/utils": "./src/lib/utils.ts",
     "./components/ui/*": "./src/components/ui/*.tsx",
     "./hooks/*": "./src/hooks/*.ts",

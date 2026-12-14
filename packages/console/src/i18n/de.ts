@@ -104,7 +104,7 @@ export const de: Messages = {
   backend: "Laufzeit",
   backendCloud: "Cloud",
   backendNode: "Eigener Node",
-  nodeOffline: "offline",
+  nodeOffline: "Offline",
   noNodes: "Noch keine eigenen Nodes",
   clone: "Browser duplizieren",
   snapshots: "Snapshots",
@@ -396,4 +396,9 @@ export const de: Messages = {
   discardChanges: "Verwerfen",
   unsavedChanges: "Nicht gespeicherte Änderungen",
   menu: "Menü",
+  trialBadge: "Pro-Testversion",
+  trialDaysLeft: (days) => `Noch ${days} Tag${days === 1 ? "" : "e"}`,
+  trialHours: (used, cap) => `${used} von ${cap} Teststunden genutzt`,
+  trialNote: "Fällt nach Ablauf auf Free zurück. Ein Upgrade gilt sofort.",
+  upgradeNow: "Auf Pro upgraden",
 };

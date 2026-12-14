@@ -394,4 +394,9 @@ export const es: Messages = {
   discardChanges: "Descartar",
   unsavedChanges: "Cambios sin guardar",
   menu: "Menú",
+  trialBadge: "Prueba Pro",
+  trialDaysLeft: (days) => `${days} día${days === 1 ? "" : "s"} restante${days === 1 ? "" : "s"}`,
+  trialHours: (used, cap) => `${used} de ${cap} horas de prueba usadas`,
+  trialNote: "Vuelve a Free al terminar la prueba. La mejora se aplica al instante.",
+  upgradeNow: "Mejorar a Pro",
 };

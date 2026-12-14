@@ -383,4 +383,9 @@ export const zhCN: Messages = {
   discardChanges: "放弃修改",
   unsavedChanges: "有未保存的修改",
   menu: "菜单",
+  trialBadge: "Pro 试用中",
+  trialDaysLeft: (days) => `还剩 ${days} 天`,
+  trialHours: (used, cap) => `试用期已用 ${used} / ${cap} 小时`,
+  trialNote: "试用结束自动回到 Free，升级后立即生效。",
+  upgradeNow: "升级 Pro",
 };

@@ -384,4 +384,9 @@ export const zhTW: Messages = {
   discardChanges: "放棄修改",
   unsavedChanges: "有未儲存的修改",
   menu: "選單",
+  trialBadge: "Pro 試用中",
+  trialDaysLeft: (days) => `還剩 ${days} 天`,
+  trialHours: (used, cap) => `試用期已用 ${used} / ${cap} 小時`,
+  trialNote: "試用結束自動回到 Free，升級後立即生效。",
+  upgradeNow: "升級 Pro",
 };

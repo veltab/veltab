@@ -390,4 +390,10 @@ export const en: Messages = {
   discardChanges: "Discard",
   unsavedChanges: "Unsaved changes",
   menu: "Menu",
+  trialBadge: "Pro trial",
+  trialDaysLeft: (days) => `${days} day${days === 1 ? "" : "s"} left`,
+  trialHours: (used, cap) => `${used} of ${cap} trial hours used`,
+  trialNote:
+    "Falls back to Free when the trial ends. Upgrading takes effect right away.",
+  upgradeNow: "Upgrade to Pro",
 };
