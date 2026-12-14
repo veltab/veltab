@@ -150,6 +150,10 @@ func TestZeroConfigRegisterPersistsTunnel(t *testing.T) {
 func TestTunnelRestartReusesPersistedToken(t *testing.T) {
 	logs := captureLogs(t)
 	t.Setenv("CLOUD_REGISTRATION_TOKEN", "vtr_env_secret")
+	// Non-secret sentinel: its presence in the child's env dump
+	// proves the dump ran to completion and that non-secret
+	// variables pass through tunnelChildEnv unchanged.
+	t.Setenv("VELTAB_TEST_ENV_SENTINEL", "cloudnode-env-ok")
 	mock, server := tunnelMock(t)
 	dir := t.TempDir()
 
@@ -159,11 +163,22 @@ func TestTunnelRestartReusesPersistedToken(t *testing.T) {
 	}
 
 	marker := filepath.Join(t.TempDir(), "invocation")
+	// Script order is the synchronisation contract: the env dump
+	// runs FIRST and the token line is appended to the marker
+	// LAST, so observing the token in the marker (the waitFor
+	// condition below) happens-after the env file is fully
+	// written and closed — the shell executes sequentially.
+	// Previously env ran after the token line, so waitFor could
+	// return before env executed, and the cancel below then
+	// SIGTERMed the shell (runCloudflared's Cancel) before it
+	// ever ran env, leaving invocation.env missing (~22%
+	// failure under parallel load, tunnel_test.go read of
+	// marker+".env": no such file or directory).
 	fake := fakeCloudflared(t, `
+env >> `+marker+`.env
 echo "$@" >> `+marker+`
 for a in "$@"; do last="$a"; done
 cat "$last" >> `+marker+`
-env >> `+marker+`.env
 sleep 5`)
 	restart := Config{APIURL: server.URL, Capacity: 8, CloudflaredPath: fake}
 	client := New(restart, dir, "test")
@@ -174,9 +189,21 @@ sleep 5`)
 		client.RunWithRegistration(ctx, nil)
 		close(done)
 	}()
+	// Wait for every artifact asserted below, not just the
+	// marker: the token in the marker AND the completed env
+	// dump (sentinel line present). Bounded polling (waitFor:
+	// 5s deadline, 10ms interval) on these explicit conditions
+	// is what makes the subsequent cancel + reads deterministic:
+	// by the time cancel SIGTERMs the child, both files are
+	// already fully written.
 	waitFor(t, "cloudflared invocation", func() bool {
 		raw, err := os.ReadFile(marker)
-		return err == nil && strings.Contains(string(raw), testTunnelToken)
+		if err != nil || !strings.Contains(string(raw), testTunnelToken) {
+			return false
+		}
+		envRaw, err := os.ReadFile(marker + ".env")
+		return err == nil &&
+			strings.Contains(string(envRaw), "VELTAB_TEST_ENV_SENTINEL=cloudnode-env-ok")
 	})
 	cancel()
 	select {
@@ -208,6 +235,9 @@ sleep 5`)
 	}
 	if strings.Contains(string(envRaw), "vtr_env_secret") {
 		t.Fatal("agent secret leaked into cloudflared environment")
+	}
+	if !strings.Contains(string(envRaw), "VELTAB_TEST_ENV_SENTINEL=cloudnode-env-ok") {
+		t.Fatal("non-secret env var missing from cloudflared environment")
 	}
 	if mock.registers.Load() != 1 {
 		t.Fatalf("registers = %d, want 1", mock.registers.Load())
