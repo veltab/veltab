@@ -43,6 +43,9 @@ function normalize(p: Profile): BrowserProfile {
       ? {
           holderType: p.controller === "human" ? "human" : "unknown",
           holder: p.leaseHolder ?? null,
+          ...(typeof p.leaseHeldBySelf === "boolean"
+            ? { heldBySelf: p.leaseHeldBySelf }
+            : {}),
           expiresAt: new Date(p.leaseExpiresAt).toISOString(),
         }
       : null,
@@ -131,7 +134,8 @@ export const browserAdapter: BrowserAdapter = {
       clearQualityEntitled: res.clearQualityEntitled ?? true,
     };
   },
-  lease: (id, action, force) => api.lease(id, action, force),
+  lease: (id, action, force, watcherId) =>
+    api.lease(id, action, force, watcherId),
   proxyCheck: (id) => api.proxyCheck(id),
   calibrate: async (id) => {
     const res = await api.calibrate(id);

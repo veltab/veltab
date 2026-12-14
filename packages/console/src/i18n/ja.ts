@@ -258,6 +258,8 @@ export const ja: Messages = {
   playerPaste: "貼り付け",
   playerViewers: (count) => `${count}人が視聴中`,
   playerHeldByOther: "他のユーザーが操作中",
+  playerHeldBySelf: "別のウィンドウで操作中です",
+  playerTakeOverHere: "ここで操作する",
   playerLeaseExpired: "リース期限切れ · 視聴に戻りました",
   returnToAi: "AI に戻す",
   popOut: "別ウィンドウ",
