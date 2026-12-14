@@ -42,6 +42,18 @@ export async function openRemoteWindow(
   // do not block the window outside the user gesture.
   const popup = window.open("about:blank", "_blank");
   if (!popup) return;
+  // Never leave the popup on a bare about:blank while the signed
+  // URL is being fetched (a slow or failed fetch used to strand it
+  // there as an unexplained white page).
+  try {
+    popup.document.write(
+      '<!doctype html><title>Veltab</title><body style="background:#090b0f;color:#94a3b8;font:14px system-ui;display:grid;place-items:center;height:100vh;margin:0">Connecting…</body>',
+    );
+    popup.document.close();
+  } catch {
+    // Cross-origin timing quirks: the navigation below replaces
+    // whatever the popup currently shows anyway.
+  }
   try {
     const { url } = await adapter.remoteUrl(id, mode);
     popup.location.href = url;
