@@ -12,15 +12,15 @@ Thank you for your interest in contributing to **Veltab**!
 ### Quick start
 
 ```bash
-make setup   # install web/UI dependencies
-make dev     # Go agent on :8080 + Vite on :5173 with hot reload
-             # sign in at http://localhost:5173 with the dev password
-make check   # everything CI runs, locally
-make help    # all targets
+bun run setup   # install web/UI dependencies
+bun run dev     # Go agent on :8080 + Vite on :5173 with hot reload
+                # sign in at http://localhost:5173 with the dev password
+bun run check   # everything CI runs, locally
+                # also: dev:api, dev:web, fmt, test, build:web (see package.json)
 ```
 
-`make dev` stores state in `./.dev-data` (override with `DEV_DATA=`,
-`DEV_PASSWORD=`). Rebuild the embedded UI with `make build-web` and
+`bun run dev` stores state in `./.dev-data` (override with `DEV_DATA=`,
+`DEV_PASSWORD=`). Rebuild the embedded UI with `bun run build:web` and
 commit `internal/webui/dist` if the UI changed.
 
 ## Guidelines

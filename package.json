@@ -1,0 +1,15 @@
+{
+  "name": "veltab-monorepo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "bun scripts/setup.ts",
+    "dev": "bun scripts/dev.ts",
+    "dev:api": "bun scripts/dev.ts api",
+    "dev:web": "bun scripts/dev.ts web",
+    "fmt": "gofmt -w ./cmd ./internal",
+    "test": "go test -race -count=1 ./...",
+    "check": "bun scripts/check.ts",
+    "build:web": "cd apps/web && bun run build"
+  }
+}
