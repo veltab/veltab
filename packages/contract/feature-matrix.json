@@ -442,8 +442,8 @@
         "reason": "cloud-only plan semantics: single-admin edition has no plans or quotas; idle auto-stop (idle-stop-config) is the only automatic stop"
       },
       "cloud": {
-        "status": "planned",
-        "reason": "plan-semantics enforcement landing on the Cloud side with the plan restructure; metering (metering) exists, running-profile enforcement pending"
+        "status": "done",
+        "evidence": "enforceActiveHoursHardStop"
       }
     },
     {
