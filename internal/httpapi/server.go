@@ -369,12 +369,13 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/profiles/batch" || r.URL.Path == "/v1/profiles:batch":
 		s.handleBatch(w, r, id)
 	case (r.URL.Path == "/api/profiles" || r.URL.Path == "/v1/profiles") && r.Method == http.MethodGet:
-		var out []profile.Status
+		var accessible []*store.Profile
 		for _, p := range s.Store.Profiles() {
 			if id.CanAccess(p.ID) {
-				out = append(out, s.Profiles.Status(ctx, p))
+				accessible = append(accessible, p)
 			}
 		}
+		out := s.Profiles.Statuses(ctx, accessible)
 		if out == nil {
 			out = []profile.Status{}
 		}
@@ -437,20 +438,28 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request, id auth.Id
 		readJSON(r, &body)
 		password = body.Password
 	}
-	data, err := s.Profiles.Backup(r.Context(), password)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
 	filename := "veltab-backup-" + time.Now().UTC().Format("2006-01-02") + ".tar.gz"
 	if password != "" {
+		data, err := s.Profiles.Backup(r.Context(), password)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		filename += ".enc"
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		_, _ = w.Write(data)
+		s.Audit.Record(id.Username, "backup", map[string]any{"encrypted": true})
+		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	_, _ = w.Write(data)
-	s.Audit.Record(id.Username, "backup", map[string]any{"encrypted": password != ""})
+	if err := s.Profiles.BackupTo(r.Context(), w, ""); err != nil {
+		// Headers already sent; log or return if nothing written yet.
+		return
+	}
+	s.Audit.Record(id.Username, "backup", map[string]any{"encrypted": false})
 }
 
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, id auth.Identity) {
@@ -458,9 +467,13 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, id auth.I
 		writeError(w, http.StatusForbidden, "admin only")
 		return
 	}
-	data, err := io.ReadAll(io.LimitReader(r.Body, 2<<30))
+	data, err := io.ReadAll(io.LimitReader(r.Body, (512<<20)+1))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(data) > 512<<20 {
+		writeError(w, http.StatusRequestEntityTooLarge, "backup exceeds 512 MB limit")
 		return
 	}
 	overwrite := false

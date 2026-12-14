@@ -156,8 +156,18 @@ func (s *Store) ProfileByIDOrName(key string) *Profile {
 func (s *Store) AddProfile(p *Profile) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for _, existing := range s.profiles {
+		if existing.ID == p.ID || existing.Name == p.Name {
+			return fmt.Errorf("profile name already exists")
+		}
+	}
+	prev := s.profiles
 	s.profiles = append(s.profiles, cloneProfile(p))
-	return s.saveProfilesLocked()
+	if err := s.saveProfilesLocked(); err != nil {
+		s.profiles = prev
+		return err
+	}
+	return nil
 }
 
 // UpdateProfile mutates a profile under the store lock and persists it.
@@ -187,6 +197,7 @@ func (s *Store) UpdateProfile(id string, fn func(*Profile) error) (*Profile, err
 func (s *Store) RemoveProfile(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	prev := s.profiles
 	kept := make([]*Profile, 0, len(s.profiles))
 	for _, p := range s.profiles {
 		if p.ID != id {
@@ -194,7 +205,11 @@ func (s *Store) RemoveProfile(id string) error {
 		}
 	}
 	s.profiles = kept
-	return s.saveProfilesLocked()
+	if err := s.saveProfilesLocked(); err != nil {
+		s.profiles = prev
+		return err
+	}
+	return nil
 }
 
 // SaveProfiles persists the current profile list.
@@ -259,10 +274,15 @@ func (s *Store) UpdateUser(username string, fn func(*User) error) (*User, error)
 func (s *Store) SaveUsers(users []*User) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	prev := s.users
 	cloned := make([]*User, len(users))
 	for i, u := range users {
 		cloned[i] = cloneUser(u)
 	}
 	s.users = cloned
-	return writeJSONAtomic(filepath.Join(s.dir, "users.json"), s.users)
+	if err := writeJSONAtomic(filepath.Join(s.dir, "users.json"), s.users); err != nil {
+		s.users = prev
+		return err
+	}
+	return nil
 }

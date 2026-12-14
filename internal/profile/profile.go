@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/veltab/veltab/internal/audit"
@@ -261,11 +262,15 @@ func (s *Service) Stop(ctx context.Context, p *store.Profile) error {
 	return s.Docker.Stop(ctx, containerName(p.ID))
 }
 
-// Delete removes the profile, optionally with its data volume.
+// Delete removes the profile, optionally with its data volume and snapshots.
 func (s *Service) Delete(ctx context.Context, p *store.Profile, deleteData bool) error {
 	_ = s.Docker.Remove(ctx, containerName(p.ID))
 	if deleteData {
 		_ = s.Docker.RemoveVolume(ctx, volumeName(p.ID))
+		_ = os.RemoveAll(s.snapshotDir(p.ID))
+	}
+	if s.Lease != nil {
+		s.Lease.Delete(p.ID)
 	}
 	return s.Store.RemoveProfile(p.ID)
 }
@@ -277,6 +282,79 @@ func (s *Service) RunningIP(ctx context.Context, p *store.Profile) string {
 		return ""
 	}
 	return info.IP(s.Cfg.DockerNetwork)
+}
+
+// Statuses returns live status for all given profiles using a single
+// Docker container listing and bounded concurrent CDP readiness probes.
+func (s *Service) Statuses(ctx context.Context, list []*store.Profile) []Status {
+	out := make([]Status, len(list))
+	if len(list) == 0 {
+		return out
+	}
+	containers, err := s.Docker.ListContainers(ctx, map[string]string{"fp.managed-by": "veltab"})
+	if err != nil {
+		for i, p := range list {
+			out[i] = s.Status(ctx, p)
+		}
+		return out
+	}
+	type probeTarget struct {
+		idx int
+		ip  string
+	}
+	var probes []probeTarget
+	for i, p := range list {
+		st := Status{Profile: Public(p), State: s.Lease.State(p.ID)}
+		if info := containers[containerName(p.ID)]; info != nil {
+			st.Exists = true
+			st.Running = info.State.Running
+			if st.Running {
+				if ip := info.IP(s.Cfg.DockerNetwork); ip != "" {
+					probes = append(probes, probeTarget{idx: i, ip: ip})
+				}
+			}
+		}
+		out[i] = st
+	}
+	if len(probes) > 0 {
+		sem := make(chan struct{}, 8)
+		var wg sync.WaitGroup
+		for _, target := range probes {
+			wg.Add(1)
+			go func(t probeTarget) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				if version := cdpVersion(ctx, t.ip); version != "" {
+					out[t.idx].CDPReady = true
+					out[t.idx].BrowserVersion = version
+				}
+			}(target)
+		}
+		wg.Wait()
+	}
+	return out
+}
+
+// RunningCount returns the number of currently running managed containers.
+func (s *Service) RunningCount(ctx context.Context) int {
+	containers, err := s.Docker.ListContainers(ctx, map[string]string{"fp.managed-by": "veltab"})
+	if err != nil {
+		running := 0
+		for _, p := range s.Store.Profiles() {
+			if info, err := s.Docker.Inspect(ctx, containerName(p.ID)); err == nil && info != nil && info.State.Running {
+				running++
+			}
+		}
+		return running
+	}
+	running := 0
+	for _, p := range s.Store.Profiles() {
+		if info := containers[containerName(p.ID)]; info != nil && info.State.Running {
+			running++
+		}
+	}
+	return running
 }
 
 // Status returns live status for one profile.
@@ -371,12 +449,37 @@ func (s *Service) DataTar(ctx context.Context, p *store.Profile) ([]byte, error)
 	return s.Docker.ArchiveGet(ctx, containerName(p.ID), "/data")
 }
 
-// PutDataTar extracts a data tar into the profile volume.
+// PutDataTar validates and extracts a data tar into the profile volume.
 func (s *Service) PutDataTar(ctx context.Context, p *store.Profile, data []byte) error {
+	if err := validateDataTar(data); err != nil {
+		return err
+	}
 	if _, err := s.EnsureContainer(ctx, p); err != nil {
 		return err
 	}
 	return s.Docker.ArchivePut(ctx, containerName(p.ID), "/", data)
+}
+
+func validateDataTar(data []byte) error {
+	tr := tar.NewReader(bytes.NewReader(data))
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("invalid data tar: %w", err)
+		}
+		clean := strings.TrimPrefix(hdr.Name, "./")
+		if strings.HasPrefix(hdr.Name, "/") || strings.Contains(clean, "..") ||
+			(clean != "data" && !strings.HasPrefix(clean, "data/")) {
+			return fmt.Errorf("invalid tar entry path %q", hdr.Name)
+		}
+		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA && hdr.Typeflag != tar.TypeDir {
+			return fmt.Errorf("unsupported tar entry type for %q", hdr.Name)
+		}
+	}
+	return nil
 }
 
 // Clone copies login state to a new profile with a fresh seed.
@@ -412,35 +515,55 @@ func (s *Service) Clone(ctx context.Context, src *store.Profile, name string) (*
 // AES-256-GCM (scrypt-derived key, FPB1 container format).
 func (s *Service) Backup(ctx context.Context, password string) ([]byte, error) {
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
+	if err := s.BackupTo(ctx, &buf, password); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// BackupTo streams a full backup archive to w, optionally encrypted
+// with AES-256-GCM (scrypt-derived key, FPB1 container format).
+func (s *Service) BackupTo(ctx context.Context, w io.Writer, password string) error {
+	if password != "" {
+		var plain bytes.Buffer
+		if err := s.writeBackupArchive(ctx, &plain); err != nil {
+			return err
+		}
+		enc, err := encryptBackup(plain.Bytes(), password)
+		if err != nil {
+			return err
+		}
+		_, err = w.Write(enc)
+		return err
+	}
+	return s.writeBackupArchive(ctx, w)
+}
+
+func (s *Service) writeBackupArchive(ctx context.Context, w io.Writer) error {
+	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
+	allProfiles := s.Store.Profiles()
 	manifest, _ := json.MarshalIndent(map[string]any{
 		"version":   1,
 		"createdAt": time.Now().UTC().Format(time.RFC3339),
-		"profiles":  s.Store.Profiles(),
+		"profiles":  allProfiles,
 	}, "", "  ")
 	if err := writeTar(tw, "manifest.json", manifest); err != nil {
-		return nil, err
+		return err
 	}
-	for _, p := range s.Store.Profiles() {
+	for _, p := range allProfiles {
 		data, err := s.DataTar(ctx, p)
 		if err != nil {
-			return nil, fmt.Errorf("backup %s: %w", p.Name, err)
+			return fmt.Errorf("backup %s: %w", p.Name, err)
 		}
 		if err := writeTar(tw, "profiles/"+p.ID+".tar", data); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if err := tw.Close(); err != nil {
-		return nil, err
+		return err
 	}
-	if err := gz.Close(); err != nil {
-		return nil, err
-	}
-	if password == "" {
-		return buf.Bytes(), nil
-	}
-	return encryptBackup(buf.Bytes(), password)
+	return gz.Close()
 }
 
 func writeTar(tw *tar.Writer, name string, data []byte) error {
@@ -565,8 +688,19 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, ove
 		if mp == nil || !validProfileID.MatchString(mp.ID) {
 			return restored, skipped, fmt.Errorf("invalid profile id in backup manifest")
 		}
+		if mp.Name, err = ValidateName(mp.Name); err != nil {
+			return restored, skipped, fmt.Errorf("invalid profile name in backup manifest: %w", err)
+		}
 		if err := ValidateSeed(mp.Seed, false); err != nil {
 			return restored, skipped, fmt.Errorf("invalid seed for profile %q in backup manifest", mp.Name)
+		}
+		if mp.Proxy != "" {
+			if _, err := geo.ValidateProxyURI(ctx, mp.Proxy, s.Cfg.AllowPrivateProxy); err != nil {
+				return restored, skipped, fmt.Errorf("invalid proxy for profile %q in backup manifest: %w", mp.Name, err)
+			}
+		}
+		if mp.VNCPassword == "" {
+			mp.VNCPassword = auth.RandomToken(12)
 		}
 		if mp.Timezone != "" {
 			if mp.Timezone, err = NormalizeTimezone(mp.Timezone); err != nil {

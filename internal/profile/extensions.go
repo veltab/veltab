@@ -172,9 +172,23 @@ func (s *Service) RemoveExtension(ctx context.Context, p *store.Profile, name st
 	if !ValidExtensionName(name) {
 		return fmt.Errorf("invalid extension name %q", name)
 	}
-	if _, err := s.EnsureContainer(ctx, p); err == nil {
-		_, _ = s.Docker.Exec(ctx, containerName(p.ID),
-			[]string{"rm", "-rf", "/data/extensions/" + name})
+	if info, err := s.Docker.Inspect(ctx, containerName(p.ID)); err == nil && info != nil {
+		if info.State.Running {
+			if _, err := s.Docker.Exec(ctx, containerName(p.ID),
+				[]string{"rm", "-rf", "/data/extensions/" + name}); err != nil {
+				return fmt.Errorf("remove extension from container: %w", err)
+			}
+		} else {
+			if err := s.Docker.Start(ctx, containerName(p.ID)); err != nil {
+				return fmt.Errorf("start container to remove extension: %w", err)
+			}
+			_, execErr := s.Docker.Exec(ctx, containerName(p.ID),
+				[]string{"rm", "-rf", "/data/extensions/" + name})
+			_ = s.Docker.Stop(ctx, containerName(p.ID))
+			if execErr != nil {
+				return fmt.Errorf("remove extension from container: %w", execErr)
+			}
+		}
 	}
 	updated, err := s.Store.UpdateProfile(p.ID, func(cur *store.Profile) error {
 		kept := make([]string, 0, len(cur.Extensions))
@@ -197,6 +211,9 @@ func (s *Service) RemoveExtension(ctx context.Context, p *store.Profile, name st
 
 // StageUpload writes a file into /data/uploads for file inputs.
 func (s *Service) StageUpload(ctx context.Context, p *store.Profile, name string, data []byte) error {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") {
+		return fmt.Errorf("invalid upload filename %q", name)
+	}
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 	if err := writeTar(tw, "data/uploads/"+name, data); err != nil {

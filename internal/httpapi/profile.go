@@ -881,6 +881,12 @@ func isWebSocketUpgrade(r *http.Request) bool {
 // proxyUpgrade hijacks the connection and relays raw TCP to the
 // container port, replaying the HTTP upgrade request.
 func (s *Server) proxyUpgrade(w http.ResponseWriter, r *http.Request, ip string, port int, path, trackProfile string) {
+	for i := 0; i < len(path); i++ {
+		if path[i] < 0x20 || path[i] == 0x7f {
+			writeError(w, http.StatusBadRequest, "invalid proxy path")
+			return
+		}
+	}
 	upstream, err := net.DialTimeout("tcp",
 		net.JoinHostPort(ip, fmt.Sprint(port)), 5*time.Second)
 	if err != nil {

@@ -179,20 +179,33 @@ func (m *Manager) addCDP(id string, delta int) {
 
 // State returns the presence snapshot for a profile.
 func (m *Manager) State(id string) State {
-	holder := m.HumanLease(id)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.entryFor(id)
+	now := time.Now()
+	holder := ""
+	if e.holder != "" && now.Before(e.expiresAt) {
+		holder = e.holder
+	} else {
+		e.holder = ""
+	}
 	st := State{Viewers: e.viewers, CDPConnections: e.cdpConns}
 	switch {
 	case holder != "":
 		st.Controller = Human
 		st.LeaseHolder = holder
 		st.LeaseExpiresAt = e.expiresAt.UnixMilli()
-	case e.cdpConns > 0 || time.Since(e.lastAutomation) < time.Minute:
+	case e.cdpConns > 0 || now.Sub(e.lastAutomation) < time.Minute:
 		st.Controller = Automation
 	default:
 		st.Controller = Idle
 	}
 	return st
+}
+
+// Delete removes lease tracking state for a deleted profile.
+func (m *Manager) Delete(id string) {
+	m.mu.Lock()
+	delete(m.entries, id)
+	m.mu.Unlock()
 }

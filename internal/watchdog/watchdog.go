@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -54,7 +55,22 @@ func tick(ctx context.Context, cfg config.Config, st *store.Store,
 	profiles *profile.Service, docker *dockerapi.Client,
 	leases *lease.Manager, auditLog *audit.Log,
 	failures map[string]int, lastRestart map[string]time.Time) {
-	for _, p := range st.Profiles() {
+	currentProfiles := st.Profiles()
+	activeIDs := make(map[string]struct{}, len(currentProfiles))
+	for _, p := range currentProfiles {
+		activeIDs[p.ID] = struct{}{}
+	}
+	for id := range failures {
+		if _, ok := activeIDs[id]; !ok {
+			delete(failures, id)
+		}
+	}
+	for id := range lastRestart {
+		if _, ok := activeIDs[id]; !ok {
+			delete(lastRestart, id)
+		}
+	}
+	for _, p := range currentProfiles {
 		info, err := docker.Inspect(ctx, "fp-"+p.ID)
 		if err != nil || info == nil || !info.State.Running {
 			delete(failures, p.ID)
@@ -93,13 +109,18 @@ func tick(ctx context.Context, cfg config.Config, st *store.Store,
 	}
 }
 
+var (
+	probeClient  = &http.Client{Timeout: 3 * time.Second}
+	notifyClient = &http.Client{Timeout: 8 * time.Second}
+)
+
 func probe(ip string, port int, path string) bool {
-	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get(fmt.Sprintf("http://%s:%d%s", ip, port, path))
+	resp, err := probeClient.Get(fmt.Sprintf("http://%s:%d%s", ip, port, path))
 	if err != nil {
 		return false
 	}
-	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
 	return resp.StatusCode == http.StatusOK
 }
 
@@ -111,11 +132,11 @@ func notify(cfg config.Config, event, profileName string) {
 		"source": "veltab", "event": event, "profile": profileName,
 		"at": time.Now().UTC().Format(time.RFC3339),
 	})
-	client := &http.Client{Timeout: 8 * time.Second}
-	resp, err := client.Post(cfg.NotifyWebhook, "application/json",
+	resp, err := notifyClient.Post(cfg.NotifyWebhook, "application/json",
 		bytes.NewReader(body))
 	if err == nil {
-		resp.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
 	}
 }
 
@@ -142,20 +163,35 @@ func scheduledBackup(ctx context.Context, cfg config.Config,
 	if time.Since(last) < time.Duration(cfg.BackupHours)*time.Hour {
 		return
 	}
-	data, err := profiles.Backup(ctx, cfg.BackupPassword)
-	if err != nil {
-		log.Printf("scheduled backup failed: %v", err)
-		notify(cfg, "backup_failed", "")
-		return
-	}
 	filename := "veltab-backup-" +
 		time.Now().UTC().Format("2006-01-02T15-04-05Z") + ".tar.gz"
 	if cfg.BackupPassword != "" {
 		filename += ".enc"
 	}
-	if err := os.WriteFile(filepath.Join(dir, filename), data, 0o600); err != nil {
-		log.Printf("scheduled backup write failed: %v", err)
+	target := filepath.Join(dir, filename)
+	tmp := target + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		log.Printf("scheduled backup open failed: %v", err)
 		return
+	}
+	if err := profiles.BackupTo(ctx, f, cfg.BackupPassword); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		log.Printf("scheduled backup failed: %v", err)
+		notify(cfg, "backup_failed", "")
+		return
+	}
+	info, statErr := f.Stat()
+	_ = f.Close()
+	if err := os.Rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		log.Printf("scheduled backup rename failed: %v", err)
+		return
+	}
+	var size int64
+	if statErr == nil {
+		size = info.Size()
 	}
 	backups = append(backups, filename)
 	sort.Strings(backups)
@@ -164,6 +200,6 @@ func scheduledBackup(ctx context.Context, cfg config.Config,
 		backups = backups[1:]
 	}
 	auditLog.Record("system", "scheduled_backup",
-		map[string]any{"filename": filename, "bytes": len(data)})
+		map[string]any{"filename": filename, "bytes": size})
 	log.Printf("scheduled backup written: %s", filename)
 }

@@ -75,3 +75,20 @@ func TestPullImageStreamError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestListContainers(t *testing.T) {
+	client := fakeDocker(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1.44/containers/json" {
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`[{"Names":["/fp-abc"],"ImageID":"sha256:1","State":"running","NetworkSettings":{"Networks":{"veltab":{"IPAddress":"172.18.0.2"}}}}]`))
+	}))
+	got, err := client.ListContainers(context.Background(), map[string]string{"fp.managed-by": "veltab"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := got["fp-abc"]
+	if info == nil || !info.State.Running || info.IP("veltab") != "172.18.0.2" {
+		t.Fatalf("unexpected info: %+v", info)
+	}
+}

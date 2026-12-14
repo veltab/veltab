@@ -18,19 +18,21 @@ import (
 
 // Client talks to the Docker daemon.
 type Client struct {
-	http *http.Client
+	http   *http.Client
+	stream *http.Client
 }
 
 // New creates a client for the given socket path.
 func New(socketPath string) *Client {
-	return &Client{http: &http.Client{
-		Timeout: 60 * time.Second,
-		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "unix", socketPath)
-			},
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "unix", socketPath)
 		},
-	}}
+	}
+	return &Client{
+		http:   &http.Client{Timeout: 60 * time.Second, Transport: transport},
+		stream: &http.Client{Transport: transport},
+	}
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any) (int, []byte, error) {
@@ -105,6 +107,63 @@ func (c *Client) Inspect(ctx context.Context, name string) (*ContainerInfo, erro
 		return nil, err
 	}
 	return &info, nil
+}
+
+// ListContainers returns container info keyed by container name (without leading "/"),
+// optionally filtered by Docker labels.
+func (c *Client) ListContainers(ctx context.Context, labels map[string]string) (map[string]*ContainerInfo, error) {
+	path := "/containers/json?all=true"
+	if len(labels) > 0 {
+		labelFilters := make([]string, 0, len(labels))
+		for k, v := range labels {
+			if v == "" {
+				labelFilters = append(labelFilters, k)
+			} else {
+				labelFilters = append(labelFilters, k+"="+v)
+			}
+		}
+		rawFilters, err := json.Marshal(map[string][]string{"label": labelFilters})
+		if err != nil {
+			return nil, err
+		}
+		path += "&filters=" + url.QueryEscape(string(rawFilters))
+	}
+	status, data, err := c.do(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("list containers: status %d: %s", status, data)
+	}
+	var listed []struct {
+		Names           []string `json:"Names"`
+		ImageID         string   `json:"ImageID"`
+		Image           string   `json:"Image"`
+		State           string   `json:"State"`
+		NetworkSettings struct {
+			Networks map[string]struct {
+				IPAddress string `json:"IPAddress"`
+			} `json:"Networks"`
+		} `json:"NetworkSettings"`
+	}
+	if err := json.Unmarshal(data, &listed); err != nil {
+		return nil, err
+	}
+	out := make(map[string]*ContainerInfo, len(listed))
+	for _, item := range listed {
+		info := &ContainerInfo{
+			Image: item.ImageID,
+		}
+		if info.Image == "" {
+			info.Image = item.Image
+		}
+		info.State.Running = item.State == "running"
+		info.NetworkSettings.Networks = item.NetworkSettings.Networks
+		for _, n := range item.Names {
+			out[strings.TrimPrefix(n, "/")] = info
+		}
+	}
+	return out, nil
 }
 
 // ImageID returns the current image ID for a tag, or "" if absent.
@@ -290,17 +349,32 @@ func (c *Client) RemoveVolume(ctx context.Context, name string) error {
 	return nil
 }
 
-// ArchiveGet returns a tar of a path inside the container.
-func (c *Client) ArchiveGet(ctx context.Context, name, path string) ([]byte, error) {
-	status, data, err := c.do(ctx, http.MethodGet,
-		"/containers/"+name+"/archive?path="+url.QueryEscape(path), nil)
+// ArchiveGetStream returns a streaming tar reader of a path inside the container.
+func (c *Client) ArchiveGetStream(ctx context.Context, name, path string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		"http://docker/v1.44/containers/"+name+"/archive?path="+url.QueryEscape(path), nil)
 	if err != nil {
 		return nil, err
 	}
-	if status != http.StatusOK {
-		return nil, fmt.Errorf("archive get %s %s: status %d", name, path, status)
+	resp, err := c.stream.Do(req)
+	if err != nil {
+		return nil, err
 	}
-	return data, nil
+	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("archive get %s %s: status %d", name, path, resp.StatusCode)
+	}
+	return resp.Body, nil
+}
+
+// ArchiveGet returns a tar of a path inside the container.
+func (c *Client) ArchiveGet(ctx context.Context, name, path string) ([]byte, error) {
+	rc, err := c.ArchiveGetStream(ctx, name, path)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(rc)
 }
 
 // ArchivePut extracts a tar into the container at path.
@@ -312,7 +386,7 @@ func (c *Client) ArchivePut(ctx context.Context, name, path string, tarData []by
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-tar")
-	resp, err := c.http.Do(req)
+	resp, err := c.stream.Do(req)
 	if err != nil {
 		return err
 	}
@@ -340,10 +414,13 @@ func (c *Client) Logs(ctx context.Context, name string) (string, error) {
 func demultiplex(data []byte) string {
 	var out bytes.Buffer
 	for len(data) >= 8 {
-		length := int(data[4])<<24 | int(data[5])<<16 | int(data[6])<<8 | int(data[7])
+		length := int(uint32(data[4])<<24 | uint32(data[5])<<16 | uint32(data[6])<<8 | uint32(data[7]))
 		data = data[8:]
-		if length > len(data) {
-			length = len(data)
+		if length < 0 || length > len(data) {
+			if length > len(data) {
+				out.Write(data)
+			}
+			break
 		}
 		out.Write(data[:length])
 		data = data[length:]

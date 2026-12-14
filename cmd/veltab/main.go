@@ -97,13 +97,7 @@ func run() error {
 			authSvc.SetAPIKey("")
 		}
 		cloud.RunningProfiles = func(ctx context.Context) int {
-			running := 0
-			for _, p := range st.Profiles() {
-				if profiles.Status(ctx, p).Running {
-					running++
-				}
-			}
-			return running
+			return profiles.RunningCount(ctx)
 		}
 	}
 	ui, err := webui.Handler()
