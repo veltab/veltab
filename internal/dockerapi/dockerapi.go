@@ -254,8 +254,10 @@ func (c *Client) Create(ctx context.Context, spec CreateSpec) error {
 		"Binds":         []string{spec.Volume + ":/data"},
 		"NetworkMode":   spec.Network,
 		"ShmSize":       1024 * 1024 * 1024,
+		"Init":          true,
 		"RestartPolicy": map[string]any{"Name": "unless-stopped"},
 		"CapDrop":       []string{"ALL"},
+		"CapAdd":        []string{"CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE"},
 		"SecurityOpt":   []string{"no-new-privileges:true"},
 		"LogConfig": map[string]any{
 			"Type":   "json-file",

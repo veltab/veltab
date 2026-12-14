@@ -166,11 +166,10 @@ export const api = {
       method: "POST",
       credentials: "same-origin",
       headers: { "content-type": "application/zip" },
-      body: await file.arrayBuffer(),
+      body: file,
     });
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
+      throw new ApiError(res.status, await parseApiError(res));
     }
     return res.json() as Promise<{ name: string; extensions: string[] }>;
   },
@@ -182,8 +181,7 @@ export const api = {
   backupPlain: async () => {
     const res = await fetch("/api/backup", { credentials: "same-origin" });
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
+      throw new ApiError(res.status, await parseApiError(res));
     }
     return res.blob();
   },
@@ -195,8 +193,7 @@ export const api = {
       body: JSON.stringify({ password }),
     });
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
+      throw new ApiError(res.status, await parseApiError(res));
     }
     return res.blob();
   },
@@ -208,12 +205,22 @@ export const api = {
       method: "POST",
       credentials: "same-origin",
       headers: password ? { "x-backup-password": password } : {},
-      body: await file.arrayBuffer(),
+      body: file,
     });
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
+      throw new ApiError(res.status, await parseApiError(res));
     }
     return res.json();
   },
 };
+
+async function parseApiError(res: Response): Promise<string> {
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: string | { message?: string };
+  };
+  if (typeof data.error === "string") return data.error;
+  if (data.error && typeof data.error.message === "string") {
+    return data.error.message;
+  }
+  return `HTTP ${res.status}`;
+}

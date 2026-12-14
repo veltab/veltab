@@ -40,6 +40,7 @@ def pump(src, dst):
 def handle(client):
     try:
         upstream = socket.create_connection((target_host, target_port), timeout=10)
+        upstream.settimeout(None)
     except OSError:
         client.close()
         return

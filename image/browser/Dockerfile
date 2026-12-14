@@ -62,6 +62,6 @@ RUN chmod +x /entrypoint.sh
 # on a public interface; compose binds them to 127.0.0.1 only.
 EXPOSE 9222 6080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD curl -fs http://127.0.0.1:9223/json/version >/dev/null && curl -fs http://127.0.0.1:6080/vnc.html >/dev/null || exit 1
+  CMD curl -fs http://127.0.0.1:9222/json/version >/dev/null && curl -fs http://127.0.0.1:6080/vnc.html >/dev/null || exit 1
 VOLUME ["/data"]
 ENTRYPOINT ["/entrypoint.sh"]
