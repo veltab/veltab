@@ -196,6 +196,18 @@ export interface BackupResult {
   skipped: number;
 }
 
+/**
+ * One remote-viewing session: wsUrl feeds the embedded player's
+ * RFB core directly, pageUrl is the standalone noVNC page (kept
+ * for pop-out), mode is the mode the server actually granted
+ * (a viewer role asking for control gets watch).
+ */
+export interface RemoteSession {
+  wsUrl: string;
+  pageUrl: string;
+  mode: "watch" | "control";
+}
+
 export interface BrowserAdapter {
   capabilities: BrowserCapabilities;
   list(params?: BrowserListParams): Promise<BrowserListResult>;
@@ -217,9 +229,14 @@ export interface BrowserAdapter {
     id: string,
     mode: "watch" | "control",
   ): Promise<{ url: string }>;
+  /** Session for the embedded player; remoteUrl stays for pop-out. */
+  remoteSession(
+    id: string,
+    mode: "watch" | "control",
+  ): Promise<RemoteSession>;
   lease(
     id: string,
-    action: "acquire" | "release" | "heartbeat",
+    action: "acquire" | "release" | "heartbeat" | "watch",
     force?: boolean,
   ): Promise<unknown>;
   proxyCheck(id: string): Promise<ProxyCheckResult>;
