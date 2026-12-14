@@ -55,23 +55,125 @@ fi
 ln -sfn /data/Downloads "$HOME/Downloads"
 
 rm -f /tmp/.X99-lock
-Xvfb :99 -screen 0 "$SCREEN" -nolisten tcp &
-for _ in $(seq 1 50); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.2; done
-openbox >/dev/null 2>&1 &
+rm -rf /tmp/.X11-unix/X99
 
-# Human takeover channel: VNC on localhost only, exposed via noVNC/websockify.
-# No VNC password: container ports are never published, and the gateway
-# authorizes every takeover connection with a signed, expiring,
-# profile- and mode-scoped token before proxying to websockify. The
-# gateway is the auth boundary (CDP on the same internal network has
-# no password either), so a VNC password would only end up plaintext
-# in takeover URLs.
-x11vnc -display :99 -nopw -listen 127.0.0.1 -forever -shared -bg -quiet
-# View-only VNC for watching automation without disturbing it (server-side
-# enforced: -viewonly drops all input).
-x11vnc -display :99 -nopw -listen 127.0.0.1 -rfbport 5901 -viewonly -forever -shared -bg -quiet
-PYTHONPATH=/opt/websockify python3 -m websockify --web=/usr/share/novnc 6080 127.0.0.1:5900 >/dev/null 2>&1 &
-PYTHONPATH=/opt/websockify python3 -m websockify 6081 127.0.0.1:5901 >/dev/null 2>&1 &
+# Human watch/takeover channel: KasmVNC. It replaces Xvfb (it is
+# its own X server, display :99), x11vnc and websockify/noVNC: one
+# process serves the desktop, its web client and the WebSocket on
+# 127.0.0.1:6901 inside the container. Container ports are never
+# published; the gateway authorizes every connection with a signed,
+# expiring, profile- and mode-scoped token before proxying, and
+# injects the KasmVNC Basic Auth itself — Kasm credentials never
+# appear in any URL the browser sees.
+#
+# Two Kasm users in ~/.kasmpasswd carry the mode split server-side:
+#   veltab       read+write (control), password = $VNC_PASSWORD
+#   veltab-view  read-only (watch), password derived from the
+#                control password (sha256 hex prefix; the gateway
+#                derives it identically, see internal/httpapi).
+# A read-only Kasm user receives frames but the server drops its
+# keyboard/pointer input — the watch guarantee no longer needs a
+# second VNC instance scraping the same display.
+#
+# Quality tiers are enforced here, server-side, via
+# ~/.vnc/kasmvnc.yaml (generated below from $QUALITY_TIER, set by
+# the gateway from its QUALITY_TIER config; default clear):
+#   smooth: max_frame_rate 15, dynamic quality 3..5, video quality
+#           4/4 capped at 1280x720, and
+#           runtime_configuration.allow_client_to_override_* =
+#           false, so no client setting can raise quality or frame
+#           rate above the cap.
+#   clear:  max_frame_rate 60, dynamic quality 7..9, video quality
+#           auto at native resolution, client override allowed so
+#           the player shell can switch smooth/clear client-side
+#           within this ceiling.
+QUALITY_TIER="${QUALITY_TIER:-clear}"
+case "$QUALITY_TIER" in smooth|clear) ;; *) QUALITY_TIER=clear ;; esac
+SCREEN_W="$(echo "$SCREEN" | cut -dx -f1)"
+SCREEN_H="$(echo "$SCREEN" | cut -dx -f2 | cut -dx -f1)"
+if [ -z "${VNC_PASSWORD:-}" ]; then
+  VNC_PASSWORD="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+fi
+export VNC_PASSWORD
+mkdir -p "$HOME/.vnc"
+python3 - <<PYEOF
+import hashlib, os
+tier = os.environ.get("QUALITY_TIER", "clear")
+width = int("${SCREEN_W}")
+height = int("${SCREEN_H}")
+watch_pw = hashlib.sha256(
+    ("veltab-watch-v1:" + os.environ["VNC_PASSWORD"]).encode()
+).hexdigest()[:32]
+with open(os.path.expanduser("~/.vnc/watch-password"), "w") as fh:
+    fh.write(watch_pw + "\n")
+os.chmod(os.path.expanduser("~/.vnc/watch-password"), 0o600)
+if tier == "smooth":
+    override = "false"
+    frame_rate, qmin, qmax = 15, 3, 5
+    jpeg_q, webp_q = 4, 4
+    video_w, video_h = min(width, 1280), min(height, 720)
+else:
+    override = "true"
+    frame_rate, qmin, qmax = 60, 7, 9
+    jpeg_q, webp_q = -1, -1
+    video_w, video_h = width, height
+yaml = f"""desktop:
+  resolution:
+    width: {width}
+    height: {height}
+  allow_resize: false
+  pixel_depth: 24
+network:
+  protocol: http
+  interface: 127.0.0.1
+  websocket_port: 6901
+  ssl:
+    require_ssl: false
+user_session:
+  concurrent_connections_prompt: false
+  idle_timeout: never
+runtime_configuration:
+  allow_client_to_override_kasm_server_settings: {override}
+  allow_override_standard_vnc_server_settings: {override}
+command_line:
+  prompt: false
+encoding:
+  max_frame_rate: {frame_rate}
+  rect_encoding_mode:
+    min_quality: {qmin}
+    max_quality: {qmax}
+    consider_lossless_quality: 10
+  video_encoding_mode:
+    jpeg_quality: {jpeg_q}
+    webp_quality: {webp_q}
+    max_resolution:
+      width: {video_w}
+      height: {video_h}
+"""
+with open(os.path.expanduser("~/.vnc/kasmvnc.yaml"), "w") as fh:
+    fh.write(yaml)
+with open(os.path.expanduser("~/.vnc/xstartup"), "w") as fh:
+    fh.write("#!/bin/sh\nopenbox &\n")
+os.chmod(os.path.expanduser("~/.vnc/xstartup"), 0o755)
+PYEOF
+WATCH_PASSWORD="$(cat "$HOME/.vnc/watch-password")"
+rm -f "$HOME/.kasmpasswd"
+printf '%s\n%s\n' "$VNC_PASSWORD" "$VNC_PASSWORD" \
+  | kasmvncpasswd -u veltab -w -r "$HOME/.kasmpasswd"
+printf '%s\n%s\n' "$WATCH_PASSWORD" "$WATCH_PASSWORD" \
+  | kasmvncpasswd -u veltab-view -r "$HOME/.kasmpasswd"
+chmod 600 "$HOME/.kasmpasswd"
+kasmvncserver :99 -websocketPort 6901 -interface 127.0.0.1 \
+  -geometry "${SCREEN_W}x${SCREEN_H}" -depth 24 \
+  -xstartup "$HOME/.vnc/xstartup" >/dev/null 2>&1 || {
+    echo "kasmvncserver failed to start" >&2
+    cat "$HOME"/.vnc/*.log >&2 2>/dev/null || true
+    exit 1
+  }
+for _ in $(seq 1 75); do
+  [ -S /tmp/.X11-unix/X99 ] && curl -s http://127.0.0.1:6901/ >/dev/null 2>&1 && break
+  sleep 0.2
+done
 
 ARGS=(
   --no-sandbox
