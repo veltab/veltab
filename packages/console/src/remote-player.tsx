@@ -35,7 +35,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@veltab/ui/components/ui/select";
-import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import {
   ClipboardPaste,
   Eye,
@@ -493,7 +492,18 @@ export function RemotePlayer({
           allow="clipboard-read; clipboard-write; fullscreen"
         />
         {status === "connecting" && (
-          <Skeleton aria-hidden className="absolute inset-0 rounded-none" />
+          // Opaque on purpose: the frame underneath is already
+          // loading the Kasm client, whose watermark and native
+          // "Connecting" text must never show through the shell's
+          // own connecting state (a translucent Skeleton leaked
+          // both). Same solid treatment as the reconnecting and
+          // disconnected overlays below.
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+            <span className="flex items-center gap-2 text-[15px] font-medium">
+              <Loader2 className="size-4 animate-spin" />
+              {t.playerConnecting}
+            </span>
+          </div>
         )}
         {status === "reconnecting" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">

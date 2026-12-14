@@ -5,7 +5,6 @@
     "": {
       "name": "farpane-web",
       "dependencies": {
-        "@novnc/novnc": "^1.7.0",
         "@veltab/console": "file:../../packages/console",
         "@veltab/ui": "file:../../packages/ui",
         "lucide-react": "^1.91.0",
@@ -175,8 +174,6 @@
     "@nodelib/fs.stat": ["@nodelib/fs.stat@2.0.5", "https://registry.npmmirror.com/@nodelib/fs.stat/-/fs.stat-2.0.5.tgz", {}, "sha512-RkhPPp2zrqDAQA/2jNhnztcPAlv64XdhIp7a7454A5ovI7Bukxgt7MX7udwAu3zg1DcpPU0rz3VV1SeaqvY4+A=="],
 
     "@nodelib/fs.walk": ["@nodelib/fs.walk@1.2.8", "https://registry.npmmirror.com/@nodelib/fs.walk/-/fs.walk-1.2.8.tgz", { "dependencies": { "@nodelib/fs.scandir": "2.1.5", "fastq": "^1.6.0" } }, "sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg=="],
-
-    "@novnc/novnc": ["@novnc/novnc@1.7.0", "", {}, "sha512-ucEJOx4T2avIRCleodk7YobZj5O2Ga2AeLfQ69A/yjG9HHba2+PDgwSkN3FttrmG+70ZGx21sElNFouK13RzyA=="],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.9.1", "https://registry.npmmirror.com/@opentelemetry/api/-/api-1.9.1.tgz", {}, "sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q=="],
 
@@ -418,7 +415,7 @@
 
     "@ungap/structured-clone": ["@ungap/structured-clone@1.4.0", "https://registry.npmmirror.com/@ungap/structured-clone/-/structured-clone-1.4.0.tgz", {}, "sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ=="],
 
-    "@veltab/console": ["@veltab/console@file:../../packages/console", { "dependencies": { "@novnc/novnc": "^1.7.0" }, "devDependencies": { "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "@veltab/ui": "file:../ui", "class-variance-authority": "^0.7.1", "cmdk": "^1.1.1", "cn": "^0.5.2", "lucide-react": "^1.91.0", "next-themes": "^0.4.6", "radix-ui": "^1.8.4", "react": "^19.2.0", "react-dom": "^19.2.0", "react-markdown": "^10.1.0", "remark-breaks": "^4.0.0", "sonner": "^2.0.8", "typescript": "^5.9.0" }, "peerDependencies": { "@veltab/ui": "*", "lucide-react": "^1.91.0", "react": "^19.0.0", "react-dom": "^19.0.0", "react-markdown": "^10.0.0", "remark-breaks": "^4.0.0", "sonner": "^2.0.8" } }],
+    "@veltab/console": ["@veltab/console@file:../../packages/console", { "devDependencies": { "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "@veltab/ui": "file:../ui", "class-variance-authority": "^0.7.1", "cmdk": "^1.1.1", "cn": "^0.5.2", "lucide-react": "^1.91.0", "next-themes": "^0.4.6", "radix-ui": "^1.8.4", "react": "^19.2.0", "react-dom": "^19.2.0", "react-markdown": "^10.1.0", "remark-breaks": "^4.0.0", "sonner": "^2.0.8", "typescript": "^5.9.0" }, "peerDependencies": { "@veltab/ui": "*", "lucide-react": "^1.91.0", "react": "^19.0.0", "react-dom": "^19.0.0", "react-markdown": "^10.0.0", "remark-breaks": "^4.0.0", "sonner": "^2.0.8" } }],
 
     "@veltab/ui": ["@veltab/ui@file:../../packages/ui", { "dependencies": { "@fontsource-variable/geist": "^5.3.1", "class-variance-authority": "^0.7.1", "cmdk": "^1.1.1", "cn": "^0.5.2", "lucide-react": "^1.91.0", "next-themes": "^0.4.6", "radix-ui": "^1.8.4", "shadcn": "^4.24.1", "sonner": "^2.0.8", "tw-animate-css": "^1.4.0" }, "devDependencies": { "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "react": "^19.2.0", "react-dom": "^19.2.0", "tailwindcss": "^4.1.18", "typescript": "^5.9.0" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" } }],
 
