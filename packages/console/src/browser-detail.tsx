@@ -63,6 +63,7 @@ import {
   SCREEN_OPTIONS,
   screenLabel,
   StatusPill,
+  useVisiblePolling,
 } from "./browser-shared";
 import { ConfirmDialog } from "./confirm-dialog";
 import { TagInput } from "./form-controls";
@@ -592,9 +593,11 @@ export function BrowserDetail({
     setSelfcheck(null);
     setProxyResult(null);
     void load();
-    const timer = setInterval(() => void load(), 15000);
-    return () => clearInterval(timer);
   }, [load, profileId]);
+
+  // Detail poll every 15s, paused while the tab is hidden with one
+  // immediate refresh when it becomes visible again.
+  useVisiblePolling(() => void load(), 15000);
 
   const leaseExpiresAt = detail?.lease?.expiresAt ?? null;
   useEffect(() => {

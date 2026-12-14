@@ -198,8 +198,8 @@ if (!cloudOnly && !failures.length)
 
 // Defaults sanity: the values both editions promise in copy/docs.
 const d = contract.defaults;
-if (d.leaseMinutes !== 10 || d.idleStopMinutes !== 30 || d.seedMax !== 2 ** 31 - 1) {
-  fail("contract: defaults drifted from lease 10 / idle 30 / seed 2^31-1");
+if (d.leaseMinutes !== 10 || d.idleStopMinutes !== 30 || d.seedMax !== 2 ** 31 - 1 || d.maxSnapshotsPerProfile !== 10) {
+  fail("contract: defaults drifted from lease 10 / idle 30 / seed 2^31-1 / max snapshots 10");
 }
 
 if (failures.length) {

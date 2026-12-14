@@ -188,6 +188,7 @@ const (
 	ScreenshotQuality   = ${contract.defaults.screenshotQuality}
 	TakeoverDefault     = ${goString(contract.defaults.takeoverDefaultMode)}
 	MCPMaxBodyBytes     = ${contract.defaults.mcpMaxBodyBytes}
+	MaxSnapshotsPerProfile = ${contract.defaults.maxSnapshotsPerProfile}
 	WaitForMaxTimeoutMs = ${contract.defaults.waitForMaxTimeoutMs}
 )
 

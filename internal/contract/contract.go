@@ -10,14 +10,15 @@ const Version = 1
 
 // Shared defaults. Both editions must use these values.
 const (
-	LeaseMinutes        = 10
-	IdleStopMinutes     = 30
-	SeedMin             = 1
-	SeedMax             = 2147483647
-	ScreenshotQuality   = 55
-	TakeoverDefault     = "watch"
-	MCPMaxBodyBytes     = 33554432
-	WaitForMaxTimeoutMs = 60000
+	LeaseMinutes           = 10
+	IdleStopMinutes        = 30
+	SeedMin                = 1
+	SeedMax                = 2147483647
+	ScreenshotQuality      = 55
+	TakeoverDefault        = "watch"
+	MCPMaxBodyBytes        = 33554432
+	MaxSnapshotsPerProfile = 10
+	WaitForMaxTimeoutMs    = 60000
 )
 
 // ErrorStatusHTTP maps AIP-193 google.rpc status names to HTTP codes.

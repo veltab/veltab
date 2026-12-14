@@ -9,7 +9,7 @@ import { Button } from "@veltab/ui/components/ui/button";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import { cn } from "@veltab/ui/lib/utils";
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BrowserAdapter, BrowserProfile } from "./adapter";
 import type { Messages } from "./i18n/index";
 
@@ -238,6 +238,50 @@ export function ListSkeleton({ rows = 3 }: { rows?: number }) {
       ))}
     </div>
   );
+}
+
+/** Whether the document is currently visible (tab in foreground). */
+export function useDocumentVisible(): boolean {
+  const [visible, setVisible] = useState(
+    () => typeof document === "undefined" || !document.hidden,
+  );
+  useEffect(() => {
+    const onChange = () => setVisible(!document.hidden);
+    onChange();
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
+  return visible;
+}
+
+/**
+ * Poll `callback` every `intervalMs`, but only while the document
+ * is visible: the timer is torn down when the tab hides (no requests
+ * from background tabs) and, when the tab becomes visible again, the
+ * callback fires once immediately before the interval resumes.
+ */
+export function useVisiblePolling(
+  callback: () => void,
+  intervalMs: number,
+  enabled = true,
+): void {
+  const pageVisible = useDocumentVisible();
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+  const wasHiddenRef = useRef(false);
+  useEffect(() => {
+    if (!pageVisible) {
+      wasHiddenRef.current = true;
+      return;
+    }
+    if (!enabled || intervalMs <= 0) return;
+    if (wasHiddenRef.current) {
+      wasHiddenRef.current = false;
+      callbackRef.current();
+    }
+    const timer = setInterval(() => callbackRef.current(), intervalMs);
+    return () => clearInterval(timer);
+  }, [enabled, pageVisible, intervalMs]);
 }
 
 const heartbeats = new Map<string, number>();

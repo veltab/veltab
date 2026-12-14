@@ -73,6 +73,7 @@ import {
   statusLabel,
   StatusPill,
   TagPill,
+  useVisiblePolling,
 } from "./browser-shared";
 import { ConfirmDialog } from "./confirm-dialog";
 import { CreateBrowserDialog } from "./create-browser-dialog";
@@ -135,12 +136,9 @@ function BrowserThumb({
     setFailures(0);
   }, [tick]);
 
-  // Live screenshot while the card is on screen.
-  useEffect(() => {
-    if (!visible || !running) return;
-    const timer = setInterval(() => setTick((v) => v + 1), 15000);
-    return () => clearInterval(timer);
-  }, [visible, running]);
+  // Live screenshot while the card is on screen: every 15s, paused
+  // while the tab is hidden, one immediate refresh when it returns.
+  useVisiblePolling(() => setTick((v) => v + 1), 15000, visible && running);
 
   // failures doubles as the retry cache-buster: 0 = first try,
   // 1 = the single retry, 2 = give up and keep the placeholder.
@@ -273,7 +271,7 @@ export function BrowserList({
   onProfilesChange,
   onLoadError,
   reloadKey = 0,
-  pollMs = 15000,
+  pollMs = 30000,
 }: {
   adapter: BrowserAdapter;
   locale: Locale;
@@ -472,13 +470,16 @@ export function BrowserList({
     };
   }, [filter, profiles, controllers, adapter]);
 
-  useEffect(() => {
-    if (!pollMs) return;
-    const timer = setInterval(() => {
+  // Full-list poll (default 30s), paused while the tab is hidden
+  // with one immediate refresh when it becomes visible again. A
+  // paginated (partial) view is not polled, as before.
+  useVisiblePolling(
+    () => {
       if (!nextToken) void load();
-    }, pollMs);
-    return () => clearInterval(timer);
-  }, [load, nextToken, pollMs]);
+    },
+    pollMs,
+    Boolean(pollMs),
+  );
 
   useEffect(() => {
     if (!caps.quota || !adapter.usage) return;

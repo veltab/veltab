@@ -232,10 +232,10 @@
     },
     {
       "id": "snapshots",
-      "name": "Profile snapshots + restore",
+      "name": "Profile snapshots + restore (max 10 per profile, oldest pruned, prune audited)",
       "oss": {
         "status": "done",
-        "evidence": "\"snapshots\""
+        "evidence": "MaxSnapshotsPerProfile"
       },
       "cloud": {
         "status": "done",
@@ -432,6 +432,18 @@
       "cloud": {
         "status": "done",
         "evidence": "/v1/usage"
+      }
+    },
+    {
+      "id": "plan-hard-stop",
+      "name": "Plan quota hard stop (running profiles stopped when the plan's included hours run out)",
+      "oss": {
+        "status": "na",
+        "reason": "cloud-only plan semantics: single-admin edition has no plans or quotas; idle auto-stop (idle-stop-config) is the only automatic stop"
+      },
+      "cloud": {
+        "status": "planned",
+        "reason": "plan-semantics enforcement landing on the Cloud side with the plan restructure; metering (metering) exists, running-profile enforcement pending"
       }
     },
     {

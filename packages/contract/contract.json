@@ -3,6 +3,7 @@
   "defaults": {
     "idleStopMinutes": 30,
     "leaseMinutes": 10,
+    "maxSnapshotsPerProfile": 10,
     "mcpMaxBodyBytes": 33554432,
     "screenshotQuality": 55,
     "seedMax": 2147483647,
@@ -401,6 +402,7 @@
     "lease": "Watch mode is a view-only stream that never disturbs automation. Control mode holds a human lease for leaseMinutes (heartbeat extends it); while a human lease is held, automation page operations and CDP are refused and the error names the lease holder class, never a private holder id in Cloud responses. Releasing requires the holder or an explicit force flag from an authorized caller.",
     "profileName": "Profile names are unique per account (Cloud) / per instance (open source). Creating, renaming, or cloning to an existing name fails with 409 ALREADY_EXISTS and reason PROFILE_NAME_EXISTS.",
     "seed": "Fingerprint seeds are integers in [seedMin, seedMax]. An absent seed on create means 'assign a random seed in range'; an explicit seed outside the range (including 0) is INVALID_ARGUMENT on create, update, clone, and MCP.",
+    "snapshots": "A profile keeps at most maxSnapshotsPerProfile snapshots. Creating a snapshot beyond the cap prunes the oldest one(s); every prune is written to the audit log.",
     "takeover": "A takeover URL defaults to mode=watch (view-only). mode=control acquires the human lease. Tokens are short-lived (leaseMinutes) and scoped to one profile and mode."
   },
   "version": 1

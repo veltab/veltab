@@ -27,6 +27,7 @@ import (
 	"github.com/veltab/veltab/internal/audit"
 	"github.com/veltab/veltab/internal/auth"
 	"github.com/veltab/veltab/internal/config"
+	"github.com/veltab/veltab/internal/contract"
 	"github.com/veltab/veltab/internal/dockerapi"
 	"github.com/veltab/veltab/internal/geo"
 	"github.com/veltab/veltab/internal/lease"
@@ -637,7 +638,9 @@ func (s *Service) Snapshots(profileID string) []Snapshot {
 	return out
 }
 
-// CreateSnapshot stores a data-volume snapshot.
+// CreateSnapshot stores a data-volume snapshot, then prunes the
+// oldest snapshots beyond the per-profile cap
+// (contract.MaxSnapshotsPerProfile, shared with Cloud).
 func (s *Service) CreateSnapshot(ctx context.Context, p *store.Profile, label string) (string, error) {
 	label = sanitizeLabel(label)
 	name := time.Now().UTC().Format("2006-01-02T15-04-05-000Z") + "-" + label + ".tar"
@@ -649,7 +652,31 @@ func (s *Service) CreateSnapshot(ctx context.Context, p *store.Profile, label st
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	return name, os.WriteFile(filepath.Join(dir, name), data, 0o600)
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+		return "", err
+	}
+	s.pruneSnapshots(p)
+	return name, nil
+}
+
+// pruneSnapshots deletes the oldest snapshots beyond the
+// per-profile cap and records each deletion in the audit log.
+// Snapshot names carry a UTC timestamp prefix, so the name-sorted
+// list from Snapshots is oldest first.
+func (s *Service) pruneSnapshots(p *store.Profile) {
+	snapshots := s.Snapshots(p.ID)
+	for len(snapshots) > contract.MaxSnapshotsPerProfile {
+		oldest := snapshots[0]
+		snapshots = snapshots[1:]
+		s.DeleteSnapshot(p.ID, oldest.Name)
+		if s.Audit != nil {
+			s.Audit.Record("system", "snapshot_prune", map[string]any{
+				"profile": p.Name,
+				"name":    oldest.Name,
+				"limit":   contract.MaxSnapshotsPerProfile,
+			})
+		}
+	}
 }
 
 // RestoreSnapshot rolls a profile back to a snapshot.
