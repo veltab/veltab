@@ -15,6 +15,7 @@ export interface Profile {
   browserVersion?: string;
   controller: "idle" | "automation" | "human";
   leaseHolder?: string;
+  leaseHeldBySelf?: boolean;
   leaseExpiresAt?: number;
   viewers: number;
   cdpConnections: number;
@@ -159,10 +160,14 @@ export const api = {
     ),
   cleanCache: (id: string) =>
     request(`/api/profiles/${id}/clean-cache`, { method: "POST", body: "{}" }),
-  lease: (id: string, action: string, force = false) =>
+  lease: (id: string, action: string, force = false, watcherId?: string) =>
     request(`/api/profiles/${id}/lease`, {
       method: "POST",
-      body: JSON.stringify({ action, force }),
+      body: JSON.stringify({
+        action,
+        force,
+        ...(watcherId ? { watcherId } : {}),
+      }),
     }),
   extensions: (id: string) =>
     request<{ extensions: string[] }>(`/api/profiles/${id}/extensions`),

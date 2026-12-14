@@ -13,10 +13,10 @@
  * The shell owns: status bar, control-lease countdown, viewer
  * count, quality presets, scaling, fullscreen, clipboard paste,
  * backoff auto-reconnect with a manual retry, and a 15s connect
- * timeout into a one-line error state. In watch mode a 60s lease
- * "watch" heartbeat registers this viewer with the server
- * (drives the viewer count; Cloud meters watch minutes from the
- * same heartbeat).
+ * timeout into a one-line error state. In watch mode a 20s lease
+ * "watch" heartbeat registers this viewer with the server under
+ * a per-instance watcher id (drives the viewer count; Cloud
+ * meters watch minutes per watcher from the same heartbeat).
  *
  * Server-side enforcement is unchanged in spirit and stronger
  * in mechanism: watch sessions are proxied to the read-only
@@ -59,6 +59,7 @@ import {
   kasmQualityMessage,
   kasmResizeMode,
   MAX_RECONNECT_ATTEMPTS,
+  newWatcherId,
   reconnectDelayMs,
   statusFromKasmState,
   WATCH_HEARTBEAT_MS,
@@ -72,6 +73,7 @@ export {
   CONNECT_TIMEOUT_MS,
   formatLeaseClock,
   MAX_RECONNECT_ATTEMPTS,
+  newWatcherId,
   reconnectDelayMs,
   WATCH_HEARTBEAT_MS,
   type PlayerQuality,
@@ -87,6 +89,8 @@ export function RemotePlayer({
   leaseExpiresAt,
   viewerCount,
   heldByOther = false,
+  heldBySelf = false,
+  onTakeOverHere,
   onDisconnect,
   onReconnectSession,
   onLeaseExpired,
@@ -100,6 +104,16 @@ export function RemotePlayer({
   viewerCount?: number | null;
   /** Someone else holds the control lease (watch stays read-only). */
   heldByOther?: boolean;
+  /**
+   * The current account itself holds the lease (another window
+   * or tab of the same user). Distinct copy and a take-over-here
+   * action: acquiring as the same holder succeeds, so the user
+   * can pull control into this window instead of hunting for
+   * the other one.
+   */
+  heldBySelf?: boolean;
+  /** Pull this account's own lease into this window. */
+  onTakeOverHere?: () => void;
   onDisconnect?: () => void;
   /** Fresh session for manual reconnect (tokens are short-lived). */
   onReconnectSession?: () => Promise<RemoteSession>;
@@ -232,12 +246,18 @@ export function RemotePlayer({
     };
   }, [sessionKey, clearTimers]);
 
-  // Watch heartbeat: register as a watcher on entry, refresh every
-  // 60s, stop on mode switch / unmount (cleanup).
+  // Watch heartbeat: register as a watcher on entry under this
+  // instance's own watcher id, refresh every WATCH_HEARTBEAT_MS,
+  // stop on mode switch / unmount (cleanup). The server's watcher
+  // window (90s) is several beats wide, so the count stays true
+  // instead of flapping to 0 between beats.
+  const watcherIdRef = useRef<string | null>(null);
+  if (watcherIdRef.current === null) watcherIdRef.current = newWatcherId();
   useEffect(() => {
     if (mode !== "watch") return;
+    const watcherId = watcherIdRef.current ?? undefined;
     const beat = () => {
-      void adapter.lease(profileId, "watch").catch(() => {});
+      void adapter.lease(profileId, "watch", undefined, watcherId).catch(() => {});
     };
     beat();
     const timer = setInterval(beat, WATCH_HEARTBEAT_MS);
@@ -381,7 +401,22 @@ export function RemotePlayer({
             </>
           )}
         </Badge>
-        {heldByOther && mode === "watch" && (
+        {heldBySelf && mode === "watch" && (
+          <>
+            <Badge variant="outline">{t.playerHeldBySelf}</Badge>
+            {onTakeOverHere && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onTakeOverHere}
+              >
+                <Hand /> {t.playerTakeOverHere}
+              </Button>
+            )}
+          </>
+        )}
+        {heldByOther && !heldBySelf && mode === "watch" && (
           <Badge variant="outline">{t.playerHeldByOther}</Badge>
         )}
         <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">

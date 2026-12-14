@@ -19,6 +19,15 @@ export interface BrowserLease {
   holderType: "human" | "automation" | "unknown";
   /** Display label for the holder, when the edition exposes one. */
   holder?: string | null;
+  /**
+   * True when the holder is the current caller themself (e.g. the
+   * same account controlling from another window/tab), false when
+   * a different identity holds the lease. Undefined when the
+   * edition cannot tell — callers must not guess "other" from it.
+   * Holder ids themselves stay private; this is the only
+   * self/other signal the API exposes.
+   */
+  heldBySelf?: boolean;
   expiresAt?: string | null;
 }
 
@@ -246,6 +255,14 @@ export interface BrowserAdapter {
     id: string,
     action: "acquire" | "release" | "heartbeat" | "watch",
     force?: boolean,
+    /**
+     * Per-player-instance watcher id for "watch" heartbeats: each
+     * open player (window/tab) registers as its own watcher so the
+     * viewer count and per-watcher watch metering count real
+     * streams, not one collapsed entry per account. Ignored by
+     * editions whose watcher registry is connection-tracked.
+     */
+    watcherId?: string,
   ): Promise<unknown>;
   proxyCheck(id: string): Promise<ProxyCheckResult>;
   calibrate(

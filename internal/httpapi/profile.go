@@ -56,8 +56,18 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 	}
 	ctx := r.Context()
 	status := func() {
+		st := s.Profiles.Status(ctx, p)
+		// The lease manager does not know the caller; the HTTP
+		// layer does. Stamp whether the active holder is this
+		// caller themself so the console can tell "you're
+		// controlling in another window" from "someone else is
+		// controlling" without exposing holder ids to it.
+		if st.LeaseHolder != "" {
+			self := st.LeaseHolder == id.Username
+			st.LeaseHeldBySelf = &self
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"profile": s.Profiles.Status(ctx, p),
+			"profile": st,
 		})
 	}
 
@@ -80,6 +90,10 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 		var body struct {
 			Action string `json:"action"`
 			Force  bool   `json:"force"`
+			// WatcherID distinguishes player instances (windows/
+			// tabs) of the same user for the "watch" action, so
+			// each open player counts as its own watcher.
+			WatcherID string `json:"watcherId"`
 		}
 		readJSON(r, &body)
 		switch body.Action {
@@ -105,7 +119,11 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 		case "release":
 			s.Lease.Release(p.ID, id.Username, id.Role == "admin")
 		case "watch":
-			s.Lease.Watch(p.ID, id.Username)
+			watcher := id.Username
+			if validWatcherID(body.WatcherID) {
+				watcher = id.Username + "#" + body.WatcherID
+			}
+			s.Lease.Watch(p.ID, watcher)
 		}
 		status()
 	case r.Method == http.MethodPost && action == "clone":
@@ -334,6 +352,21 @@ const kasmPort = 6901
 // injects when proxying to KasmVNC for the given mode. Watch uses
 // the read-only Kasm user, so the server itself drops input; the
 // passwords never leave the gateway/container pair.
+// validWatcherID reports whether a client-supplied watcher id
+// is safe to use as a watcher-registry key suffix: short, and
+// only characters that cannot collide with the username#id join.
+func validWatcherID(watcherID string) bool {
+	if len(watcherID) < 8 || len(watcherID) > 64 {
+		return false
+	}
+	for _, c := range watcherID {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
 func kasmBasicAuth(p *store.Profile, watch bool) string {
 	user, password := auth.KasmControlUser, p.VNCPassword
 	if watch {

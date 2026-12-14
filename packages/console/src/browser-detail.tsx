@@ -1025,8 +1025,18 @@ export function BrowserDetail({
                   session={live}
                   leaseExpiresAt={leaseExpiresAt}
                   viewerCount={detail.viewerCount ?? null}
+                  heldBySelf={
+                    live.mode === "watch" && lease?.heldBySelf === true
+                  }
                   heldByOther={
-                    live.mode === "watch" && lease?.holderType === "human"
+                    live.mode === "watch" &&
+                    lease?.holderType === "human" &&
+                    lease?.heldBySelf !== true
+                  }
+                  onTakeOverHere={
+                    canOperate
+                      ? () => void startLive("control")
+                      : undefined
                   }
                   onDisconnect={() => setLive(null)}
                   onReconnectSession={async () => {
