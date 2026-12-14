@@ -960,6 +960,7 @@ export function BrowserDetail({
                     <Button
                       type="button"
                       size="sm"
+                      className="max-sm:min-h-9"
                       disabled={locked}
                       onClick={() => void startLive("control")}
                     >
@@ -970,6 +971,7 @@ export function BrowserDetail({
                       type="button"
                       size="sm"
                       variant="outline"
+                      className="max-sm:min-h-9"
                       disabled={locked}
                       onClick={() =>
                         void act(async () => {
@@ -993,6 +995,7 @@ export function BrowserDetail({
                     type="button"
                     size="sm"
                     variant="ghost"
+                    className="max-sm:min-h-9"
                     onClick={() => {
                       // Pop out into a new console tab that
                       // restores this live mode itself (?live=):

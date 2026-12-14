@@ -383,6 +383,9 @@ export function RemotePlayer({
 
   return (
     <div ref={wrapRef} className="flex h-full flex-col bg-background">
+      {/* Toolbar controls carry max-sm:min-h-9: the sm size is
+          28px tall, too small a touch target at phone widths;
+          desktop density is unchanged. */}
       <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-3 py-2">
         <Badge
           variant={mode === "control" ? "default" : "secondary"}
@@ -449,7 +452,7 @@ export function RemotePlayer({
           <SelectTrigger
             size="sm"
             aria-label={t.playerQuality}
-            className="w-24 bg-background"
+            className="w-24 bg-background max-sm:min-h-9"
           >
             <SelectValue />
           </SelectTrigger>
@@ -468,7 +471,7 @@ export function RemotePlayer({
           <SelectTrigger
             size="sm"
             aria-label={t.playerScale}
-            className="w-24 bg-background"
+            className="w-24 bg-background max-sm:min-h-9"
           >
             <SelectValue />
           </SelectTrigger>
@@ -483,6 +486,7 @@ export function RemotePlayer({
             type="button"
             size="sm"
             variant="outline"
+            className="max-sm:min-h-9"
             disabled={controlsDisabled}
             onClick={pasteFromClipboard}
           >
@@ -493,6 +497,7 @@ export function RemotePlayer({
           type="button"
           size="sm"
           variant="outline"
+          className="max-sm:min-h-9"
           onClick={toggleFullscreen}
         >
           {isFullscreen ? <Minimize /> : <Maximize />} {t.playerFullscreen}
@@ -500,7 +505,12 @@ export function RemotePlayer({
         {(status === "reconnecting" ||
           status === "error" ||
           status === "disconnected") && (
-          <Button type="button" size="sm" onClick={manualReconnect}>
+          <Button
+            type="button"
+            size="sm"
+            className="max-sm:min-h-9"
+            onClick={manualReconnect}
+          >
             <RefreshCw /> {t.playerReconnect}
           </Button>
         )}
@@ -508,6 +518,7 @@ export function RemotePlayer({
           type="button"
           size="sm"
           variant="ghost"
+          className="max-sm:min-h-9"
           onClick={disconnect}
         >
           <X /> {t.playerDisconnect}
