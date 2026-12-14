@@ -27,8 +27,13 @@ type State struct {
 	Controller     Controller `json:"controller"`
 	LeaseHolder    string     `json:"leaseHolder,omitempty"`
 	LeaseExpiresAt int64      `json:"leaseExpiresAt,omitempty"`
-	Viewers        int        `json:"viewers"`
-	CDPConnections int        `json:"cdpConnections"`
+	// LeaseHeldBySelf is set by the HTTP layer, which knows the
+	// caller: true when the holder is the caller themself (e.g.
+	// the same user controlling from another window), false when
+	// a different identity holds the lease. Nil when unset.
+	LeaseHeldBySelf *bool `json:"leaseHeldBySelf,omitempty"`
+	Viewers         int   `json:"viewers"`
+	CDPConnections  int   `json:"cdpConnections"`
 }
 
 type entry struct {
