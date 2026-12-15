@@ -13,6 +13,18 @@ COPY kasm-client/ ./
 RUN npm ci --legacy-peer-deps --no-audit --no-fund
 RUN npm run build && node verify.mjs --dist
 
+# veltab-camera: the camera-passthrough receiver (JPEG WebSocket
+# ingestion -> Y4M slot writer). Same Go implementation ships in
+# every browser image, so Cloud containers and self-hosted nodes
+# behave identically (docs/adr/0013).
+FROM golang:1.25-alpine AS camera-build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/veltab-camera ./cmd/veltab-camera
+COPY internal/camera ./internal/camera
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /veltab-camera ./cmd/veltab-camera
+
 FROM debian:bookworm-slim
 LABEL org.opencontainers.image.source="https://github.com/veltab/veltab"
 
@@ -75,12 +87,15 @@ RUN useradd -m -u 1000 chrome && usermod -a -G ssl-cert chrome && mkdir -p /data
 
 COPY image/browser/entrypoint.sh image/browser/forward.py /
 RUN chmod +x /entrypoint.sh
+COPY --from=camera-build /veltab-camera /usr/local/bin/veltab-camera
 
 # 9222 = CDP (automation), 6901 = KasmVNC web/WebSocket (human
-# takeover). Never publish these on a public interface; compose
-# binds them to 127.0.0.1 only. The KasmVNC probe expects 401
-# (Basic Auth) or 200, so no -f there: connection success is enough.
-EXPOSE 9222 6901
+# takeover), 6902 = camera ingestion WebSocket (only listening
+# when the profile enables cameraPassthrough). Never publish
+# these on a public interface; compose binds them to 127.0.0.1
+# only. The KasmVNC probe expects 401 (Basic Auth) or 200, so no
+# -f there: connection success is enough.
+EXPOSE 9222 6901 6902
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD curl -fs http://127.0.0.1:9222/json/version >/dev/null && curl -s http://127.0.0.1:6901/ >/dev/null || exit 1
 VOLUME ["/data"]

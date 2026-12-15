@@ -129,14 +129,15 @@ var screens = []string{
 // Language accept "auto" to detect from the exit IP (through the
 // proxy when one is set).
 type CreateSpec struct {
-	Name     string
-	Timezone string
-	Language string
-	Proxy    string
-	Tags     []string
-	StartURL string
-	Seed     int64
-	Start    bool
+	Name              string
+	Timezone          string
+	Language          string
+	Proxy             string
+	CameraPassthrough bool
+	Tags              []string
+	StartURL          string
+	Seed              int64
+	Start             bool
 }
 
 // Create registers a profile and optionally starts it.
@@ -203,16 +204,17 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*store.Profile, 
 		seed = n.Int64() + 1
 	}
 	p := &store.Profile{
-		ID:          auth.RandomID(),
-		Name:        name,
-		Seed:        seed,
-		Timezone:    timezone,
-		Language:    language,
-		Proxy:       proxy,
-		Tags:        tags,
-		StartURL:    startURL,
-		VNCPassword: auth.RandomToken(12),
-		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
+		ID:                auth.RandomID(),
+		Name:              name,
+		Seed:              seed,
+		Timezone:          timezone,
+		Language:          language,
+		Proxy:             proxy,
+		CameraPassthrough: spec.CameraPassthrough,
+		Tags:              tags,
+		StartURL:          startURL,
+		VNCPassword:       auth.RandomToken(12),
+		CreatedAt:         time.Now().UTC().Format(time.RFC3339),
 	}
 	if err := s.Store.AddProfile(p); err != nil {
 		return nil, err
@@ -225,7 +227,12 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*store.Profile, 
 	return p, nil
 }
 
-func (s *Service) createContainer(ctx context.Context, p *store.Profile) error {
+// containerEnv is the profile -> container environment delivery
+// channel: every per-profile setting the entrypoint consumes
+// arrives here (proxy as PROXY_SERVER, camera passthrough as
+// CAMERA_PASSTHROUGH=1, ...). Changing a value recreates the
+// container (see EnsureContainer / patch handling).
+func (s *Service) containerEnv(p *store.Profile) []string {
 	env := []string{
 		"FINGERPRINT_SEED=" + strconv.FormatInt(p.Seed, 10),
 		// Kept for older browser images whose entrypoint still
@@ -242,9 +249,17 @@ func (s *Service) createContainer(ctx context.Context, p *store.Profile) error {
 	if p.Proxy != "" {
 		env = append(env, "PROXY_SERVER="+p.Proxy)
 	}
+	if p.CameraPassthrough {
+		env = append(env, "CAMERA_PASSTHROUGH=1")
+	}
 	if p.StartURL != "" {
 		env = append(env, "START_URL="+p.StartURL)
 	}
+	return env
+}
+
+func (s *Service) createContainer(ctx context.Context, p *store.Profile) error {
+	env := s.containerEnv(p)
 	return s.Docker.Create(ctx, dockerapi.CreateSpec{
 		Name:        containerName(p.ID),
 		Image:       s.Cfg.BrowserImage,

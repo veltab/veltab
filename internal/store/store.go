@@ -16,17 +16,23 @@ import (
 
 // Profile is one persistent fingerprint browser identity.
 type Profile struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Seed        int64    `json:"seed"`
-	Timezone    string   `json:"timezone"`
-	Language    string   `json:"lang"`
-	Proxy       string   `json:"proxy,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	StartURL    string   `json:"startUrl,omitempty"`
-	Extensions  []string `json:"extensions,omitempty"`
-	VNCPassword string   `json:"vncPassword"`
-	CreatedAt   string   `json:"createdAt"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Seed     int64  `json:"seed"`
+	Timezone string `json:"timezone"`
+	Language string `json:"lang"`
+	Proxy    string `json:"proxy,omitempty"`
+	// CameraPassthrough enables the fake-camera feed: the browser
+	// container starts with --use-file-for-fake-video-capture
+	// pointing at the Y4M slot the in-container receiver writes
+	// (see internal/camera and docs/adr/0013). Delivered to the
+	// entrypoint as CAMERA_PASSTHROUGH=1, like Proxy -> PROXY_SERVER.
+	CameraPassthrough bool     `json:"cameraPassthrough,omitempty"`
+	Tags              []string `json:"tags,omitempty"`
+	StartURL          string   `json:"startUrl,omitempty"`
+	Extensions        []string `json:"extensions,omitempty"`
+	VNCPassword       string   `json:"vncPassword"`
+	CreatedAt         string   `json:"createdAt"`
 }
 
 // User is a console account. Role is admin, operator, or viewer.

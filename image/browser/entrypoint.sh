@@ -12,6 +12,8 @@ SCREEN="${SCREEN:-1920x1080x24}"
 TIMEZONE="${TIMEZONE:-America/New_York}"
 LANG_CODE="${LANG_CODE:-en-US}"
 PROXY_SERVER="${PROXY_SERVER:-}"
+CAMERA_PASSTHROUGH="${CAMERA_PASSTHROUGH:-}"
+export CAMERA_PASSTHROUGH
 START_URL="${START_URL:-about:blank}"
 export TZ="$TIMEZONE" LANG="C.UTF-8" DISPLAY=:99
 
@@ -42,6 +44,12 @@ profile = prefs.setdefault("profile", {})
 profile.setdefault("default_content_setting_values", {})[
     "automatic_downloads"
 ] = 1
+# Camera passthrough (CAMERA_PASSTHROUGH=1, from the profile's
+# cameraPassthrough setting): pre-allow camera access so sites do
+# not block on a permission prompt for the fake device. Written
+# only in this mode; otherwise prefs are exactly as before.
+if os.environ.get("CAMERA_PASSTHROUGH") == "1":
+    profile["default_content_setting_values"]["media_stream_camera"] = 1
 tmp = path + ".tmp"
 with open(tmp, "w") as handle:
     json.dump(prefs, handle)
@@ -226,6 +234,19 @@ if [ -n "$PROXY_SERVER" ]; then
   ARGS+=(--proxy-server="http://127.0.0.1:18080")
 fi
 
+# Camera passthrough: Chromium's fake video capture reads a Y4M
+# file as the camera. The file is a single-frame slot (header +
+# FRAME + exactly one 640x480 I420 frame) that the veltab-camera
+# receiver overwrites in place; see docs/adr/0013. The slot path
+# is inside the profile data dir, per the fixed contract.
+CAMERA_SLOT="/data/camera/cam.y4m"
+if [ "$CAMERA_PASSTHROUGH" = "1" ]; then
+  ARGS+=(
+    --use-fake-device-for-media-stream
+    --use-file-for-fake-video-capture="$CAMERA_SLOT"
+  )
+fi
+
 # Chrome DevTools binds loopback only; relay 9222 -> 127.0.0.1:9223
 # so the gateway can reach CDP over the internal Docker network.
 python3 /forward.py 9222 127.0.0.1 9223 &
@@ -236,4 +257,27 @@ for d in /data/extensions/*/; do
   [ -f "${d}manifest.json" ] && EXT_DIRS="${EXT_DIRS:+$EXT_DIRS,}${d%/}"
 done
 [ -n "$EXT_DIRS" ] && ARGS+=(--load-extension="$EXT_DIRS")
+
+if [ "$CAMERA_PASSTHROUGH" = "1" ]; then
+  # Start the receiver before Chromium: it pre-creates the slot
+  # with a complete placeholder frame (a short slot crashes
+  # Chromium's capture process), and Chromium must not start
+  # before the slot is on disk at full size.
+  mkdir -p /data/camera
+  /usr/local/bin/veltab-camera -slot "$CAMERA_SLOT" -addr 0.0.0.0:6902 &
+  CAMERA_PID=$!
+  for _ in $(seq 1 50); do
+    curl -s http://127.0.0.1:6902/healthz >/dev/null 2>&1 && break
+    sleep 0.2
+  done
+  # No exec here: on shutdown the receiver must get SIGTERM first
+  # so it resets the slot to the placeholder black frame.
+  chrome "${ARGS[@]}" "$START_URL" &
+  CHROME_PID=$!
+  trap 'kill -TERM "$CHROME_PID" "$CAMERA_PID" 2>/dev/null || true' TERM INT
+  wait "$CHROME_PID" || true
+  kill -TERM "$CAMERA_PID" 2>/dev/null || true
+  wait "$CAMERA_PID" 2>/dev/null || true
+  exit 0
+fi
 exec chrome "${ARGS[@]}" "$START_URL"
