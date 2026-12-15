@@ -87,6 +87,11 @@ RUN useradd -m -u 1000 chrome && usermod -a -G ssl-cert chrome && mkdir -p /data
 
 COPY image/browser/entrypoint.sh image/browser/forward.py /
 RUN chmod +x /entrypoint.sh
+# Persona shim extension: restores the standard PDF plugin set on
+# hosts where the internal PDF viewer never registers (Rosetta).
+# Always loaded by the entrypoint; inert when the native plugin
+# list is non-empty. See persona-shim/shim.js and docs/adr/0015.
+COPY image/browser/persona-shim /opt/persona-shim
 COPY --from=camera-build /veltab-camera /usr/local/bin/veltab-camera
 
 # 9222 = CDP (automation), 6901 = KasmVNC web/WebSocket (human

@@ -36,6 +36,18 @@ func ValidateSeed(seed int64, allowZero bool) error {
 	return nil
 }
 
+// ScreenSizeForSeed returns the "WxH" screen size the browser
+// container for this seed runs at (screenForSeed without the X
+// depth suffix), for comparison against the page's
+// screen.width/screen.height in the fingerprint selfcheck.
+func ScreenSizeForSeed(seed int64) string {
+	s := screenForSeed(seed)
+	if i := strings.LastIndex(s, "x"); i > 0 {
+		return s[:i]
+	}
+	return s
+}
+
 // screenForSeed picks a screen size for any seed value, including
 // out-of-range seeds from old backups, without panicking.
 func screenForSeed(seed int64) string {
