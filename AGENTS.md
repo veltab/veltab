@@ -3,26 +3,28 @@
 Production-grade open-source software, not a demo. AGPL-3.0 with
 commercial dual licensing.
 
-## Git-flow (hard rule — read before any branch, commit, or push)
+## Branching (hard rule — read before any branch, commit, or push)
 
-This repo uses git-flow (nvie); `main` is the master role.
-Full model, trigger matrix, and gate design: CONTRIBUTING.md
-"Branching and checks" (ADR-0008). The short version:
+This repo is trunk-based; `main` is the only long-lived branch
+(ADR-0010; gate design in ADR-0008). Full model, trigger
+matrix, and gate design: CONTRIBUTING.md "Branching and
+checks". The short version:
 
-- `main` = production. Only `release/*` and `hotfix/*` merge
-  into it.
-- `develop` = integration. All feature work lands here first.
-- `feature/*` branches from `develop` and returns to `develop`
-  by pull request. No direct pushes to `main` or `develop`.
-- `release/*` branches from `develop`, merges to `main` (tagged)
-  and back to `develop`. `hotfix/*` branches from `main`, merges
-  to `main` (tagged) and back to `develop`.
-- **Pushing a `feature/*` branch triggers no CI.** CI runs on
-  pushes to `develop` / `main` / `release/**` / `hotfix/**` and
-  on PRs targeting `develop` or `main` — layered: the `fast` job
-  (contract, UI rules, gofmt, go vet, shared-package typecheck,
-  console tests) gates the heavy jobs (`go`, `web`, `images`).
-  Do not "fix" a quiet feature branch by widening CI triggers.
+- `main` = production, always deployable. No direct pushes to
+  `main`; changes arrive by pull request.
+- Every change is developed in its own git worktree on a
+  short-lived branch cut from `main` (`feature/*`, `fix/*`,
+  `chore/*`) and returns to `main` by PR. There is no `develop`
+  and no standing `release/*` / `hotfix/*`.
+- On merge, delete the branch locally and remotely, and verify
+  remote `main` = local `main` = the latest release state
+  before calling the work done.
+- **Pushing a work branch triggers no CI.** CI runs on pushes
+  to `main` and on PRs targeting `main` — layered: the `fast`
+  job (contract, UI rules, gofmt, go vet, shared-package
+  typecheck, console tests) gates the heavy jobs (`go`, `web`,
+  `images`). Do not "fix" a quiet work branch by widening CI
+  triggers.
 - Gates: `bun run check` is the full gate (Go tests with
   `-count=1`); `bun run check:fast` is the daily gate (cached Go
   tests, incremental typecheck). Release tags (`v*`, `pkg-v*`)

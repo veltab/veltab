@@ -108,6 +108,46 @@ export function formatLeaseClock(msLeft: number): string {
   ).padStart(2, "0")}`;
 }
 
+/**
+ * Consecutive detail polls that must agree "no lease exists at
+ * all" before a control-mode live view is treated as stale. The
+ * player's top bar is driven by the local live session while the
+ * takeover card reads the polled lease; a release that happens
+ * outside the player (API/admin release, another window) never
+ * touches this window's session, so the poll is the only way the
+ * top bar learns the lease is gone. Two polls, not one: a single
+ * flaky status read (a node briefly reporting "unknown", a DO
+ * status hiccup) must not kick a legitimate controller out of
+ * the control view — and the cost of a false exit is low anyway
+ * (the server lease survives; watch mode offers take-over-here).
+ */
+export const STALE_CONTROL_NULL_LEASE_POLLS = 2;
+
+/** Advance the consecutive no-lease poll counter by one poll. */
+export function nextNullLeasePolls(
+  current: number,
+  leasePresent: boolean,
+): number {
+  return leasePresent ? 0 : current + 1;
+}
+
+/**
+ * Whether a control-mode live view no longer matches reality:
+ * the server says no lease exists, and has said so for
+ * STALE_CONTROL_NULL_LEASE_POLLS consecutive polls.
+ */
+export function shouldExitControlView(input: {
+  liveMode: "watch" | "control" | null;
+  leasePresent: boolean;
+  consecutiveNullLeasePolls: number;
+}): boolean {
+  return (
+    input.liveMode === "control" &&
+    !input.leasePresent &&
+    input.consecutiveNullLeasePolls >= STALE_CONTROL_NULL_LEASE_POLLS
+  );
+}
+
 /** Whether the clear option is unlocked for this session. */
 export function clearEntitled(session: RemoteSession): boolean {
   if (typeof session.clearQualityEntitled === "boolean") {
