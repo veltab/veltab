@@ -7,7 +7,7 @@ Status: accepted, 2026-12-13.
 A self-hosted node joins Veltab Cloud with a single setting,
 `CLOUD_REGISTRATION_TOKEN`. The control plane allocates the
 tunnel: the registration response returns `tunnelToken` and
-`tunnelHostname` (`*.nodes.veltab.app`, ingress configured by
+`tunnelHostname` (`n-<node-id>.veltab.app`, a first-level subdomain covered by the zone's Universal SSL, ingress configured by
 Cloud to `http://127.0.0.1:8080`). The agent persists the token
 in the data directory (0600), writes it to a 0600 token file,
 and supervises a `cloudflared` binary bundled in the agent
