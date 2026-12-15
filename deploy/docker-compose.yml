@@ -25,7 +25,7 @@ services:
       CONTAINER_PIDS_LIMIT: "${CONTAINER_PIDS_LIMIT:-512}"
       # Cloud mode (optional): set only CLOUD_REGISTRATION_TOKEN
       # to join Veltab Cloud — Cloud assigns the tunnel hostname
-      # (*.nodes.veltab.app) and the agent runs the bundled
+      # (n-<node-id>.veltab.app) and the agent runs the bundled
       # cloudflared itself. Name/hostname below are optional
       # (hostname = legacy manual-tunnel mode).
       CLOUD_API_URL: "${CLOUD_API_URL:-https://veltab.app/api}"

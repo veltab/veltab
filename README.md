@@ -63,7 +63,7 @@ docker run -d --name veltab --restart unless-stopped \
 ```
 
 No ports to publish and no tunnel to set up: Cloud assigns the
-node a `*.nodes.veltab.app` hostname, and the agent runs the
+node an `n-<node-id>.veltab.app` hostname, and the agent runs the
 bundled `cloudflared` itself (token persisted in the data volume,
 0600, never logged). The browser image is pulled automatically
 on first use. Recreating the container without the token reuses
