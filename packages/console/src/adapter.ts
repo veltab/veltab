@@ -61,6 +61,13 @@ export interface BrowserProfile {
   nodeId?: string | null;
   idleStopMinutes?: number | null;
   autoSnapshotHours?: number | null;
+  /**
+   * Resident profile (pricing v3, Cloud only): occupies one of
+   * the account's resident slots, does not idle-stop, and its
+   * active time is not deducted from the plan's hour pool.
+   * Undefined on editions without resident slots.
+   */
+  resident?: boolean;
   createdAt?: string | null;
   viewerCount?: number | null;
   lease?: BrowserLease | null;
@@ -92,6 +99,12 @@ export interface BrowserCapabilities {
   audit?: boolean;
   /** Adapter supports cleanCache action (default true when omitted). */
   cleanCache?: boolean;
+  /**
+   * Adapter supports marking profiles resident via
+   * update(id, { resident }) (default false when omitted:
+   * self-hosted has no plan resident slots).
+   */
+  resident?: boolean;
 }
 
 export interface BrowserListParams {
@@ -138,6 +151,8 @@ export interface UpdateBrowserInput {
   screen?: string;
   idleStopMinutes?: number | null;
   autoSnapshotHours?: number | null;
+  /** Only sent when the resident capability is on. */
+  resident?: boolean;
 }
 
 export interface BatchResult {

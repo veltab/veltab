@@ -343,6 +343,10 @@ export interface Messages {
   readonly billingInterval: string;
   readonly monthly: string;
   readonly yearlySave: string;
+  readonly resident: string;
+  readonly residentHint: string;
+  readonly markResident: string;
+  readonly unmarkResident: string;
   readonly selectTimezone: string;
   readonly searchTimezone: string;
   readonly noTimezoneFound: string;
