@@ -148,6 +148,36 @@ export function shouldExitControlView(input: {
   );
 }
 
+/**
+ * Whether the detail view should auto-restore a live session on
+ * mount, and in which mode. Restore exists for page refreshes and
+ * pop-out windows: on a cold mount, a human lease still held by
+ * this account means the user was controlling, so re-enter control
+ * (an explicit ?live= mode wins over the lease guess).
+ *
+ * It must only ever fire on a cold mount. Once a live session has
+ * existed in this mount (hadLiveSession), dropping it is always a
+ * deliberate exit — Return to AI, Disconnect, lease expiry — and
+ * the still-stale detail poll can keep showing the just-released
+ * lease for a few seconds. Restoring on that stale read re-issues
+ * a control session, and session issuance re-acquires the lease,
+ * silently undoing the release (production-verified 2026-12-15:
+ * Return to AI released at T, the restore effect re-acquired at
+ * T+122 ms because the intermediate render had live=null with the
+ * pre-release lease still in detail). See ADR-0014.
+ */
+export function restoreLiveMode(input: {
+  wanted: string | null;
+  leaseHolderType: string | null | undefined;
+  hadLiveSession: boolean;
+  restoreAttempted: boolean;
+}): "watch" | "control" | null {
+  if (input.restoreAttempted || input.hadLiveSession) return null;
+  if (input.wanted === "control" || input.wanted === "watch")
+    return input.wanted;
+  return input.leaseHolderType === "human" ? "control" : null;
+}
+
 /** Whether the clear option is unlocked for this session. */
 export function clearEntitled(session: RemoteSession): boolean {
   if (typeof session.clearQualityEntitled === "boolean") {
