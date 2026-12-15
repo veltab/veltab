@@ -9,9 +9,8 @@
 # upstream devDeps need --legacy-peer-deps.
 FROM node:24-bookworm-slim AS kasm-client
 WORKDIR /build
-COPY kasm-client/package.json kasm-client/package-lock.json ./
-RUN npm ci --legacy-peer-deps --no-audit --no-fund
 COPY kasm-client/ ./
+RUN npm ci --legacy-peer-deps --no-audit --no-fund
 RUN npm run build && node verify.mjs --dist
 
 FROM debian:bookworm-slim
