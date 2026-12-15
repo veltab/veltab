@@ -165,6 +165,34 @@ body {
   color: var(--veltab-text);
 }
 
+/* ----------------------------------------
+ * Panel trim
+ *
+ * The standalone player's settings keep only display, clipboard,
+ * and connection items. Advanced streaming knobs, stats/latency
+ * instrumentation, and connection plumbing are hidden — the
+ * inputs stay in the DOM so ui.js setting initialization is
+ * untouched and values still come from URL parameters/defaults
+ * (the console shell owns quality tiers; the server caps them).
+ * ---------------------------------------- */
+
+.veltab_hidden {
+  display: none !important;
+}
+
+#noVNC_settings li:has(> label.switch > #noVNC_setting_shared),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_enable_webrtc),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_enable_webp),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_enable_perf_stats),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_enable_latency_stats),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_enable_threading),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_pointer_lock),
+#noVNC_settings li:has(> #noVNC_setting_compression),
+#noVNC_settings li:has(> #noVNC_setting_repeaterID),
+#noVNC_settings li:has(> label > #noVNC_setting_logging) {
+  display: none;
+}
+
 /* Source link row added by the debrand commit */
 .noVNC_version_wrapper a {
   color: var(--veltab-text-muted);
