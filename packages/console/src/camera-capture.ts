@@ -135,10 +135,12 @@ function browserDeps(): CameraCaptureDeps {
 
 /**
  * One capture session: start() acquires the camera and opens the
- * channel; stop() optionally pushes one black frame (so the far
- * end freezes on black instead of the last live frame) and tears
- * everything down. start() rejects when the camera is denied or
- * missing — the caller shows the one-line hint.
+ * channel; stop() tears everything down. Slot semantics on the
+ * far end: once frames stop, the remote picture freezes on the
+ * last frame (the receiver resets to black only when the whole
+ * session ends), so stop() sends nothing more. start() rejects
+ * when the camera is denied or missing — the caller shows the
+ * one-line hint.
  */
 export class CameraCapture {
   private readonly deps: CameraCaptureDeps;
@@ -178,47 +180,17 @@ export class CameraCapture {
     this.schedule(0);
   }
 
-  stop(sendBlackFrame = true): void {
+  stop(): void {
     if (!this.running) return;
     this.running = false;
     if (this.timer !== null) {
       (this.deps.clearTimer ?? clearTimeout)(this.timer);
       this.timer = null;
     }
-    const socket = this.socket;
-    const canvas = this.canvas;
-    const context = canvas?.getContext("2d");
-    if (sendBlackFrame && socket && canvas && context) {
-      // One black frame before closing: the far end freezes on
-      // black rather than the last live frame. A fresh canvas
-      // context fills black by default, so a bare fillRect is
-      // the black frame. send() queues ahead of the close frame,
-      // so it is delivered first.
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      canvas.toBlob(
-        (blob) => {
-          if (blob && socket.readyState === SOCKET_OPEN) {
-            try {
-              socket.send(blob);
-            } catch {
-              // Channel already gone; closing anyway.
-            }
-          }
-          try {
-            socket.close();
-          } catch {
-            // Already closed.
-          }
-        },
-        "image/jpeg",
-        CAMERA_JPEG_QUALITY,
-      );
-    } else {
-      try {
-        socket?.close();
-      } catch {
-        // Already closed.
-      }
+    try {
+      this.socket?.close();
+    } catch {
+      // Already closed.
     }
     for (const track of this.stream?.getTracks() ?? []) {
       try {

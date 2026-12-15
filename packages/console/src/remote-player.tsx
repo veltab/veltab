@@ -262,7 +262,7 @@ export function RemotePlayer({
       clearTimers();
       // The camera channel token dies with the session: stop
       // capture instead of pushing into a dead channel.
-      captureRef.current?.stop(false);
+      captureRef.current?.stop();
       captureRef.current = null;
       setCameraOn(false);
     };
