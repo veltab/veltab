@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -19,10 +20,92 @@ const MaxJPEGBytes = 2 << 20
 // into the slot. Protocol: one binary message = one complete JPEG
 // frame (<=480p recommended). Bad frames are dropped and counted,
 // never fatal: the connection and the process survive them.
+//
+// The frame pipeline is latest-wins, never a queue: a camera
+// frame's value is only in being current, so the read loop and
+// the decode/write worker share a single pending slot (see
+// latestFrameQueue). The reader never waits on decode — it keeps
+// draining the socket and replaces any frame the worker has not
+// picked up yet, counting the replaced frame as dropped-stale.
+// Under a flood the backlog is therefore at most one frame and
+// the stream freezes on the newest frame the moment the sender
+// stops, instead of replaying minutes of stale FIFO backlog
+// (the pre-v0.5.6 behaviour, measured in production with an
+// unthrottled source). At a normal <=30 fps the worker is faster
+// than the arrival rate, the pending slot is empty on every
+// arrival, and every frame is written.
 type Receiver struct {
-	Slot    *Slot
-	Frames  atomic.Int64 // accepted frames written to the slot
-	Dropped atomic.Int64 // rejected messages (bad JPEG, wrong type)
+	Slot *Slot
+	// Frames counts frames decoded and written to the slot.
+	Frames atomic.Int64
+	// DroppedStale counts valid frames replaced in the pending
+	// slot before the worker could decode them (latest-wins).
+	DroppedStale atomic.Int64
+	// DroppedInvalid counts rejected messages: non-binary
+	// messages, undecodable JPEGs, and frames the slot refused.
+	DroppedInvalid atomic.Int64
+}
+
+// latestFrameQueue is a one-deep mailbox between the socket
+// reader and the decode worker. offer never blocks: it stores
+// the frame as the pending one, reporting whether it replaced a
+// frame the worker had not taken yet. take blocks until a frame
+// is pending or the queue is closed; a frame still pending at
+// close is delivered before take reports exhaustion, so a
+// session ends on its newest frame.
+type latestFrameQueue struct {
+	mu      sync.Mutex
+	cond    sync.Cond
+	pending []byte
+	closed  bool
+}
+
+func newLatestFrameQueue() *latestFrameQueue {
+	q := &latestFrameQueue{}
+	q.cond.L = &q.mu
+	return q
+}
+
+// offer stores data as the pending frame. It returns true when
+// an earlier, still-unprocessed frame was replaced (dropped
+// stale). After close, offers are refused and report no
+// replacement.
+func (q *latestFrameQueue) offer(data []byte) (replaced bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed {
+		return false
+	}
+	replaced = q.pending != nil
+	q.pending = data
+	q.cond.Signal()
+	return replaced
+}
+
+// take returns the pending frame, waiting for one to arrive.
+// The second result is false only once the queue is closed and
+// drained.
+func (q *latestFrameQueue) take() ([]byte, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for q.pending == nil && !q.closed {
+		q.cond.Wait()
+	}
+	if q.pending == nil {
+		return nil, false
+	}
+	data := q.pending
+	q.pending = nil
+	return data, true
+}
+
+// close marks the queue finished: take drains the last pending
+// frame, then reports exhaustion.
+func (q *latestFrameQueue) close() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.closed = true
+	q.cond.Broadcast()
 }
 
 // Handler serves the ingestion endpoint: GET /camera (WebSocket).
@@ -48,26 +131,54 @@ func (r *Receiver) handleCamera(w http.ResponseWriter, req *http.Request) {
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(MaxJPEGBytes)
+
+	queue := newLatestFrameQueue()
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		r.consumeFrames(queue)
+	}()
+
 	ctx := req.Context()
 	for {
 		typ, data, err := conn.Read(ctx)
 		if err != nil {
 			// Client went away or sent an oversized message: the
 			// session freezes on the last frame (spike-verified
-			// behaviour); nothing to clean up here.
+			// behaviour). Close the queue and let the worker write
+			// the newest pending frame before returning, so the
+			// frozen frame is the latest one received.
+			queue.close()
+			<-workerDone
 			return
 		}
 		if typ != websocket.MessageBinary {
-			r.Dropped.Add(1)
+			r.DroppedInvalid.Add(1)
 			continue
+		}
+		if queue.offer(data) {
+			r.DroppedStale.Add(1)
+		}
+	}
+}
+
+// consumeFrames is the decode/write worker: it takes frames from
+// the queue one at a time and writes each into the slot. It is
+// the only consumer, so at most one frame is ever in flight and
+// one more pending — never a backlog.
+func (r *Receiver) consumeFrames(queue *latestFrameQueue) {
+	for {
+		data, ok := queue.take()
+		if !ok {
+			return
 		}
 		img, err := DecodeJPEG(data)
 		if err != nil {
-			r.Dropped.Add(1)
+			r.DroppedInvalid.Add(1)
 			continue
 		}
 		if err := r.Slot.WriteFrame(Convert(img)); err != nil {
-			r.Dropped.Add(1)
+			r.DroppedInvalid.Add(1)
 			log.Printf("camera: write frame: %v", err)
 			continue
 		}

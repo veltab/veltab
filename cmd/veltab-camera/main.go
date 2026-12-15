@@ -47,7 +47,8 @@ func main() {
 	if err := slot.Reset(); err != nil {
 		log.Printf("veltab-camera: reset slot: %v", err)
 	}
-	log.Printf("veltab-camera: stopped (frames=%d dropped=%d)",
-		receiver.Frames.Load(), receiver.Dropped.Load())
+	log.Printf("veltab-camera: stopped (written=%d dropped-stale=%d dropped-invalid=%d)",
+		receiver.Frames.Load(), receiver.DroppedStale.Load(),
+		receiver.DroppedInvalid.Load())
 	os.Exit(0)
 }
