@@ -5,8 +5,11 @@ import {
   formatLeaseClock,
   kasmQualityMessage,
   newWatcherId,
+  nextNullLeasePolls,
   QUALITY_PRESETS,
   reconnectDelayMs,
+  shouldExitControlView,
+  STALE_CONTROL_NULL_LEASE_POLLS,
   statusFromKasmState,
   WATCH_HEARTBEAT_MS,
 } from "../src/remote-player-logic";
@@ -99,6 +102,66 @@ describe("remote player helpers", () => {
     expect(formatLeaseClock(61000)).toBe("01:01");
     expect(formatLeaseClock(10 * 60 * 1000)).toBe("10:00");
     expect(formatLeaseClock(65 * 60 * 1000)).toBe("65:00");
+  });
+});
+
+describe("stale control view detection", () => {
+  test("null-lease poll counter increments on absence, resets on presence", () => {
+    expect(nextNullLeasePolls(0, false)).toBe(1);
+    expect(nextNullLeasePolls(1, false)).toBe(2);
+    expect(nextNullLeasePolls(7, false)).toBe(8);
+    expect(nextNullLeasePolls(7, true)).toBe(0);
+    expect(nextNullLeasePolls(0, true)).toBe(0);
+  });
+
+  test("one no-lease poll is not enough to exit the control view", () => {
+    // A single flaky status read must not kick a real controller.
+    expect(
+      shouldExitControlView({
+        liveMode: "control",
+        leasePresent: false,
+        consecutiveNullLeasePolls: STALE_CONTROL_NULL_LEASE_POLLS - 1,
+      }),
+    ).toBe(false);
+  });
+
+  test("consecutive no-lease polls exit the control view", () => {
+    expect(
+      shouldExitControlView({
+        liveMode: "control",
+        leasePresent: false,
+        consecutiveNullLeasePolls: STALE_CONTROL_NULL_LEASE_POLLS,
+      }),
+    ).toBe(true);
+    expect(
+      shouldExitControlView({
+        liveMode: "control",
+        leasePresent: false,
+        consecutiveNullLeasePolls: STALE_CONTROL_NULL_LEASE_POLLS + 3,
+      }),
+    ).toBe(true);
+  });
+
+  test("a present lease never exits, whatever the counter says", () => {
+    expect(
+      shouldExitControlView({
+        liveMode: "control",
+        leasePresent: true,
+        consecutiveNullLeasePolls: 99,
+      }),
+    ).toBe(false);
+  });
+
+  test("watch and idle views never exit", () => {
+    for (const liveMode of ["watch", null] as const) {
+      expect(
+        shouldExitControlView({
+          liveMode,
+          leasePresent: false,
+          consecutiveNullLeasePolls: 99,
+        }),
+      ).toBe(false);
+    }
   });
 });
 
