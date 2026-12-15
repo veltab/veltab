@@ -110,3 +110,23 @@ func TestBackupEncryptRoundTrip(t *testing.T) {
 		t.Fatal("wrong password accepted")
 	}
 }
+
+func TestContainerEnvCameraPassthrough(t *testing.T) {
+	svc := &Service{}
+	off := svc.containerEnv(&store.Profile{Seed: 7})
+	for _, e := range off {
+		if strings.HasPrefix(e, "CAMERA_PASSTHROUGH=") {
+			t.Fatalf("camera env present while disabled: %v", off)
+		}
+	}
+	on := svc.containerEnv(&store.Profile{Seed: 7, CameraPassthrough: true})
+	found := false
+	for _, e := range on {
+		if e == "CAMERA_PASSTHROUGH=1" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("CAMERA_PASSTHROUGH=1 missing: %v", on)
+	}
+}

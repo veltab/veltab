@@ -343,7 +343,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	// Static UI assets and the SPA shell are public; data APIs below
 	// require authentication.
 	isAPI := len(parts) > 0 && (parts[0] == "api" || parts[0] == "v1" || parts[0] == "mcp" ||
-		parts[0] == "takeover" || parts[0] == "cdp")
+		parts[0] == "takeover" || parts[0] == "cdp" || parts[0] == "camera")
 	if !isAPI && s.UI != nil {
 		if r.URL.Path == "/" || strings.Contains(parts[len(parts)-1], ".") {
 			s.UI.ServeHTTP(w, r)
@@ -413,6 +413,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.handleV1Profile(w, r, id, parts)
 	case len(parts) >= 2 && parts[0] == "takeover":
 		s.handleTakeoverProxy(w, r, id, parts)
+	case len(parts) == 2 && parts[0] == "camera":
+		s.handleCameraProxy(w, r, id, parts[1])
 	case len(parts) >= 3 && parts[0] == "cdp":
 		s.handleCDPProxy(w, r, id, parts)
 	default:
@@ -670,18 +672,19 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	var body struct {
-		Name            string          `json:"name"`
-		DisplayName     string          `json:"displayName"`
-		Timezone        string          `json:"timezone"`
-		Language        string          `json:"lang"`
-		LanguageV1      string          `json:"language"`
-		Proxy           string          `json:"proxy"`
-		ProxyURI        string          `json:"proxyUri"`
-		Tags            json.RawMessage `json:"tags"`
-		StartURL        string          `json:"startUrl"`
-		Seed            json.RawMessage `json:"seed"`
-		FingerprintSeed json.RawMessage `json:"fingerprintSeed"`
-		Start           *bool           `json:"start"`
+		Name              string          `json:"name"`
+		DisplayName       string          `json:"displayName"`
+		Timezone          string          `json:"timezone"`
+		Language          string          `json:"lang"`
+		LanguageV1        string          `json:"language"`
+		Proxy             string          `json:"proxy"`
+		ProxyURI          string          `json:"proxyUri"`
+		CameraPassthrough bool            `json:"cameraPassthrough"`
+		Tags              json.RawMessage `json:"tags"`
+		StartURL          string          `json:"startUrl"`
+		Seed              json.RawMessage `json:"seed"`
+		FingerprintSeed   json.RawMessage `json:"fingerprintSeed"`
+		Start             *bool           `json:"start"`
 	}
 	readJSON(r, &body)
 	if body.Name == "" {
@@ -726,7 +729,8 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 	}
 	p, err := s.Profiles.Create(r.Context(), profile.CreateSpec{
 		Name: body.Name, Timezone: body.Timezone, Language: body.Language,
-		Proxy: body.Proxy, Tags: tags, StartURL: body.StartURL,
+		Proxy: body.Proxy, CameraPassthrough: body.CameraPassthrough,
+		Tags: tags, StartURL: body.StartURL,
 		Seed: seed, Start: start,
 	})
 	if err != nil {

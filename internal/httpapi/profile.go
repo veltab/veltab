@@ -355,6 +355,49 @@ func (s *Server) takeoverURL(p *store.Profile, username, mode string) string {
 // container: HTTP for the web client and its WebSocket share it.
 const kasmPort = 6901
 
+// cameraPort is the camera-passthrough receiver port inside the
+// browser container (veltab-camera, WebSocket path /camera). It
+// exists only in containers started with CAMERA_PASSTHROUGH=1.
+const cameraPort = 6902
+
+// handleCameraProxy is the agent-side camera ingestion endpoint:
+// GET /camera/{profileId} as a WebSocket. The caller (the console
+// player) sends one binary message per frame, each a complete
+// JPEG (<=480p); the gateway relays the raw upgrade to the
+// in-container receiver, which decodes JPEG -> I420 into the Y4M
+// slot Chromium reads as its fake camera (docs/adr/0013).
+// Frames are refused unless the profile has cameraPassthrough
+// enabled and is running — a stopped or unconfigured profile has
+// no receiver and no fake camera device.
+func (s *Server) handleCameraProxy(w http.ResponseWriter, r *http.Request, id auth.Identity, profileKey string) {
+	if !id.CanOperate() {
+		writeError(w, http.StatusForbidden, "viewer role cannot feed a camera")
+		return
+	}
+	p := s.Store.ProfileByIDOrName(profileKey)
+	if p == nil || !id.CanAccess(p.ID) {
+		writeError(w, http.StatusNotFound, "profile not found")
+		return
+	}
+	if !p.CameraPassthrough {
+		writeErrorReason(w, http.StatusPreconditionFailed,
+			"FAILED_PRECONDITION", "CAMERA_PASSTHROUGH_DISABLED",
+			"Enable cameraPassthrough on the profile first.")
+		return
+	}
+	if !isWebSocketUpgrade(r) {
+		writeError(w, http.StatusBadRequest, "camera ingestion requires a WebSocket upgrade")
+		return
+	}
+	s.Lease.Touch(p.ID)
+	ip := s.Profiles.RunningIP(r.Context(), p)
+	if ip == "" {
+		writeError(w, http.StatusConflict, "profile not running")
+		return
+	}
+	s.proxyUpgrade(w, r, ip, cameraPort, "/camera", "")
+}
+
 // kasmBasicAuth returns the Authorization header value the gateway
 // injects when proxying to KasmVNC for the given mode. Watch uses
 // the read-only Kasm user, so the server itself drops input; the
@@ -510,6 +553,15 @@ func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *s
 		}
 		startURL = &validated
 	}
+	var cameraPassthrough *bool
+	if raw, ok := body["cameraPassthrough"]; ok {
+		var value bool
+		if err := json.Unmarshal(raw, &value); err != nil {
+			writeError(w, http.StatusBadRequest, "cameraPassthrough must be a boolean")
+			return
+		}
+		cameraPassthrough = &value
+	}
 	if raw, ok := body["tags"]; ok {
 		var list []string
 		if json.Unmarshal(raw, &list) != nil {
@@ -582,6 +634,12 @@ func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *s
 		}
 		if startURL != nil && *startURL != cur.StartURL {
 			cur.StartURL, envChanged = *startURL, true
+		}
+		if cameraPassthrough != nil && *cameraPassthrough != cur.CameraPassthrough {
+			// Delivered to the entrypoint as CAMERA_PASSTHROUGH,
+			// so toggling it recreates the container below, like
+			// proxy/timezone changes.
+			cur.CameraPassthrough, envChanged = *cameraPassthrough, true
 		}
 		if tagsSet {
 			cur.Tags = tags
