@@ -35,6 +35,7 @@ function normalize(p: Profile): BrowserProfile {
     proxyUriMasked: p.proxy ?? null,
     tags: p.tags ?? [],
     startUrl: p.startUrl ?? null,
+    platform: p.platform ?? null,
     chromeVersion: p.browserVersion ?? null,
     backend: "node",
     createdAt: p.createdAt,
@@ -60,7 +61,7 @@ function normalize(p: Profile): BrowserProfile {
 export const browserAdapter: BrowserAdapter = {
   // audit is always implemented here; the host gates the page on
   // the admin role (the /api/audit endpoint itself is admin-only).
-  capabilities: { roles: true, backup: true, audit: true },
+  capabilities: { roles: true, backup: true, audit: true, platform: true },
 
   async listAudit() {
     const res = await api.audit();
@@ -96,6 +97,7 @@ export const browserAdapter: BrowserAdapter = {
       tags: input.tags,
       startUrl: input.startUrl ?? "",
       start: input.startImmediately,
+      ...(input.platform ? { platform: input.platform } : {}),
     }),
   update: (id, input) => {
     const body: Record<string, unknown> = {};
@@ -106,6 +108,7 @@ export const browserAdapter: BrowserAdapter = {
     // string = replace. Masked values never reach here.
     if (input.proxyUri !== undefined) body.proxy = input.proxyUri ?? "";
     if (input.tags !== undefined) body.tags = input.tags;
+    if (input.platform !== undefined) body.platform = input.platform;
     if (input.startUrl !== undefined) body.startUrl = input.startUrl ?? "";
     return api.updateProfile(id, body);
   },

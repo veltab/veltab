@@ -161,7 +161,9 @@ export const es: Messages = {
   mcpEndpoint: "Endpoint MCP",
   browserSettings: "Ajustes del navegador",
   stopFirstHint:
-    "Detén el navegador antes de cambiar la zona horaria, el idioma o el proxy.",
+    "La zona horaria, el idioma y el sistema no se pueden cambiar mientras está en ejecución: deténlo primero. El proxy sí se puede editar y se aplicará en el próximo inicio.",
+  saveAndRestart: "Guardar y reiniciar",
+  proxyAppliesNextStart: "El proxy se aplicará en el próximo inicio.",
   proxyHint:
     "Déjalo vacío para quitar el proxy. Sin cambios mantiene el actual.",
   proxyPlaceholder: "socks5://user:pass@host:port",

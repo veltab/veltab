@@ -160,7 +160,9 @@ export const ja: Messages = {
   mcpEndpoint: "MCP エンドポイント",
   browserSettings: "ブラウザ設定",
   stopFirstHint:
-    "稼働中はタイムゾーン・言語・プロキシを変更できません。先に停止してください。",
+    "稼働中はタイムゾーン・言語・OSを変更できません。先に停止してください。プロキシは編集でき、次回起動時に適用されます。",
+  saveAndRestart: "保存して再起動",
+  proxyAppliesNextStart: "プロキシは次回起動時に適用されます。",
   proxyHint:
     "空にするとプロキシを解除します。未変更の場合はそのまま維持されます。",
   proxyPlaceholder: "socks5://user:pass@host:port",
