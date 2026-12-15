@@ -99,6 +99,8 @@ export const ko: Messages = {
   backendCloud: "클라우드",
   backendNode: "자체 호스팅 노드",
   nodeOffline: "오프라인",
+  nodeOnline: "온라인",
+  nodePriority: "우선",
   noNodes: "연결된 자체 노드가 없습니다",
   clone: "브라우저 복제",
   snapshots: "스냅샷",

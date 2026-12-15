@@ -160,6 +160,8 @@ export interface Messages {
   readonly backendCloud: string;
   readonly backendNode: string;
   readonly nodeOffline: string;
+  readonly nodeOnline: string;
+  readonly nodePriority: string;
   readonly noNodes: string;
   readonly clone: string;
   readonly snapshots: string;

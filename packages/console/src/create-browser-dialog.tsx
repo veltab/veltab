@@ -54,6 +54,7 @@ import {
 import { AdvancedSection, TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
+import { defaultPlacement, usableNodes } from "./node-placement";
 import type { ToastFn } from "./toast";
 
 function isValidStartUrl(value: string): boolean {
@@ -125,13 +126,47 @@ export function CreateBrowserDialog({
   const proxyRef = useRef<HTMLInputElement>(null);
   const startUrlRef = useRef<HTMLInputElement>(null);
 
+  // Placement preselection: until the user picks a backend
+  // themselves, the picker defaults to their priority node (or
+  // the cloud). A manual pick survives reloads of the node list,
+  // unless the picked node stops being usable.
+  const placementTouched = useRef(false);
   useEffect(() => {
-    if (!open || !caps.nodes || !adapter.listNodes) return;
+    if (!open) {
+      placementTouched.current = false;
+      return;
+    }
+    if (!caps.nodes || !adapter.listNodes) return;
+    let cancelled = false;
     adapter
       .listNodes()
-      .then(setNodes)
-      .catch(() => setNodes([]));
+      .then((list) => {
+        if (cancelled) return;
+        setNodes(list);
+        if (!placementTouched.current) {
+          setPlacement(defaultPlacement(list));
+          return;
+        }
+        setPlacement((current) =>
+          current.startsWith("node:") &&
+          !usableNodes(list).some((node) => `node:${node.id}` === current)
+            ? defaultPlacement(list)
+            : current,
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setNodes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [open, caps.nodes, adapter]);
+
+  const onPlacementChange = (value: string) => {
+    placementTouched.current = true;
+    setPlacement(value);
+  };
+  const usable = usableNodes(nodes);
 
   const nameInvalid = nameTouched && !displayName.trim();
   const proxyInvalid =
@@ -416,7 +451,7 @@ export function CreateBrowserDialog({
               {caps.nodes && (
                 <Field className="gap-1.5">
                   <FieldLabel>{t.backend}</FieldLabel>
-                  <Select value={placement} onValueChange={setPlacement}>
+                  <Select value={placement} onValueChange={onPlacementChange}>
                     <SelectTrigger className="h-9 w-full">
                       <SelectValue />
                     </SelectTrigger>
@@ -424,29 +459,15 @@ export function CreateBrowserDialog({
                       <SelectItem value="containers">
                         {t.backendCloud}
                       </SelectItem>
-                      {nodes.length === 0 ? (
-                        <SelectItem value="node" disabled>
-                          {t.backendNode} · {t.noNodes}
+                      {usable.map((node) => (
+                        <SelectItem key={node.id} value={`node:${node.id}`}>
+                          {t.backendNode} · {node.displayName} ·{" "}
+                          {t.nodeOnline} · {node.runningProfiles}/
+                          {node.capacityProfiles}
+                          {node.region ? ` · ${node.region}` : ""}
+                          {node.priority ? ` · ${t.nodePriority}` : ""}
                         </SelectItem>
-                      ) : (
-                        nodes.map((node) => {
-                          const full =
-                            node.runningProfiles >= node.capacityProfiles;
-                          const unavailable =
-                            !node.healthy || node.disabled || full;
-                          return (
-                            <SelectItem
-                              key={node.id}
-                              value={`node:${node.id}`}
-                              disabled={unavailable}
-                            >
-                              {t.backendNode} · {node.displayName} ·{" "}
-                              {node.runningProfiles}/{node.capacityProfiles}
-                              {unavailable ? ` · ${t.nodeOffline}` : ""}
-                            </SelectItem>
-                          );
-                        })
-                      )}
+                      ))}
                     </SelectContent>
                   </Select>
                 </Field>

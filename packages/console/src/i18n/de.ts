@@ -105,6 +105,8 @@ export const de: Messages = {
   backendCloud: "Cloud",
   backendNode: "Eigener Node",
   nodeOffline: "Offline",
+  nodeOnline: "Online",
+  nodePriority: "Priorität",
   noNodes: "Noch keine eigenen Nodes",
   clone: "Browser duplizieren",
   snapshots: "Snapshots",
