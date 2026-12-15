@@ -45,6 +45,11 @@ checks". The short version:
    tenant/user input never reaches the Docker API unvalidated;
    secrets never logged.
 7. Tests for lease, auth, store, and geo parsing are mandatory.
+8. PR descriptions follow `.github/pull_request_template.md`:
+   any change altering runtime behavior fills in 失败形态 /
+   发现方式 / 数据与回滚； pure docs, copy, or test-only
+   changes write 不适用. Missing sections do not merge.
+   Rationale: CONTRIBUTING.md "Pull requests".
 
 ## UI rules
 
