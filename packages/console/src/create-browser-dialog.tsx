@@ -46,22 +46,15 @@ import { Tabs, TabsList, TabsTrigger } from "@veltab/ui/components/ui/tabs";
 import { Check, Loader2, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BrowserAdapter, BrowserNode } from "./adapter";
-import { SCREEN_OPTIONS, screenLabel } from "./browser-shared";
+import {
+  isValidProxy,
+  SCREEN_OPTIONS,
+  screenLabel,
+} from "./browser-shared";
 import { AdvancedSection, TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
 import type { ToastFn } from "./toast";
-
-const PROXY_SCHEMES = ["http:", "https:", "socks5:", "socks5h:"];
-
-function isValidProxy(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return PROXY_SCHEMES.includes(url.protocol) && url.hostname !== "";
-  } catch {
-    return false;
-  }
-}
 
 function isValidStartUrl(value: string): boolean {
   if (value === "about:blank") return true;

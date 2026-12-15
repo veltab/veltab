@@ -60,3 +60,21 @@ describe("openRemoteWindow", () => {
     expect(cleared).toBe(1);
   });
 });
+
+describe("isValidProxy", () => {
+  test("accepts the supported schemes with a host", async () => {
+    const { isValidProxy } = await import("../src/browser-shared");
+    expect(isValidProxy("socks5://user:pass@proxy.example.com:1080")).toBe(true);
+    expect(isValidProxy("socks5h://proxy.example.com:1080")).toBe(true);
+    expect(isValidProxy("http://proxy.example.com:8080")).toBe(true);
+    expect(isValidProxy("https://proxy.example.com:8443")).toBe(true);
+  });
+
+  test("rejects bad schemes, missing hosts and non-URIs", async () => {
+    const { isValidProxy } = await import("../src/browser-shared");
+    expect(isValidProxy("ftp://proxy.example.com")).toBe(false);
+    expect(isValidProxy("socks5://")).toBe(false);
+    expect(isValidProxy("not a uri")).toBe(false);
+    expect(isValidProxy("")).toBe(false);
+  });
+});
