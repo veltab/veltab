@@ -68,6 +68,12 @@ export interface BrowserProfile {
    * Undefined on editions without resident slots.
    */
   resident?: boolean;
+  /**
+   * Camera passthrough: when true the browser launches with a
+   * fake camera device the player can feed from this device's
+   * camera. Undefined on editions without the setting.
+   */
+  cameraPassthrough?: boolean;
   createdAt?: string | null;
   viewerCount?: number | null;
   lease?: BrowserLease | null;
@@ -112,6 +118,11 @@ export interface BrowserCapabilities {
    * false when omitted: self-hosted has no vault.
    */
   vault?: boolean;
+  /**
+   * Adapter supports the cameraPassthrough profile setting and
+   * the player's camera channel (default false when omitted).
+   */
+  cameraPassthrough?: boolean;
 }
 
 /** One vault entry as the detail page may show it — never a password. */
@@ -147,6 +158,8 @@ export interface CreateBrowserInput {
   /** "containers" for cloud placement, "node" with nodeId. */
   backend?: string;
   nodeId?: string;
+  /** Only sent when the cameraPassthrough capability is on. */
+  cameraPassthrough?: boolean;
 }
 
 /**
@@ -167,6 +180,8 @@ export interface UpdateBrowserInput {
   autoSnapshotHours?: number | null;
   /** Only sent when the resident capability is on. */
   resident?: boolean;
+  /** Only sent when the cameraPassthrough capability is on. */
+  cameraPassthrough?: boolean;
 }
 
 export interface BatchResult {
@@ -259,6 +274,15 @@ export interface RemoteSession {
   mode: "watch" | "control";
   qualityTier?: "smooth" | "clear";
   clearQualityEntitled?: boolean;
+  /**
+   * Camera passthrough for this session's profile (server-issued
+   * with the session, so the player shows its camera toggle only
+   * when the profile enabled it). cameraWsUrl is the gateway
+   * camera channel the player pushes captured frames to; it
+   * carries the same session token as wsUrl.
+   */
+  cameraPassthrough?: boolean;
+  cameraWsUrl?: string | null;
 }
 
 export interface BrowserAdapter {

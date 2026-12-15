@@ -117,6 +117,7 @@ export function CreateBrowserDialog({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [startNow, setStartNow] = useState(true);
+  const [cameraPassthrough, setCameraPassthrough] = useState(false);
   const [error, setError] = useState("");
   const [nodes, setNodes] = useState<BrowserNode[]>([]);
   const [placement, setPlacement] = useState("containers");
@@ -228,8 +229,10 @@ export function CreateBrowserDialog({
             : {}),
         tags,
         startImmediately: startNow,
+        ...(caps.cameraPassthrough ? { cameraPassthrough } : {}),
       });
       setDisplayName("");
+      setCameraPassthrough(false);
       setProxyUri("");
       setStartUrl("");
       setTags([]);
@@ -492,6 +495,27 @@ export function CreateBrowserDialog({
                 />
               </Field>
             </FieldLabel>
+
+            {caps.cameraPassthrough && (
+              <FieldLabel
+                htmlFor="create-camera"
+                className="w-full cursor-pointer"
+              >
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle>{t.cameraPassthrough}</FieldTitle>
+                    <FieldDescription className="text-xs">
+                      {t.cameraPassthroughHint}
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="create-camera"
+                    checked={cameraPassthrough}
+                    onCheckedChange={setCameraPassthrough}
+                  />
+                </Field>
+              </FieldLabel>
+            )}
           </div>
 
           {error && (

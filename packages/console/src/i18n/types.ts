@@ -312,6 +312,8 @@ export interface Messages {
   readonly playerScaleStretch: string;
   readonly playerFullscreen: string;
   readonly playerPaste: string;
+  readonly playerCamera: string;
+  readonly playerCameraUnavailable: string;
   readonly playerViewers: (count: number) => string;
   readonly playerHeldByOther: string;
   readonly playerHeldBySelf: string;
@@ -346,6 +348,8 @@ export interface Messages {
   readonly monthly: string;
   readonly yearlySave: string;
   readonly resident: string;
+  readonly cameraPassthrough: string;
+  readonly cameraPassthroughHint: string;
   readonly residentHint: string;
   readonly markResident: string;
   readonly unmarkResident: string;

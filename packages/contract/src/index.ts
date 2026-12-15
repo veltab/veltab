@@ -95,6 +95,8 @@ export interface ProfileResource {
   backend: string;
   /** oss: — · cloud: resident · Cloud only (pricing v3): occupies one resident slot, does not idle-stop, and its active seconds are metered outside the account pool up to the fair-use cap. Open source has no resident slots. */
   resident: boolean;
+  /** oss: cameraPassthrough · cloud: cameraPassthrough · Camera passthrough (default false): launch-time setting; when true the browser starts with a fake camera device fed by the console player's local-camera capture over the gateway camera channel (one binary JPEG frame per message, 480p max). Changing it on a running profile is FAILED_PRECONDITION, like proxy. The takeover-url response carries cameraPassthrough and, when enabled, cameraWsUrl. */
+  cameraPassthrough: boolean;
 }
 
 export const PROFILE_FIELDS = [
@@ -205,6 +207,13 @@ export const PROFILE_FIELDS = [
     "cloud": "resident",
     "note": "Cloud only (pricing v3): occupies one resident slot, does not idle-stop, and its active seconds are metered outside the account pool up to the fair-use cap. Open source has no resident slots.",
     "oss": null,
+    "type": "boolean"
+  },
+  {
+    "canonical": "cameraPassthrough",
+    "cloud": "cameraPassthrough",
+    "note": "Camera passthrough (default false): launch-time setting; when true the browser starts with a fake camera device fed by the console player's local-camera capture over the gateway camera channel (one binary JPEG frame per message, 480p max). Changing it on a running profile is FAILED_PRECONDITION, like proxy. The takeover-url response carries cameraPassthrough and, when enabled, cameraWsUrl.",
+    "oss": "cameraPassthrough",
     "type": "boolean"
   }
 ] as const;

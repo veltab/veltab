@@ -78,6 +78,7 @@ var ProfileFields = []ProfileField{
 	{Canonical: "idleStopMinutes", Type: "integer", OSS: "", Cloud: "idleStopMinutes"},
 	{Canonical: "backend", Type: "string", OSS: "", Cloud: "backend"},
 	{Canonical: "resident", Type: "boolean", OSS: "", Cloud: "resident"},
+	{Canonical: "cameraPassthrough", Type: "boolean", OSS: "cameraPassthrough", Cloud: "cameraPassthrough"},
 }
 
 // MCPTool is one MCP tool definition served by tools/list.

@@ -45,10 +45,13 @@ import {
   Minimize,
   RefreshCw,
   Users,
+  Video,
+  VideoOff,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BrowserAdapter, RemoteSession } from "./adapter";
+import { CameraCapture, cameraChannelVisible } from "./camera-capture";
 import { messages, type Locale } from "./i18n/index";
 
 import {
@@ -149,6 +152,12 @@ export function RemotePlayer({
   const localeRef = useRef(locale);
   localeRef.current = locale;
   const [frameKey, setFrameKey] = useState(0);
+  // Camera passthrough: local capture runs only while the user
+  // turns it on here; the toggle exists only when the session
+  // issued a camera channel (profile setting on).
+  const captureRef = useRef<CameraCapture | null>(null);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [cameraError, setCameraError] = useState("");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [leaseNow, setLeaseNow] = useState(() => Date.now());
   const statusRef = useRef(status);
@@ -251,8 +260,40 @@ export function RemotePlayer({
     return () => {
       intentionalRef.current = true;
       clearTimers();
+      // The camera channel token dies with the session: stop
+      // capture instead of pushing into a dead channel.
+      captureRef.current?.stop(false);
+      captureRef.current = null;
+      setCameraOn(false);
     };
   }, [sessionKey, clearTimers]);
+
+  const stopCamera = useCallback(() => {
+    captureRef.current?.stop();
+    captureRef.current = null;
+    setCameraOn(false);
+  }, []);
+
+  const toggleCamera = () => {
+    if (cameraOn) {
+      stopCamera();
+      return;
+    }
+    const channelUrl = sessionRef.current.cameraWsUrl;
+    if (!channelUrl) return;
+    setCameraError("");
+    const capture = new CameraCapture();
+    captureRef.current = capture;
+    void capture
+      .start(channelUrl)
+      .then(() => setCameraOn(true))
+      .catch(() => {
+        // Denied permission or no camera on this device: one
+        // line of copy, no stack of dialogs.
+        captureRef.current = null;
+        setCameraError(t.playerCameraUnavailable);
+      });
+  };
 
   // Watch heartbeat: register as a watcher on entry under this
   // instance's own watcher id, refresh every WATCH_HEARTBEAT_MS,
@@ -335,6 +376,7 @@ export function RemotePlayer({
   const disconnect = () => {
     intentionalRef.current = true;
     clearTimers();
+    stopCamera();
     postToFrame({ action: "terminate" });
     setStatus("disconnected");
     onDisconnect?.();
@@ -501,6 +543,21 @@ export function RemotePlayer({
           >
             <ClipboardPaste /> {t.playerPaste}
           </Button>
+        )}
+        {cameraChannelVisible(session) && (
+          <Button
+            type="button"
+            size="sm"
+            variant={cameraOn ? "default" : "outline"}
+            className="max-sm:min-h-9"
+            aria-pressed={cameraOn}
+            onClick={toggleCamera}
+          >
+            {cameraOn ? <Video /> : <VideoOff />} {t.playerCamera}
+          </Button>
+        )}
+        {cameraError && (
+          <span className="text-[13px] text-destructive">{cameraError}</span>
         )}
         <Button
           type="button"
