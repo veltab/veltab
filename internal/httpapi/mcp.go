@@ -538,8 +538,19 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			}
 			return textResult(value), nil
 		})
+	case "veltab_list_vault_entries", "veltab_reveal_vault_entry":
+		return nil, mcpVaultUnavailable(name)
 	}
 	return nil, fmt.Errorf("unknown tool: %s", name)
+}
+
+// The credential vault is a Cloud-only feature (feature matrix:
+// credential-vault, oss = na). The tools stay in the shared
+// tools/list so both editions advertise the identical table;
+// calling them here returns an explicit edition error instead of
+// "unknown tool".
+func mcpVaultUnavailable(name string) error {
+	return fmt.Errorf("%s is a Veltab Cloud feature; the self-hosted edition has no credential vault", name)
 }
 
 func (s *Server) mcpTabs(ctx context.Context, p *store.Profile, args map[string]any) (map[string]any, error) {

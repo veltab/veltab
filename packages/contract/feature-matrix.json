@@ -556,7 +556,7 @@
     },
     {
       "id": "credential-vault",
-      "name": "Credential vault (envelope-encrypted login storage, per-browser linking)",
+      "name": "Credential vault (envelope-encrypted general credential store, per-entry agent-use permission, optional browser linking)",
       "oss": {
         "status": "na",
         "reason": "cloud account feature (veltab-cloud ADR-0030); self-hosted has no hosted vault"

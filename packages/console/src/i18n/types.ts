@@ -366,6 +366,10 @@ export interface Messages {
   readonly vaultShow: string;
   readonly vaultHide: string;
   readonly vaultKeepPassword: string;
+  readonly vaultName: string;
+  readonly vaultAgentAccess: string;
+  readonly vaultUseAutomatically: string;
+  readonly vaultAskFirst: string;
   readonly selectTimezone: string;
   readonly searchTimezone: string;
   readonly noTimezoneFound: string;

@@ -126,8 +126,8 @@ if (!failures.length) ok(`feature matrix (${matrix.features.length} features)`);
 
 // 3. MCP surface.
 const contractTools = contract.mcpTools.map((t) => t.name).sort();
-if (contractTools.length !== 22) {
-  fail(`contract: expected 22 MCP tools, got ${contractTools.length}`);
+if (contractTools.length !== 24) {
+  fail(`contract: expected 24 MCP tools, got ${contractTools.length}`);
 }
 if (!cloudOnly) {
   const goGenerated = readFileSync(

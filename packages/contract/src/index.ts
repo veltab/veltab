@@ -219,7 +219,7 @@ export interface McpToolDefinition {
   };
 }
 
-/** The 22 MCP tools, identical in both editions (tools/list). */
+/** The 24 MCP tools, identical in both editions (tools/list). */
 export const MCP_TOOLS: McpToolDefinition[] = [
   {
     "name": "veltab_list_profiles",
@@ -685,6 +685,33 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           "type": "integer"
         },
         "tab_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "veltab_list_vault_entries",
+    "description": "List credential vault entries, metadata only (never passwords). Cloud only; the self-hosted edition has no vault. Optional q matches name, site and username.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "veltab_reveal_vault_entry",
+    "description": "Reveal one vault entry's password by entry id. Cloud only. Entries whose agent permission is ask-first refuse API-key callers with VAULT_APPROVAL_REQUIRED; every reveal is audited.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
           "type": "string"
         }
       },

@@ -375,4 +375,25 @@ var MCPTools = []MCPTool{
 			},
 		},
 	},
+	{
+		Name:        "veltab_list_vault_entries",
+		Description: "List credential vault entries, metadata only (never passwords). Cloud only; the self-hosted edition has no vault. Optional q matches name, site and username.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"q": map[string]any{"type": "string"},
+			},
+		},
+	},
+	{
+		Name:        "veltab_reveal_vault_entry",
+		Description: "Reveal one vault entry's password by entry id. Cloud only. Entries whose agent permission is ask-first refuse API-key callers with VAULT_APPROVAL_REQUIRED; every reveal is audited.",
+		InputSchema: map[string]any{
+			"type":     "object",
+			"required": []string{"id"},
+			"properties": map[string]any{
+				"id": map[string]any{"type": "string"},
+			},
+		},
+	},
 }
