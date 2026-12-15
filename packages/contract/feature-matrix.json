@@ -553,6 +553,18 @@
         "status": "done",
         "evidence": "resident: boolean"
       }
+    },
+    {
+      "id": "credential-vault",
+      "name": "Credential vault (envelope-encrypted login storage, per-browser linking)",
+      "oss": {
+        "status": "na",
+        "reason": "cloud account feature (veltab-cloud ADR-0030); self-hosted has no hosted vault"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/vaultEntries"
+      }
     }
   ]
 }
