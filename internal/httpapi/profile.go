@@ -776,55 +776,12 @@ func (s *Server) handleSelfCheck(w http.ResponseWriter, r *http.Request, p *stor
 		return
 	}
 	info, _ := value.(map[string]any)
-	type check struct {
-		Name   string `json:"name"`
-		Status string `json:"status"`
-		Detail string `json:"detail"`
+	detected, probeErr := s.Geo.Detect(ctx, p.Proxy, true)
+	var detectedPtr *geo.Result
+	if probeErr == nil {
+		detectedPtr = &detected
 	}
-	var checks []check
-	add := func(name string, ok *bool, detail string) {
-		status := "warn"
-		if ok != nil && *ok {
-			status = "pass"
-		} else if ok != nil {
-			status = "fail"
-		}
-		checks = append(checks, check{name, status, detail})
-	}
-	boolPtr := func(b bool) *bool { return &b }
-	str := func(key string) string {
-		v, _ := info[key].(string)
-		return v
-	}
-	add("timezone", boolPtr(str("tz") == p.Timezone),
-		fmt.Sprintf("browser %s / profile %s", str("tz"), p.Timezone))
-	add("language", boolPtr(str("lang") == p.Language),
-		fmt.Sprintf("browser %s / profile %s", str("lang"), p.Language))
-	webdriver, _ := info["webdriver"].(bool)
-	add("webdriver", boolPtr(!webdriver), fmt.Sprint(info["webdriver"]))
-	platformWant := "Win"
-	switch p.Platform {
-	case "macos":
-		platformWant = "Mac"
-	case "linux":
-		platformWant = "Linux"
-	}
-	add("platform", boolPtr(strings.Contains(str("platform"), platformWant)), str("platform"))
-	webgl := str("webgl")
-	add("webgl", boolPtr(webgl != "" && !strings.Contains(webgl, "SwiftShader")), webgl)
-	add("screen", boolPtr(true), str("screen"))
-	cores, _ := info["cores"].(float64)
-	add("cores", boolPtr(cores >= 2), fmt.Sprint(info["cores"]))
-	plugins, _ := info["plugins"].(float64)
-	add("plugins", boolPtr(plugins > 0), fmt.Sprint(info["plugins"]))
-	if detected, err := s.Geo.Detect(ctx, p.Proxy, true); err == nil {
-		add("exit-ip", boolPtr(detected.IP != ""),
-			fmt.Sprintf("%s %s %s -> %s", detected.IP, detected.City, detected.Country, detected.Timezone))
-		add("tz-vs-exit", boolPtr(detected.Timezone == p.Timezone),
-			fmt.Sprintf("exit %s / profile %s", detected.Timezone, p.Timezone))
-	} else {
-		add("exit-ip", nil, err.Error())
-	}
+	checks := buildSelfChecks(info, p, detectedPtr, probeErr)
 	writeJSON(w, http.StatusOK, map[string]any{"checks": checks, "info": info})
 }
 

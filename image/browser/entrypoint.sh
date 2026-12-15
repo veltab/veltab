@@ -202,6 +202,13 @@ ARGS=(
   # Suppress the "unsupported command-line flag: --no-sandbox" infobar.
   --test-type
   --disable-gpu
+  # There is no GPU in the container, so WebGL must fall back to
+  # SwiftShader; since Chrome 128 that software path is gated behind
+  # this flag and getContext('webgl') returns null without it — which
+  # also hides the fingerprint engine's spoofed GPU persona entirely
+  # (verified: with the flag, UNMASKED_RENDERER_WEBGL reports the
+  # seed-derived ANGLE/D3D11 string; without it, WebGL is absent).
+  --enable-unsafe-swiftshader
   --user-data-dir=/data
   --remote-debugging-address=0.0.0.0
   --remote-debugging-port=9223
@@ -251,8 +258,11 @@ fi
 # so the gateway can reach CDP over the internal Docker network.
 python3 /forward.py 9222 127.0.0.1 9223 &
 
-# Load unpacked extensions installed under /data/extensions/*.
+# Load unpacked extensions: the built-in persona shim first (see
+# /opt/persona-shim; inert unless the native plugin list is empty),
+# then user extensions installed under /data/extensions/*.
 EXT_DIRS=""
+[ -f /opt/persona-shim/manifest.json ] && EXT_DIRS="/opt/persona-shim"
 for d in /data/extensions/*/; do
   [ -f "${d}manifest.json" ] && EXT_DIRS="${EXT_DIRS:+$EXT_DIRS,}${d%/}"
 done
