@@ -159,7 +159,9 @@ export const ko: Messages = {
   mcpEndpoint: "MCP 엔드포인트",
   browserSettings: "브라우저 설정",
   stopFirstHint:
-    "실행 중에는 시간대, 언어, 프록시를 바꿀 수 없습니다. 먼저 중지하세요.",
+    "실행 중에는 시간대, 언어, 플랫폼을 변경할 수 없습니다. 먼저 중지하세요. 프록시는 편집할 수 있으며 다음 시작 시 적용됩니다.",
+  saveAndRestart: "저장하고 다시 시작",
+  proxyAppliesNextStart: "프록시는 다음 시작 시 적용됩니다.",
   proxyHint:
     "비워 두면 프록시가 해제됩니다. 수정하지 않으면 기존 설정이 유지됩니다.",
   proxyPlaceholder: "socks5://user:pass@host:port",

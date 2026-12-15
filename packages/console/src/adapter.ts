@@ -45,6 +45,10 @@ export interface BrowserProfile {
   seed?: number | string | null;
   timezone: string;
   language: string;
+  /** True when timezone follows the exit IP automatically (form shows "auto"). */
+  timezoneAuto?: boolean;
+  /** True when language follows the exit IP automatically (form shows "auto"). */
+  languageAuto?: boolean;
   /** host:port only, never credentials. */
   proxyHost?: string | null;
   hasProxy?: boolean;
@@ -89,6 +93,10 @@ export interface BrowserCapabilities {
   migrate?: boolean;
   /** Platform (Windows/macOS/Linux) + screen size fields. */
   platformScreen?: boolean;
+  /** Platform selection only, without screen size (screen stays gated on platformScreen). */
+  platform?: boolean;
+  /** Proxy may be edited while running; the change applies at the next start. */
+  proxyWhileRunning?: boolean;
   /** Idle-stop + auto-snapshot fields. */
   idleAutoSnapshot?: boolean;
   /** Role-based gating (viewer read-only) applies. */
