@@ -73,6 +73,10 @@ import { TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
 import { RemotePlayer } from "./remote-player";
+import {
+  nextNullLeasePolls,
+  shouldExitControlView,
+} from "./remote-player-logic";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
 
@@ -580,6 +584,9 @@ export function BrowserDetail({
   tRef.current = t;
   const hydratedRef = useRef(false);
   const loadSeqRef = useRef(0);
+  // Consecutive detail polls that reported no lease at all; the
+  // stale-control backstop below reads it (see remote-player-logic).
+  const nullLeasePollsRef = useRef(0);
 
   const load = useCallback(
     async (resetForm = false) => {
@@ -587,6 +594,10 @@ export function BrowserDetail({
       try {
         const next = await withTimeout(adapter.get(profileId), 15000);
         if (seq !== loadSeqRef.current) return;
+        nullLeasePollsRef.current = nextNullLeasePolls(
+          nullLeasePollsRef.current,
+          next.lease != null,
+        );
         setDetail(next);
         setError("");
         // Before hydration the form only mirrors list data (inputs are
@@ -640,6 +651,60 @@ export function BrowserDetail({
     }, 2 * 60 * 1000);
     return () => clearInterval(timer);
   }, [live?.mode, adapter, profileId]);
+
+  // Entering control starts the no-lease poll counter from zero:
+  // the polls that ran before the acquire knew nothing about the
+  // lease this session is about to hold.
+  const liveMode = live?.mode ?? null;
+  const prevLiveModeRef = useRef(liveMode);
+  useEffect(() => {
+    if (liveMode === "control" && prevLiveModeRef.current !== "control")
+      nullLeasePollsRef.current = 0;
+    prevLiveModeRef.current = liveMode;
+  }, [liveMode]);
+
+  // Drop the control view and re-enter as a watcher — the same
+  // landing as Return to AI. The control view is dropped first so
+  // the top bar stops claiming control the moment we commit to
+  // leaving it. If the profile stopped meanwhile the watch
+  // session fails and we simply stay out.
+  const exitControlView = useCallback(async () => {
+    setLive(null);
+    try {
+      setLive(await adapter.remoteSession(profileId, "watch"));
+    } catch {
+      // Stay on the idle view.
+    }
+  }, [adapter, profileId]);
+
+  // Top-bar truth backstop: the player's Controlling badge is
+  // driven by the local live session, the takeover card by the
+  // polled lease. A release that happens outside this view (an
+  // API/admin release, another window) never touches this
+  // window's session, so without this the top bar would claim
+  // control over a lease that no longer exists until the page is
+  // reloaded. When consecutive polls agree there is no lease at
+  // all, leave the control view (shouldExitControlView requires
+  // two, so one flaky status read cannot kick a real controller).
+  const staleExitFiredRef = useRef(false);
+  useEffect(() => {
+    if (live?.mode !== "control") {
+      staleExitFiredRef.current = false;
+      return;
+    }
+    if (!detail || detail.state !== "running" || busy) return;
+    if (
+      !shouldExitControlView({
+        liveMode: live.mode,
+        leasePresent: detail.lease != null,
+        consecutiveNullLeasePolls: nullLeasePollsRef.current,
+      })
+    )
+      return;
+    if (staleExitFiredRef.current) return;
+    staleExitFiredRef.current = true;
+    void exitControlView();
+  }, [live?.mode, detail, busy, exitControlView]);
 
   const act = async (
     fn: () => Promise<unknown>,
@@ -824,8 +889,16 @@ export function BrowserDetail({
       setDetail(next);
       // Release only works for the holder; if a lease is still
       // there it belongs to someone else and expires on its own.
-      if (next.lease && next.lease.holderType !== "unknown")
+      if (next.lease && next.lease.holderType !== "unknown") {
         setNotice(t.leaseStillHeld);
+        return;
+      }
+      // The lease is gone: an embedded control view must not keep
+      // claiming control from its stale session snapshot (the
+      // card above reads the polled lease and already shows it
+      // free — the player's top bar read the session and did
+      // not). Land on watch, exactly like Return to AI.
+      if (live?.mode === "control") await exitControlView();
     });
 
   const migrateTarget =
