@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -63,6 +64,23 @@ type Session struct {
 	pending map[int]chan callReply
 	events  map[string][]chan json.RawMessage
 	done    chan struct{}
+}
+
+// PickWebPage returns the first page target showing real web
+// content (http/https), or nil if there is none. Probes that read
+// page-visible state (the fingerprint selfcheck) must prefer such
+// a page: on about:blank the persona shim's content scripts do
+// not run and navigator.deviceMemory is not exposed, so a blank
+// first tab reports persona values the user's real tabs never
+// see.
+func PickWebPage(pages []Page) *Page {
+	for i := range pages {
+		if strings.HasPrefix(pages[i].URL, "http://") ||
+			strings.HasPrefix(pages[i].URL, "https://") {
+			return &pages[i]
+		}
+	}
+	return nil
 }
 
 // DialPage connects to a page target (first page, or tabID).

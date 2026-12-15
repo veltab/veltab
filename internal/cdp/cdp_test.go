@@ -193,3 +193,21 @@ func TestSessionCallSuccessErrorEventCancelAndClose(t *testing.T) {
 		}
 	})
 }
+
+func TestPickWebPage(t *testing.T) {
+	blank := Page{ID: "a", URL: "about:blank", Type: "page"}
+	web := Page{ID: "b", URL: "https://example.com", Type: "page"}
+	web2 := Page{ID: "c", URL: "http://example.org", Type: "page"}
+	if got := PickWebPage([]Page{blank, web}); got == nil || got.ID != "b" {
+		t.Fatalf("PickWebPage(blank, web) = %v, want page b", got)
+	}
+	if got := PickWebPage([]Page{web2, web}); got == nil || got.ID != "c" {
+		t.Fatalf("PickWebPage(web2, web) = %v, want first web page c", got)
+	}
+	if got := PickWebPage([]Page{blank}); got != nil {
+		t.Fatalf("PickWebPage(blank) = %v, want nil", got)
+	}
+	if got := PickWebPage(nil); got != nil {
+		t.Fatalf("PickWebPage(nil) = %v, want nil", got)
+	}
+}
