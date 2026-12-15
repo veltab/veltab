@@ -99,6 +99,8 @@ export const es: Messages = {
   backendCloud: "Nube",
   backendNode: "Nodo propio",
   nodeOffline: "sin conexión",
+  nodeOnline: "en línea",
+  nodePriority: "prioritario",
   noNodes: "Aún no hay nodos propios",
   clone: "Duplicar navegador",
   snapshots: "Instantáneas",

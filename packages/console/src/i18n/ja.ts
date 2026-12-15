@@ -99,6 +99,8 @@ export const ja: Messages = {
   backendCloud: "クラウド",
   backendNode: "セルフホストノード",
   nodeOffline: "オフライン",
+  nodeOnline: "オンライン",
+  nodePriority: "優先",
   noNodes: "セルフホストノードがまだありません",
   clone: "ブラウザを複製",
   snapshots: "スナップショット",

@@ -99,6 +99,8 @@ export const zhCN: Messages = {
   backendCloud: "云端",
   backendNode: "自建节点",
   nodeOffline: "离线",
+  nodeOnline: "在线",
+  nodePriority: "优先",
   noNodes: "还没有自建节点",
   clone: "复制浏览器",
   snapshots: "快照",

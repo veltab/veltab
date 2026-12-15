@@ -99,6 +99,8 @@ export const zhTW: Messages = {
   backendCloud: "雲端",
   backendNode: "自架節點",
   nodeOffline: "離線",
+  nodeOnline: "在線",
+  nodePriority: "優先",
   noNodes: "尚未連接自架節點",
   clone: "複製瀏覽器",
   snapshots: "快照",

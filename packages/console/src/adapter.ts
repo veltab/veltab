@@ -207,6 +207,13 @@ export interface BrowserNode {
   disabled?: boolean;
   runningProfiles: number;
   capacityProfiles: number;
+  /** Region label reported by the control plane, when known. */
+  region?: string | null;
+  /**
+   * The account's priority node (cloud access lists, ADR-0035):
+   * sorts first in the picker and is the default placement.
+   */
+  priority?: boolean;
 }
 
 /** One audit-log row, normalized across editions. */

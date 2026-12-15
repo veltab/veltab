@@ -103,6 +103,8 @@ export const ru: Messages = {
   backendCloud: "Облако",
   backendNode: "Свой узел",
   nodeOffline: "не в сети",
+  nodeOnline: "в сети",
+  nodePriority: "приоритет",
   noNodes: "Своих узлов пока нет",
   clone: "Дублировать браузер",
   snapshots: "Снимки",
