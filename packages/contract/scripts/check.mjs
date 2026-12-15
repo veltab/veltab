@@ -165,7 +165,7 @@ if (cloudRoot) {
   }
 }
 if (!failures.length)
-  ok(`mcp tool surface (22 tools${cloudOnly ? ", cloud" : ", both editions"})`);
+  ok(`mcp tool surface (24 tools${cloudOnly ? ", cloud" : ", both editions"})`);
 
 // 4. i18n key alignment across shared console locales (OSS tree only;
 // Cloud pins the same console package version this contract shipped with).
