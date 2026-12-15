@@ -63,7 +63,7 @@ describe("openRemoteWindow", () => {
 
 describe("isValidProxy", () => {
   test("accepts the supported schemes with a host", async () => {
-    const { isValidProxy } = await import("../src/browser-shared");
+    const { isValidProxy } = await import("../src/proxy-uri");
     expect(isValidProxy("socks5://user:pass@proxy.example.com:1080")).toBe(true);
     expect(isValidProxy("socks5h://proxy.example.com:1080")).toBe(true);
     expect(isValidProxy("http://proxy.example.com:8080")).toBe(true);
@@ -71,7 +71,7 @@ describe("isValidProxy", () => {
   });
 
   test("rejects bad schemes, missing hosts and non-URIs", async () => {
-    const { isValidProxy } = await import("../src/browser-shared");
+    const { isValidProxy } = await import("../src/proxy-uri");
     expect(isValidProxy("ftp://proxy.example.com")).toBe(false);
     expect(isValidProxy("socks5://")).toBe(false);
     expect(isValidProxy("not a uri")).toBe(false);
