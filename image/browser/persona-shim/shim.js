@@ -148,3 +148,36 @@
     // A shim failure must never break the page.
   }
 })();
+
+// Persona clamp: navigator.deviceMemory.
+//
+// The fingerprint engine derives deviceMemory from the profile
+// seed and can yield values above 8 (observed: 16). Stock Chrome
+// never reports more than 8 — the Device Memory API caps the
+// value at 8 GiB — so a 16 is an instant tell. Clamp the native
+// getter at 8, preserving the native value whenever it is already
+// in range. This runs for every profile at document start (the
+// shim ships in the image, so existing profiles pick it up on
+// their next start; nothing is stored in profile data). See
+// docs/adr/0017.
+(() => {
+  "use strict";
+  try {
+    const desc = Object.getOwnPropertyDescriptor(
+      Navigator.prototype,
+      "deviceMemory",
+    );
+    if (!desc || typeof desc.get !== "function") return;
+    const nativeGet = desc.get;
+    Object.defineProperty(Navigator.prototype, "deviceMemory", {
+      get() {
+        const value = nativeGet.call(this);
+        return typeof value === "number" && value > 8 ? 8 : value;
+      },
+      enumerable: desc.enumerable,
+      configurable: true,
+    });
+  } catch {
+    // A shim failure must never break the page.
+  }
+})();
