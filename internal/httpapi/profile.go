@@ -34,23 +34,25 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 	readOnly := r.Method == http.MethodGet &&
 		(action == "" || action == "screenshot" || action == "logs" || action == "takeover-url" ||
 			action == "snapshots" || action == "disk" || action == "extensions")
-	// A lease "watch" heartbeat only registers the caller's own
-	// presence as a watcher; it mutates nothing, so read-only
-	// identities may send it (parity with Cloud, where watching is
-	// open to viewers). Peek at the action and restore the body for
-	// the handler below.
-	leaseWatch := false
+	// Lease "watch" and "status" requests mutate nothing: "watch"
+	// only registers the caller's own presence as a watcher, and
+	// "status" is the control plane's read of the current lease
+	// state. Read-only identities may send both (parity with
+	// Cloud, where watching is open to viewers). Peek at the
+	// action and restore the body for the handler below.
+	leaseRead := false
 	if r.Method == http.MethodPost && action == "lease" && r.Body != nil {
 		raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 		if err == nil {
 			var peek struct {
 				Action string `json:"action"`
 			}
-			leaseWatch = json.Unmarshal(raw, &peek) == nil && peek.Action == "watch"
+			leaseRead = json.Unmarshal(raw, &peek) == nil &&
+				(peek.Action == "watch" || peek.Action == "status")
 			r.Body = io.NopCloser(strings.NewReader(string(raw)))
 		}
 	}
-	if !readOnly && !id.CanOperate() && !leaseWatch {
+	if !readOnly && !id.CanOperate() && !leaseRead {
 		writeError(w, http.StatusForbidden, "viewer role is read-only")
 		return
 	}
@@ -97,18 +99,23 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request, id auth.I
 		}
 		readJSON(r, &body)
 		switch body.Action {
-		case "acquire", "heartbeat", "release", "watch":
+		case "acquire", "heartbeat", "release", "watch", "status":
 		default:
 			writeError(w, http.StatusBadRequest,
-				"lease action must be acquire, heartbeat, release, or watch")
+				"lease action must be acquire, heartbeat, release, watch, or status")
 			return
 		}
 		// Watch heartbeats arrive every minute per open player; they
-		// are presence, not an auditable action.
-		if body.Action != "watch" {
+		// are presence, not an auditable action. Status reads are
+		// the control plane polling lease state; also not auditable.
+		if body.Action != "watch" && body.Action != "status" {
 			s.Audit.Record(id.Username, "lease:"+body.Action, map[string]any{"profile": p.Name})
 		}
 		switch body.Action {
+		case "status":
+			// No-op read: fall through to the status response so
+			// the control plane can render the takeover card
+			// (controller, holder, expiry, viewers).
 		case "acquire":
 			if holder, ok := s.Lease.TryAcquire(p.ID, id.Username, body.Force && id.Role == "admin"); !ok {
 				writeError(w, http.StatusConflict, "profile is currently controlled by "+holder)

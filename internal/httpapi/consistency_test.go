@@ -155,6 +155,55 @@ func TestLeaseWatchHeartbeat(t *testing.T) {
 	}
 }
 
+func TestLeaseStatusAction(t *testing.T) {
+	// The cloud control plane reads node lease state with
+	// action "status" (its profileLease / :lease status paths).
+	// It must be a no-op read that returns the full profile
+	// status; rejecting it left every node takeover card stuck
+	// on "unknown" with no lease expiry to count down.
+	_, h := newTestServer(t)
+	type leaseBody struct {
+		Profile struct {
+			Controller     string `json:"controller"`
+			LeaseHolder    string `json:"leaseHolder"`
+			LeaseExpiresAt int64  `json:"leaseExpiresAt"`
+		} `json:"profile"`
+	}
+	read := func() leaseBody {
+		rec := apiRequest(t, h, http.MethodPost, "/api/profiles/p1/lease",
+			map[string]any{"action": "status"})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("lease status: got %d %s", rec.Code, rec.Body.String())
+		}
+		var out leaseBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	idle := read()
+	if idle.Profile.Controller != "idle" || idle.Profile.LeaseHolder != "" {
+		t.Fatalf("idle status = %+v, want idle with no holder", idle.Profile)
+	}
+	rec := apiRequest(t, h, http.MethodPost, "/api/profiles/p1/lease",
+		map[string]any{"action": "acquire"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("lease acquire: got %d %s", rec.Code, rec.Body.String())
+	}
+	held := read()
+	if held.Profile.Controller != "human" || held.Profile.LeaseHolder == "" ||
+		held.Profile.LeaseExpiresAt <= 0 {
+		t.Fatalf("held status = %+v, want human holder with expiry", held.Profile)
+	}
+	// A status read must not disturb the lease it reports.
+	again := read()
+	if again.Profile.LeaseHolder != held.Profile.LeaseHolder ||
+		again.Profile.LeaseExpiresAt != held.Profile.LeaseExpiresAt {
+		t.Fatalf("status read mutated the lease: %+v -> %+v",
+			held.Profile, again.Profile)
+	}
+}
+
 func TestTakeoverWatchTokenCannotEscalate(t *testing.T) {
 	srv, h := newTestServer(t)
 	token := srv.Auth.MakeTakeoverToken("p1", "alice", "watch", 5*time.Minute)
