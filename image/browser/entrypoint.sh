@@ -216,6 +216,19 @@ ARGS=(
   --fingerprint="$FINGERPRINT_SEED"
   --fingerprint-platform="${FINGERPRINT_PLATFORM:-windows}"
   --fingerprint-brand="${FINGERPRINT_BRAND:-Chrome}"
+  # The fingerprint engine's canvas spoofing is fatally broken in
+  # the pinned build: its noise path never returns (or crashes the
+  # renderer) on low-entropy canvas readbacks >= 4x4 px — exactly
+  # the solid-fill probes every fingerprint checker, captcha and
+  # liveness flow starts with — across getImageData (2D and
+  # OffscreenCanvas), willReadFrequently contexts and WebGL
+  # readPixels. Disabling only the canvas module restores native
+  # readback at 0-2 ms on every path (verified against the pinned
+  # binary, entrypoint-equivalent flags; see docs/adr/0019). The
+  # accepted cost: canvas and WebGL *render output* are no longer
+  # seed-unique (one shared hash per host stack), while WebGL
+  # *metadata* and every other spoofed surface stay seed-derived.
+  --disable-spoofing=canvas
   --timezone="$TIMEZONE"
   --lang="$LANG_CODE"
   --accept-lang="$LANG_CODE,${LANG_CODE%%-*}"
