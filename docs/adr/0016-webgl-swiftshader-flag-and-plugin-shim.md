@@ -1,4 +1,4 @@
-# ADR-0015: WebGL needs --enable-unsafe-swiftshader; empty plugin list gets a persona shim
+# ADR-0016: WebGL needs --enable-unsafe-swiftshader; empty plugin list gets a persona shim
 
 Status: accepted (2026-12-16).
 
