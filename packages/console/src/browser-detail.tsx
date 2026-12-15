@@ -76,6 +76,7 @@ import { LanguageSelect, TimezoneSelect } from "./locale-select";
 import { RemotePlayer } from "./remote-player";
 import {
   nextNullLeasePolls,
+  restoreLiveMode,
   shouldExitControlView,
 } from "./remote-player-logic";
 import { SnapshotsDialog } from "./snapshots-dialog";
@@ -846,21 +847,30 @@ export function BrowserDetail({
   // server re-issues the session for the same holder; if the
   // lease turns out to be someone else's, the acquire fails and
   // we simply stay out). An explicit ?live= mode (pop-out) wins
-  // over the lease guess. Runs once per profile mount.
+  // over the lease guess. Cold mounts only (restoreLiveMode):
+  // once a live session has existed in this mount, dropping it is
+  // a deliberate exit (Return to AI, Disconnect, lease expiry),
+  // and restoring on the still-stale polled lease would re-issue
+  // a control session whose issuance re-acquires the lease —
+  // silently undoing the release (ADR-0014).
   const liveRestoredRef = useRef(false);
+  const hadLiveRef = useRef(false);
   useEffect(() => {
-    if (liveRestoredRef.current || live || !detail) return;
+    if (live) hadLiveRef.current = true;
+  }, [live]);
+  useEffect(() => {
+    if (live || !detail) return;
     if (detail.state !== "running") return;
     const wanted =
       typeof window !== "undefined"
         ? new URLSearchParams(window.location.search).get("live")
         : null;
-    const mode =
-      wanted === "control" || wanted === "watch"
-        ? wanted
-        : detail.lease?.holderType === "human"
-          ? "control"
-          : null;
+    const mode = restoreLiveMode({
+      wanted,
+      leaseHolderType: detail.lease?.holderType,
+      hadLiveSession: hadLiveRef.current,
+      restoreAttempted: liveRestoredRef.current,
+    });
     if (!mode) return;
     liveRestoredRef.current = true;
     void (async () => {

@@ -8,6 +8,7 @@ import {
   nextNullLeasePolls,
   QUALITY_PRESETS,
   reconnectDelayMs,
+  restoreLiveMode,
   shouldExitControlView,
   STALE_CONTROL_NULL_LEASE_POLLS,
   statusFromKasmState,
@@ -178,6 +179,78 @@ describe("stale control view detection", () => {
         }),
       ).toBe(false);
     }
+  });
+
+  test("cold mount restores control for a self-held human lease", () => {
+    expect(
+      restoreLiveMode({
+        wanted: null,
+        leaseHolderType: "human",
+        hadLiveSession: false,
+        restoreAttempted: false,
+      }),
+    ).toBe("control");
+  });
+
+  test("cold mount explicit ?live= wins over the lease guess", () => {
+    expect(
+      restoreLiveMode({
+        wanted: "watch",
+        leaseHolderType: "human",
+        hadLiveSession: false,
+        restoreAttempted: false,
+      }),
+    ).toBe("watch");
+    expect(
+      restoreLiveMode({
+        wanted: null,
+        leaseHolderType: "automation",
+        hadLiveSession: false,
+        restoreAttempted: false,
+      }),
+    ).toBeNull();
+    expect(
+      restoreLiveMode({
+        wanted: null,
+        leaseHolderType: null,
+        hadLiveSession: false,
+        restoreAttempted: false,
+      }),
+    ).toBeNull();
+  });
+
+  test("no restore after a live session existed in this mount (ADR-0014)", () => {
+    // The Return to AI regression: the release drops the live
+    // session while the polled detail still shows the just-freed
+    // lease; restoring here re-issues a control session, whose
+    // issuance re-acquires the lease and undoes the release.
+    expect(
+      restoreLiveMode({
+        wanted: null,
+        leaseHolderType: "human",
+        hadLiveSession: true,
+        restoreAttempted: false,
+      }),
+    ).toBeNull();
+    expect(
+      restoreLiveMode({
+        wanted: "control",
+        leaseHolderType: "human",
+        hadLiveSession: true,
+        restoreAttempted: false,
+      }),
+    ).toBeNull();
+  });
+
+  test("restore is attempted at most once per mount", () => {
+    expect(
+      restoreLiveMode({
+        wanted: null,
+        leaseHolderType: "human",
+        hadLiveSession: false,
+        restoreAttempted: true,
+      }),
+    ).toBeNull();
   });
 });
 
