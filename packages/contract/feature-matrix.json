@@ -555,6 +555,18 @@
       }
     },
     {
+      "id": "camera-passthrough",
+      "name": "Camera passthrough (profile setting + console capture to the browser's fake camera device)",
+      "oss": {
+        "status": "planned",
+        "reason": "Shared console UI and contract field land first; the agent/image ingest endpoint follows with the camera device work in the open-source image."
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "cameraPassthrough"
+      }
+    },
+    {
       "id": "credential-vault",
       "name": "Credential vault (envelope-encrypted general credential store, per-entry agent-use permission, optional browser linking)",
       "oss": {

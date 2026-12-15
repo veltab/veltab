@@ -1932,6 +1932,31 @@ export function BrowserDetail({
                   </div>
                 </>
               )}
+              {caps.cameraPassthrough && (
+                <>
+                  <Separator className="my-3" />
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <Label htmlFor="detail-camera">{t.cameraPassthrough}</Label>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {t.cameraPassthroughHint}
+                      </p>
+                    </div>
+                    <Switch
+                      id="detail-camera"
+                      checked={Boolean(detail.cameraPassthrough)}
+                      disabled={!canOperate || locked}
+                      onCheckedChange={(checked) =>
+                        void act(() =>
+                          adapter.update(profileId, {
+                            cameraPassthrough: checked,
+                          }),
+                        )
+                      }
+                    />
+                  </div>
+                </>
+              )}
               {caps.vault && adapter.listVaultEntries && (
                 <>
                   <Separator className="my-3" />
