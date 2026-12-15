@@ -139,7 +139,7 @@ function fakeRig() {
 }
 
 describe("CameraCapture", () => {
-  test("start sends paced frames; stop sends a black frame, closes, stops tracks", async () => {
+  test("start sends paced frames; stop sends nothing more, closes, stops tracks", async () => {
     const rig = fakeRig();
     await rig.capture.start("ws://host/camera");
     expect(rig.capture.active).toBe(true);
@@ -154,8 +154,9 @@ describe("CameraCapture", () => {
     expect(rig.sent.length).toBe(2);
     rig.capture.stop();
     expect(rig.capture.active).toBe(false);
-    // Black frame on stop, then socket close + track stop.
-    expect(rig.sent.length).toBe(3);
+    // Slot semantics: no final frame — the far end freezes on
+    // the last frame it received. Socket close + track stop only.
+    expect(rig.sent.length).toBe(2);
     expect(rig.stats()).toEqual({ stopped: 1, closed: 1 });
   });
 
