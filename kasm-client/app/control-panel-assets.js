@@ -18,7 +18,7 @@ import fullscreen from './images/fullscreen.svg';
 import gamepad from './images/gamepad.png';
 import handle from './images/handle.svg';
 import handleBackground from './images/handle_bg.svg';
-import kasmLogo from './images/icons/kasm_logo.svg';
+import veltabLogo from './images/icons/veltab_logo.svg';
 import keyboard from './images/keyboard.svg';
 import power from './images/power.svg';
 import settings from './images/settings.svg';
@@ -39,7 +39,7 @@ const controlPanelAssets = {
     esc,
     fullscreen,
     gamepad,
-    kasmLogo,
+    veltabLogo,
     keyboard,
     power,
     settings,
