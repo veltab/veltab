@@ -5,7 +5,7 @@
 // (the control plane marks nodes offline after 90 seconds).
 //
 // Zero-config tunnel: when the registration response carries a
-// tunnel token and hostname (*.nodes.veltab.app), the agent
+// tunnel token and hostname (n-<node-id>.veltab.app), the agent
 // persists the token (0600) and supervises a bundled cloudflared
 // itself — the operator only supplies the registration token.
 // A manually configured tunnel hostname (legacy mode, operator
@@ -46,7 +46,7 @@ type Config struct {
 	NodeName string
 	// TunnelHostname is the legacy manual mode: the operator
 	// runs their own tunnel for this hostname. Optional; when
-	// unset, Cloud assigns a *.nodes.veltab.app hostname and
+	// unset, Cloud assigns an n-<node-id>.veltab.app hostname and
 	// returns a tunnel token the agent runs cloudflared with.
 	TunnelHostname string
 	// TunnelToken is an explicit Cloudflare Tunnel token,
@@ -203,7 +203,7 @@ func (c *Client) EnsureRegistered(ctx context.Context) (string, error) {
 	if c.cfg.TunnelHostname != "" {
 		// Legacy manual tunnel: tell Cloud where to reach us.
 		// Omitted in zero-config mode so Cloud assigns a
-		// *.nodes.veltab.app hostname and tunnel token.
+		// n-<node-id>.veltab.app hostname and tunnel token.
 		payload["tunnelHostname"] = c.cfg.TunnelHostname
 	}
 	if c.cfg.ChromeVersion != "" {

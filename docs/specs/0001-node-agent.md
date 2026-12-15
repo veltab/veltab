@@ -13,7 +13,7 @@ Zero-config: with only `CLOUD_REGISTRATION_TOKEN` (one-time
 (`CLOUD_API_URL`, default `https://veltab.app/api`). The node
 name defaults to the host name (`CLOUD_NODE_NAME` overrides).
 The registration response returns the node key plus a tunnel
-token and assigned hostname (`*.nodes.veltab.app`); the agent
+token and assigned hostname (`n-<node-id>.veltab.app`); the agent
 persists both in `DATA_DIR/cloud-node.json` (0600), writes the
 tunnel token to `DATA_DIR/cloudflared-token` (0600), and
 supervises the bundled `cloudflared` (`CLOUDFLARED_PATH`
