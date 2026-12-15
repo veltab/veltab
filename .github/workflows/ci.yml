@@ -1,6 +1,6 @@
 name: CI
 # Trigger and job design: CONTRIBUTING.md "Branching and checks"
-# (git-flow, ADR-0008).
+# (trunk-based, ADR-0010; gate design ADR-0008).
 # - feature/* pushes never trigger CI.
 # - Jobs are layered: `fast` (static checks + unit layer) gates the
 #   heavy jobs (`go` full test run, `web` build, `images`), so heavy
@@ -8,10 +8,10 @@ name: CI
 # - A new push to the same ref cancels the previous run.
 on:
   push:
-    branches: [main, develop, "release/**", "hotfix/**"]
+    branches: [main]
     paths-ignore: ["**/*.md", "docs/**", "LICENSE", "NOTICE"]
   pull_request:
-    branches: [main, develop]
+    branches: [main]
     paths-ignore: ["**/*.md", "docs/**", "LICENSE", "NOTICE"]
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
