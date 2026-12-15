@@ -120,7 +120,7 @@ export interface McpToolDefinition {
   };
 }
 
-/** The 22 MCP tools, identical in both editions (tools/list). */
+/** The 24 MCP tools, identical in both editions (tools/list). */
 export const MCP_TOOLS: McpToolDefinition[] = ${JSON.stringify(mcpTools, null, 2)};
 
 export const MCP_TOOL_NAMES: string[] = MCP_TOOLS.map((tool) => tool.name);
