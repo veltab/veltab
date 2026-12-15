@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/logo.svg" />
+    <meta name="theme-color" content="#090b0f" />
+    <title>Veltab</title>
+    <!--
+      Pre-paint theme/language: runs before first paint so the page
+      never flashes the wrong theme or lang while React loads.
+      Mirrors App.tsx (veltab-theme, default dark unless the system
+      prefers light) and initialLocale() in @veltab/console/i18n
+      (veltab-locale / legacy veltab-lang, then navigator.language).
+      Backgrounds are --vt-bg-canvas from packages/ui globals.css
+      (light #f6f7f9, dark #090b0f) — keep in sync with that file.
+      No CSP is served today; if one is added, this inline script
+      needs a hash/nonce allowance in script-src (and the style
+      below in style-src) or the anti-flash guarantee is lost.
+    -->
+    <style>
+      html {
+        background: #f6f7f9;
+        color-scheme: light;
+      }
+      html.dark {
+        background: #090b0f;
+        color-scheme: dark;
+      }
+    </style>
+    <script>
+      (function () {
+        var root = document.documentElement;
+        try {
+          var theme = localStorage.getItem("veltab-theme");
+          if (theme !== "light" && theme !== "dark") {
+            theme =
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "light"
+                : "dark";
+          }
+          root.classList.remove("dark", "light");
+          root.classList.add(theme);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta)
+            meta.setAttribute(
+              "content",
+              theme === "dark" ? "#090b0f" : "#f6f7f9",
+            );
+
+          var locales = ["en", "zh-CN", "zh-TW", "ja", "ko", "de", "es", "ru"];
+          var saved =
+            localStorage.getItem("veltab-locale") ||
+            localStorage.getItem("veltab-lang");
+          var locale = null;
+          if (locales.indexOf(saved) !== -1) locale = saved;
+          else if (saved === "zh") locale = "zh-CN";
+          else if (saved === "en") locale = "en";
+          if (!locale) {
+            var tag = (navigator.language || "en").toLowerCase();
+            if (
+              tag === "zh-tw" ||
+              tag === "zh-hk" ||
+              tag === "zh-mo" ||
+              tag.indexOf("hant") !== -1
+            )
+              locale = "zh-TW";
+            else if (tag === "zh" || tag.indexOf("zh-") === 0)
+              locale = "zh-CN";
+            else if (tag === "ja" || tag.indexOf("ja-") === 0)
+              locale = "ja";
+            else if (tag === "ko" || tag.indexOf("ko-") === 0)
+              locale = "ko";
+            else if (tag === "de" || tag.indexOf("de-") === 0)
+              locale = "de";
+            else if (tag === "es" || tag.indexOf("es-") === 0)
+              locale = "es";
+            else if (tag === "ru" || tag.indexOf("ru-") === 0)
+              locale = "ru";
+            else locale = "en";
+          }
+          root.lang = locale;
+        } catch (e) {
+          /* Storage unavailable: React applies theme/locale on mount. */
+        }
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-DvfBBleq.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vendor-react-Bx5G8E-q.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-ui-BNIVcMVj.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DWHcWloL.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
