@@ -26,22 +26,21 @@ commit `internal/webui/dist` if the UI changed.
 
 ## Branching and checks
 
-This repo follows the git-flow model (nvie), with `main` in the
-master role. See ADR-0008.
+This repo is trunk-based: `main` is the only long-lived branch.
+See ADR-0010 (branching) and ADR-0008 (gate design).
 
-- `main` — production, always deployable. Merges arrive from
-  `release/*` and `hotfix/*` only.
-- `develop` — integration. All feature work lands here first via
-  pull request.
-- `feature/<short-slug>` — branched from `develop`, merged back to
-  `develop` by PR (fixes/chores: `fix/<slug>` / `chore/<slug>`,
-  same flow).
-- `release/<version>` — branched from `develop` to cut a release;
-  merges to `main` (tagged) and back to `develop`.
-- `hotfix/<short-slug>` — branched from `main`; merges to `main`
-  (tagged) and back to `develop` (or the open `release/*`).
+- `main` — production, always deployable. No direct pushes to
+  `main`; changes arrive by pull request.
+- Work branches (`feature/<short-slug>`, `fix/<slug>`,
+  `chore/<slug>`) — cut from `main`, developed in a dedicated git
+  worktree, and merged back to `main` by PR.
+- There is no `develop` and no standing `release/*` / `hotfix/*`.
+  Production emergencies take the same flow as everything else:
+  branch from `main`, PR, merge.
+- Merging finishes the job: delete the branch locally and
+  remotely, then verify remote `main` = local `main` = the
+  latest release state (release tags are cut from `main`).
 
-No direct pushes to `main` or `develop`; changes arrive by PR.
 Release tags (`v*`, `pkg-v*`) and their workflows are unchanged
 by this model.
 
@@ -57,10 +56,8 @@ cancels the previous run on that branch. Docs-only changes
 | Event | `fast` | `go` / `web` / `images` |
 | --- | --- | --- |
 | push to `feature/*` / `fix/*` / `chore/*` | — | — |
-| push to `develop` | ✅ | ✅ |
 | push to `main` | ✅ | ✅ |
-| push to `release/**` / `hotfix/**` | ✅ | ✅ |
-| PR targeting `develop` or `main` | ✅ | ✅ |
+| PR targeting `main` | ✅ | ✅ |
 | PR targeting anything else | — | — |
 | docs-only change (any of the above) | — | — |
 
