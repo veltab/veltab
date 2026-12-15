@@ -51,6 +51,19 @@ surface.
    Node stage and replaces the .deb's `www` with the build. One
    image serves both editions, as before.
 
+## Addendum (2026-12-15, production acceptance)
+
+Driving the forked client against the production 1.4.0 server
+found a protocol incompatibility the static checks could not: the
+pinned master client sends message 184 (`videoEncodersRequest`,
+a post-1.4.0 addition) after ClientInit, and the 1.4.0 server drops
+the connection ~2 s in. A/B against the stock 1.4.0 client (stable)
+plus frame-level traces isolated the message; the fork now skips
+that one send (see `kasm-client/UPSTREAM.md`, "Server
+compatibility"). Lesson recorded: client/server protocol pairing
+is part of acceptance — a connected status and first frames are not
+enough; the session must survive and take input.
+
 ## Consequences
 
 - Player page weight drops where it matters (index.html

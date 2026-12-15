@@ -3436,7 +3436,11 @@ export default class RFB extends EventTargetMixin {
         }
 
         RFB.messages.pixelFormat(this._sock, this._fbDepth, true);
-        RFB.messages.videoEncodersRequest(this._sock, this.videoCodecs);
+        // VELTAB: do not send videoEncodersRequest (client message
+        // 184). It postdates the KasmVNC 1.4.0 server we deploy, which
+        // drops the connection on the unknown message type (~2 s after
+        // connect). Revisit when the server is upgraded. See
+        // UPSTREAM.md "Server compatibility".
         this._sendEncodings();
         RFB.messages.fbUpdateRequest(this._sock, false, 0, 0, this._fbWidth, this._fbHeight);
 
