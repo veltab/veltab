@@ -1,5 +1,5 @@
 // Package watchdog runs periodic maintenance: idle auto-stop,
-// health restart, and scheduled backups.
+// health restart, scheduled backups, and orphan container reaping.
 package watchdog
 
 import (
@@ -33,7 +33,9 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store,
 	leases *lease.Manager, auditLog *audit.Log) {
 	failures := map[string]int{}
 	lastRestart := map[string]time.Time{}
+	orphans := newOrphanTracker()
 	var backupRunning atomic.Bool
+	ticks := 0
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
@@ -41,6 +43,14 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store,
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			ticks++
+			if (ticks-1)%orphanSweepEvery == 0 {
+				managed := make(map[string]struct{})
+				for _, p := range st.Profiles() {
+					managed[p.ID] = struct{}{}
+				}
+				sweepOrphans(ctx, docker, orphans, managed, auditLog, time.Now())
+			}
 			tick(ctx, cfg, st, profiles, docker, leases, auditLog,
 				failures, lastRestart)
 			if backupRunning.CompareAndSwap(false, true) {

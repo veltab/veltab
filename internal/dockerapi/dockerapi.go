@@ -63,7 +63,11 @@ func (c *Client) do(ctx context.Context, method, path string, body any) (int, []
 // ContainerInfo is the subset of inspect output the agent uses.
 type ContainerInfo struct {
 	Image string `json:"Image"`
-	State struct {
+	// CreatedAt and Labels are populated by ListContainers (the
+	// list endpoint carries them; inspect parsing leaves them zero).
+	CreatedAt time.Time
+	Labels    map[string]string
+	State     struct {
 		Running   bool   `json:"Running"`
 		StartedAt string `json:"StartedAt"`
 		Health    *struct {
@@ -136,10 +140,12 @@ func (c *Client) ListContainers(ctx context.Context, labels map[string]string) (
 		return nil, fmt.Errorf("list containers: status %d: %s", status, data)
 	}
 	var listed []struct {
-		Names           []string `json:"Names"`
-		ImageID         string   `json:"ImageID"`
-		Image           string   `json:"Image"`
-		State           string   `json:"State"`
+		Names           []string          `json:"Names"`
+		ImageID         string            `json:"ImageID"`
+		Image           string            `json:"Image"`
+		State           string            `json:"State"`
+		Created         int64             `json:"Created"`
+		Labels          map[string]string `json:"Labels"`
 		NetworkSettings struct {
 			Networks map[string]struct {
 				IPAddress string `json:"IPAddress"`
@@ -152,7 +158,11 @@ func (c *Client) ListContainers(ctx context.Context, labels map[string]string) (
 	out := make(map[string]*ContainerInfo, len(listed))
 	for _, item := range listed {
 		info := &ContainerInfo{
-			Image: item.ImageID,
+			Image:  item.ImageID,
+			Labels: item.Labels,
+		}
+		if item.Created > 0 {
+			info.CreatedAt = time.Unix(item.Created, 0).UTC()
 		}
 		if info.Image == "" {
 			info.Image = item.Image
