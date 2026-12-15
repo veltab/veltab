@@ -160,7 +160,7 @@
     },
     {
       "id": "mcp-tools",
-      "name": "MCP 22 tools",
+      "name": "MCP 24 tools",
       "oss": {
         "status": "done",
         "evidence": "veltab_list_profiles"
@@ -480,6 +480,18 @@
       "cloud": {
         "status": "na",
         "reason": "Cloud runs Containers or admin-provisioned nodes, never local Docker"
+      }
+    },
+    {
+      "id": "orphan-container-reaping",
+      "name": "Orphan container reaping (node agent watchdog removes managed fp-* containers whose profile no longer exists; 1h grace, per-sweep cap, audited)",
+      "oss": {
+        "status": "done",
+        "evidence": "orphan_container_removed"
+      },
+      "cloud": {
+        "status": "na",
+        "reason": "implemented in the node agent in this repo (internal/watchdog); cloud-provisioned nodes run that agent binary unchanged, and the cloud control plane has no Docker daemon of its own to reap"
       }
     },
     {
