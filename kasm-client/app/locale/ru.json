@@ -12,7 +12,7 @@
     "New connection has been rejected with reason: ": "Подключиться не удалось: ",
     "New connection has been rejected": "Подключиться не удалось",
     "Credentials are required": "Требуются учетные данные",
-    "KasmVNC encountered an error:": "KasmVNC обнаружил ошибку:",
+    "Veltab encountered an error:": "Veltab обнаружил ошибку:",
     "Hide/Show the control bar": "Скрыть/Показать контрольную панель",
     "Drag": "Тащить",
     "Move/Drag Viewport": "Переместить окно",
@@ -87,7 +87,7 @@
     "Toggle Control Panel via Keystrokes": "Переключить панель управления с помощью клавиш",
     "Render Native Resolution": "Визуализировать исходное разрешение",
     "Keyboard Shortcuts": "Горячие клавиши",
-    "Enable KasmVNC Keyboard Shortcuts": "Включить сочетания клавиш KasmVNC",
+    "Enable keyboard shortcuts": "Включить сочетания клавиш",
     "1 - Toggle Control Panel": "1 - Переключить панель управления",
     "2 - Toggle Game Pointer Mode": "2 - Переключить режим указателя игры",
     "3 - Toggle Pointer Lock": "3 — Переключить блокировку указателя",
@@ -125,5 +125,14 @@
     "Auto placement": "Авто размещение",
     "Identify": "Идентифицировать",
     "Done": "Сделанный",
-    "Control Panel": "Панель управления"
+    "Control Panel": "Панель управления",
+    "Auto Show Virtual Keyboard": "Автоматически показывать виртуальную клавиатуру",
+    "Idle Timeout:": "Тайм-аут простоя:",
+    "Reconnect Retries:": "Попытки переподключения:",
+    "Player source (MPL-2.0)": "Исходный код плеера (MPL-2.0)",
+    "Touch Mode:": "Режим касания:",
+    "Native Touch (Direct)": "Нативное касание (прямое)",
+    "Gesture (Emulation)": "Жесты (эмуляция)",
+    "Native Resolution": "Нативное разрешение",
+    "Show Displays": "Показать дисплеи"
 }

@@ -24,6 +24,36 @@ export class Localizer {
         this.language = 'en'; // Default: US English
 
         /*
+         * Veltab: an explicit ?lang= from the embedding console wins
+         * over the browser's language list, so the framed player
+         * follows the console locale. Accepts both BCP 47 (zh-CN)
+         * and dictionary (zh_CN) spellings; an exact match against
+         * the supported list is required, anything else falls
+         * through to navigator matching below.
+         */
+        const requested = new URLSearchParams(window.location.search).get('lang');
+        if (requested) {
+            const wanted = requested
+                .toLowerCase()
+                .replace("_", "-")
+                .split("-");
+            if (wanted[0] === 'en') {
+                return;
+            }
+            for (let j = 0; j < supportedLanguages.length; j++) {
+                const supLang = supportedLanguages[j]
+                    .toLowerCase()
+                    .replace("_", "-")
+                    .split("-");
+                if ((wanted[0] === supLang[0]) &&
+                    (wanted[1] === supLang[1])) {
+                    this.language = supportedLanguages[j];
+                    return;
+                }
+            }
+        }
+
+        /*
          * Navigator.languages only available in Chrome (32+) and FireFox (32+)
          * Fall back to navigator.language for other browsers
          */

@@ -12,7 +12,7 @@
     "New connection has been rejected with reason: ": "新規接続は次の理由で拒否されました: ",
     "New connection has been rejected": "新規接続は拒否されました",
     "Credentials are required": "資格情報が必要です",
-    "KasmVNC encountered an error:": "「KasmVNC でエラーが発生しました:」",
+    "Veltab encountered an error:": "「Veltab でエラーが発生しました:」",
     "Hide/Show the control bar": "コントロールバーを隠す/表示する",
     "Drag": "ドラッグ",
     "Move/Drag Viewport": "ビューポートを移動/ドラッグ",
@@ -87,7 +87,7 @@
     "Toggle Control Panel via Keystrokes": "「キーストロークによるコントロール パネルの切り替え」",
     "Render Native Resolution": "「ネイティブ解像度をレンダリング」",
     "Keyboard Shortcuts": "キーボードショートカット",
-    "Enable KasmVNC Keyboard Shortcuts": "「KasmVNC キーボード ショートカットを有効にする」",
+    "Enable keyboard shortcuts": "「キーボード ショートカットを有効にする」",
     "1 - Toggle Control Panel": "「1 - コントロール パネルの切り替え」",
     "2 - Toggle Game Pointer Mode": "「2 - ゲーム ポインター モードの切り替え」",
     "3 - Toggle Pointer Lock": "「3 - ポインターロックの切り替え」",
@@ -125,5 +125,14 @@
     "Auto placement": "「自動配置」",
     "Identify": "識別する",
     "Done": "終わり",
-    "Control Panel": "コントロールパネル"
+    "Control Panel": "コントロールパネル",
+    "Auto Show Virtual Keyboard": "仮想キーボードを自動表示",
+    "Idle Timeout:": "アイドルタイムアウト:",
+    "Reconnect Retries:": "再接続のリトライ回数:",
+    "Player source (MPL-2.0)": "プレイヤーのソースコード（MPL-2.0）",
+    "Touch Mode:": "タッチモード:",
+    "Native Touch (Direct)": "ネイティブタッチ（直接）",
+    "Gesture (Emulation)": "ジェスチャー（エミュレーション）",
+    "Native Resolution": "ネイティブ解像度",
+    "Show Displays": "ディスプレイを表示"
 }

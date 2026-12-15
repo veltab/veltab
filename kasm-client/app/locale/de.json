@@ -12,7 +12,7 @@
     "New connection has been rejected with reason: ": "Verbindung wurde aus folgendem Grund abgelehnt: ",
     "New connection has been rejected": "Verbindung wurde abgelehnt",
     "Credentials are required": "Anmeldeinformationen sind erforderlich",
-    "KasmVNC encountered an error:": "KasmVNC hat einen Fehler festgestellt:",
+    "Veltab encountered an error:": "Veltab hat einen Fehler festgestellt:",
     "Hide/Show the control bar": "Kontrollleiste verstecken/anzeigen",
     "Drag": "Ziehen",
     "Move/Drag Viewport": "Ansichtsfenster verschieben/ziehen",
@@ -87,7 +87,7 @@
     "Toggle Control Panel via Keystrokes": "Systemsteuerung per Tastendruck umschalten",
     "Render Native Resolution": "Native Auflösung rendern",
     "Keyboard Shortcuts": "Tastatürkürzel",
-    "Enable KasmVNC Keyboard Shortcuts": "KasmVNC-Tastaturkürzel aktivieren",
+    "Enable keyboard shortcuts": "Tastaturkürzel aktivieren",
     "1 - Toggle Control Panel": "1 - Systemsteuerung umschalten",
     "2 - Toggle Game Pointer Mode": "2 - Spielzeigermodus umschalten",
     "3 - Toggle Pointer Lock": "3 - Zeigersperre umschalten",
@@ -125,5 +125,14 @@
     "Auto placement": "Automatische Platzierung",
     "Identify": "Identifizieren",
     "Done": "Erledigt",
-    "Control Panel": "Bedienfeld"
+    "Control Panel": "Bedienfeld",
+    "Auto Show Virtual Keyboard": "Virtuelle Tastatur automatisch anzeigen",
+    "Idle Timeout:": "Leerlauf-Timeout:",
+    "Reconnect Retries:": "Wiederverbindungsversuche:",
+    "Player source (MPL-2.0)": "Player-Quellcode (MPL-2.0)",
+    "Touch Mode:": "Touch-Modus:",
+    "Native Touch (Direct)": "Natives Touch (direkt)",
+    "Gesture (Emulation)": "Geste (Emulation)",
+    "Native Resolution": "Native Auflösung",
+    "Show Displays": "Displays anzeigen"
 }

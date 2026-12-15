@@ -12,7 +12,7 @@
     "New connection has been rejected with reason: ": "連線被拒絕，原因：",
     "New connection has been rejected": "連線被拒絕",
     "Credentials are required": "需要憑證",
-    "KasmVNC encountered an error:": "KasmVNC 遭遇執行錯誤：",
+    "Veltab encountered an error:": "Veltab 遭遇執行錯誤：",
     "Hide/Show the control bar": "顯示/隱藏控制列",
     "Drag": "拖曳",
     "Move/Drag Viewport": "拖放顯示範圍",
@@ -90,7 +90,7 @@
     "Toggle Control Panel via Keystrokes": "藉由按鍵來切換控制面板",
     "Render Native Resolution": "原生算繪解析度",
     "Keyboard Shortcuts": "鍵盤快捷鍵",
-    "Enable KasmVNC Keyboard Shortcuts": "啟用 KasmVNC 鍵盤快捷鍵",
+    "Enable keyboard shortcuts": "啟用 鍵盤快捷鍵",
     "1 - Toggle Control Panel": "1 - 切換控制面板",
     "2 - Toggle Game Pointer Mode": "2 - 切換遊戲游標模式",
     "3 - Toggle Pointer Lock": "3 - 切換游標鎖定",
@@ -130,5 +130,9 @@
     "Auto placement": "自動放置",
     "Identify": "識別",
     "Done": "完畢",
-    "Control Panel": "控制面板"
+    "Control Panel": "控制面板",
+    "Auto Show Virtual Keyboard": "自動顯示虛擬鍵盤",
+    "Idle Timeout:": "閒置逾時：",
+    "Reconnect Retries:": "重新連線重試次數：",
+    "Player source (MPL-2.0)": "播放器原始碼（MPL-2.0）"
 }
