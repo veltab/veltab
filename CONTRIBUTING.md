@@ -80,6 +80,42 @@ cancels the previous run on that branch. Docs-only changes
   integration check and belongs to the CI `images` layer, not to
   `go test`.
 
+## Pull requests
+
+Every PR description follows `.github/pull_request_template.md`.
+Three sections are mandatory for any change that alters runtime
+behavior:
+
+- **失败形态 (failure mode)** — what a user or the system sees
+  when this change breaks, stated as concrete symptoms, not
+  "might error".
+- **发现方式 (detection)** — what notices first: monitoring,
+  alerting, health checks, self-checks, CI, or user reports.
+  "Nothing would notice" is an acceptable answer only when the
+  PR also says what was added to close the gap, or why the
+  blind spot is accepted.
+- **数据与回滚 (data & rollback)** — whether the change carries
+  a data migration or another hard-to-reverse operation, and
+  what the rollback path is.
+
+Pure documentation, copy, comment, test-only, and formatting
+changes write 不适用 in all three sections; anything touching
+production code paths, configuration, migrations, images,
+deployment, or node/agent behavior fills them in. A PR missing
+a required section does not merge.
+
+Why: the 2026-12-15 incident chain on the first production
+node — an agent upgrade stopping a user's running browser
+container, a leftover probe container wedging Docker until the
+whole VM was restarted — broke inside our own release and
+verification actions and was found late. The model fix is the
+cloud repo's ADR-0040 (migration/deploy linkage): the guard
+states its failure mode (production answers 503
+SCHEMA_MIGRATION_PENDING) and its detection path (healthz turns
+red, the monitor pages a human) inside the design itself.
+New mechanisms ship with the same two answers written down
+in the PR.
+
 ## Guidelines
 - Keep Go packages small and domain-oriented (avoid generic `utils`/`helpers` packages).
 - Never publish host ports from browser profile containers; keep the agent bound to loopback (`127.0.0.1:8080`) behind a tunnel.
