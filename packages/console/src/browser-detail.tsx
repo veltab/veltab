@@ -60,6 +60,7 @@ import {
   CopyButton,
   ErrorRetry,
   formatDate,
+  isValidProxy,
   platformLabel,
   ResidentPill,
   SCREEN_OPTIONS,
@@ -940,9 +941,17 @@ export function BrowserDetail({
     (caps.idleAutoSnapshot &&
       (form.idleStopMinutes !== base.idleStopMinutes ||
         form.autoSnapshotHours !== base.autoSnapshotHours));
+  const proxyInvalid =
+    form.proxyTouched &&
+    form.proxyUri.trim() !== "" &&
+    !isValidProxy(form.proxyUri.trim());
 
-  const save = () =>
-    act(async () => {
+  const save = () => {
+    if (proxyInvalid) {
+      setNotice(t.proxyInvalid);
+      return;
+    }
+    return act(async () => {
       // Send only changed fields. The masked proxy is never sent
       // back: untouched means omitted, cleared means null.
       const body: Parameters<BrowserAdapter["update"]>[1] = {};
@@ -974,6 +983,7 @@ export function BrowserDetail({
       setNotice(t.saved);
       toast?.(t.saved, "success");
     });
+  };
 
   const releaseLease = () =>
     act(async () => {
@@ -1509,6 +1519,7 @@ export function BrowserDetail({
                     className="font-mono text-xs"
                     disabled={running || !canOperate || !hydrated}
                     placeholder={t.proxyPlaceholder}
+                    aria-invalid={proxyInvalid || undefined}
                     value={form.proxyUri}
                     onChange={(e) =>
                       setForm({
@@ -1518,9 +1529,13 @@ export function BrowserDetail({
                       })
                     }
                   />
-                  <p className="text-xs text-muted-foreground">
-                    {t.proxyHint}
-                  </p>
+                  {proxyInvalid ? (
+                    <p className="text-xs text-destructive">{t.proxyInvalid}</p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {t.proxyHint}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="detail-start-url">{t.startUrl}</Label>
@@ -1581,7 +1596,9 @@ export function BrowserDetail({
                 {canOperate && (
                   <Button
                     type="button"
-                    disabled={locked || !dirty || !form.displayName.trim()}
+                    disabled={
+                      locked || !dirty || proxyInvalid || !form.displayName.trim()
+                    }
                     onClick={() => void save()}
                   >
                     {t.save}

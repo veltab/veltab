@@ -26,6 +26,18 @@ export function screenLabel(value: string): string {
   return value.replace(/x/i, "×");
 }
 
+const PROXY_SCHEMES = ["http:", "https:", "socks5:", "socks5h:"];
+
+/** Client-side shape check for a proxy URI; the server re-validates. */
+export function isValidProxy(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return PROXY_SCHEMES.includes(url.protocol) && url.hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Normalize a browser engine string to a bare dotted version.
  * Sources disagree: CDP /json/version reports "Chrome/141.0.7390.0",
