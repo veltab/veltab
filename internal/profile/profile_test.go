@@ -2,6 +2,7 @@ package profile
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -108,6 +109,59 @@ func TestBackupEncryptRoundTrip(t *testing.T) {
 	}
 	if _, err := DecryptBackup(encrypted, "wrong password"); err == nil {
 		t.Fatal("wrong password accepted")
+	}
+}
+
+func TestContainerEnvPlatform(t *testing.T) {
+	svc := &Service{}
+	envFor := func(p *store.Profile) string {
+		t.Helper()
+		for _, e := range svc.containerEnv(p) {
+			if strings.HasPrefix(e, "FINGERPRINT_PLATFORM=") {
+				return e
+			}
+		}
+		return ""
+	}
+	// Profiles created before the Platform field existed (empty)
+	// keep the historical windows behaviour.
+	if got := envFor(&store.Profile{Seed: 7}); got != "FINGERPRINT_PLATFORM=windows" {
+		t.Fatalf("empty platform env = %q, want FINGERPRINT_PLATFORM=windows", got)
+	}
+	if got := envFor(&store.Profile{Seed: 7, Platform: "macos"}); got != "FINGERPRINT_PLATFORM=macos" {
+		t.Fatalf("macos platform env = %q, want FINGERPRINT_PLATFORM=macos", got)
+	}
+	if got := envFor(&store.Profile{Seed: 7, Platform: "linux"}); got != "FINGERPRINT_PLATFORM=linux" {
+		t.Fatalf("linux platform env = %q, want FINGERPRINT_PLATFORM=linux", got)
+	}
+}
+
+func TestCreateWithPlatform(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{Store: st}
+	created, err := svc.Create(context.Background(), CreateSpec{
+		Name: "mac-shop", Timezone: "UTC", Language: "en-US", Platform: "macos",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Platform != "macos" {
+		t.Fatalf("created platform = %q, want macos", created.Platform)
+	}
+	if stored := st.ProfileByIDOrName("mac-shop"); stored == nil || stored.Platform != "macos" {
+		t.Fatalf("stored platform = %+v, want macos", stored)
+	}
+	if _, err := svc.Create(context.Background(), CreateSpec{
+		Name: "bad-platform", Timezone: "UTC", Language: "en-US", Platform: "solaris",
+	}); err == nil {
+		t.Fatal("invalid platform accepted on create")
+	}
+	if st.ProfileByIDOrName("bad-platform") != nil {
+		t.Fatal("profile with invalid platform was stored")
 	}
 }
 

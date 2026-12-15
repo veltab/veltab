@@ -21,6 +21,19 @@ func TestValidateSeed(t *testing.T) {
 	}
 }
 
+func TestValidatePlatform(t *testing.T) {
+	for _, in := range []string{"", "windows", "macos", "linux"} {
+		if err := ValidatePlatform(in); err != nil {
+			t.Errorf("ValidatePlatform(%q) rejected: %v", in, err)
+		}
+	}
+	for _, in := range []string{"Windows", "MACOS", "solaris", "win", "darwin"} {
+		if err := ValidatePlatform(in); err == nil {
+			t.Errorf("ValidatePlatform(%q) accepted", in)
+		}
+	}
+}
+
 func TestScreenForSeedNeverPanics(t *testing.T) {
 	for _, seed := range []int64{-100, -1, 0, 1, MaxSeed, 1 << 40} {
 		if screenForSeed(seed) == "" {

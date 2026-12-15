@@ -134,6 +134,7 @@ type CreateSpec struct {
 	Language          string
 	Proxy             string
 	CameraPassthrough bool
+	Platform          string
 	Tags              []string
 	StartURL          string
 	Seed              int64
@@ -150,6 +151,10 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*store.Profile, 
 		return nil, fmt.Errorf("profile name already exists")
 	}
 	if err := ValidateSeed(spec.Seed, true); err != nil {
+		return nil, err
+	}
+	platform := strings.TrimSpace(spec.Platform)
+	if err := ValidatePlatform(platform); err != nil {
 		return nil, err
 	}
 	startURL, err := ValidateStartURL(spec.StartURL)
@@ -211,6 +216,7 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*store.Profile, 
 		Language:          language,
 		Proxy:             proxy,
 		CameraPassthrough: spec.CameraPassthrough,
+		Platform:          platform,
 		Tags:              tags,
 		StartURL:          startURL,
 		VNCPassword:       auth.RandomToken(12),
@@ -245,6 +251,11 @@ func (s *Service) containerEnv(p *store.Profile) []string {
 		"TIMEZONE=" + p.Timezone,
 		"LANG_CODE=" + p.Language,
 		"SCREEN=" + screenForSeed(p.Seed),
+		// Fingerprint platform for the entrypoint's
+		// --fingerprint-platform flag. Profiles created before
+		// the Platform field existed have it empty and keep the
+		// historical behaviour (windows, the entrypoint default).
+		"FINGERPRINT_PLATFORM=" + effectivePlatform(p.Platform),
 	}
 	if p.Proxy != "" {
 		env = append(env, "PROXY_SERVER="+p.Proxy)
@@ -256,6 +267,15 @@ func (s *Service) containerEnv(p *store.Profile) []string {
 		env = append(env, "START_URL="+p.StartURL)
 	}
 	return env
+}
+
+// effectivePlatform resolves a stored Platform to the value sent
+// to the container: the stored value when set, otherwise windows.
+func effectivePlatform(platform string) string {
+	if platform != "" {
+		return platform
+	}
+	return "windows"
 }
 
 func (s *Service) createContainer(ctx context.Context, p *store.Profile) error {
@@ -753,6 +773,10 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, ove
 		}
 		if err := ValidateSeed(mp.Seed, false); err != nil {
 			return restored, skipped, fmt.Errorf("invalid seed for profile %q in backup manifest", mp.Name)
+		}
+		mp.Platform = strings.TrimSpace(mp.Platform)
+		if err := ValidatePlatform(mp.Platform); err != nil {
+			return restored, skipped, fmt.Errorf("invalid platform for profile %q in backup manifest: %w", mp.Name, err)
 		}
 		if mp.Proxy != "" {
 			if _, err := geo.ValidateProxyURI(ctx, mp.Proxy, s.Cfg.AllowPrivateProxy); err != nil {

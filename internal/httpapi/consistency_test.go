@@ -72,6 +72,81 @@ func TestPatchRejectsMaskedProxyAndNormalizes(t *testing.T) {
 	}
 }
 
+func TestPatchPlatformTriggersEnvChangedAndValidates(t *testing.T) {
+	srv, h := newTestServer(t)
+	fake := installFakeDocker(t, srv)
+	fake.markRunning("fp-p1")
+
+	// Invalid platform is rejected before any mutation.
+	rec := apiRequest(t, h, http.MethodPatch, "/api/profiles/p1", map[string]any{
+		"platform": "solaris",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("patch invalid platform: got %d %s", rec.Code, rec.Body.String())
+	}
+	if got := srv.Store.ProfileByIDOrName("p1").Platform; got != "" {
+		t.Fatalf("platform after rejected patch = %q, want empty", got)
+	}
+
+	// A valid change is stored and, because platform is delivered
+	// as container env (FINGERPRINT_PLATFORM), it must go through
+	// the envChanged recreate+restart path: the running container
+	// is removed and started again.
+	rec = apiRequest(t, h, http.MethodPatch, "/api/profiles/p1", map[string]any{
+		"platform": "macos",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch platform: got %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Profile struct {
+			Platform string `json:"platform"`
+			Running  bool   `json:"running"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Profile.Platform != "macos" {
+		t.Fatalf("patched platform = %q, want macos", out.Profile.Platform)
+	}
+	fake.mu.Lock()
+	deleted := append([]string(nil), fake.deleted...)
+	running := fake.running["fp-p1"]
+	fake.mu.Unlock()
+	foundDelete := false
+	for _, name := range deleted {
+		if name == "fp-p1" {
+			foundDelete = true
+		}
+	}
+	if !foundDelete {
+		t.Fatalf("platform patch did not recreate the container (deleted=%v)", deleted)
+	}
+	if !running || !out.Profile.Running {
+		t.Fatalf("profile not running after platform patch recreate (fake=%v, response=%v)", running, out.Profile.Running)
+	}
+}
+
+func TestCreateProfileWithPlatform(t *testing.T) {
+	srv, h := newTestServer(t)
+	rec := apiRequest(t, h, http.MethodPost, "/v1/profiles", map[string]any{
+		"name": "platformed", "platform": "linux", "timezone": "UTC", "lang": "en-US",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create with platform: got %d %s", rec.Code, rec.Body.String())
+	}
+	if got := srv.Store.ProfileByIDOrName("platformed"); got == nil || got.Platform != "linux" {
+		t.Fatalf("stored platform = %+v, want linux", got)
+	}
+	rec = apiRequest(t, h, http.MethodPost, "/v1/profiles", map[string]any{
+		"name": "bad-platform", "platform": "solaris",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("create with invalid platform: got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestLeaseUnknownActionAndTakeoverModeValidation(t *testing.T) {
 	srv, h := newTestServer(t)
 	rec := apiRequest(t, h, http.MethodPost, "/api/profiles/p1/lease",

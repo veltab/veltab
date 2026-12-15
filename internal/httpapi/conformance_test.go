@@ -294,6 +294,7 @@ func TestConformanceMCPToolsList(t *testing.T) {
 type fakeDocker struct {
 	mu      sync.Mutex
 	running map[string]bool
+	deleted []string
 }
 
 func installFakeDocker(t *testing.T, srv *Server) *fakeDocker {
@@ -364,6 +365,7 @@ func (f *fakeDocker) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case len(parts) == 2 && parts[0] == "containers" && r.Method == http.MethodDelete:
 		delete(f.running, parts[1])
+		f.deleted = append(f.deleted, parts[1])
 		w.WriteHeader(http.StatusNoContent)
 	case len(parts) == 2 && parts[0] == "volumes" && r.Method == http.MethodDelete:
 		w.WriteHeader(http.StatusNoContent)
