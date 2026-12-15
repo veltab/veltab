@@ -24,7 +24,7 @@ body {
   padding:0;
   font-family: "Poppins", "Helvetica";
   letter-spacing: 0.05em;
-  background: white url('../images/splash.jpg') no-repeat fixed center;
+  background: #090b0f;
   height:100%;
   touch-action: none;
   overscroll-behavior: none;
@@ -928,9 +928,9 @@ select:active {
   bottom: 0;
   right: 0;
 
-  color: #0084C2;
-  background: white url('../images/icons/kasm_logo.svg') no-repeat fixed center;
-  background-size: 20%;
+  color: #94a3b8;
+  background: #090b0f url('../images/icons/veltab_logo.svg') no-repeat fixed center;
+  background-size: 96px;
   z-index: 50;
 
   /*display: flex;*/
@@ -962,8 +962,7 @@ select:active {
 #noVNC_container {
   width: 100%;
   height: 100%;
-  background-image: url('../images/splash.jpg');
-  background-size: cover;
+  background: #090b0f;
 }
 
 #noVNC_keyboardinput {

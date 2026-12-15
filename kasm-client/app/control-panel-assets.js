@@ -64,7 +64,7 @@ export function applyControlPanelAssets() {
     style.setProperty('--noVNC-control-bar-handle-background', cssUrl(handleBackground));
     style.setProperty('--noVNC-control-bar-handle', cssUrl(handle));
     style.setProperty('--noVNC-control-bar-expander', cssUrl(expander));
-    style.setProperty('--noVNC-control-panel-font-family', "'Orbitron', 'OrbitronTTF', sans-serif");
+    style.setProperty('--noVNC-control-panel-font-family', "'Geist', 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif");
 
     document.querySelectorAll('.noVNC_version')
         .forEach(element => element.innerText = packageInfo.version);
