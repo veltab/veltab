@@ -157,7 +157,10 @@ export const zhTW: Messages = {
   cdpEndpoint: "CDP 端點",
   mcpEndpoint: "MCP 端點",
   browserSettings: "瀏覽器設定",
-  stopFirstHint: "執行中無法變更時區、語言或代理，請先停止瀏覽器。",
+  stopFirstHint:
+    "執行中無法變更時區、語言或平台，請先停止。代理可以修改，下次啟動生效。",
+  saveAndRestart: "儲存並重新啟動",
+  proxyAppliesNextStart: "代理將在下次啟動時生效。",
   proxyHint: "清空即可移除代理；未變更則維持原設定。",
   proxyPlaceholder: "socks5://user:pass@host:port",
   tagsHint: "Enter 新增，方便篩選",

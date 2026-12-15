@@ -99,8 +99,8 @@ interface SettingsForm {
 function formFrom(profile: BrowserProfile): SettingsForm {
   return {
     displayName: profile.displayName,
-    timezone: profile.timezone,
-    language: profile.language,
+    timezone: profile.timezoneAuto ? "auto" : profile.timezone,
+    language: profile.languageAuto ? "auto" : profile.language,
     // Masked by the API; only sent back if the user edits it.
     proxyUri: profile.proxyUriMasked ?? "",
     proxyTouched: false,
@@ -660,6 +660,8 @@ export function BrowserDetail({
 }) {
   const t = messages(locale);
   const caps = adapter.capabilities;
+  const showPlatform = Boolean(caps.platformScreen || caps.platform);
+  const showScreen = Boolean(caps.platformScreen);
   const initial =
     initialProfile?.id === profileId ? initialProfile : null;
   const [detail, setDetail] = useState<BrowserProfile | null>(initial);
@@ -945,8 +947,8 @@ export function BrowserDetail({
     form.language !== base.language ||
     form.proxyTouched ||
     form.tags.join(",") !== base.tags.join(",") ||
-    (caps.platformScreen &&
-      (form.platform !== base.platform || form.screen !== base.screen)) ||
+    (showPlatform && form.platform !== base.platform) ||
+    (showScreen && form.screen !== base.screen) ||
     form.startUrl.trim() !== base.startUrl ||
     (caps.idleAutoSnapshot &&
       (form.idleStopMinutes !== base.idleStopMinutes ||
@@ -956,11 +958,13 @@ export function BrowserDetail({
     form.proxyUri.trim() !== "" &&
     !isValidProxy(form.proxyUri.trim());
 
-  const save = () => {
+  const save = (): Promise<boolean> | undefined => {
     if (proxyInvalid) {
       setNotice(t.proxyInvalid);
-      return;
+      return undefined;
     }
+    const proxyChanged = form.proxyTouched;
+    const wasRunning = running;
     return act(async () => {
       // Send only changed fields. The masked proxy is never sent
       // back: untouched means omitted, cleared means null.
@@ -972,10 +976,9 @@ export function BrowserDetail({
       if (form.proxyTouched)
         body.proxyUri = form.proxyUri.trim() ? form.proxyUri.trim() : null;
       if (form.tags.join(",") !== base.tags.join(",")) body.tags = form.tags;
-      if (caps.platformScreen) {
-        if (form.platform !== base.platform) body.platform = form.platform;
-        if (form.screen !== base.screen) body.screen = form.screen;
-      }
+      if (showPlatform && form.platform !== base.platform)
+        body.platform = form.platform;
+      if (showScreen && form.screen !== base.screen) body.screen = form.screen;
       if (form.startUrl.trim() !== base.startUrl)
         body.startUrl = form.startUrl.trim() ? form.startUrl.trim() : null;
       if (caps.idleAutoSnapshot) {
@@ -990,8 +993,19 @@ export function BrowserDetail({
       }
       await adapter.update(profileId, body);
       await load(true);
-      setNotice(t.saved);
+      setNotice(
+        wasRunning && proxyChanged ? t.proxyAppliesNextStart : t.saved,
+      );
       toast?.(t.saved, "success");
+    });
+  };
+
+  const saveAndRestart = async () => {
+    const ok = await save();
+    if (!ok) return;
+    await act(async () => {
+      await adapter.stop(profileId);
+      await adapter.start(profileId);
     });
   };
 
@@ -1476,58 +1490,62 @@ export function BrowserDetail({
                     onChange={(language) => setForm({ ...form, language })}
                   />
                 </div>
-                {caps.platformScreen && (
-                  <>
-                    <div className="space-y-1.5">
-                      <Label>{t.platformLabel}</Label>
-                      <Select
-                        value={form.platform}
-                        disabled={running || !canOperate || !hydrated}
-                        onValueChange={(platform) =>
-                          setForm({ ...form, platform })
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="windows">Windows</SelectItem>
-                          <SelectItem value="macos">macOS</SelectItem>
-                          <SelectItem value="linux">Linux</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>{t.screenLabel}</Label>
-                      <Select
-                        value={form.screen}
-                        disabled={running || !canOperate || !hydrated}
-                        onValueChange={(screen) =>
-                          setForm({ ...form, screen })
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {[...new Set([form.screen, ...SCREEN_OPTIONS])].map(
-                            (value) => (
-                              <SelectItem key={value} value={value}>
-                                {screenLabel(value)}
-                              </SelectItem>
-                            ),
-                          )}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </>
+                {showPlatform && (
+                  <div className="space-y-1.5">
+                    <Label>{t.platformLabel}</Label>
+                    <Select
+                      value={form.platform}
+                      disabled={running || !canOperate || !hydrated}
+                      onValueChange={(platform) =>
+                        setForm({ ...form, platform })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="windows">Windows</SelectItem>
+                        <SelectItem value="macos">macOS</SelectItem>
+                        <SelectItem value="linux">Linux</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {showScreen && (
+                  <div className="space-y-1.5">
+                    <Label>{t.screenLabel}</Label>
+                    <Select
+                      value={form.screen}
+                      disabled={running || !canOperate || !hydrated}
+                      onValueChange={(screen) =>
+                        setForm({ ...form, screen })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[...new Set([form.screen, ...SCREEN_OPTIONS])].map(
+                          (value) => (
+                            <SelectItem key={value} value={value}>
+                              {screenLabel(value)}
+                            </SelectItem>
+                          ),
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 )}
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="detail-proxy">{t.proxy}</Label>
                   <Input
                     id="detail-proxy"
                     className="font-mono text-xs"
-                    disabled={running || !canOperate || !hydrated}
+                    disabled={
+                      (running && !caps.proxyWhileRunning) ||
+                      !canOperate ||
+                      !hydrated
+                    }
                     placeholder={t.proxyPlaceholder}
                     aria-invalid={proxyInvalid || undefined}
                     value={form.proxyUri}
@@ -1541,6 +1559,10 @@ export function BrowserDetail({
                   />
                   {proxyInvalid ? (
                     <p className="text-xs text-destructive">{t.proxyInvalid}</p>
+                  ) : running && caps.proxyWhileRunning ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t.proxyAppliesNextStart}
+                    </p>
                   ) : (
                     <p className="text-xs text-muted-foreground">
                       {t.proxyHint}
@@ -1612,6 +1634,18 @@ export function BrowserDetail({
                     onClick={() => void save()}
                   >
                     {t.save}
+                  </Button>
+                )}
+                {running && caps.proxyWhileRunning && canOperate && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={
+                      locked || !dirty || proxyInvalid || !form.displayName.trim()
+                    }
+                    onClick={() => void saveAndRestart()}
+                  >
+                    {t.saveAndRestart}
                   </Button>
                 )}
                 {dirty && canOperate && (

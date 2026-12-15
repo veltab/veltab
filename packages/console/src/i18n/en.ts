@@ -161,7 +161,9 @@ export const en: Messages = {
   mcpEndpoint: "MCP endpoint",
   browserSettings: "Browser settings",
   stopFirstHint:
-    "Stop the browser before changing timezone, language, or proxy.",
+    "Timezone, language and platform can't change while running — stop first. The proxy can be edited and applies at the next start.",
+  saveAndRestart: "Save & restart",
+  proxyAppliesNextStart: "Proxy applies at the next start.",
   proxyHint: "Clear to remove the proxy. Leave untouched to keep it.",
   proxyPlaceholder: "socks5://user:pass@host:port",
   tagsHint: "Press Enter to add, for filtering",

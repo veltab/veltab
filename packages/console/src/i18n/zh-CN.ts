@@ -156,7 +156,10 @@ export const zhCN: Messages = {
   cdpEndpoint: "CDP 地址",
   mcpEndpoint: "MCP 地址",
   browserSettings: "浏览器设置",
-  stopFirstHint: "运行中无法修改时区、语言或代理，请先停止。",
+  stopFirstHint:
+    "运行中无法修改时区、语言或平台，请先停止。代理可以修改，下次启动生效。",
+  saveAndRestart: "保存并重启",
+  proxyAppliesNextStart: "代理将在下次启动时生效。",
   proxyHint: "清空即移除代理；不修改则保持原样。",
   proxyPlaceholder: "socks5://user:pass@host:port",
   tagsHint: "回车添加，方便筛选",

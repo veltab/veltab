@@ -483,9 +483,9 @@ func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *s
 
 	// Collect and validate every field before mutating anything.
 	var (
-		name, timezone, language, proxy, startURL *string
-		tags                                      []string
-		tagsSet                                   bool
+		name, timezone, language, proxy, startURL, platform *string
+		tags                                                []string
+		tagsSet                                             bool
 	)
 	if value, ok, err := stringField("name"); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -552,6 +552,17 @@ func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *s
 			return
 		}
 		startURL = &validated
+	}
+	if value, ok, err := stringField("platform"); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		trimmed := strings.TrimSpace(value)
+		if err := profile.ValidatePlatform(trimmed); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		platform = &trimmed
 	}
 	var cameraPassthrough *bool
 	if raw, ok := body["cameraPassthrough"]; ok {
@@ -640,6 +651,12 @@ func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *s
 			// so toggling it recreates the container below, like
 			// proxy/timezone changes.
 			cur.CameraPassthrough, envChanged = *cameraPassthrough, true
+		}
+		if platform != nil && *platform != cur.Platform {
+			// Delivered to the entrypoint as
+			// FINGERPRINT_PLATFORM, so changing it recreates
+			// the container below, like cameraPassthrough.
+			cur.Platform, envChanged = *platform, true
 		}
 		if tagsSet {
 			cur.Tags = tags

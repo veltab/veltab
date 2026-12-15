@@ -226,6 +226,20 @@ func ValidateName(name string) (string, error) {
 	return name, nil
 }
 
+// ValidatePlatform checks a fingerprint platform value. Empty is
+// allowed and means "unspecified" (the containerEnv delivery falls
+// back to windows, matching the browser entrypoint default).
+// Non-empty values must be one of windows, macos, or linux — the
+// values the entrypoint passes to --fingerprint-platform.
+func ValidatePlatform(platform string) error {
+	switch platform {
+	case "", "windows", "macos", "linux":
+		return nil
+	default:
+		return fmt.Errorf("platform must be one of windows, macos, linux")
+	}
+}
+
 // IsMaskedProxy reports whether proxy is the redacted form returned
 // by Public (credentials replaced with ***). Accepting it back
 // would silently destroy the stored credentials.

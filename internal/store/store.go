@@ -27,12 +27,18 @@ type Profile struct {
 	// pointing at the Y4M slot the in-container receiver writes
 	// (see internal/camera and docs/adr/0013). Delivered to the
 	// entrypoint as CAMERA_PASSTHROUGH=1, like Proxy -> PROXY_SERVER.
-	CameraPassthrough bool     `json:"cameraPassthrough,omitempty"`
-	Tags              []string `json:"tags,omitempty"`
-	StartURL          string   `json:"startUrl,omitempty"`
-	Extensions        []string `json:"extensions,omitempty"`
-	VNCPassword       string   `json:"vncPassword"`
-	CreatedAt         string   `json:"createdAt"`
+	CameraPassthrough bool `json:"cameraPassthrough,omitempty"`
+	// Platform is the per-profile fingerprint platform
+	// (windows/macos/linux), delivered to the entrypoint as
+	// FINGERPRINT_PLATFORM. Empty means unspecified: the
+	// entrypoint default (windows) applies, which is also how
+	// profiles created before this field existed behave.
+	Platform    string   `json:"platform,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	StartURL    string   `json:"startUrl,omitempty"`
+	Extensions  []string `json:"extensions,omitempty"`
+	VNCPassword string   `json:"vncPassword"`
+	CreatedAt   string   `json:"createdAt"`
 }
 
 // User is a console account. Role is admin, operator, or viewer.

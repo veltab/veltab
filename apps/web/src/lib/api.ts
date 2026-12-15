@@ -4,6 +4,7 @@ export interface Profile {
   seed: number;
   timezone: string;
   lang: string;
+  platform?: string | null;
   proxy?: string;
   tags?: string[];
   startUrl?: string;

@@ -1,8 +1,9 @@
 /**
  * Create-browser dialog (@veltab/console): grouped Field layout —
- * basic (name, tag chips), fingerprint (platform segmented, screen,
- * timezone/language defaulting to auto with the detected value
- * shown), collapsed advanced (proxy, start URL, node placement) —
+ * basic (name, tag chips), fingerprint (platform segmented, screen;
+ * timezone/language are not chosen here — creation always sends
+ * "auto" and the server/agent calibrates them to the exit IP),
+ * collapsed advanced (proxy, start URL, node placement) —
  * plus a start-immediately switch. Full-screen on mobile, fixed
  * header/footer with a scrolling body on desktop.
  *
@@ -53,7 +54,6 @@ import {
 } from "./browser-shared";
 import { AdvancedSection, TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
-import { LanguageSelect, TimezoneSelect } from "./locale-select";
 import { defaultPlacement, usableNodes } from "./node-placement";
 import type { ToastFn } from "./toast";
 
@@ -107,8 +107,6 @@ export function CreateBrowserDialog({
   const caps = adapter.capabilities;
   const [busy, setBusy] = useState(false);
   const [displayName, setDisplayName] = useState("");
-  const [timezone, setTimezone] = useState("auto");
-  const [language, setLanguage] = useState("auto");
   const [nameTouched, setNameTouched] = useState(false);
   const [proxyUri, setProxyUri] = useState("");
   const [proxyTouched, setProxyTouched] = useState(false);
@@ -177,6 +175,8 @@ export function CreateBrowserDialog({
     startUrl.trim() !== "" &&
     !isValidStartUrl(startUrl.trim());
   const onNode = caps.nodes === true && placement !== "containers";
+  const showPlatform = Boolean(caps.platformScreen || caps.platform);
+  const showScreen = Boolean(caps.platformScreen);
 
   const advancedSummary = [
     proxyUri.trim() && isValidProxy(proxyUri.trim())
@@ -213,20 +213,26 @@ export function CreateBrowserDialog({
     try {
       await adapter.create({
         displayName: displayName.trim(),
-        timezone,
-        language,
+        timezone: "auto",
+        language: "auto",
         ...(proxyUri.trim() ? { proxyUri: proxyUri.trim() } : {}),
         ...(startUrl.trim() ? { startUrl: startUrl.trim() } : {}),
         ...(caps.nodes
           ? placement.startsWith("node:")
-            ? { backend: "node", nodeId: placement.slice(5) }
+            ? {
+                backend: "node",
+                nodeId: placement.slice(5),
+                ...(showPlatform ? { platform } : {}),
+              }
             : {
                 backend: "containers",
-                ...(caps.platformScreen ? { platform, screen } : {}),
+                ...(showPlatform ? { platform } : {}),
+                ...(showScreen ? { screen } : {}),
               }
-          : caps.platformScreen
-            ? { platform, screen }
-            : {}),
+          : {
+              ...(showPlatform ? { platform } : {}),
+              ...(showScreen ? { screen } : {}),
+            }),
         tags,
         startImmediately: startNow,
         ...(caps.cameraPassthrough ? { cameraPassthrough } : {}),
@@ -315,7 +321,7 @@ export function CreateBrowserDialog({
 
             <section className="space-y-3.5">
               <SectionHeading>{t.sectionFingerprint}</SectionHeading>
-              {caps.platformScreen && (
+              {showPlatform && (
                 <div className="grid gap-3.5 sm:grid-cols-[1fr_11rem]">
                   <Field className="gap-1.5">
                     <FieldLabel>{t.platformLabel}</FieldLabel>
@@ -328,62 +334,36 @@ export function CreateBrowserDialog({
                             ["linux", "Linux"],
                           ] as const
                         ).map(([value, label]) => (
-                          <TabsTrigger
-                            key={value}
-                            value={value}
-                            disabled={onNode}
-                          >
+                          <TabsTrigger key={value} value={value}>
                             {label}
                           </TabsTrigger>
                         ))}
                       </TabsList>
                     </Tabs>
                   </Field>
-                  <Field className="gap-1.5">
-                    <FieldLabel>{t.screenLabel}</FieldLabel>
-                    <Select
-                      value={screen}
-                      disabled={onNode}
-                      onValueChange={setScreen}
-                    >
-                      <SelectTrigger className="h-9 w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {SCREEN_OPTIONS.map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {screenLabel(value)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
+                  {showScreen && (
+                    <Field className="gap-1.5">
+                      <FieldLabel>{t.screenLabel}</FieldLabel>
+                      <Select
+                        value={screen}
+                        disabled={onNode}
+                        onValueChange={setScreen}
+                      >
+                        <SelectTrigger className="h-9 w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SCREEN_OPTIONS.map((value) => (
+                            <SelectItem key={value} value={value}>
+                              {screenLabel(value)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  )}
                 </div>
               )}
-              <div className="grid gap-3.5 sm:grid-cols-2">
-                <Field className="gap-1.5">
-                  <FieldLabel htmlFor="create-timezone">
-                    {t.timezone}
-                  </FieldLabel>
-                  <TimezoneSelect
-                    id="create-timezone"
-                    locale={locale}
-                    value={timezone}
-                    onChange={setTimezone}
-                  />
-                </Field>
-                <Field className="gap-1.5">
-                  <FieldLabel htmlFor="create-language">
-                    {t.language}
-                  </FieldLabel>
-                  <LanguageSelect
-                    id="create-language"
-                    locale={locale}
-                    value={language}
-                    onChange={setLanguage}
-                  />
-                </Field>
-              </div>
             </section>
 
             <Separator />

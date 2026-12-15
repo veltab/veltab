@@ -27,9 +27,9 @@ type selfCheckItem struct {
 //     profile's configured timezone.
 //   - language:  navigator.language equals the profile language.
 //   - webdriver: navigator.webdriver is false.
-//   - platform:  navigator.platform names Windows (node browsers
-//     always run the windows persona; the cloud enforces this for
-//     the node backend).
+//   - platform:  navigator.platform matches the profile's
+//     fingerprint platform (windows by default; macos/linux when
+//     the profile selects them).
 //   - webgl:     WEBGL_debug_renderer_info reports a non-empty
 //     UNMASKED_RENDERER_WEBGL that is not a SwiftShader string.
 //     (The renderer is the fingerprint engine's seed-derived GPU
@@ -66,7 +66,14 @@ func buildSelfChecks(info map[string]any, p *store.Profile, detected *geo.Result
 		fmt.Sprintf("browser %s / profile %s", str("lang"), p.Language))
 	webdriver, _ := info["webdriver"].(bool)
 	add("webdriver", boolPtr(!webdriver), fmt.Sprint(info["webdriver"]))
-	add("platform", boolPtr(strings.Contains(str("platform"), "Win")), str("platform"))
+	platformWant := "Win"
+	switch p.Platform {
+	case "macos":
+		platformWant = "Mac"
+	case "linux":
+		platformWant = "Linux"
+	}
+	add("platform", boolPtr(strings.Contains(str("platform"), platformWant)), str("platform"))
 	webgl := str("webgl")
 	webglDetail := webgl
 	if webglDetail == "" {

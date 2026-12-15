@@ -218,6 +218,8 @@ export interface Messages {
   readonly mcpEndpoint: string;
   readonly browserSettings: string;
   readonly stopFirstHint: string;
+  readonly saveAndRestart: string;
+  readonly proxyAppliesNextStart: string;
   readonly proxyHint: string;
   readonly proxyPlaceholder: string;
   readonly tagsHint: string;

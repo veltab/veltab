@@ -97,6 +97,8 @@ export interface ProfileResource {
   resident: boolean;
   /** oss: cameraPassthrough · cloud: cameraPassthrough · Camera passthrough (default false): launch-time setting; when true the browser starts with a fake camera device fed by the console player's local-camera capture over the gateway camera channel (one binary JPEG frame per message, 480p max). Changing it on a running profile is FAILED_PRECONDITION, like proxy. The takeover-url response carries cameraPassthrough and, when enabled, cameraWsUrl. */
   cameraPassthrough: boolean;
+  /** oss: platform · cloud: platform · Per-profile fingerprint platform (windows | macos | linux), driven by the FINGERPRINT_PLATFORM environment variable the browser entrypoint passes to --fingerprint-platform. Empty/unspecified means windows. The node agent previously never carried this field, so the platform was always windows on nodes; it now stores the field per profile and delivers it via containerEnv (changing it recreates the container, like proxy). */
+  platform: string | null;
 }
 
 export const PROFILE_FIELDS = [
@@ -215,6 +217,13 @@ export const PROFILE_FIELDS = [
     "note": "Camera passthrough (default false): launch-time setting; when true the browser starts with a fake camera device fed by the console player's local-camera capture over the gateway camera channel (one binary JPEG frame per message, 480p max). Changing it on a running profile is FAILED_PRECONDITION, like proxy. The takeover-url response carries cameraPassthrough and, when enabled, cameraWsUrl.",
     "oss": "cameraPassthrough",
     "type": "boolean"
+  },
+  {
+    "canonical": "platform",
+    "cloud": "platform",
+    "note": "Per-profile fingerprint platform (windows | macos | linux), driven by the FINGERPRINT_PLATFORM environment variable the browser entrypoint passes to --fingerprint-platform. Empty/unspecified means windows. The node agent previously never carried this field, so the platform was always windows on nodes; it now stores the field per profile and delivers it via containerEnv (changing it recreates the container, like proxy).",
+    "oss": "platform",
+    "type": "string?"
   }
 ] as const;
 
