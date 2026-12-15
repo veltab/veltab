@@ -51,6 +51,21 @@ describe("remote player helpers", () => {
     expect(url).toContain("token%3Dtok");
   });
 
+  test("embed url carries the console locale for the client", () => {
+    expect(buildKasmEmbedUrl(session(), "smooth", "fit", "zh-CN")).toContain(
+      "lang=zh_CN",
+    );
+    expect(buildKasmEmbedUrl(session(), "smooth", "fit", "zh-TW")).toContain(
+      "lang=zh_TW",
+    );
+    expect(buildKasmEmbedUrl(session(), "smooth", "fit", "ja")).toContain(
+      "lang=ja",
+    );
+    expect(buildKasmEmbedUrl(session(), "smooth", "fit")).not.toContain(
+      "lang=",
+    );
+  });
+
   test("embed url for control clear session", () => {
     const url = buildKasmEmbedUrl(
       session({ mode: "control" }),

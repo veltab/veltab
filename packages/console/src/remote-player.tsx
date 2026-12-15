@@ -146,6 +146,8 @@ export function RemotePlayer({
   qualityRef.current = quality;
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const [frameKey, setFrameKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [leaseNow, setLeaseNow] = useState(() => Date.now());
@@ -382,6 +384,7 @@ export function RemotePlayer({
         sessionRef.current,
         qualityRef.current,
         scaleRef.current,
+        localeRef.current,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sessionKey, frameKey],

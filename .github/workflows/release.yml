@@ -55,6 +55,6 @@ jobs:
       - name: Build and push browser image
         run: |
           image=ghcr.io/veltab/veltab-browser
-          docker build --platform linux/amd64 -t $image:${GITHUB_REF_NAME} -t $image:latest image/browser
+          docker build --platform linux/amd64 -f image/browser/Dockerfile -t $image:${GITHUB_REF_NAME} -t $image:latest .
           docker push $image:${GITHUB_REF_NAME}
           docker push $image:latest

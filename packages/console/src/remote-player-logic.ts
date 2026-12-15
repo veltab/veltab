@@ -169,14 +169,29 @@ export function kasmResizeMode(scale: PlayerScale): string {
  * is deliberately never set — the Kasm client hides its control
  * bar when the parameter is absent, so the shell is the only UI.
  */
+/**
+ * Kasm client locale code for a console locale. The client's
+ * dictionaries use underscores (zh_CN); the console uses BCP 47
+ * (zh-CN). Other console locales are spelled the same in both.
+ */
+export function kasmLang(locale: string): string {
+  return locale.replace("-", "_");
+}
+
 export function buildKasmEmbedUrl(
   session: RemoteSession,
   quality: PlayerQuality,
   scale: PlayerScale,
+  locale?: string,
 ): string {
   const url = new URL(session.pageUrl, "http://veltab.invalid");
   const preset = QUALITY_PRESETS[quality];
   url.searchParams.set("autoconnect", "true");
+  if (locale) {
+    // The forked client honors ?lang= over the browser's language
+    // list, so the player follows the console locale.
+    url.searchParams.set("lang", kasmLang(locale));
+  }
   url.searchParams.set("view_only", session.mode === "watch" ? "true" : "false");
   url.searchParams.set("resize", kasmResizeMode(scale));
   url.searchParams.set("quality", String(preset.quality));
