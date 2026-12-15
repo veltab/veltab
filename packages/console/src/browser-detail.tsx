@@ -51,6 +51,7 @@ import type {
   ProxyCheckResult,
   RemoteSession,
   SelfcheckItem,
+  VaultEntrySummary,
 } from "./adapter";
 import {
   backendLabel,
@@ -69,7 +70,7 @@ import {
 } from "./browser-shared";
 import { ConfirmDialog } from "./confirm-dialog";
 import { TagInput } from "./form-controls";
-import { messages, type Locale } from "./i18n/index";
+import { messages, type Locale, type Messages } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
 import { RemotePlayer } from "./remote-player";
 import {
@@ -112,6 +113,109 @@ function formFrom(profile: BrowserProfile): SettingsForm {
         ? ""
         : String(profile.autoSnapshotHours),
   };
+}
+
+/**
+ * Fetch-then-copy action: the value is produced only at click
+ * time and written straight to the clipboard — for passwords it
+ * comes from the adapter's reveal call (audit-logged
+ * server-side); the plaintext is never rendered and never held
+ * in component state.
+ */
+function FetchCopyButton({
+  t,
+  label,
+  onFetch,
+}: {
+  t: Messages;
+  label?: string;
+  onFetch: () => Promise<string>;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const copy = async () => {
+    setBusy(true);
+    try {
+      const value = await onFetch();
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Reveal or clipboard failures surface via the caller's toast.
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button
+      type="button"
+      variant="link"
+      size="xs"
+      className="h-auto shrink-0 px-0"
+      disabled={busy}
+      onClick={() => void copy()}
+    >
+      {copied ? t.copied : (label ?? t.copyPassword)}
+    </Button>
+  );
+}
+
+/**
+ * Vault entries linked to this browser (capability: vault).
+ * Lists metadata only; the password moves solely through the
+ * reveal-then-clipboard path above.
+ */
+function VaultCredentials({
+  adapter,
+  profileId,
+  t,
+}: {
+  adapter: BrowserAdapter;
+  profileId: string;
+  t: Messages;
+}) {
+  const [entries, setEntries] = useState<VaultEntrySummary[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    adapter
+      .listVaultEntries?.(profileId)
+      .then((rows) => {
+        if (!cancelled) setEntries(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setEntries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adapter, profileId]);
+  if (entries === null) return null;
+  if (entries.length === 0) {
+    return <p className="text-xs text-muted-foreground">{t.vaultNone}</p>;
+  }
+  return (
+    <ul className="divide-y divide-border">
+      {entries.map((entry) => (
+        <li key={entry.id} className="flex items-center gap-3 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">{entry.site}</p>
+            <p className="truncate font-mono text-xs text-muted-foreground">
+              {entry.username}
+            </p>
+          </div>
+          <FetchCopyButton
+            t={t}
+            label={t.copyUsername}
+            onFetch={() => Promise.resolve(entry.username)}
+          />
+          <FetchCopyButton
+            t={t}
+            onFetch={() => adapter.revealVaultPassword!(entry.id)}
+          />
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** Skeleton blocks reserve their final size from the first paint
@@ -1808,6 +1912,24 @@ export function BrowserDetail({
                         )
                       }
                     />
+                  </div>
+                </>
+              )}
+              {caps.vault && adapter.listVaultEntries && (
+                <>
+                  <Separator className="my-3" />
+                  <div>
+                    <Label>{t.vaultCredentials}</Label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {t.vaultCredentialsHint}
+                    </p>
+                    <div className="mt-1">
+                      <VaultCredentials
+                        adapter={adapter}
+                        profileId={profileId}
+                        t={t}
+                      />
+                    </div>
                   </div>
                 </>
               )}
