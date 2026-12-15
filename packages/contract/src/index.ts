@@ -93,6 +93,8 @@ export interface ProfileResource {
   idleStopMinutes: number;
   /** oss: — · cloud: backend · Cloud only: containers | docker-node. Open source is always local Docker. */
   backend: string;
+  /** oss: — · cloud: resident · Cloud only (pricing v3): occupies one resident slot, does not idle-stop, and its active seconds are metered outside the account pool up to the fair-use cap. Open source has no resident slots. */
+  resident: boolean;
 }
 
 export const PROFILE_FIELDS = [
@@ -197,6 +199,13 @@ export const PROFILE_FIELDS = [
     "note": "Cloud only: containers | docker-node. Open source is always local Docker.",
     "oss": null,
     "type": "string"
+  },
+  {
+    "canonical": "resident",
+    "cloud": "resident",
+    "note": "Cloud only (pricing v3): occupies one resident slot, does not idle-stop, and its active seconds are metered outside the account pool up to the fair-use cap. Open source has no resident slots.",
+    "oss": null,
+    "type": "boolean"
   }
 ] as const;
 

@@ -54,6 +54,8 @@ import {
   Monitor,
   MoreVertical,
   Network,
+  Pin,
+  PinOff,
   Play,
   Plus,
   Search,
@@ -70,6 +72,7 @@ import {
   browserMeta,
   ErrorRetry,
   openRemoteWindow,
+  ResidentPill,
   statusLabel,
   StatusPill,
   TagPill,
@@ -683,6 +686,18 @@ export function BrowserList({
               <Copy /> {t.clone}
             </DropdownMenuItem>
           )}
+          {canOperate && caps.resident && (
+            <DropdownMenuItem
+              onClick={() =>
+                void act(p, "resident", () =>
+                  adapter.update(p.id, { resident: !p.resident }),
+                )
+              }
+            >
+              {p.resident ? <PinOff /> : <Pin />}{" "}
+              {p.resident ? t.unmarkResident : t.markResident}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={() => setSnapshotsFor(p)}>
             <Camera /> {t.snapshots}
           </DropdownMenuItem>
@@ -1217,6 +1232,7 @@ export function BrowserList({
                       {p.displayName}
                     </h2>
                     <StatusPill t={t} profile={p} />
+                    <ResidentPill t={t} profile={p} />
                     {moreMenu(p)}
                   </div>
                   <div className="space-y-1">
@@ -1311,7 +1327,10 @@ export function BrowserList({
                       )}
                     </TableCell>
                     <TableCell>
-                      <StatusPill t={t} profile={p} />
+                      <span className="flex items-center gap-1.5">
+                        <StatusPill t={t} profile={p} />
+                        <ResidentPill t={t} profile={p} />
+                      </span>
                     </TableCell>
                     <TableCell className="font-mono text-xs leading-5 text-muted-foreground">
                       <span className="block truncate">

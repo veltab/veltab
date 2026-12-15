@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@veltab/ui/components/ui/select";
 import { Separator } from "@veltab/ui/components/ui/separator";
+import { Switch } from "@veltab/ui/components/ui/switch";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import {
   ArrowLeft,
@@ -59,6 +60,7 @@ import {
   ErrorRetry,
   formatDate,
   platformLabel,
+  ResidentPill,
   SCREEN_OPTIONS,
   screenLabel,
   StatusPill,
@@ -839,6 +841,7 @@ export function BrowserDetail({
               {detail.displayName}
             </h1>
             <StatusPill t={t} profile={detail} />
+            <ResidentPill t={t} profile={detail} />
           </div>
           <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
             id: {detail.id}
@@ -1712,6 +1715,29 @@ export function BrowserDetail({
                   </div>
                 ))}
               </dl>
+              {caps.resident && (
+                <>
+                  <Separator className="my-3" />
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <Label htmlFor="detail-resident">{t.resident}</Label>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {t.residentHint}
+                      </p>
+                    </div>
+                    <Switch
+                      id="detail-resident"
+                      checked={Boolean(detail.resident)}
+                      disabled={!canOperate || locked}
+                      onCheckedChange={(checked) =>
+                        void act(() =>
+                          adapter.update(profileId, { resident: checked }),
+                        )
+                      }
+                    />
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
         </div>
