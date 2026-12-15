@@ -541,6 +541,18 @@
         "status": "done",
         "evidence": "profile_migrate"
       }
+    },
+    {
+      "id": "profile-resident",
+      "name": "Resident profile marking (pricing v3 resident slots)",
+      "oss": {
+        "status": "na",
+        "reason": "self-hosted has no plan resident slots"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "resident: boolean"
+      }
     }
   ]
 }

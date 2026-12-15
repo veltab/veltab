@@ -8,7 +8,7 @@ import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import { cn } from "@veltab/ui/lib/utils";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Pin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { BrowserAdapter, BrowserProfile } from "./adapter";
 import type { Messages } from "./i18n/index";
@@ -130,6 +130,37 @@ export function StatusPill({
         )}
       />
       <span className="truncate">{statusLabel(t, profile)}</span>
+    </Badge>
+  );
+}
+
+/**
+ * Resident marker (pricing v3): shown wherever a profile that
+ * occupies a resident slot appears — detail header, list cards,
+ * list rows. Renders nothing for non-resident profiles, so
+ * editions without resident slots never see it.
+ */
+export function ResidentPill({
+  t,
+  profile,
+  className,
+}: {
+  t: Messages;
+  profile: Pick<BrowserProfile, "resident">;
+  className?: string;
+}) {
+  if (!profile.resident) return null;
+  return (
+    <Badge
+      variant="outline"
+      title={t.residentHint}
+      className={cn(
+        "h-5 shrink-0 gap-1 border-transparent bg-primary/10 px-1.5 text-[11px] leading-4 font-medium text-primary",
+        className,
+      )}
+    >
+      <Pin className="size-3" aria-hidden />
+      <span className="truncate">{t.resident}</span>
     </Badge>
   );
 }
