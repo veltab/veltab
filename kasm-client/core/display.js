@@ -831,18 +831,39 @@ export default class Display {
 
         // Use threaded image decoder
         if (!rect.inSecondary) {
-            if ((typeof ImageDecoder !== 'undefined') && (this._threading)) {
-                let imageDecoder = new ImageDecoder({data: arr, type: mime});
-                rect.type = 'vid'
-                imageDecoder.decode().then(this._handleVidChunk.bind(null, [rect, this, imageDecoder]));
-            } else {
-                const blob = new Blob([arr], {type: mime});
+            // VELTAB: `arr` is a view into the WebSock receive buffer
+            // (rQshiftBytes does not copy). That buffer is reused and
+            // overwritten by later socket traffic, so an async decoder
+            // reading the view can be handed corrupted bytes — seen in
+            // production as "Failed to decode frame at index 0" on
+            // ordinary pages. Copy the bytes before any async decode,
+            // and never let a decode failure escape as an unhandled
+            // rejection (the global error handler turns one into the
+            // fatal error overlay). See UPSTREAM.md "Local patches".
+            const data = arr.slice();
+            const decodeViaBitmap = () => {
+                const blob = new Blob([data], {type: mime});
 
                 createImageBitmap(blob).then((bitmapImg) => {
                     rect.type = 'bitmap';
                     rect.img = bitmapImg;
                     this._asyncRenderQPush(rect);
+                }).catch((e) => {
+                    Log.Warn(`Failed to decode ${mime} rect via createImageBitmap: ${e.message}`);
                 });
+            };
+            if ((typeof ImageDecoder !== 'undefined') && (this._threading)) {
+                let imageDecoder = new ImageDecoder({data: data, type: mime});
+                rect.type = 'vid'
+                imageDecoder.decode()
+                    .then(this._handleVidChunk.bind(null, [rect, this, imageDecoder]))
+                    .catch((e) => {
+                        Log.Warn(`ImageDecoder failed for ${mime} rect (${e.message}); falling back to createImageBitmap`);
+                        try { imageDecoder.close(); } catch (_) { /* already closed */ }
+                        decodeViaBitmap();
+                    });
+            } else {
+                decodeViaBitmap();
             }
         } else {
             let src = "data: " + mime + ";base64," + Base64.encode(arr);
