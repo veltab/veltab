@@ -35,6 +35,13 @@ check(
   read("app/ui.js").includes('const PAGE_TITLE = "Veltab"'),
   "app/ui.js PAGE_TITLE is not Veltab (the connected tab title would brand upstream)",
 );
+// Server compatibility: the deployed KasmVNC server is 1.4.0, which
+// drops the connection on client message 184 (videoEncodersRequest,
+// added upstream after 1.4.0). The send must stay disabled.
+check(
+  !read("core/rfb.js").includes("RFB.messages.videoEncodersRequest(this._sock, this.videoCodecs);"),
+  "core/rfb.js sends videoEncodersRequest (msg 184) — the 1.4.0 server drops such connections",
+);
 check(
   read("index.html").includes("github.com/veltab/veltab/tree/main/kasm-client"),
   "index.html lost the MPL source link",

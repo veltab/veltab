@@ -23,6 +23,20 @@ the console.
   import the new upstream commit, replay the Veltab commits onto
   it, run the compatibility checklist below, then release.
 
+## Server compatibility (read before replaying upstream)
+
+The deployed KasmVNC **server is 1.4.0** (official bookworm .deb),
+while this client tracks a newer upstream master. One post-1.4.0
+protocol addition is fatal against the 1.4.0 server: client message
+**184 (`videoEncodersRequest`)**, sent right after ClientInit — the
+server drops the connection ~2 s after connect (verified by A/B
+against the stock 1.4.0 client and by frame-level traces,
+2026-12-15). The fork skips that send in `core/rfb.js`; `verify.mjs`
+guards it. Other post-1.4.0 additions (extra SetEncodings entries,
+the fido2/ssh_agent unix-relay subscriptions) are tolerated by the
+1.4.0 server and stay as upstream. When the server is upgraded past
+the protocol change, drop the skip and this section.
+
 ## Licenses (do not strip notices)
 
 | Part | License |
