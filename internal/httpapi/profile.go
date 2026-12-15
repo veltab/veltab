@@ -751,7 +751,17 @@ func (s *Server) handleSelfCheck(w http.ResponseWriter, r *http.Request, p *stor
 		writeError(w, http.StatusConflict, "profile not running")
 		return
 	}
-	session, err := cdp.DialPage(ctx, ip, "")
+	// Probe a page showing real web content when one exists: on
+	// about:blank the persona shim never runs and deviceMemory is
+	// not exposed, so a blank first tab would report persona
+	// values the user's real tabs never see (see cdp.PickWebPage).
+	tabID := ""
+	if pages, err := cdp.ListPages(ctx, ip); err == nil {
+		if page := cdp.PickWebPage(pages); page != nil {
+			tabID = page.ID
+		}
+	}
+	session, err := cdp.DialPage(ctx, ip, tabID)
 	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
