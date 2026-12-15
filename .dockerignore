@@ -1,0 +1,4 @@
+.git
+**/node_modules
+kasm-client/dist
+.turbo

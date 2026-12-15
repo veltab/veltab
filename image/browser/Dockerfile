@@ -1,6 +1,19 @@
 # Remote fingerprint browser: one container = one profile.
 # Headful fingerprint-chromium on KasmVNC (its own X server);
 # CDP for automation, the KasmVNC web client for human takeover.
+
+# KasmVNC web client: we ship our fork (kasm-client/ in this repo,
+# MPL-2.0 — see kasm-client/UPSTREAM.md) instead of the client's
+# stock build: Veltab branding/theme, trimmed panels, console
+# locale wiring. Built with the pinned Node/npm below; the
+# upstream devDeps need --legacy-peer-deps.
+FROM node:24-bookworm-slim AS kasm-client
+WORKDIR /build
+COPY kasm-client/package.json kasm-client/package-lock.json ./
+RUN npm ci --legacy-peer-deps --no-audit --no-fund
+COPY kasm-client/ ./
+RUN npm run build && node verify.mjs --dist
+
 FROM debian:bookworm-slim
 LABEL org.opencontainers.image.source="https://github.com/veltab/veltab"
 
@@ -33,6 +46,10 @@ RUN curl -fsSL -o /tmp/kasmvnc.deb \
     && rm -rf /var/lib/apt/lists/* \
     && make-ssl-cert generate-default-snakeoil --force-overwrite
 
+# Replace the .deb's stock web client with our fork's build.
+RUN rm -rf /usr/share/kasmvnc/www
+COPY --from=kasm-client /build/dist /usr/share/kasmvnc/www
+
 # gost: local unauthenticated HTTP proxy forwarding to the profile's
 # upstream proxy (Chromium cannot do proxy auth itself).
 ARG GOST_VERSION=3.3.3
@@ -57,7 +74,7 @@ RUN curl -fsSL -o /tmp/fp.tar.xz \
 # must be in ssl-cert to start the server.
 RUN useradd -m -u 1000 chrome && usermod -a -G ssl-cert chrome && mkdir -p /data && chown chrome:chrome /data
 
-COPY entrypoint.sh forward.py /
+COPY image/browser/entrypoint.sh image/browser/forward.py /
 RUN chmod +x /entrypoint.sh
 
 # 9222 = CDP (automation), 6901 = KasmVNC web/WebSocket (human
