@@ -42,6 +42,32 @@ check(
   !read("core/rfb.js").includes("RFB.messages.videoEncodersRequest(this._sock, this.videoCodecs);"),
   "core/rfb.js sends videoEncodersRequest (msg 184) — the 1.4.0 server drops such connections",
 );
+// Server compatibility (continued): the same class of post-1.4.0
+// client messages must stay unsent — 185 keepAlive (the UI's 5 s
+// session interval sends it; it killed every connection ~5 s after
+// connect, wire-verified 2026-12-15), 189 latencyMeasurementRequest
+// (sent on input events), 178 requestStats, 188 directMouseEvent,
+// 193 touchEvent. The builders are gated in core/rfb.js; assert
+// their wire writes stay gone and the gates stay present.
+const rfbSrc = read("core/rfb.js");
+for (const [write, label] of [
+  ["buff[offset] = messages.msgTypeKeepAlive;", "keepAlive (msg 185)"],
+  ["buff[offset] = messages.msgTypeLatencyMeasurement;", "latencyMeasurementRequest (msg 189)"],
+  ["buff[offset]     = messages.msgTypeDirectMouseEvent;", "directMouseEvent (msg 188)"],
+  ["buff[offset]     = messages.msgTypeTouchEvent;", "touchEvent (msg 193)"],
+  ["buff[offset] = msgType; // msg-type", "requestStats (msg 178)"],
+]) {
+  check(!rfbSrc.includes(write), `core/rfb.js writes ${label} — the 1.4.0 server drops such connections`);
+}
+for (const gate of [
+  "do not send keepAlive",
+  "do not send latencyMeasurementRequest",
+  "do not send requestStats",
+  "do not send directMouseEvent",
+  "do not send touchEvent",
+]) {
+  check(rfbSrc.includes(gate), `core/rfb.js lost the VELTAB gate: ${gate}`);
+}
 check(
   read("index.html").includes("github.com/veltab/veltab/tree/main/kasm-client"),
   "index.html lost the MPL source link",

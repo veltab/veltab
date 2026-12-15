@@ -5015,70 +5015,49 @@ RFB.messages = {
     },
 
     directMouseEvent(sock, dx, dy, buttonMask, scrollDX, scrollDY) {
-        const buff = sock._sQ;
-        const offset = sock._sQlen;
-
-        buff[offset]     = messages.msgTypeDirectMouseEvent;
-        buff[offset + 1] = buttonMask & 0xff;
-        buff[offset + 2] = (dx >> 8) & 0xff;
-        buff[offset + 3] = dx & 0xff;
-        buff[offset + 4] = (dy >> 8) & 0xff;
-        buff[offset + 5] = dy & 0xff;
-        buff[offset + 6] = (scrollDX >> 8) & 0xff;
-        buff[offset + 7] = scrollDX & 0xff;
-        buff[offset + 8] = (scrollDY >> 8) & 0xff;
-        buff[offset + 9] = scrollDY & 0xff;
-
-        sock._sQlen += 10;
-        sock.flush();
+        // VELTAB: do not send directMouseEvent (client message
+        // 188). Post-1.4.0 like keepAlive (185): the 1.4.0 server
+        // drops the connection on the unknown type. Only the
+        // pointer-lock direct-drive path (game mode, trimmed from
+        // our UI) uses it; regular pointer events are unaffected.
+        // See UPSTREAM.md "Server compatibility".
+        return;
     },
 
     touchEvent(sock, id, type, x, y) {
-        const buff = sock._sQ;
-        const offset = sock._sQlen;
-
-        // Wire format: type(1) + id(4, BE) + x(2, BE) + y(2, BE)
-        buff[offset]     = messages.msgTypeTouchEvent;
-        buff[offset + 1] = type & 0xff;
-        buff[offset + 2] = (id >>> 24) & 0xff;
-        buff[offset + 3] = (id >>> 16) & 0xff;
-        buff[offset + 4] = (id >>> 8) & 0xff;
-        buff[offset + 5] = id & 0xff;
-        buff[offset + 6] = (x >> 8) & 0xff;
-        buff[offset + 7] = x & 0xff;
-        buff[offset + 8] = (y >> 8) & 0xff;
-        buff[offset + 9] = y & 0xff;
-
-        sock._sQlen += 10;
-        sock.flush();
+        // VELTAB: do not send touchEvent (client message 193).
+        // Post-1.4.0 like keepAlive (185): the 1.4.0 server drops
+        // the connection on the unknown type, so the first native
+        // touch would kill the session. Gesture-to-mouse touch
+        // (the default path) is unaffected; native multi-touch
+        // forwarding waits for the server upgrade. See UPSTREAM.md
+        // "Server compatibility".
+        return;
     },
 
     keepAlive(sock) {
-        const buff = sock._sQ;
-        const offset = sock._sQlen;
-
-        buff[offset] = messages.msgTypeKeepAlive;
-
-        sock._sQlen += 1;
-        sock.flush();
+        // VELTAB: do not send keepAlive (client message 185). It
+        // postdates the KasmVNC 1.4.0 server we deploy, which drops
+        // the connection on the unknown message type. The UI's
+        // session-timeout interval calls this every 5 s, so every
+        // connection died ~5 s after connect (wire-verified
+        // 2026-12-15). The interval's local idle-timeout detection
+        // is unaffected; only the wire byte is suppressed. Revisit
+        // when the server is upgraded. See UPSTREAM.md "Server
+        // compatibility".
+        return;
     },
 
     latencyMeasurementRequest(sock, measurementId) {
-        const buff = sock._sQ;
-        const offset = sock._sQlen;
-
-        buff[offset] = messages.msgTypeLatencyMeasurement;
-        buff[offset + 1] = 0;
-        buff[offset + 2] = 0;
-        buff[offset + 3] = 0;
-
-        buff[offset + 4] = (measurementId >> 24) & 0xff;
-        buff[offset + 5] = (measurementId >> 16) & 0xff;
-        buff[offset + 6] = (measurementId >> 8) & 0xff;
-        buff[offset + 7] = measurementId & 0xff;
-
-        sock._sQlen += 8;
-        sock.flush();
+        // VELTAB: do not send latencyMeasurementRequest (client
+        // message 189). Post-1.4.0 like keepAlive (185): the 1.4.0
+        // server drops the connection on the unknown type, and this
+        // is sent on input events, so the first click or keypress
+        // would kill a takeover. The latency readout lives in the
+        // trimmed stats panel; the in-flight bookkeeping upstream
+        // tolerates never completing. See UPSTREAM.md "Server
+        // compatibility".
+        return;
     },
 
     // Used to build Notify and Request data.
@@ -5418,18 +5397,13 @@ RFB.messages = {
     },
 
     requestStats(sock, msgType) {
-        const buff = sock._sQ;
-        if (buff == null) return;
-
-        const offset = sock._sQlen;
-        buff[offset] = msgType; // msg-type
-
-        buff[offset + 1] = 0; // padding
-        buff[offset + 2] = 0; // padding
-        buff[offset + 3] = 0; // padding
-
-        sock._sQlen += 4;
-        sock.flush();
+        // VELTAB: do not send requestStats (client message 178,
+        // also used for the 190/191 stat requests). Post-1.4.0
+        // like keepAlive (185): the 1.4.0 server drops the
+        // connection on the unknown type. The stats readouts live
+        // in the trimmed stats panel. See UPSTREAM.md "Server
+        // compatibility".
+        return;
     },
 
     sendFrameStats(sock, allMs, renderMs) {
