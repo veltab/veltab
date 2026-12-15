@@ -398,7 +398,10 @@ const UI = {
                 UI.initSetting('clipboard_seamless', true);
             }
             UI.initSetting('enable_webp', true);
-            UI.initSetting('resize', 'remote');
+            /* Veltab: standalone pages fit the window by default
+             * (the console shell passes resize explicitly when
+             * embedding, so this only affects pop-out/direct use). */
+            UI.initSetting('resize', 'scale');
         }
 
         if (WebUtil.isInsideKasmVDI()) {
