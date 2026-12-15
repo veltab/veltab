@@ -46,6 +46,19 @@ check(
   read("index.html").includes("github.com/veltab/veltab/tree/main/kasm-client"),
   "index.html lost the MPL source link",
 );
+// Image decode race: imageRect must copy the receive-buffer view
+// before async decode and must catch decode failures (an unhandled
+// rejection becomes the fatal error overlay). See UPSTREAM.md
+// "Local patches".
+const displaySrc = read("core/display.js");
+check(
+  displaySrc.includes("const data = arr.slice();"),
+  "core/display.js imageRect no longer copies the receive-buffer view before async decode",
+);
+check(
+  displaySrc.includes("falling back to createImageBitmap"),
+  "core/display.js imageRect lost the ImageDecoder failure fallback/catch",
+);
 
 /* 2. postMessage seam --------------------------------------------- */
 const ui = read("app/ui.js");

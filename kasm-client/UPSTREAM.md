@@ -37,6 +37,24 @@ the fido2/ssh_agent unix-relay subscriptions) are tolerated by the
 1.4.0 server and stay as upstream. When the server is upgraded past
 the protocol change, drop the skip and this section.
 
+## Local patches
+
+- **`core/display.js` — image decode race.** Upstream's `imageRect`
+  hands the WebSock receive-buffer view straight to the async
+  `ImageDecoder`. The receive buffer is a fixed 4 MiB ring that is
+  overwritten by later socket traffic (measured: ~73% of views had
+  mutated bytes by decode completion under load), so decodes fail
+  with "Failed to decode frame at index 0" — and the missing
+  `.catch` turned each failure into the fatal error overlay via
+  the global error handler. The patch copies the bytes
+  (`arr.slice()`) before any async decode, falls back from
+  `ImageDecoder` to `createImageBitmap` on failure, and catches
+  both paths so a bad rect is dropped with a warning instead of
+  killing the session UI. `verify.mjs` guards both properties.
+  The pre-master stock client was immune: it decoded via
+  `createImageBitmap(new Blob([arr]))`, and Blob construction
+  copies synchronously.
+
 ## Licenses (do not strip notices)
 
 | Part | License |
