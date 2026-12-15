@@ -105,6 +105,20 @@ export interface BrowserCapabilities {
    * self-hosted has no plan resident slots).
    */
   resident?: boolean;
+  /**
+   * Adapter exposes the account credential vault (ADR-0030,
+   * Cloud only): the detail page lists entries linked to the
+   * browser and can copy a password via a reveal call. Default
+   * false when omitted: self-hosted has no vault.
+   */
+  vault?: boolean;
+}
+
+/** One vault entry as the detail page may show it — never a password. */
+export interface VaultEntrySummary {
+  id: string;
+  site: string;
+  username: string;
 }
 
 export interface BrowserListParams {
@@ -299,6 +313,13 @@ export interface BrowserAdapter {
     nextPageToken?: string;
   }>;
   listNodes?(): Promise<BrowserNode[]>;
+  /** Vault entries linked to one browser (capability: vault). */
+  listVaultEntries?(profileId: string): Promise<VaultEntrySummary[]>;
+  /**
+   * Reveals one vault entry's password for a copy action. Every
+   * call is audit-logged server-side; never cache the result.
+   */
+  revealVaultPassword?(entryId: string): Promise<string>;
   migrate?(id: string, target: "node" | "containers"): Promise<unknown>;
   usage?(): Promise<UsageSummary>;
   backup?: {

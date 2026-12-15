@@ -347,6 +347,11 @@ export interface Messages {
   readonly residentHint: string;
   readonly markResident: string;
   readonly unmarkResident: string;
+  readonly vaultCredentials: string;
+  readonly vaultCredentialsHint: string;
+  readonly vaultNone: string;
+  readonly copyUsername: string;
+  readonly copyPassword: string;
   readonly selectTimezone: string;
   readonly searchTimezone: string;
   readonly noTimezoneFound: string;
