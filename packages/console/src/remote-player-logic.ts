@@ -237,6 +237,13 @@ export function statusFromKasmState(
       return "connecting";
     case "connected":
       return "connected";
+    case "reconnecting":
+      // The client's own auto-reconnect (the shell sets
+      // reconnect=true): without this mapping the shell kept
+      // showing "Connected" while the framed client sat in its
+      // reconnect loop — the top bar must tell the same truth
+      // as the player.
+      return "reconnecting";
     case "disconnecting":
     case "disconnected":
       return "disconnected";

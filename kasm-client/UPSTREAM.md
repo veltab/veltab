@@ -26,16 +26,37 @@ the console.
 ## Server compatibility (read before replaying upstream)
 
 The deployed KasmVNC **server is 1.4.0** (official bookworm .deb),
-while this client tracks a newer upstream master. One post-1.4.0
-protocol addition is fatal against the 1.4.0 server: client message
-**184 (`videoEncodersRequest`)**, sent right after ClientInit — the
-server drops the connection ~2 s after connect (verified by A/B
-against the stock 1.4.0 client and by frame-level traces,
-2026-12-15). The fork skips that send in `core/rfb.js`; `verify.mjs`
-guards it. Other post-1.4.0 additions (extra SetEncodings entries,
-the fido2/ssh_agent unix-relay subscriptions) are tolerated by the
-1.4.0 server and stay as upstream. When the server is upgraded past
-the protocol change, drop the skip and this section.
+while this client tracks a newer upstream master. Post-1.4.0
+client→server protocol additions are fatal against the 1.4.0
+server: it drops the connection on the unknown message type. The
+fork gates every such send in `core/rfb.js` (`RFB.messages`
+builders are no-ops); `verify.mjs` guards them all:
+
+- **184 (`videoEncodersRequest`)** — sent right after ClientInit;
+  the server dropped the connection ~2 s after connect (verified
+  by A/B against the stock 1.4.0 client and by frame-level
+  traces, 2026-12-15). Gated at the send site in
+  `_negotiateStdRFB`.
+- **185 (`keepAlive`)** — sent by the UI's session-timeout
+  interval every 5 s; it killed **every** connection ~5 s after
+  connect, leaving the console player in a permanent reconnect
+  loop (wire-verified 2026-12-15: one 0xb9 byte, server close
+  ~70 ms later, every cycle). The interval's local idle-timeout
+  detection still runs; only the wire byte is suppressed.
+- **189 (`latencyMeasurementRequest`)** — sent on input events;
+  the first click or keypress of a takeover would have dropped
+  the connection the same way.
+- **178 (`requestStats`, also the 190/191 stat requests)** —
+  stats-panel telemetry, trimmed from our UI.
+- **188 (`directMouseEvent`)** — pointer-lock direct drive
+  (game mode, trimmed from our UI).
+- **193 (`touchEvent`)** — native multi-touch forwarding.
+  Gesture-to-mouse touch (the default path) is unaffected.
+
+Other post-1.4.0 additions (extra SetEncodings entries, the
+fido2/ssh_agent unix-relay subscriptions) are tolerated by the
+1.4.0 server and stay as upstream. When the server is upgraded
+past the protocol change, drop the gates and this section.
 
 ## Local patches
 

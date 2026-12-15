@@ -99,6 +99,7 @@ describe("remote player helpers", () => {
 
   test("kasm connection states map to shell statuses", () => {
     expect(statusFromKasmState("connected")).toBe("connected");
+    expect(statusFromKasmState("reconnecting")).toBe("reconnecting");
     expect(statusFromKasmState("connecting")).toBe("connecting");
     expect(statusFromKasmState("disconnected")).toBe("disconnected");
     expect(statusFromKasmState("bogus")).toBeNull();
