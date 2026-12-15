@@ -32,6 +32,10 @@ for (const page of ["index.html", "screen.html"]) {
 }
 check(read("index.html").includes("<title>Veltab</title>"), "index.html title is not Veltab");
 check(
+  read("app/ui.js").includes('const PAGE_TITLE = "Veltab"'),
+  "app/ui.js PAGE_TITLE is not Veltab (the connected tab title would brand upstream)",
+);
+check(
   read("index.html").includes("github.com/veltab/veltab/tree/main/kasm-client"),
   "index.html lost the MPL source link",
 );
@@ -114,6 +118,18 @@ if (process.argv.includes("--dist")) {
     const dist = read("dist/index.html");
     check(!dist.includes("KasmVNC"), "dist/index.html still brands KasmVNC");
     check(dist.includes("<title>Veltab</title>"), "dist/index.html title is not Veltab");
+    // The built JS bundle must not carry the upstream brand in any
+    // string literal (copyright headers are stripped by minify;
+    // anything left is user-visible).
+    const { readdirSync } = await import("node:fs");
+    for (const f of readdirSync(join(root, "dist/assets"))) {
+      if (f.endsWith(".js")) {
+        check(
+          !read(`dist/assets/${f}`).includes("KasmVNC"),
+          `dist/assets/${f} still contains a KasmVNC string`,
+        );
+      }
+    }
   }
 }
 
