@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +50,51 @@ func ListPages(ctx context.Context, ip string) ([]Page, error) {
 		}
 	}
 	return out, nil
+}
+
+// CreatePage opens a new page target at targetURL. Chrome's
+// /json/new endpoint maps the escaped URL directly after "?".
+func CreatePage(ctx context.Context, ip, targetURL string) (*Page, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut,
+		"http://"+ip+":9222/json/new?"+url.QueryEscape(targetURL), nil)
+	if err != nil {
+		return nil, fmt.Errorf("create page: %w", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("create page: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, fmt.Errorf("create page: status %s", resp.Status)
+	}
+	var page Page
+	if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
+		return nil, fmt.Errorf("create page: decode response: %w", err)
+	}
+	return &page, nil
+}
+
+// ClosePage closes the page target with the given id.
+func ClosePage(ctx context.Context, ip, id string) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		"http://"+ip+":9222/json/close/"+url.PathEscape(id), nil)
+	if err != nil {
+		return fmt.Errorf("close page: %w", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("close page: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("close page: status %s", resp.Status)
+	}
+	return nil
 }
 
 type callReply struct {
