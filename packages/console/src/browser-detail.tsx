@@ -1,27 +1,17 @@
 /**
  * Browser detail page (@veltab/console): a single-browser
- * workbench. A sticky status bar (live state, controller, lease
- * countdown, watch/takeover/start/stop) stays on screen; below it
- * the remote view, then collapsible section cards ordered by
- * frequency — proxy, platform & fingerprint, self-check, settings,
- * then vault, extensions, snapshots, logs & disk, connection,
- * status and danger — each edited and saved in place. Section
- * open state is remembered per profile. Sync is event-driven
- * (adapter subscribeEvents) with a >=120s fallback poll; user
- * actions update optimistically and roll back with a plain
- * message on failure. Edition differences are adapter
- * capabilities, not forks.
+ * workbench. Top row: back, inline name, status pill, open-in-tab,
+ * start/stop. Left column: remote screen with the watch/takeover
+ * operation band and a one-line subordinate facts strip. Right rail:
+ * four flat config sections (identity & status, proxy, platform &
+ * fingerprint, advanced) with per-row saves — no global save bar.
+ * Sync is event-driven (adapter subscribeEvents) with a >=120s
+ * fallback poll; field drafts follow pushed detail only while not
+ * dirty, and row actions update optimistically with rollback.
+ * Edition differences are adapter capabilities, not forks.
  */
-import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@veltab/ui/components/ui/card";
 import { Input } from "@veltab/ui/components/ui/input";
-import { Label } from "@veltab/ui/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -29,72 +19,78 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@veltab/ui/components/ui/select";
-import { Switch } from "@veltab/ui/components/ui/switch";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
+import { Switch } from "@veltab/ui/components/ui/switch";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@veltab/ui/components/ui/tooltip";
 import {
   ArrowLeft,
-  Camera,
+  Check,
+  ChevronRight,
   Copy,
+  ExternalLink,
   Eye,
-  Fingerprint,
   Hand,
-  Info,
-  KeyRound,
   Loader2,
-  Lock,
-  Monitor,
-  Network,
   Play,
-  Plug,
-  Puzzle,
+  Plus,
   RefreshCw,
-  ScrollText,
-  Settings,
-  ShieldCheck,
   Square,
-  Trash2,
-  Upload,
+  X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   BrowserAdapter,
   BrowserProfile,
   ProxyCheckResult,
   RemoteSession,
   SelfcheckItem,
-  VaultEntrySummary,
+  UpdateBrowserInput,
 } from "./adapter";
+import {
+  ExtensionsDialog,
+  LogsDiskDialog,
+  SelfcheckDialog,
+  VaultDialog,
+} from "./browser-detail-dialogs";
+import {
+  DETAIL_FALLBACK_POLL_MS,
+  mergeProfileEvent,
+  subscribeConsoleEvents,
+} from "./browser-detail-workbench";
 import {
   backendLabel,
   chromeVersionLabel,
-  controllerLabel,
-  CopyButton,
   engineLabel,
   ErrorRetry,
   formatDate,
-  isValidProxy,
-  platformLabel,
-  ResidentPill,
   SCREEN_OPTIONS,
   screenLabel,
   StatusPill,
   stopRemoteHeartbeat,
+  TagPill,
   useVisiblePolling,
 } from "./browser-shared";
-import {
-  DETAIL_FALLBACK_POLL_MS,
-  loadSectionState,
-  mergeProfileEvent,
-  saveSectionState,
-  SectionCard,
-  subscribeConsoleEvents,
-  type DetailSectionId,
-  type DetailSectionState,
-} from "./browser-detail-workbench";
 import { ConfirmDialog } from "./confirm-dialog";
-import { TagInput } from "./form-controls";
 import { messages, type Locale, type Messages } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
+import {
+  composeProxyUri,
+  isValidProxy,
+  parseProxyUri,
+  type ProxyScheme,
+} from "./proxy-uri";
 import { RemotePlayer } from "./remote-player";
 import {
   nextNullLeasePolls,
@@ -104,142 +100,56 @@ import {
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
 
-interface SettingsForm {
-  displayName: string;
-  timezone: string;
-  language: string;
-  proxyUri: string;
-  proxyTouched: boolean;
-  tags: string[];
-  platform: string;
-  screen: string;
-  startUrl: string;
-  idleStopMinutes: string;
-  autoSnapshotHours: string;
-}
-
-function formFrom(profile: BrowserProfile): SettingsForm {
+function fieldSources(profile: BrowserProfile) {
   return {
-    displayName: profile.displayName,
     timezone: profile.timezoneAuto ? "auto" : profile.timezone,
     language: profile.languageAuto ? "auto" : profile.language,
-    // Masked by the API; only sent back if the user edits it.
-    proxyUri: profile.proxyUriMasked ?? "",
-    proxyTouched: false,
-    tags: profile.tags,
     platform: profile.platform ?? "windows",
     screen: profile.screen ?? "1920x1080",
-    startUrl: profile.startUrl ?? "",
-    idleStopMinutes:
-      profile.idleStopMinutes == null ? "" : String(profile.idleStopMinutes),
-    autoSnapshotHours:
-      profile.autoSnapshotHours == null
-        ? ""
-        : String(profile.autoSnapshotHours),
   };
 }
 
 /**
- * Fetch-then-copy action: the value is produced only at click
- * time and written straight to the clipboard — for passwords it
- * comes from the adapter's reveal call (audit-logged
- * server-side); the plaintext is never rendered and never held
- * in component state.
+ * Only emit the platform/screen fields that are enabled and differ
+ * from the current detail values; the two settings participate
+ * independently.
  */
-function FetchCopyButton({
-  t,
-  label,
-  onFetch,
-}: {
-  t: Messages;
-  label?: string;
-  onFetch: () => Promise<string>;
-}) {
-  const [copied, setCopied] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const copy = async () => {
-    setBusy(true);
-    try {
-      const value = await onFetch();
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      // Reveal or clipboard failures surface via the caller's toast.
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Button
-      type="button"
-      variant="link"
-      size="xs"
-      className="h-auto shrink-0 px-0"
-      disabled={busy}
-      onClick={() => void copy()}
-    >
-      {copied ? t.copied : (label ?? t.copyPassword)}
-    </Button>
-  );
+function platformScreenPatch(
+  form: { platform: string; screen: string },
+  base: { platform: string; screen: string },
+  showPlatform: boolean,
+  showScreen: boolean,
+): Pick<UpdateBrowserInput, "platform" | "screen"> {
+  const body: Pick<UpdateBrowserInput, "platform" | "screen"> = {};
+  if (showPlatform && form.platform !== base.platform)
+    body.platform = form.platform;
+  if (showScreen && form.screen !== base.screen) body.screen = form.screen;
+  return body;
 }
 
-/**
- * Vault entries linked to this browser (capability: vault).
- * Lists metadata only; the password moves solely through the
- * reveal-then-clipboard path above.
- */
-function VaultCredentials({
-  adapter,
-  profileId,
-  t,
-}: {
-  adapter: BrowserAdapter;
-  profileId: string;
-  t: Messages;
-}) {
-  const [entries, setEntries] = useState<VaultEntrySummary[] | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    adapter
-      .listVaultEntries?.(profileId)
-      .then((rows) => {
-        if (!cancelled) setEntries(rows);
-      })
-      .catch(() => {
-        if (!cancelled) setEntries([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [adapter, profileId]);
-  if (entries === null) return null;
-  if (entries.length === 0) {
-    return <p className="text-xs text-muted-foreground">{t.vaultNone}</p>;
-  }
-  return (
-    <ul className="divide-y divide-border">
-      {entries.map((entry) => (
-        <li key={entry.id} className="flex items-center gap-3 py-2">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{entry.site}</p>
-            <p className="truncate font-mono text-xs text-muted-foreground">
-              {entry.username}
-            </p>
-          </div>
-          <FetchCopyButton
-            t={t}
-            label={t.copyUsername}
-            onFetch={() => Promise.resolve(entry.username)}
-          />
-          <FetchCopyButton
-            t={t}
-            onFetch={() => adapter.revealVaultPassword!(entry.id)}
-          />
-        </li>
-      ))}
-    </ul>
-  );
+function splitProxy(value: string): { scheme: ProxyScheme; address: string } {
+  const parsed = parseProxyUri(value);
+  return parsed ?? { scheme: "http", address: value };
+}
+
+function isMaskedAddress(address: string): boolean {
+  return /(?:\*{3}|•{3,})[@:]/.test(address);
+}
+
+function formatRuntime(t: Messages, seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return t.secondsShort(s);
+  const m = Math.floor(s / 60);
+  if (m < 60) return t.minutesShort(m);
+  return t.hoursShort((s / 3600).toFixed(1));
+}
+
+function liveUrl(base: string, mode: "watch" | "control"): string {
+  const hashIndex = base.indexOf("#");
+  const path = hashIndex >= 0 ? base.slice(0, hashIndex) : base;
+  const hash = hashIndex >= 0 ? base.slice(hashIndex) : "";
+  const sep = path.includes("?") ? "&" : "?";
+  return `${path}${sep}live=${mode}${hash}`;
 }
 
 /** Skeleton blocks reserve their final size from the first paint
@@ -281,9 +191,9 @@ function LeaseCountdown({
   const clock = useLeaseClock(expiresAt);
   if (!clock) return null;
   return (
-    <p className="font-mono text-[28px] font-semibold leading-none tabular-nums">
+    <span className="font-mono text-xs tabular-nums text-[var(--vt-status-warn)]">
       {format(clock)}
-    </p>
+    </span>
   );
 }
 
@@ -302,9 +212,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
-/** Loading placeholder isomorphic to the real detail layout: same
- * header row, remote-view card chrome, grid and rail card sizes, so
- * content replacing it does not shift anything. */
 function DetailSkeleton({ visible }: { visible: boolean }) {
   return (
     <div
@@ -313,347 +220,927 @@ function DetailSkeleton({ visible }: { visible: boolean }) {
         visible ? "opacity-100" : "opacity-0"
       }`}
     >
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Skeleton className="size-9 shrink-0 rounded-md" />
-        <div className="min-w-0 space-y-1.5">
-          <div className="flex items-center gap-2.5">
-            <Skeleton className="h-6 w-44" />
-            <Skeleton className="h-6 w-16 rounded-full" />
-          </div>
-          <Skeleton className="h-3.5 w-64 max-w-full" />
-        </div>
+      <div className="flex items-center gap-2 py-2">
+        <Skeleton className="size-8 shrink-0 rounded-lg" />
+        <Skeleton className="h-7 w-48 max-w-[40%]" />
+        <Skeleton className="h-5 w-16 rounded-full" />
         <span className="flex-1" />
-        <Skeleton className="hidden h-9 w-24 sm:block" />
-        <Skeleton className="hidden h-9 w-24 sm:block" />
+        <Skeleton className="size-8 shrink-0 rounded-lg" />
+        <Skeleton className="size-8 shrink-0 rounded-lg" />
       </div>
-      <div className="space-y-4">
-        <div className="min-w-0 space-y-4">
-          <Card className="gap-0 overflow-hidden p-0">
-            <div className="flex items-end gap-3 border-b border-border px-3 pt-2.5">
-              <span className="flex gap-1.5 pb-2.5">
-                <Skeleton className="size-2.5 rounded-full" />
-                <Skeleton className="size-2.5 rounded-full" />
-                <Skeleton className="size-2.5 rounded-full" />
-              </span>
-              <Skeleton className="h-8 w-40 rounded-b-none" />
-            </div>
-            <div className="border-b border-border px-3 py-2">
-              <Skeleton className="h-8 w-full" />
-            </div>
-            <div className="flex min-h-72 flex-col items-center justify-center gap-2.5 px-6 py-10">
-              <Skeleton className="size-8 rounded-lg" />
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="h-4 w-72 max-w-full" />
-              <Skeleton className="mt-2 h-9 w-28" />
-            </div>
-          </Card>
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-5 w-36" />
-            </CardHeader>
-            <CardContent>
-              <Skeleton className="h-4 w-64 max-w-full" />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-5 w-32" />
-            </CardHeader>
-            <CardContent className="space-y-3.5">
-              <div className="grid gap-3.5 sm:grid-cols-2">
-                {Array.from({ length: 4 }, (_, i) => (
-                  <div key={i} className="space-y-1.5">
-                    <Skeleton className="h-4 w-20" />
-                    <Skeleton className="h-9 w-full" />
-                  </div>
-                ))}
-              </div>
-              <Skeleton className="h-9 w-24" />
-            </CardContent>
-          </Card>
+      <div className="flex min-h-0 flex-1 flex-col gap-6 lg:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <Skeleton className="min-h-[280px] flex-1 rounded-xl" />
+          <Skeleton className="h-8 w-full rounded-lg" />
+          <Skeleton className="h-4 w-64 max-w-full" />
         </div>
-        <div className="min-w-0 space-y-4">
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-5 w-28" />
-            </CardHeader>
-            <CardContent className="space-y-2.5">
-              <Skeleton className="h-4 w-48 max-w-full" />
-              <Skeleton className="h-9 w-full" />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-5 w-24" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-24 w-full" />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-5 w-24" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {Array.from({ length: 6 }, (_, i) => (
-                <div key={i} className="flex items-center justify-between gap-4">
-                  <Skeleton className="h-3.5 w-16" />
-                  <Skeleton className="h-3.5 w-28" />
+        <div className="w-full shrink-0 space-y-5 lg:w-[380px]">
+          {Array.from({ length: 4 }, (_, section) => (
+            <div key={section} className="space-y-2">
+              <Skeleton className="h-4 w-24" />
+              {Array.from({ length: 3 }, (_, row) => (
+                <div key={row} className="flex items-center gap-3">
+                  <Skeleton className="h-4 w-16 shrink-0" />
+                  <Skeleton className="h-4 flex-1" />
                 </div>
               ))}
-            </CardContent>
-          </Card>
+            </div>
+          ))}
         </div>
       </div>
     </div>
   );
 }
 
-function ExtensionsCard({
-  adapter,
-  locale,
-  id,
-  canOperate,
-  toast,
-}: {
-  adapter: BrowserAdapter;
-  locale: Locale;
-  id: string;
-  canOperate: boolean;
-  toast?: ToastFn;
-}) {
-  const t = messages(locale);
-  const [extensions, setExtensions] = useState<string[] | null>(null);
+function useFieldAction(t: Messages) {
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const load = useCallback(async () => {
-    try {
-      setExtensions(await adapter.listExtensions(id));
+  const savingRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
+  const run = useCallback(
+    async (fn: () => Promise<void>): Promise<boolean> => {
+      if (savingRef.current) return false;
+      savingRef.current = true;
+      setSaving(true);
       setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t.loadFailed);
-    }
-  }, [adapter, id, t]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const skeletonVisible = useDelayedVisible(extensions === null && !error);
+      try {
+        await fn();
+        setSaved(true);
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => setSaved(false), 1600);
+        return true;
+      } catch (e) {
+        setError(
+          e instanceof Error && e.message ? e.message : t.actionFailed,
+        );
+        return false;
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    },
+    [t.actionFailed],
+  );
+  return { saving, saved, error, setError, run };
+}
 
-  const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError("");
-    try {
-      await fn();
-      await load();
-      setNotice(t.extensionRestartHint);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t.actionFailed);
-    } finally {
-      setBusy(false);
+function useCommittedField<T>({
+  source,
+  onCommit,
+  t,
+  normalize,
+}: {
+  source: T;
+  onCommit: (value: T) => Promise<void>;
+  t: Messages;
+  normalize?: (value: T) => T;
+}) {
+  const norm = normalize ?? ((value: T) => value);
+  const [draft, setDraft] = useState<T>(source);
+  const [dirty, setDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+  const action = useFieldAction(t);
+
+  useEffect(() => {
+    if (!dirtyRef.current) setDraft(source);
+  }, [source]);
+
+  const markEdited = (next: T) => {
+    dirtyRef.current = true;
+    setDirty(true);
+    setDraft(next);
+  };
+
+  const clearDirty = () => {
+    dirtyRef.current = false;
+    setDirty(false);
+  };
+
+  const reset = () => {
+    dirtyRef.current = false;
+    setDirty(false);
+    setDraft(sourceRef.current);
+    action.setError("");
+  };
+
+  const submitValue = async (raw?: T): Promise<boolean> => {
+    const candidate = raw === undefined ? draft : raw;
+    const next = norm(candidate);
+    const base = norm(sourceRef.current);
+    if (Object.is(next, base)) {
+      clearDirty();
+      setDraft(base);
+      return true;
     }
+    const ok = await action.run(async () => {
+      await onCommit(next);
+    });
+    if (ok) clearDirty();
+    return ok;
+  };
+
+  return {
+    draft,
+    dirty,
+    saving: action.saving,
+    saved: action.saved,
+    error: action.error,
+    setError: action.setError,
+    markEdited,
+    clearDirty,
+    reset,
+    submitValue,
+    setDraft,
+  };
+}
+
+function FieldSaved() {
+  return (
+    <Check
+      aria-hidden
+      className="size-3.5 shrink-0 text-[var(--vt-status-running)]"
+    />
+  );
+}
+
+function Row({
+  label,
+  children,
+  action,
+}: {
+  label: ReactNode;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-9 items-center gap-3 py-1">
+      <span className="w-20 shrink-0 text-[13px] text-muted-foreground">
+        {label}
+      </span>
+      <div className="min-w-0 flex-1 text-[13px]">{children}</div>
+      {action && (
+        <span className="flex shrink-0 items-center gap-1">{action}</span>
+      )}
+    </div>
+  );
+}
+
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: ReactNode;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="pb-3">
+      <h2 className="flex items-baseline gap-2 pb-1 text-sm font-semibold tracking-tight">
+        {title}
+        {hint && (
+          <span className="text-xs font-normal text-muted-foreground">
+            {hint}
+          </span>
+        )}
+      </h2>
+      <div className="divide-y divide-border">{children}</div>
+    </section>
+  );
+}
+
+function TopNameInput({
+  t,
+  source,
+  disabled,
+  onCommit,
+}: {
+  t: Messages;
+  source: string;
+  disabled: boolean;
+  onCommit: (value: string) => Promise<void>;
+}) {
+  const field = useCommittedField({
+    source,
+    onCommit,
+    t,
+    normalize: (value) => value.trim(),
+  });
+  const submit = () => {
+    if (!field.draft.trim()) {
+      field.reset();
+      return;
+    }
+    void field.submitValue();
+  };
+  return (
+    <div className="min-w-0 max-w-80 flex-1">
+      <div className="flex items-center gap-2">
+        <Input
+          value={field.draft}
+          disabled={disabled || field.saving}
+          aria-label={t.name}
+          spellCheck={false}
+          className="h-8 border-transparent bg-transparent px-2 text-lg font-semibold hover:border-input focus-visible:border-ring focus-visible:bg-muted/40"
+          aria-invalid={field.error ? true : undefined}
+          onChange={(e) => field.markEdited(e.target.value)}
+          onBlur={submit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              field.reset();
+            }
+          }}
+        />
+        {field.saved && <FieldSaved />}
+      </div>
+      {field.error && (
+        <p className="px-2 text-xs text-destructive">{field.error}</p>
+      )}
+    </div>
+  );
+}
+
+function InputFieldRow({
+  t,
+  label,
+  source,
+  onCommit,
+  disabled,
+  mono,
+  placeholder,
+  id,
+}: {
+  t: Messages;
+  label: string;
+  source: string;
+  onCommit: (value: string) => Promise<void>;
+  disabled: boolean;
+  mono?: boolean;
+  placeholder?: string;
+  id?: string;
+}) {
+  const field = useCommittedField({
+    source,
+    onCommit,
+    t,
+    normalize: (value) => value.trim(),
+  });
+  return (
+    <Row label={label} action={field.saved ? <FieldSaved /> : undefined}>
+      <Input
+        id={id}
+        value={field.draft}
+        disabled={disabled || field.saving}
+        aria-label={label}
+        spellCheck={mono ? false : undefined}
+        placeholder={placeholder}
+        className={`h-7 border-transparent bg-transparent px-2 ${
+          mono ? "font-mono text-xs" : "text-[13px]"
+        }`}
+        aria-invalid={field.error ? true : undefined}
+        onChange={(e) => field.markEdited(e.target.value)}
+        onBlur={() => void field.submitValue()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void field.submitValue();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            field.reset();
+          }
+        }}
+      />
+      {field.error && (
+        <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
+      )}
+    </Row>
+  );
+}
+
+function NumberFieldRow({
+  t,
+  label,
+  source,
+  unit,
+  onCommit,
+  disabled,
+  id,
+}: {
+  t: Messages;
+  label: string;
+  source: string;
+  unit: string;
+  onCommit: (value: string) => Promise<void>;
+  disabled: boolean;
+  id?: string;
+}) {
+  const field = useCommittedField({
+    source,
+    onCommit,
+    t,
+    normalize: (value) => value.trim(),
+  });
+  return (
+    <Row label={label} action={field.saved ? <FieldSaved /> : undefined}>
+      <div className="flex items-center gap-1.5">
+        <Input
+          id={id}
+          type="number"
+          min={0}
+          value={field.draft}
+          disabled={disabled || field.saving}
+          aria-label={label}
+          className="h-7 w-16 border-transparent bg-transparent px-2 font-mono text-xs"
+          aria-invalid={field.error ? true : undefined}
+          onChange={(e) => field.markEdited(e.target.value)}
+          onBlur={() => void field.submitValue()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void field.submitValue();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              field.reset();
+            }
+          }}
+        />
+        <span className="text-xs text-muted-foreground">{unit}</span>
+      </div>
+      {field.error && (
+        <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
+      )}
+    </Row>
+  );
+}
+
+function SelectFieldRow({
+  t,
+  label,
+  source,
+  options,
+  onCommit,
+  disabled,
+}: {
+  t: Messages;
+  label: string;
+  source: string;
+  options: readonly { value: string; label: string }[];
+  onCommit: (value: string) => Promise<void>;
+  disabled: boolean;
+}) {
+  const field = useCommittedField({ source, onCommit, t });
+  return (
+    <Row label={label} action={field.saved ? <FieldSaved /> : undefined}>
+      <Select
+        value={field.draft}
+        disabled={disabled || field.saving}
+        onValueChange={(next) => {
+          field.markEdited(next);
+          void field.submitValue(next);
+        }}
+      >
+        <SelectTrigger
+          aria-label={label}
+          className="h-7 w-full border-transparent bg-transparent px-2 text-[13px]"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {field.error && (
+        <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
+      )}
+    </Row>
+  );
+}
+
+function TimezoneFieldRow({
+  t,
+  locale,
+  source,
+  auto,
+  actual,
+  disabled,
+  calibrateDisabled,
+  onCommit,
+  onCalibrate,
+}: {
+  t: Messages;
+  locale: Locale;
+  source: string;
+  auto: boolean;
+  actual: string;
+  disabled: boolean;
+  calibrateDisabled: boolean;
+  onCommit: (value: string) => Promise<void>;
+  onCalibrate: () => Promise<string>;
+}) {
+  const field = useCommittedField({ source, onCommit, t });
+  const [calibrating, setCalibrating] = useState(false);
+  const [calMessage, setCalMessage] = useState<{
+    text: string;
+    error?: boolean;
+  } | null>(null);
+  const calibrate = async () => {
+    if (calibrating) return;
+    setCalibrating(true);
+    setCalMessage(null);
+    try {
+      const text = await onCalibrate();
+      setCalMessage({ text });
+    } catch (e) {
+      setCalMessage({
+        text: e instanceof Error && e.message ? e.message : t.actionFailed,
+        error: true,
+      });
+    } finally {
+      setCalibrating(false);
+    }
+  };
+  return (
+    <>
+      <Row
+        label={t.timezone}
+        action={
+          <>
+            {field.saved && <FieldSaved />}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t.calibrateTzLang}
+                  disabled={calibrateDisabled || calibrating}
+                  onClick={() => void calibrate()}
+                >
+                  <RefreshCw
+                    className={calibrating ? "animate-spin" : undefined}
+                  />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t.calibrateTzLang}</TooltipContent>
+            </Tooltip>
+          </>
+        }
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <TimezoneSelect
+            locale={locale}
+            disabled={disabled || field.saving}
+            value={field.draft}
+            triggerClassName="h-7 border-transparent bg-transparent px-2 text-[13px]"
+            onChange={(next) => {
+              field.markEdited(next);
+              void field.submitValue(next);
+            }}
+          />
+          {auto && (
+            <span className="shrink-0 truncate text-xs text-muted-foreground">
+              {t.autoFollowExitIp} · {actual}
+            </span>
+          )}
+        </div>
+        {field.error && (
+          <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
+        )}
+      </Row>
+      {calMessage && (
+        <p
+          className={`px-2 pb-1 text-xs ${
+            calMessage.error ? "text-destructive" : "text-muted-foreground"
+          }`}
+        >
+          {calMessage.text}
+        </p>
+      )}
+    </>
+  );
+}
+
+function LanguageFieldRow({
+  t,
+  locale,
+  source,
+  auto,
+  actual,
+  disabled,
+  onCommit,
+}: {
+  t: Messages;
+  locale: Locale;
+  source: string;
+  auto: boolean;
+  actual: string;
+  disabled: boolean;
+  onCommit: (value: string) => Promise<void>;
+}) {
+  const field = useCommittedField({ source, onCommit, t });
+  return (
+    <Row label={t.language} action={field.saved ? <FieldSaved /> : undefined}>
+      <div className="flex min-w-0 items-center gap-2">
+        <LanguageSelect
+          locale={locale}
+          disabled={disabled || field.saving}
+          value={field.draft}
+          triggerClassName="h-7 border-transparent bg-transparent px-2 text-[13px]"
+          onChange={(next) => {
+            field.markEdited(next);
+            void field.submitValue(next);
+          }}
+        />
+        {auto && (
+          <span className="shrink-0 truncate text-xs text-muted-foreground">
+            {t.autoFollowExitIp} · {actual}
+          </span>
+        )}
+      </div>
+      {field.error && (
+        <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
+      )}
+    </Row>
+  );
+}
+
+function SwitchFieldRow({
+  t,
+  label,
+  source,
+  valueText,
+  disabled,
+  onCommit,
+}: {
+  t: Messages;
+  label: string;
+  source: boolean;
+  valueText?: string;
+  disabled: boolean;
+  onCommit: (value: boolean) => Promise<void>;
+}) {
+  const field = useCommittedField({ source, onCommit, t });
+  return (
+    <Row
+      label={label}
+      action={
+        <Switch
+          aria-label={label}
+          checked={field.draft}
+          disabled={disabled || field.saving}
+          onCheckedChange={(checked) => {
+            field.markEdited(checked);
+            void field.submitValue(checked);
+          }}
+        />
+      }
+    >
+      <div className="flex items-center gap-2">
+        {valueText && (
+          <span className="truncate text-xs text-muted-foreground">
+            {valueText}
+          </span>
+        )}
+        {field.saved && <FieldSaved />}
+      </div>
+      {field.error && (
+        <p className="pt-0.5 text-xs text-destructive">{field.error}</p>
+      )}
+    </Row>
+  );
+}
+
+function TagsRow({
+  t,
+  tags,
+  canEdit,
+  disabled,
+  onCommit,
+}: {
+  t: Messages;
+  tags: string[];
+  canEdit: boolean;
+  disabled: boolean;
+  onCommit: (tags: string[]) => Promise<void>;
+}) {
+  const [localTags, setLocalTags] = useState(tags);
+  const [adding, setAdding] = useState(false);
+  const [newTag, setNewTag] = useState("");
+  const dirtyRef = useRef(false);
+  const action = useFieldAction(t);
+
+  useEffect(() => {
+    if (!dirtyRef.current) setLocalTags(tags);
+  }, [tags]);
+
+  const commit = async (next: string[]) => {
+    dirtyRef.current = true;
+    setLocalTags(next);
+    const ok = await action.run(async () => {
+      await onCommit(next);
+    });
+    if (ok) dirtyRef.current = false;
+  };
+
+  const addTag = () => {
+    const value = newTag.trim();
+    if (!value) {
+      setAdding(false);
+      setNewTag("");
+      return;
+    }
+    if (
+      localTags.some((tag) => tag.toLowerCase() === value.toLowerCase())
+    ) {
+      setNewTag("");
+      return;
+    }
+    setAdding(false);
+    setNewTag("");
+    void commit([...localTags, value]);
   };
 
   return (
-    <div>
-      {canOperate && (
-        <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
-          <>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".zip,application/zip"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                void act(async () => {
-                  await adapter.installExtension(id, file);
-                  toast?.(t.extInstalled, "success");
-                });
-              }}
-            />
+    <Row
+      label={t.tags}
+      action={
+        <>
+          {action.saved && <FieldSaved />}
+          {!adding && (
             <Button
               type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => fileRef.current?.click()}
+              size="icon-xs"
+              variant="ghost"
+              aria-label={t.addTag}
+              disabled={!canEdit || disabled || action.saving}
+              onClick={() => setAdding(true)}
             >
-              <Upload /> {t.installExtension}
+              <Plus />
             </Button>
-          </>
-        </div>
-      )}
-      <div className="space-y-2">
-        {error && <p className="text-[13px] text-destructive">{error}</p>}
-        {notice && (
-          <p className="text-[13px] text-muted-foreground">{notice}</p>
-        )}
-        {extensions === null && !error && (
-          <Skeleton
-            aria-hidden
-            className={`h-9 w-full rounded-lg transition-opacity duration-200 motion-reduce:transition-none ${
-              skeletonVisible ? "opacity-100" : "opacity-0"
-            }`}
-          />
-        )}
-        {extensions !== null && extensions.length === 0 && (
-          <p className="text-[13px] text-muted-foreground">{t.noExtensions}</p>
-        )}
-        {(extensions ?? []).map((name) => (
-          <div
-            key={name}
-            className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 transition-colors hover:bg-muted/40"
-          >
-            <span className="flex min-w-0 items-center gap-2 font-mono text-[13px]">
-              <Puzzle className="size-3.5 shrink-0 text-primary" />
-              <span className="truncate">{name}</span>
-            </span>
-            {canOperate && (
+          )}
+        </>
+      }
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        {localTags.map((tag) => (
+          <span key={tag} className="group inline-flex items-center gap-0.5">
+            <TagPill label={tag} />
+            {canEdit && (
               <Button
                 type="button"
-                size="icon-sm"
                 variant="ghost"
-                aria-label={t.delete}
-                disabled={busy}
-                onClick={() => setConfirmDelete(name)}
+                size="icon-xs"
+                aria-label={`${t.remove} ${tag}`}
+                disabled={disabled || action.saving}
+                className="size-4 p-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                onClick={() =>
+                  void commit(localTags.filter((item) => item !== tag))
+                }
               >
-                <Trash2 />
+                <X className="size-3" />
               </Button>
             )}
-          </div>
+          </span>
         ))}
+        {adding && (
+          <Input
+            autoFocus
+            value={newTag}
+            disabled={disabled || action.saving}
+            aria-label={t.addTag}
+            placeholder={t.tagsHint}
+            className="h-6 w-28 px-1.5 text-xs"
+            onChange={(e) => setNewTag(e.target.value)}
+            onBlur={() => {
+              setAdding(false);
+              setNewTag("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addTag();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setAdding(false);
+                setNewTag("");
+              }
+            }}
+          />
+        )}
+        {localTags.length === 0 && !adding && (
+          <span className="text-muted-foreground">—</span>
+        )}
       </div>
-      <ConfirmDialog
-        open={confirmDelete !== null}
-        title={t.confirmDeleteExtension(confirmDelete ?? "")}
-        confirmLabel={t.delete}
-        cancelLabel={t.cancel}
-        busy={busy}
-        onClose={() => setConfirmDelete(null)}
-        onConfirm={() => {
-          const name = confirmDelete;
-          if (!name) return;
-          void act(() => adapter.removeExtension(id, name)).then(() =>
-            setConfirmDelete(null),
-          );
-        }}
-      />
-    </div>
+      {action.error && (
+        <p className="pt-0.5 text-xs text-destructive">{action.error}</p>
+      )}
+    </Row>
   );
 }
 
-function LogsDiskCard({
-  adapter,
-  locale,
-  id,
-  canOperate,
-  toast,
+function ProxyFields({
+  t,
+  sourceValue,
+  disabled,
+  running,
+  onSave,
 }: {
-  adapter: BrowserAdapter;
-  locale: Locale;
-  id: string;
-  canOperate: boolean;
-  toast?: ToastFn;
+  t: Messages;
+  sourceValue: string;
+  disabled: boolean;
+  running: boolean;
+  onSave: (proxyUri: string | null, wasRunning: boolean) => Promise<void>;
 }) {
-  const t = messages(locale);
-  const [logs, setLogs] = useState("");
-  const [notice, setNotice] = useState("");
-  const [cleaning, setCleaning] = useState(false);
-  const [disk, setDisk] = useState<{ totalMb: number; cacheMb: number } | null>(
-    null,
-  );
-  const [error, setError] = useState("");
-  const [loaded, setLoaded] = useState(false);
-  const load = useCallback(async () => {
-    try {
-      const [logResult, diskResult] = await Promise.all([
-        adapter.logs(id),
-        adapter.disk(id),
-      ]);
-      setLogs(logResult ?? "");
-      setDisk(diskResult);
-      setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t.loadFailed);
-    } finally {
-      setLoaded(true);
-    }
-  }, [adapter, id, t]);
+  const action = useFieldAction(t);
+  const source = splitProxy(sourceValue);
+  const sourceScheme = source.scheme;
+  const sourceAddress = source.address;
+  const [scheme, setScheme] = useState<ProxyScheme>(sourceScheme);
+  const [address, setAddress] = useState(sourceAddress);
+  const dirtyRef = useRef(false);
+
   useEffect(() => {
-    void load();
-  }, [load]);
-  const skeletonVisible = useDelayedVisible(!loaded && !error);
+    if (!dirtyRef.current) {
+      setScheme(sourceScheme);
+      setAddress(sourceAddress);
+    }
+  }, [sourceScheme, sourceAddress]);
+
+  const submit = async (nextScheme: string, nextAddress: string) => {
+    if (action.saving) return;
+    const trimmed = nextAddress.trim();
+    if (
+      trimmed === sourceAddress.trim() &&
+      nextScheme === sourceScheme
+    ) {
+      dirtyRef.current = false;
+      action.setError("");
+      setScheme(sourceScheme);
+      setAddress(sourceAddress);
+      return;
+    }
+    if (trimmed === "" && sourceAddress.trim() === "") {
+      dirtyRef.current = false;
+      action.setError("");
+      setScheme(nextScheme as ProxyScheme);
+      setAddress("");
+      return;
+    }
+    let uri: string | null;
+    if (trimmed === "") {
+      uri = null;
+    } else {
+      if (isMaskedAddress(trimmed)) {
+        action.setError(t.proxyMaskedReenter);
+        return;
+      }
+      uri = composeProxyUri(nextScheme, trimmed);
+      if (!isValidProxy(uri)) {
+        action.setError(t.proxyInvalid);
+        return;
+      }
+    }
+    dirtyRef.current = true;
+    setScheme(nextScheme as ProxyScheme);
+    setAddress(nextAddress);
+    const ok = await action.run(async () => {
+      await onSave(uri, running);
+    });
+    if (ok) dirtyRef.current = false;
+  };
+
+  const commitAddress = () => {
+    void submit(scheme, address);
+  };
+
   return (
-    <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="font-mono text-xs text-muted-foreground">
-          {t.diskUsage}
-          {disk
-            ? ` ${t.totalLabel} ${disk.totalMb} MB · ${t.cacheLabel} ${disk.cacheMb} MB`
-            : ""}
-        </p>
-        <span className="flex gap-2">
-          {canOperate && adapter.capabilities.cleanCache !== false && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={cleaning}
-              onClick={async () => {
-                setCleaning(true);
-                setNotice("");
-                try {
-                  await adapter.cleanCache(id);
-                  setNotice(t.cacheCleaned);
-                  toast?.(t.cacheCleaned, "success");
-                  await load();
-                } catch (e) {
-                  setError(e instanceof Error ? e.message : t.actionFailed);
-                } finally {
-                  setCleaning(false);
-                }
-              }}
-            >
-              {cleaning && <Loader2 className="animate-spin" />}
-              {t.cleanCache}
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => void load()}
+    <>
+      <Row label={t.protocol}>
+        <Select
+          value={scheme}
+          disabled={disabled || action.saving}
+          onValueChange={(next) => {
+            dirtyRef.current = true;
+            setScheme(next as ProxyScheme);
+            void submit(next, address);
+          }}
+        >
+          <SelectTrigger
+            aria-label={t.protocol}
+            className="h-7 w-full border-transparent bg-transparent px-2 text-[13px]"
           >
-            <RefreshCw /> {t.refresh}
-          </Button>
-        </span>
-      </div>
-      <div>
-        {error && <p className="text-[13px] text-destructive">{error}</p>}
-        {notice && (
-          <p className="mb-2 text-[13px] text-muted-foreground">{notice}</p>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="http">HTTP</SelectItem>
+            <SelectItem value="https">HTTPS</SelectItem>
+            <SelectItem value="socks5">SOCKS5</SelectItem>
+          </SelectContent>
+        </Select>
+      </Row>
+      <Row label={t.address} action={action.saved ? <FieldSaved /> : undefined}>
+        <Input
+          value={address}
+          disabled={disabled || action.saving}
+          aria-label={t.address}
+          spellCheck={false}
+          placeholder={t.proxyAddressPlaceholder}
+          className="h-7 border-transparent bg-transparent px-2 font-mono text-xs"
+          aria-invalid={action.error ? true : undefined}
+          onChange={(e) => {
+            dirtyRef.current = true;
+            setAddress(e.target.value);
+          }}
+          onBlur={commitAddress}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commitAddress();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              dirtyRef.current = false;
+              action.setError("");
+              setAddress(sourceAddress);
+              setScheme(sourceScheme);
+            }
+          }}
+        />
+        {action.error && (
+          <p className="px-2 pt-0.5 text-xs text-destructive">
+            {action.error}
+          </p>
         )}
-        {!loaded && !error ? (
-          <Skeleton
-            aria-hidden
-            className={`h-24 w-full rounded-lg transition-opacity duration-200 motion-reduce:transition-none ${
-              skeletonVisible ? "opacity-100" : "opacity-0"
-            }`}
-          />
-        ) : (
-          <pre className="max-h-64 overflow-auto rounded-lg border border-border bg-muted/30 p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all">
-            {logs || t.noLogs}
-          </pre>
-        )}
-      </div>
-    </div>
+      </Row>
+    </>
+  );
+}
+
+function IconCopyButton({
+  t,
+  value,
+  label,
+  disabled,
+}: {
+  t: Messages;
+  value: string;
+  label?: string;
+  disabled?: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard API may be unavailable or denied in non-secure/restricted contexts.
+    }
+  };
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label={label ?? t.copy}
+          disabled={disabled}
+          onClick={() => void copy()}
+        >
+          {copied ? (
+            <Check className="text-[var(--vt-status-running)]" />
+          ) : (
+            <Copy />
+          )}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{copied ? t.copied : (label ?? t.copy)}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -663,6 +1150,7 @@ export function BrowserDetail({
   profileId,
   initialProfile,
   canOperate = true,
+  detailUrl,
   toast,
   onBack,
   onChanged,
@@ -675,6 +1163,8 @@ export function BrowserDetail({
    * browser never flashes a skeleton. */
   initialProfile?: BrowserProfile | null;
   canOperate?: boolean;
+  /** This detail page URL, used by the open-in-new-tab action. */
+  detailUrl?: string;
   toast?: ToastFn;
   onBack: () => void;
   onChanged?: () => Promise<void> | void;
@@ -683,29 +1173,35 @@ export function BrowserDetail({
   const caps = adapter.capabilities;
   const showPlatform = Boolean(caps.platformScreen || caps.platform);
   const showScreen = Boolean(caps.platformScreen);
-  const initial =
-    initialProfile?.id === profileId ? initialProfile : null;
+  const initial = initialProfile?.id === profileId ? initialProfile : null;
   const [detail, setDetail] = useState<BrowserProfile | null>(initial);
-  // False until the first full detail lands; known list data is shown
-  // meanwhile with actions locked, then silently completed in place.
   const [hydrated, setHydrated] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [busyAction, setBusyAction] = useState("");
-  const [snapshotsOpen, setSnapshotsOpen] = useState(false);
+  const [dialog, setDialog] = useState<
+    null | "selfcheck" | "vault" | "extensions" | "logs" | "snapshots"
+  >(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmMigrate, setConfirmMigrate] = useState(false);
+  const [confirmForce, setConfirmForce] = useState(false);
   const [live, setLive] = useState<RemoteSession | null>(null);
   const [selfcheck, setSelfcheck] = useState<SelfcheckItem[] | null>(null);
   const [proxyResult, setProxyResult] = useState<ProxyCheckResult | null>(
     null,
   );
-  // Settings form; initialized once per browser so polling the
-  // detail never clobbers edits in progress.
-  const [form, setForm] = useState<SettingsForm | null>(() =>
-    initial ? formFrom(initial) : null,
-  );
+  const [proxyNeedsRestart, setProxyNeedsRestart] = useState(false);
+  const [vaultCount, setVaultCount] = useState<number | null>(null);
+  const [extensionsCount, setExtensionsCount] = useState<number | null>(null);
+  const [latestSnapshotAt, setLatestSnapshotAt] = useState<
+    string | null | undefined
+  >(undefined);
+  const [diskSummary, setDiskSummary] = useState<
+    { totalMb: number; cacheMb: number } | null | undefined
+  >(undefined);
+  const [now, setNow] = useState(() => Date.now());
+
   const initialRef = useRef(initialProfile);
   initialRef.current = initialProfile;
   const tRef = useRef(t);
@@ -714,68 +1210,44 @@ export function BrowserDetail({
   detailRef.current = detail;
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
-  // Collapsible sections, remembered per profile (see workbench).
-  const [sections, setSections] = useState<DetailSectionState>(() =>
-    loadSectionState(profileId),
-  );
-  useEffect(() => {
-    setSections(loadSectionState(profileId));
-  }, [profileId]);
-  const toggleSection = useCallback(
-    (id: DetailSectionId) => {
-      setSections((current) => {
-        const next = { ...current, [id]: !current[id] };
-        saveSectionState(profileId, next);
-        return next;
-      });
-    },
-    [profileId],
-  );
   const hydratedRef = useRef(false);
   const loadSeqRef = useRef(0);
-  // Consecutive detail polls that reported no lease at all; the
-  // stale-control backstop below reads it (see remote-player-logic).
   const nullLeasePollsRef = useRef(0);
+  const liveRestoredRef = useRef(false);
+  const hadLiveRef = useRef(false);
+  const prevLiveModeRef = useRef<"watch" | "control" | null>(null);
+  const staleExitFiredRef = useRef(false);
+  const startedAtRef = useRef<number | null>(null);
 
-  const load = useCallback(
-    async (resetForm = false) => {
-      const seq = ++loadSeqRef.current;
-      try {
-        const next = await withTimeout(adapter.get(profileId), 15000);
-        if (seq !== loadSeqRef.current) return;
-        nullLeasePollsRef.current = nextNullLeasePolls(
-          nullLeasePollsRef.current,
-          next.lease != null,
-        );
-        setDetail(next);
-        setError("");
-        // Before hydration the form only mirrors list data (inputs are
-        // locked), so completing it from the full detail is safe;
-        // afterwards polling never clobbers edits in progress.
-        setForm((current) =>
-          resetForm || !current || !hydratedRef.current
-            ? formFrom(next)
-            : current,
-        );
-        hydratedRef.current = true;
-        setHydrated(true);
-      } catch (e) {
-        if (seq !== loadSeqRef.current) return;
-        setError(
-          e instanceof Error && e.message !== "timeout"
-            ? e.message
-            : tRef.current.loadFailed,
-        );
-      }
-    },
-    [adapter, profileId],
-  );
+  const running = detail?.state === "running";
+
+  const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    try {
+      const next = await withTimeout(adapter.get(profileId), 15000);
+      if (seq !== loadSeqRef.current) return;
+      nullLeasePollsRef.current = nextNullLeasePolls(
+        nullLeasePollsRef.current,
+        next.lease != null,
+      );
+      setDetail(next);
+      setError("");
+      hydratedRef.current = true;
+      setHydrated(true);
+    } catch (e) {
+      if (seq !== loadSeqRef.current) return;
+      setError(
+        e instanceof Error && e.message !== "timeout"
+          ? e.message
+          : tRef.current.loadFailed,
+      );
+    }
+  }, [adapter, profileId]);
 
   useEffect(() => {
     const seed =
       initialRef.current?.id === profileId ? initialRef.current : null;
     setDetail(seed);
-    setForm(seed ? formFrom(seed) : null);
     hydratedRef.current = false;
     setHydrated(false);
     setError("");
@@ -783,16 +1255,26 @@ export function BrowserDetail({
     setLive(null);
     setSelfcheck(null);
     setProxyResult(null);
+    setProxyNeedsRestart(false);
+    setDialog(null);
+    setConfirmDelete(false);
+    setConfirmMigrate(false);
+    setConfirmForce(false);
+    liveRestoredRef.current = false;
+    hadLiveRef.current = false;
+    prevLiveModeRef.current = null;
+    staleExitFiredRef.current = false;
+    nullLeasePollsRef.current = 0;
+    startedAtRef.current = null;
     void load();
   }, [load, profileId]);
 
   // Event subscription (cross-line contract): the adapter pushes
   // profile upserts/removals, merged into the displayed profile
-  // field-by-field. This handler NEVER writes the settings form —
-  // a push landing mid-edit updates status/controller/lease only
-  // (the form reads `detail` solely through its pre-hydration seed
-  // and explicit save/reset paths), so unsaved edits cannot be
-  // overwritten by a background update.
+  // field-by-field. This handler never writes an editable field
+  // draft — a push landing mid-edit updates status/controller/lease
+  // only, so unsaved edits cannot be overwritten by a background
+  // update.
   useEffect(() => {
     const unsubscribe = subscribeConsoleEvents(adapter, (event) => {
       if (event.type === "profile-removed") {
@@ -812,15 +1294,82 @@ export function BrowserDetail({
     return () => unsubscribe?.();
   }, [adapter, profileId]);
 
-  // Fallback only: a >=120s visible-only poll covers adapters
-  // without a subscription channel (and missed pushes). It goes
-  // through the same load() path, which never writes the form
-  // after hydration, and React re-renders in place — displayed
-  // content does not flash or reset while it lands.
   useVisiblePolling(() => void load(), DETAIL_FALLBACK_POLL_MS);
 
+  // Summary rows in the advanced section: count vault entries,
+  // extensions, the latest snapshot and total disk usage in the
+  // background. Failures show an em dash.
+  useEffect(() => {
+    let cancelled = false;
+    setVaultCount(null);
+    setExtensionsCount(null);
+    setLatestSnapshotAt(undefined);
+    setDiskSummary(undefined);
+    if (caps.vault && adapter.listVaultEntries) {
+      adapter
+        .listVaultEntries(profileId)
+        .then((rows) => {
+          if (!cancelled) setVaultCount(rows.length);
+        })
+        .catch(() => {
+          if (!cancelled) setVaultCount(null);
+        });
+    }
+    adapter
+      .listExtensions(profileId)
+      .then((rows) => {
+        if (!cancelled) setExtensionsCount(rows.length);
+      })
+      .catch(() => {
+        if (!cancelled) setExtensionsCount(null);
+      });
+    adapter
+      .listSnapshots(profileId)
+      .then((rows) => {
+        if (cancelled) return;
+        let latest: string | null = null;
+        for (const row of rows) {
+          if (!row.createdAt) continue;
+          if (!latest || Date.parse(row.createdAt) > Date.parse(latest)) {
+            latest = row.createdAt;
+          }
+        }
+        setLatestSnapshotAt(latest);
+      })
+      .catch(() => {
+        if (!cancelled) setLatestSnapshotAt(null);
+      });
+    adapter
+      .disk(profileId)
+      .then((disk) => {
+        if (!cancelled) setDiskSummary(disk);
+      })
+      .catch(() => {
+        if (!cancelled) setDiskSummary(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adapter, profileId, caps.vault]);
+
+  useEffect(() => {
+    if (!running) setProxyNeedsRestart(false);
+  }, [running]);
+
+  useEffect(() => {
+    if (!running) {
+      startedAtRef.current = null;
+      return;
+    }
+    const parsed = detail?.startedAt ? Date.parse(detail.startedAt) : NaN;
+    if (!Number.isNaN(parsed)) startedAtRef.current = parsed;
+    else if (startedAtRef.current == null) startedAtRef.current = Date.now();
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running, detail?.startedAt]);
+
   const leaseExpiresAt = detail?.lease?.expiresAt ?? null;
-  const leaseClock = useLeaseClock(leaseExpiresAt);
 
   // Keep human control lease alive while embedded control is open.
   useEffect(() => {
@@ -835,7 +1384,6 @@ export function BrowserDetail({
   // the polls that ran before the acquire knew nothing about the
   // lease this session is about to hold.
   const liveMode = live?.mode ?? null;
-  const prevLiveModeRef = useRef(liveMode);
   useEffect(() => {
     if (liveMode === "control" && prevLiveModeRef.current !== "control")
       nullLeasePollsRef.current = 0;
@@ -844,9 +1392,8 @@ export function BrowserDetail({
 
   // Drop the control view and re-enter as a watcher — the same
   // landing as Return to AI. The control view is dropped first so
-  // the top bar stops claiming control the moment we commit to
-  // leaving it. If the profile stopped meanwhile the watch
-  // session fails and we simply stay out.
+  // nothing keeps claiming control once leaving it. If the profile
+  // stopped meanwhile the watch session fails and we stay out.
   const exitControlView = useCallback(async () => {
     setLive(null);
     try {
@@ -856,16 +1403,9 @@ export function BrowserDetail({
     }
   }, [adapter, profileId]);
 
-  // Top-bar truth backstop: the player's Controlling badge is
-  // driven by the local live session, the takeover card by the
-  // polled lease. A release that happens outside this view (an
-  // API/admin release, another window) never touches this
-  // window's session, so without this the top bar would claim
-  // control over a lease that no longer exists until the page is
-  // reloaded. When consecutive polls agree there is no lease at
-  // all, leave the control view (shouldExitControlView requires
+  // Truth backstop: when consecutive polls agree there is no lease
+  // at all, leave the control view (shouldExitControlView requires
   // two, so one flaky status read cannot kick a real controller).
-  const staleExitFiredRef = useRef(false);
   useEffect(() => {
     if (live?.mode !== "control") {
       staleExitFiredRef.current = false;
@@ -890,12 +1430,6 @@ export function BrowserDetail({
     action = "",
     options?: {
       reload?: boolean;
-      /**
-       * Optimistic update: applied to the displayed profile before
-       * the request runs. On failure the previous profile is
-       * restored verbatim and the error is one plain localized
-       * sentence (t.optimisticFailed), not a raw server message.
-       */
       optimistic?: (profile: BrowserProfile) => BrowserProfile;
     },
   ): Promise<boolean> => {
@@ -914,7 +1448,6 @@ export function BrowserDetail({
       return true;
     } catch (e) {
       if (snapshot) {
-        // Roll back the optimistic update.
         setDetail(snapshot);
         setError(tRef.current.optimisticFailed);
       } else {
@@ -927,6 +1460,22 @@ export function BrowserDetail({
     }
   };
 
+  const updateValue = async (
+    patch: UpdateBrowserInput,
+    optimistic?: (profile: BrowserProfile) => BrowserProfile,
+  ) => {
+    const snapshot = optimistic ? detailRef.current : null;
+    if (optimistic && snapshot) setDetail(optimistic(snapshot));
+    try {
+      await adapter.update(profileId, patch);
+      await load();
+      await onChanged?.();
+    } catch (e) {
+      if (snapshot) setDetail(snapshot);
+      throw e;
+    }
+  };
+
   const startLive = (mode: "watch" | "control") =>
     act(async () => {
       const session = await adapter.remoteSession(profileId, mode);
@@ -934,25 +1483,16 @@ export function BrowserDetail({
       if (session.mode === "control") toast?.(t.controlAcquired, "info");
     });
 
-  // Restore the live view after a page refresh (or in a pop-out
-  // window): a human lease still held on the server means *this*
-  // user was controlling — silently re-enter control mode (the
-  // server re-issues the session for the same holder; if the
-  // lease turns out to be someone else's, the acquire fails and
-  // we simply stay out). An explicit ?live= mode (pop-out) wins
-  // over the lease guess. Cold mounts only (restoreLiveMode):
-  // once a live session has existed in this mount, dropping it is
-  // a deliberate exit (Return to AI, Disconnect, lease expiry),
-  // and restoring on the still-stale polled lease would re-issue
-  // a control session whose issuance re-acquires the lease —
-  // silently undoing the release (ADR-0014).
-  const liveRestoredRef = useRef(false);
-  const hadLiveRef = useRef(false);
+  // Restore the live view after a page refresh (or pop-out): a
+  // human lease still held on the server means this user was
+  // controlling — silently re-enter control. An explicit ?live=
+  // mode wins. Cold mounts only (ADR-0014): once a live session
+  // has existed, dropping it is a deliberate exit.
   useEffect(() => {
     if (live) hadLiveRef.current = true;
   }, [live]);
   useEffect(() => {
-    if (live || !detail) return;
+    if (!hydrated || live || !detail) return;
     if (detail.state !== "running") return;
     const wanted =
       typeof window !== "undefined"
@@ -974,10 +1514,49 @@ export function BrowserDetail({
         // Not our lease / not running: stay on the idle view.
       }
     })();
-  }, [detail, live, adapter, profileId]);
+  }, [detail, live, adapter, profileId, hydrated]);
+
+  const restart = () =>
+    act(async () => {
+      await adapter.stop(profileId);
+      await adapter.start(profileId);
+    }, "restart");
+
+  const saveAndRestart = async () => {
+    const ok = await restart();
+    if (ok) setProxyNeedsRestart(false);
+  };
+
+  const returnControl = () =>
+    act(async () => {
+      stopRemoteHeartbeat(profileId);
+      setLive(null);
+      await adapter.lease(profileId, "release");
+      const next = await adapter.get(profileId);
+      setDetail(next);
+      // Release only works for the holder; if a lease is still
+      // there it belongs to someone else and expires on its own.
+      if (next.lease && next.lease.holderType !== "unknown") {
+        setNotice(t.leaseStillHeld);
+        return;
+      }
+      try {
+        setLive(await adapter.remoteSession(profileId, "watch"));
+      } catch {
+        // Stay on the idle view.
+      }
+    });
+
+  const calibrate = async () => {
+    const res = await adapter.calibrate(profileId);
+    if (res.geo) setProxyResult({ ok: true, geo: res.geo });
+    await load();
+    await onChanged?.();
+    return res.changed ? t.calibratedChanged : t.calibratedUnchanged;
+  };
 
   const skeletonVisible = useDelayedVisible(!detail && !error);
-  if (!detail || !form) {
+  if (!detail) {
     return (
       <section aria-busy={!error}>
         <span className="sr-only" role="status">
@@ -985,7 +1564,7 @@ export function BrowserDetail({
         </span>
         {error ? (
           <>
-            <div className="mb-5 flex flex-wrap items-center gap-3">
+            <div className="flex items-center py-2">
               <Button
                 type="button"
                 variant="outline"
@@ -1009,8 +1588,7 @@ export function BrowserDetail({
     );
   }
   const locked = busy || !hydrated;
-
-  const running = detail.state === "running";
+  const sources = fieldSources(detail);
   const origin =
     typeof window !== "undefined" ? window.location.origin : "";
   const cdpEndpoint =
@@ -1030,454 +1608,266 @@ export function BrowserDetail({
     2,
   );
   const lease = detail.lease;
-
-  const base = formFrom(detail);
-  const dirty =
-    form.displayName.trim() !== base.displayName ||
-    form.timezone !== base.timezone ||
-    form.language !== base.language ||
-    form.proxyTouched ||
-    form.tags.join(",") !== base.tags.join(",") ||
-    (showPlatform && form.platform !== base.platform) ||
-    (showScreen && form.screen !== base.screen) ||
-    form.startUrl.trim() !== base.startUrl ||
-    (caps.idleAutoSnapshot &&
-      (form.idleStopMinutes !== base.idleStopMinutes ||
-        form.autoSnapshotHours !== base.autoSnapshotHours));
-  const proxyInvalid =
-    form.proxyTouched &&
-    form.proxyUri.trim() !== "" &&
-    !isValidProxy(form.proxyUri.trim());
-
-  const save = (): Promise<boolean> | undefined => {
-    if (proxyInvalid) {
-      setNotice(t.proxyInvalid);
-      return undefined;
-    }
-    const proxyChanged = form.proxyTouched;
-    const wasRunning = running;
-    return act(
-      async () => {
-      // Send only changed fields. The masked proxy is never sent
-      // back: untouched means omitted, cleared means null.
-      const body: Parameters<BrowserAdapter["update"]>[1] = {};
-      if (form.displayName.trim() !== base.displayName)
-        body.displayName = form.displayName.trim();
-      if (form.timezone !== base.timezone) body.timezone = form.timezone;
-      if (form.language !== base.language) body.language = form.language;
-      if (form.proxyTouched)
-        body.proxyUri = form.proxyUri.trim() ? form.proxyUri.trim() : null;
-      if (form.tags.join(",") !== base.tags.join(",")) body.tags = form.tags;
-      if (showPlatform && form.platform !== base.platform)
-        body.platform = form.platform;
-      if (showScreen && form.screen !== base.screen) body.screen = form.screen;
-      if (form.startUrl.trim() !== base.startUrl)
-        body.startUrl = form.startUrl.trim() ? form.startUrl.trim() : null;
-      if (caps.idleAutoSnapshot) {
-        if (form.idleStopMinutes !== base.idleStopMinutes)
-          body.idleStopMinutes = form.idleStopMinutes.trim()
-            ? Number(form.idleStopMinutes)
-            : null;
-        if (form.autoSnapshotHours !== base.autoSnapshotHours)
-          body.autoSnapshotHours = form.autoSnapshotHours.trim()
-            ? Number(form.autoSnapshotHours)
-            : null;
-      }
-      await adapter.update(profileId, body);
-      await load(true);
-      setNotice(
-        wasRunning && proxyChanged ? t.proxyAppliesNextStart : t.saved,
-      );
-      toast?.(t.saved, "success");
-      },
-      "",
-      {
-        optimistic: (p) => ({
-          ...p,
-          displayName: form.displayName.trim() || p.displayName,
-          tags: form.tags,
-          startUrl: form.startUrl.trim() ? form.startUrl.trim() : null,
-          ...(showPlatform ? { platform: form.platform } : {}),
-          ...(showScreen ? { screen: form.screen } : {}),
-        }),
-      },
-    );
-  };
-
-  const saveAndRestart = async () => {
-    const ok = await save();
-    if (!ok) return;
-    await act(async () => {
-      await adapter.stop(profileId);
-      await adapter.start(profileId);
-    });
-  };
-
-  const releaseLease = () =>
-    act(async () => {
-      stopRemoteHeartbeat(profileId);
-      await adapter.lease(profileId, "release");
-      const next = await adapter.get(profileId);
-      setDetail(next);
-      // Release only works for the holder; if a lease is still
-      // there it belongs to someone else and expires on its own.
-      if (next.lease && next.lease.holderType !== "unknown") {
-        setNotice(t.leaseStillHeld);
-        return;
-      }
-      // The lease is gone: an embedded control view must not keep
-      // claiming control from its stale session snapshot (the
-      // card above reads the polled lease and already shows it
-      // free — the player's top bar read the session and did
-      // not). Land on watch, exactly like Return to AI.
-      if (live?.mode === "control") await exitControlView();
-    });
-
+  const otherHolds =
+    live?.mode !== "control" &&
+    lease?.holderType === "human" &&
+    lease?.heldBySelf !== true;
+  const whoText = running
+    ? detail.controller === "automation"
+      ? t.aiOperating
+      : detail.controller === "human"
+        ? lease?.holder
+          ? t.humanTakingOver(lease.holder)
+          : t.humanTakeover
+        : detail.controller === "idle"
+          ? t.controllerIdle
+          : null
+    : null;
+  const runtimeSeconds =
+    running && startedAtRef.current != null
+      ? Math.max(0, (now - startedAtRef.current) / 1000)
+      : null;
+  const exitPlace =
+    detail.state === "unknown"
+      ? `${detail.nodeId ?? t.node} · ${t.nodeOffline}`
+      : detail.region || detail.proxyHost || t.direct;
   const migrateTarget =
     detail.backend === "cloudflare-containers" || detail.backend === "containers"
       ? "node"
       : "containers";
+  const selfcheckIssues = (selfcheck ?? []).filter(
+    (item) => item.status !== "pass",
+  ).length;
+  const selfcheckSummary =
+    selfcheck && selfcheck.length > 0
+      ? selfcheckIssues === 0
+        ? t.selfcheckAllPass(selfcheck.length)
+        : t.selfcheckIssues(selfcheckIssues)
+      : running
+        ? t.selfcheckNotRun
+        : t.selfcheckNeedsRun;
+  const proxyExitValue =
+    proxyResult?.ok && proxyResult.geo ? (
+      <>
+        <span>
+          {[proxyResult.geo.country, proxyResult.geo.city]
+            .filter(Boolean)
+            .join(" · ") ||
+            detail.region ||
+            "—"}
+        </span>{" "}
+        <span className="text-xs text-[var(--vt-status-running)]">
+          {t.proxyConnected}
+        </span>
+      </>
+    ) : (
+      <span className="truncate">{detail.region || "—"}</span>
+    );
+  const proxyDetailParts = proxyResult?.ok
+    ? [
+        proxyResult.geo?.ip,
+        proxyResult.geo?.timezone,
+        proxyResult.latencyMs !== undefined
+          ? `${proxyResult.latencyMs} ms`
+          : null,
+      ].filter(Boolean) as string[]
+    : [];
 
-  // One shared save bar for every form-bearing section (proxy /
-  // platform / settings edit the same form state): save is
-  // reachable from whichever section the user just edited.
-  const saveBar = (
-    <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
-      {canOperate && (
-        <Button
-          type="button"
-          disabled={
-            locked || !dirty || proxyInvalid || !form.displayName.trim()
-          }
-          onClick={() => void save()}
-        >
-          {t.save}
-        </Button>
-      )}
-      {running && caps.proxyWhileRunning && canOperate && (
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={
-            locked || !dirty || proxyInvalid || !form.displayName.trim()
-          }
-          onClick={() => void saveAndRestart()}
-        >
-          {t.saveAndRestart}
-        </Button>
-      )}
-      {dirty && canOperate && (
-        <>
-          <span className="text-xs text-muted-foreground">
-            {t.unsavedChanges}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={locked}
-            onClick={() => setForm(formFrom(detail))}
-          >
-            {t.discardChanges}
-          </Button>
-        </>
-      )}
-    </div>
-  );
-
-  const sectionProps = (id: DetailSectionId) => ({
-    id: `detail-section-${id}`,
-    open: sections[id],
-    onToggle: () => toggleSection(id),
-    expandLabel: t.expandSection,
-    collapseLabel: t.collapseSection,
-  });
+  const popOut = () => {
+    if (!live) return;
+    const base =
+      detailUrl ??
+      (typeof window !== "undefined" ? window.location.pathname : "");
+    const popup = window.open(liveUrl(base, live.mode), "_blank");
+    if (popup) setLive(null);
+  };
 
   return (
-    <section aria-busy={!hydrated}>
-      {/* Sticky status bar: live state + controller + lease
-          countdown + watch/takeover/start/stop stay on screen at
-          every scroll position, including 390px (the mobile shell
-          header occupies the first 3.5rem, hence top-14 there). */}
-      <div className="sticky top-14 z-20 -mx-4 mb-5 border-b border-border bg-background/85 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 md:top-0">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label={t.back}
-            onClick={onBack}
-          >
-            <ArrowLeft />
-          </Button>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <h1 className="truncate font-mono text-xl font-semibold leading-tight">
-                {detail.displayName}
-              </h1>
-              <StatusPill t={t} profile={detail} />
-              <ResidentPill t={t} profile={detail} />
-            </div>
-            <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-              id: {detail.id}
-              {detail.seed != null && ` · seed: ${detail.seed}`} ·{" "}
-              {detail.timezone} · {detail.language}
-              {!hydrated && !error && (
-                <Loader2
-                  aria-label={t.loading}
-                  className="ml-2 inline size-3 animate-spin align-[-1px] text-muted-foreground"
-                />
-              )}
-            </p>
-          </div>
-          <span className="flex-1" />
-        {running ? (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={locked}
-              onClick={() => void startLive("watch")}
-            >
-              <Eye /> {t.watch}
-            </Button>
-            {canOperate && (
+    <TooltipProvider>
+      <section
+        key={profileId}
+        aria-busy={!hydrated}
+        className="flex h-full min-h-0 flex-col"
+      >
+        <div className="flex flex-wrap items-center gap-2 py-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
               <Button
                 type="button"
-                disabled={locked}
-                onClick={() => void startLive("control")}
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t.back}
+                onClick={onBack}
               >
-                <Hand /> {t.takeover}
+                <ArrowLeft />
               </Button>
-            )}
-            {canOperate && (
+            </TooltipTrigger>
+            <TooltipContent>{t.back}</TooltipContent>
+          </Tooltip>
+          <TopNameInput
+            t={t}
+            source={detail.displayName}
+            disabled={!canOperate || !hydrated}
+            onCommit={async (next) => {
+              await updateValue({ displayName: next });
+            }}
+          />
+          <StatusPill t={t} profile={detail} />
+          {!hydrated && !error && (
+            <Loader2
+              aria-label={t.loading}
+              className="size-3.5 animate-spin text-muted-foreground"
+            />
+          )}
+          <span className="flex-1" />
+          {detailUrl && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button asChild variant="ghost" size="icon-sm">
+                  <a
+                    href={detailUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={t.openInNewTab}
+                  >
+                    <ExternalLink />
+                  </a>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t.openInNewTab}</TooltipContent>
+            </Tooltip>
+          )}
+          <Tooltip>
+            <TooltipTrigger asChild>
               <Button
                 type="button"
                 variant="outline"
-                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                disabled={locked}
-                onClick={() =>
-                  void act(
-                    async () => {
-                      setLive(null);
-                      await adapter.stop(profileId);
-                    },
-                    "stop",
-                    { optimistic: (p) => ({ ...p, state: "stopped" }) },
-                  )
+                size="icon-sm"
+                aria-label={running ? t.stop : t.start}
+                disabled={
+                  !canOperate ||
+                  locked ||
+                  (!running && detail.state === "starting")
                 }
-              >
-                {busyAction === "stop" ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <Square />
-                )}
-                {busyAction === "stop" ? t.stopping : t.stop}
-              </Button>
-            )}
-          </>
-        ) : (
-          canOperate && (
-            <Button
-              type="button"
-              disabled={locked || detail.state === "starting"}
-              onClick={() =>
-                void act(() => adapter.start(profileId), "start", {
+                onClick={() => {
+                  if (running) {
+                    void act(
+                      async () => {
+                        setLive(null);
+                        await adapter.stop(profileId);
+                      },
+                      "stop",
+                      { optimistic: (p) => ({ ...p, state: "stopped" }) },
+                    );
+                  } else {
+                    void act(() => adapter.start(profileId), "start", {
                       optimistic: (p) => ({ ...p, state: "starting" }),
-                    })
-              }
-            >
-              {busyAction === "start" ? (
-                <Loader2 className="animate-spin" />
-              ) : (
-                <Play />
-              )}
-              {busyAction === "start" ? t.startingLabel : t.start}
-            </Button>
-          )
-        )}
+                    });
+                  }
+                }}
+              >
+                {busy ? (
+                  <Loader2 className="animate-spin" />
+                ) : running ? (
+                  <Square />
+                ) : (
+                  <Play />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{running ? t.stop : t.start}</TooltipContent>
+          </Tooltip>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted-foreground sm:pl-12">
-          <span>
-            {t.controller}: {controllerLabel(t, detail.controller)}
-          </span>
-          {leaseClock && lease && (
-            <span className="tabular-nums">{t.leaseLeft(leaseClock)}</span>
-          )}
-          {engineLabel(detail.engine) && (
-            <Badge variant="secondary" className="font-mono">
-              {engineLabel(detail.engine)}
-            </Badge>
-          )}
-        </div>
+
         {!canOperate && (
-          <p className="mt-2 text-[13px] text-muted-foreground sm:pl-12">
+          <p className="pb-2 text-xs text-muted-foreground">
             {t.nodeRestricted}
           </p>
         )}
-      </div>
 
-      {error && (
-        <div className="mb-4">
-          <ErrorRetry message={error} retryLabel={t.retry} onRetry={load} />
-        </div>
-      )}
-      {notice && (
-        <p className="mb-4 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[13px]">
-          {notice}
-        </p>
-      )}
+        {error && (
+          <div className="pb-3">
+            <ErrorRetry message={error} retryLabel={t.retry} onRetry={load} />
+          </div>
+        )}
 
-      <div className="space-y-4">
-        <div className="min-w-0 space-y-4">
-          <Card className="gap-0 overflow-hidden p-0">
-            <div className="flex items-end gap-3 border-b border-border px-3 pt-2.5">
-              <span className="flex gap-1.5 pb-2.5" aria-hidden>
-                <i className="size-2.5 rounded-full bg-muted-foreground/40" />
-                <i className="size-2.5 rounded-full bg-muted-foreground/40" />
-                <i className="size-2.5 rounded-full bg-muted-foreground/40" />
-              </span>
-              <span className="flex max-w-56 items-center gap-2 rounded-t-lg border border-b-0 border-border bg-muted/40 px-3 py-1.5 text-[13px]">
-                <span
-                  aria-hidden
-                  className={
-                    running
-                      ? "size-1.5 shrink-0 rounded-full bg-[var(--vt-status-running)]"
-                      : "size-1.5 shrink-0 rounded-full bg-muted-foreground/50"
-                  }
-                />
-                <span className="truncate">{detail.displayName}</span>
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-              <span className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-1.5 font-mono text-xs text-muted-foreground">
-                <Lock className="size-3.5 shrink-0 text-[var(--vt-status-running)]" />
-                <span className="truncate">
-                  {detail.proxyHost ?? t.direct} · {detail.timezone} ·{" "}
-                  {detail.language}
-                </span>
-              </span>
-              {running && live && (
-                <div className="flex items-center gap-2">
-                  {live.mode === "watch" && canOperate ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="max-sm:min-h-9"
-                      disabled={locked}
-                      onClick={() => void startLive("control")}
-                    >
-                      <Hand /> {t.takeover}
-                    </Button>
-                  ) : live.mode === "control" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="max-sm:min-h-9"
-                      disabled={locked}
-                      onClick={() =>
-                        void act(async () => {
-                          // Drop the control view first: the
-                          // countdown and the player stop the
-                          // moment the user commits to releasing,
-                          // instead of running on through the
-                          // release + watch-session round trips.
-                          setLive(null);
-                          await adapter.lease(profileId, "release");
-                          setLive(
-                            await adapter.remoteSession(profileId, "watch"),
-                          );
-                        })
-                      }
-                    >
-                      {t.returnToAi}
-                    </Button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="max-sm:min-h-9"
-                    onClick={() => {
-                      // Pop out into a new console tab that
-                      // restores this live mode itself (?live=):
-                      // the raw KasmVNC page is never opened
-                      // standalone (it used to land on a blank /
-                      // native-UI page), the player shell is the
-                      // only remote UI everywhere.
-                      const popup = window.open(
-                        `${window.location.pathname}?live=${live.mode}`,
-                        "_blank",
+        <div className="flex min-h-0 flex-1 flex-col gap-6 lg:flex-row">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div
+              className={`relative min-h-[280px] flex-1 overflow-hidden rounded-xl border bg-card ${
+                running && live?.mode === "watch" && canOperate
+                  ? "cursor-pointer"
+                  : ""
+              }`}
+              onClick={(e) => {
+                if (!(running && live?.mode === "watch" && canOperate)) return;
+                const target = e.target as HTMLElement | null;
+                if (
+                  target?.closest(
+                    "button, a, input, select, textarea, [role='combobox']",
+                  )
+                ) {
+                  return;
+                }
+                void startLive("control");
+              }}
+            >
+              {running && live ? (
+                <div className="h-full w-full">
+                  <RemotePlayer
+                    key={`${live.mode}:${live.wsUrl}`}
+                    adapter={adapter}
+                    profileId={profileId}
+                    locale={locale}
+                    session={live}
+                    leaseExpiresAt={leaseExpiresAt}
+                    viewerCount={detail.viewerCount ?? null}
+                    heldBySelf={
+                      live.mode === "watch" && lease?.heldBySelf === true
+                    }
+                    heldByOther={
+                      live.mode === "watch" &&
+                      lease?.holderType === "human" &&
+                      lease?.heldBySelf !== true
+                    }
+                    onTakeOverHere={
+                      canOperate
+                        ? () => void startLive("control")
+                        : undefined
+                    }
+                    onDisconnect={() => setLive(null)}
+                    onReconnectSession={async () => {
+                      const session = await adapter.remoteSession(
+                        profileId,
+                        live.mode,
                       );
-                      if (popup) setLive(null);
+                      setLive(session);
+                      return session;
                     }}
-                  >
-                    {t.popOut}
-                  </Button>
+                    onLeaseExpired={() => {
+                      void act(async () => {
+                        setLive(null);
+                        await adapter.lease(profileId, "release");
+                        setLive(
+                          await adapter.remoteSession(profileId, "watch"),
+                        );
+                        setNotice(t.playerLeaseExpired);
+                      });
+                    }}
+                  />
                 </div>
-              )}
-            </div>
-            {running && live ? (
-              <div className="h-[520px] w-full">
-                <RemotePlayer
-                  key={`${live.mode}:${live.wsUrl}`}
-                  adapter={adapter}
-                  profileId={profileId}
-                  locale={locale}
-                  session={live}
-                  leaseExpiresAt={leaseExpiresAt}
-                  viewerCount={detail.viewerCount ?? null}
-                  heldBySelf={
-                    live.mode === "watch" && lease?.heldBySelf === true
-                  }
-                  heldByOther={
-                    live.mode === "watch" &&
-                    lease?.holderType === "human" &&
-                    lease?.heldBySelf !== true
-                  }
-                  onTakeOverHere={
-                    canOperate
-                      ? () => void startLive("control")
-                      : undefined
-                  }
-                  onDisconnect={() => setLive(null)}
-                  onReconnectSession={async () => {
-                    const session = await adapter.remoteSession(
-                      profileId,
-                      live.mode,
-                    );
-                    setLive(session);
-                    return session;
-                  }}
-                  onLeaseExpired={() => {
-                    void act(async () => {
-                      setLive(null);
-                      await adapter.lease(profileId, "release");
-                      setLive(
-                        await adapter.remoteSession(profileId, "watch"),
-                      );
-                      setNotice(t.playerLeaseExpired);
-                    });
-                  }}
-                />
-              </div>
-            ) : (
-              <div className="relative flex min-h-72 flex-col items-center justify-center gap-2.5 px-6 py-10 text-center">
-                {running && (
-                  <Badge variant="secondary">{t.runningReadyHint}</Badge>
-                )}
-                <Monitor className="size-8 text-muted-foreground" />
-                <p className="text-[15px] font-medium">{t.remoteTitle}</p>
-                <p className="max-w-md text-[13px] text-muted-foreground">
-                  {running ? t.remoteRunning : t.remoteStopped}
-                </p>
-                {running ? (
-                  <div className="mt-2 flex flex-wrap justify-center gap-2">
+              ) : running ? (
+                <div className="flex h-full flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+                  <p className="text-xs text-muted-foreground">{t.running}</p>
+                  <div className="flex flex-wrap justify-center gap-2">
                     <Button
                       type="button"
                       variant="outline"
                       disabled={locked}
-                      onClick={() => void startLive("watch")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void startLive("watch");
+                      }}
                     >
                       <Eye /> {t.watch}
                     </Button>
@@ -1485,703 +1875,679 @@ export function BrowserDetail({
                       <Button
                         type="button"
                         disabled={locked}
-                        onClick={() => void startLive("control")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void startLive("control");
+                        }}
                       >
                         <Hand /> {t.takeover}
                       </Button>
                     )}
                   </div>
-                ) : (
+                </div>
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+                  <p className="text-xs text-muted-foreground">
+                    {detail.state === "failed"
+                      ? t.failed
+                      : detail.state === "unknown"
+                        ? t.stateNodeOffline
+                        : detail.state === "starting"
+                          ? t.starting
+                          : t.stopped}
+                  </p>
+                  {detail.state !== "starting" &&
+                    detail.state !== "unknown" && (
+                      <Button
+                        type="button"
+                        size="icon-lg"
+                        aria-label={t.start}
+                        disabled={!canOperate || locked}
+                        onClick={() =>
+                          void act(() => adapter.start(profileId), "start", {
+                            optimistic: (p) => ({ ...p, state: "starting" }),
+                          })
+                        }
+                      >
+                        <Play />
+                      </Button>
+                    )}
+                </div>
+              )}
+            </div>
+
+            {running && (
+              <div className="flex min-h-9 flex-wrap items-center gap-3 py-2.5">
+                {otherHolds ? (
+                  <p className="flex min-w-0 items-center gap-2 text-[13px]">
+                    <span className="truncate font-medium">
+                      {lease?.holder
+                        ? t.humanTakingOver(lease.holder)
+                        : t.humanTakeover}
+                    </span>
+                    {leaseExpiresAt && (
+                      <LeaseCountdown
+                        expiresAt={leaseExpiresAt}
+                        format={t.leaseLeft}
+                      />
+                    )}
+                  </p>
+                ) : live && live.mode === "watch" ? (
+                  <p className="flex min-w-0 items-center gap-2 text-[13px]">
+                    <span className="truncate">{t.watchingBand}</span>
+                    {(detail.viewerCount ?? 0) > 0 && (
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        · {t.playerViewers(detail.viewerCount!)}
+                      </span>
+                    )}
+                  </p>
+                ) : live && live.mode === "control" ? (
+                  <p className="flex min-w-0 items-center gap-2 text-[13px]">
+                    <span className="truncate">{t.controlSelfBand}</span>
+                    {leaseExpiresAt && (
+                      <LeaseCountdown
+                        expiresAt={leaseExpiresAt}
+                        format={t.leaseLeft}
+                      />
+                    )}
+                  </p>
+                ) : null}
+                <span className="flex-1" />
+                {otherHolds ? (
                   canOperate && (
                     <Button
                       type="button"
-                      className="mt-2"
-                      disabled={locked || detail.state === "starting"}
-                      onClick={() =>
-                        void act(() => adapter.start(profileId), "start", {
-                      optimistic: (p) => ({ ...p, state: "starting" }),
-                    })
-                      }
+                      disabled={locked}
+                      onClick={() => setConfirmForce(true)}
                     >
-                      <Play /> {t.start}
+                      {t.forceTakeover}
                     </Button>
                   )
+                ) : live && live.mode === "watch" ? (
+                  canOperate && (
+                    <Button
+                      type="button"
+                      disabled={locked}
+                      onClick={() => void startLive("control")}
+                    >
+                      {t.takeover}
+                    </Button>
+                  )
+                ) : live && live.mode === "control" ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={locked}
+                      onClick={() =>
+                        void act(async () => {
+                          await adapter.lease(profileId, "acquire");
+                        }, "renew")
+                      }
+                    >
+                      {t.renewLease}
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={locked}
+                      onClick={() => void returnControl()}
+                    >
+                      {t.returnToAi}
+                    </Button>
+                  </>
+                ) : null}
+                {live && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t.popOut}
+                        onClick={popOut}
+                      >
+                        <ExternalLink />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t.popOut}</TooltipContent>
+                  </Tooltip>
                 )}
               </div>
             )}
-          </Card>
 
+            {notice && (
+              <p className="pb-1 text-xs text-muted-foreground">{notice}</p>
+            )}
 
-          <Card>
-            <CardHeader className="flex-row items-center justify-between">
-              <CardTitle className="text-base">{t.takeoverLease}</CardTitle>
-              {lease && lease.holderType !== "unknown" && (
-                <span
-                  aria-hidden
-                  className="size-2 rounded-full bg-[var(--vt-status-running)]"
-                />
-              )}
-            </CardHeader>
-            <CardContent className="space-y-2.5">
-              {!lease ? (
-                <>
-                  <p className="text-[13px] text-muted-foreground">
-                    {t.leaseNone}
-                  </p>
-                  {running && canOperate && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full"
-                      disabled={locked}
-                      onClick={() =>
-                        window.open(
-                          `${window.location.pathname}?live=control`,
-                          "_blank",
-                        )
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-3 text-xs text-muted-foreground">
+              {[
+                whoText,
+                running && runtimeSeconds != null
+                  ? formatRuntime(t, runtimeSeconds)
+                  : null,
+                exitPlace,
+              ]
+                .filter(Boolean)
+                .map((part, index) => (
+                  <Fragment key={index}>
+                    {index > 0 && <span aria-hidden>·</span>}
+                    <span
+                      className={
+                        index === 1 && running && runtimeSeconds != null
+                          ? "font-mono tabular-nums"
+                          : undefined
                       }
                     >
-                      <Hand /> {t.takeover}
-                    </Button>
-                  )}
-                </>
-              ) : lease.holderType === "unknown" ? (
-                <p className="text-[13px] text-muted-foreground">
-                  {t.leaseUnknown}
-                </p>
-              ) : (
-                <>
-                  {leaseExpiresAt && (
-                    <LeaseCountdown
-                      expiresAt={leaseExpiresAt}
-                      format={t.leaseLeft}
-                    />
-                  )}
-                  <p className="text-[13px] text-muted-foreground">
-                    {lease.holder
-                      ? t.humanHolder(lease.holder)
-                      : t.leaseHeld}
-                    {leaseExpiresAt &&
-                      ` ${t.leaseExpiresAt(formatDate(leaseExpiresAt))}`}
-                  </p>
-                  {canOperate && (
-                    <>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        className="w-full"
-                        disabled={locked}
-                        onClick={() => void releaseLease()}
-                      >
-                        {t.releaseControl}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="w-full"
-                        disabled={locked}
-                        onClick={() =>
-                          void act(async () => {
-                            await adapter.lease(profileId, "acquire", true);
-                            window.open(
-                              `${window.location.pathname}?live=control`,
-                              "_blank",
-                            );
-                          })
-                        }
-                      >
-                        <Hand /> {t.forceTakeover}
-                      </Button>
-                    </>
-                  )}
-                </>
-              )}
-            </CardContent>
-          </Card>
+                      {part}
+                    </span>
+                  </Fragment>
+                ))}
+            </div>
+          </div>
 
-          <SectionCard
-            {...sectionProps("proxy")}
-            title={t.sectionProxy}
-            icon={<Network className="size-4 shrink-0 text-primary" />}
-            headerExtra={
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={locked}
-                onClick={() =>
-                  void act(async () => {
-                    setProxyResult(await adapter.proxyCheck(profileId));
-                  })
+          <aside className="min-w-0 shrink-0 pr-1 lg:w-[380px] lg:overflow-y-auto">
+            <Section title={t.sectionIdentity}>
+              <TagsRow
+                t={t}
+                tags={detail.tags}
+                canEdit={canOperate}
+                disabled={!canOperate || !hydrated}
+                onCommit={async (tags) => {
+                  await updateValue({ tags });
+                }}
+              />
+              <Row label={t.engine}>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate">
+                    {engineLabel(detail.engine) ?? "—"}
+                  </span>
+                  {chromeVersionLabel(detail.chromeVersion) && (
+                    <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                      Chrome {chromeVersionLabel(detail.chromeVersion)}
+                    </span>
+                  )}
+                </span>
+              </Row>
+              <Row label={t.createdAt}>
+                <span className="block truncate font-mono text-xs text-muted-foreground">
+                  {formatDate(detail.createdAt)}
+                </span>
+              </Row>
+              <Row
+                label={t.backend}
+                action={
+                  caps.migrate &&
+                  adapter.migrate && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      className="h-auto px-0 text-xs"
+                      disabled={locked || !canOperate || running}
+                      onClick={() => setConfirmMigrate(true)}
+                    >
+                      {t.migrate}
+                    </Button>
+                  )
                 }
               >
-                {t.checkProxy}
-              </Button>
-            }
-          >
-            <div className="space-y-3.5">
-              {running && (
-                <p className="text-[13px] text-muted-foreground">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate">
+                    {backendLabel(t, detail.backend)}
+                  </span>
+                  {!canOperate && (
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {t.restricted}
+                    </span>
+                  )}
+                </span>
+              </Row>
+              {caps.resident && (
+                <SwitchFieldRow
+                  t={t}
+                  label={t.resident}
+                  source={Boolean(detail.resident)}
+                  disabled={!canOperate || locked}
+                  onCommit={async (checked) => {
+                    await updateValue(
+                      { resident: checked },
+                      (p) => ({ ...p, resident: checked }),
+                    );
+                  }}
+                />
+              )}
+              <InputFieldRow
+                t={t}
+                id="detail-start-url"
+                label={t.startUrl}
+                source={detail.startUrl ?? ""}
+                onCommit={async (value) => {
+                  await updateValue({ startUrl: value ? value : null });
+                }}
+                disabled={!canOperate || !hydrated}
+                mono
+                placeholder="https://example.com"
+              />
+            </Section>
+
+            <Section
+              title={t.sectionProxy}
+              hint={
+                running && caps.proxyWhileRunning
+                  ? t.proxyAppliesNextStart
+                  : undefined
+              }
+            >
+              <ProxyFields
+                t={t}
+                sourceValue={detail.proxyUriMasked ?? ""}
+                disabled={
+                  !canOperate ||
+                  !hydrated ||
+                  (running && !caps.proxyWhileRunning)
+                }
+                running={running}
+                onSave={async (proxyUri, wasRunning) => {
+                  await adapter.update(profileId, { proxyUri });
+                  await load();
+                  await onChanged?.();
+                  if (wasRunning && caps.proxyWhileRunning) {
+                    setProxyNeedsRestart(true);
+                  }
+                }}
+              />
+              {running && !caps.proxyWhileRunning && (
+                <p className="py-1 text-xs text-muted-foreground">
                   {t.stopFirstHint}
                 </p>
               )}
-              <div className="grid gap-3.5 sm:grid-cols-2">
-<div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="detail-proxy">{t.proxy}</Label>
-                  <Input
-                    id="detail-proxy"
-                    className="font-mono text-xs"
-                    disabled={
-                      (running && !caps.proxyWhileRunning) ||
-                      !canOperate ||
-                      !hydrated
-                    }
-                    placeholder={t.proxyPlaceholder}
-                    aria-invalid={proxyInvalid || undefined}
-                    value={form.proxyUri}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        proxyUri: e.target.value,
-                        proxyTouched: true,
-                      })
-                    }
-                  />
-                  {proxyInvalid ? (
-                    <p className="text-xs text-destructive">{t.proxyInvalid}</p>
-                  ) : running && caps.proxyWhileRunning ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t.proxyAppliesNextStart}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {t.proxyHint}
-                    </p>
-                  )}
-                </div>
-                              </div>
-              {proxyResult && (
-                <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5 font-mono text-xs">
-                  {proxyResult.ok && proxyResult.geo ? (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                      <Badge>OK</Badge>
-                      <span>IP: {proxyResult.geo.ip}</span>
-                      {proxyResult.geo.country && (
-                        <span>
-                          {proxyResult.geo.country}
-                          {proxyResult.geo.city
-                            ? ` · ${proxyResult.geo.city}`
-                            : ""}
-                        </span>
-                      )}
-                      {proxyResult.geo.timezone && (
-                        <span>TZ: {proxyResult.geo.timezone}</span>
-                      )}
-                      {proxyResult.latencyMs !== undefined && (
-                        <span>{proxyResult.latencyMs}ms</span>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="text-destructive">
-                      {proxyResult.error ?? t.proxyCheckFailed}
-                    </span>
-                  )}
-                </div>
-              )}
-              {saveBar}
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            {...sectionProps("platform")}
-            title={t.sectionPlatform}
-            icon={<Fingerprint className="size-4 shrink-0 text-primary" />}
-            headerExtra={
-              canOperate ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={locked}
-                  onClick={() =>
-                    void act(async () => {
-                      const res = await adapter.calibrate(profileId);
-                      if (res.geo) setProxyResult({ ok: true, geo: res.geo });
-                      setNotice(
-                        res.changed
-                          ? t.calibratedChanged
-                          : t.calibratedUnchanged,
-                      );
-                    })
-                  }
-                >
-                  {t.calibrateTzLang}
-                </Button>
-              ) : undefined
-            }
-          >
-            <div className="space-y-3.5">
-              <div className="grid gap-3.5 sm:grid-cols-2">
-<div className="space-y-1.5">
-                  <Label>{t.timezone}</Label>
-                  <TimezoneSelect
-                    locale={locale}
-                    disabled={running || !canOperate || !hydrated}
-                    value={form.timezone}
-                    onChange={(timezone) => setForm({ ...form, timezone })}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>{t.language}</Label>
-                  <LanguageSelect
-                    locale={locale}
-                    disabled={running || !canOperate || !hydrated}
-                    value={form.language}
-                    onChange={(language) => setForm({ ...form, language })}
-                  />
-                </div>
-                {showPlatform && (
-                  <div className="space-y-1.5">
-                    <Label>{t.platformLabel}</Label>
-                    <Select
-                      value={form.platform}
-                      disabled={running || !canOperate || !hydrated}
-                      onValueChange={(platform) =>
-                        setForm({ ...form, platform })
-                      }
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="windows">Windows</SelectItem>
-                        <SelectItem value="macos">macOS</SelectItem>
-                        <SelectItem value="linux">Linux</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                {showScreen && (
-                  <div className="space-y-1.5">
-                    <Label>{t.screenLabel}</Label>
-                    <Select
-                      value={form.screen}
-                      disabled={running || !canOperate || !hydrated}
-                      onValueChange={(screen) =>
-                        setForm({ ...form, screen })
-                      }
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {[...new Set([form.screen, ...SCREEN_OPTIONS])].map(
-                          (value) => (
-                            <SelectItem key={value} value={value}>
-                              {screenLabel(value)}
-                            </SelectItem>
-                          ),
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {t.engine}
-                </span>
-                {engineLabel(detail.engine) ? (
-                  <Badge variant="secondary" className="font-mono">
-                    {engineLabel(detail.engine)}
-                  </Badge>
-                ) : (
-                  <span className="font-mono text-xs text-muted-foreground">—</span>
-                )}
-                {chromeVersionLabel(detail.chromeVersion) && (
-                  <span className="font-mono text-xs text-muted-foreground">
-                    Chrome {chromeVersionLabel(detail.chromeVersion)}
-                  </span>
-                )}
-                <span className="text-xs text-muted-foreground">
-                  {t.engineAdminHint}
-                </span>
-              </div>
-              {caps.cameraPassthrough && (
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <Label htmlFor="detail-camera">{t.cameraPassthrough}</Label>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {t.cameraPassthroughHint}
-                    </p>
-                  </div>
-                  <Switch
-                    id="detail-camera"
-                    checked={Boolean(detail.cameraPassthrough)}
-                    disabled={!canOperate || locked}
-                    onCheckedChange={(checked) =>
-                      void act(
-                        () =>
-                          adapter.update(profileId, {
-                            cameraPassthrough: checked,
-                          }),
-                        "",
-                        {
-                          optimistic: (p) => ({
-                            ...p,
-                            cameraPassthrough: checked,
-                          }),
-                        },
-                      )
-                    }
-                  />
-                </div>
-              )}
-              {saveBar}
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            {...sectionProps("selfcheck")}
-            title={t.envSelfcheckTitle}
-            icon={<ShieldCheck className="size-4 shrink-0 text-primary" />}
-            headerExtra={
-              <Button
-                type="button"
-                size="sm"
-                disabled={!running || locked}
-                onClick={() =>
-                  void act(async () => {
-                    const res = await adapter.selfcheck(profileId);
-                    setSelfcheck(res.checks ?? []);
-                  })
-                }
-              >
-                {t.fingerprintSelfcheck}
-              </Button>
-            }
-          >
-            <div className="space-y-2.5">
-              {!running && (
-                <p className="text-[13px] text-muted-foreground">
-                  {t.startForEnvCheckHint}
-                </p>
-              )}
-              {selfcheck && selfcheck.length > 0 && (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {selfcheck.map((item) => (
-                    <div
-                      key={item.name}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 text-xs transition-colors hover:bg-muted/40"
-                    >
-                      <span className="font-mono font-medium">{item.name}</span>
-                      <span className="min-w-0 flex-1 truncate text-right font-mono text-muted-foreground">
-                        {item.detail}
-                      </span>
-                      <Badge
-                        variant={
-                          item.status === "pass"
-                            ? "default"
-                            : item.status === "fail"
-                              ? "destructive"
-                              : "secondary"
+              <Row
+                label={t.exitPlace}
+                action={
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t.checkProxy}
+                        disabled={locked || !canOperate}
+                        onClick={() =>
+                          void act(async () => {
+                            setProxyResult(
+                              await adapter.proxyCheck(profileId),
+                            );
+                          }, "proxyCheck")
                         }
                       >
-                        {item.status}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            {...sectionProps("settings")}
-            title={t.browserSettings}
-            icon={<Settings className="size-4 shrink-0 text-primary" />}
-          >
-            <div className="space-y-3.5">
-              <div className="grid gap-3.5 sm:grid-cols-2">
-<div className="space-y-1.5">
-                  <Label htmlFor="detail-name">{t.name}</Label>
-                  <Input
-                    id="detail-name"
-                    value={form.displayName}
-                    disabled={!canOperate || !hydrated}
-                    onChange={(e) =>
-                      setForm({ ...form, displayName: e.target.value })
-                    }
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>{t.tags}</Label>
-                  <TagInput
-                    value={form.tags}
-                    disabled={!canOperate || !hydrated}
-                    locale={locale}
-                    placeholder={t.tagsHint}
-                    onChange={(tags) => setForm({ ...form, tags })}
-                  />
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="detail-start-url">{t.startUrl}</Label>
-                  <Input
-                    id="detail-start-url"
-                    className="font-mono text-xs"
-                    placeholder="https://example.com"
-                    disabled={!canOperate || !hydrated}
-                    value={form.startUrl}
-                    onChange={(e) =>
-                      setForm({ ...form, startUrl: e.target.value })
-                    }
-                  />
-                </div>
-                {caps.idleAutoSnapshot && (
-                  <>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="detail-idle">{t.idleStopMinutes}</Label>
-                      <Input
-                        id="detail-idle"
-                        type="number"
-                        min={0}
-                        max={1440}
-                        disabled={!canOperate || !hydrated}
-                        value={form.idleStopMinutes}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            idleStopMinutes: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="detail-auto-snapshot">
-                        {t.autoSnapshotHours}
-                      </Label>
-                      <Input
-                        id="detail-auto-snapshot"
-                        type="number"
-                        min={0}
-                        max={720}
-                        disabled={!canOperate || !hydrated}
-                        value={form.autoSnapshotHours}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            autoSnapshotHours: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
-              {caps.resident && (
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <Label htmlFor="detail-resident">{t.resident}</Label>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {t.residentHint}
-                    </p>
-                  </div>
-                  <Switch
-                    id="detail-resident"
-                    checked={Boolean(detail.resident)}
-                    disabled={!canOperate || locked}
-                    onCheckedChange={(checked) =>
-                      void act(
-                        () => adapter.update(profileId, { resident: checked }),
-                        "",
-                        { optimistic: (p) => ({ ...p, resident: checked }) },
-                      )
-                    }
-                  />
-                </div>
-              )}
-              {saveBar}
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            {...sectionProps("snapshots")}
-            title={t.snapshots}
-            icon={<Camera className="size-4 shrink-0 text-primary" />}
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={locked}
-                onClick={() => setSnapshotsOpen(true)}
+                        <RefreshCw />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t.checkProxy}</TooltipContent>
+                  </Tooltip>
+                }
               >
-                <Camera /> {t.snapshots}
-              </Button>
-            </div>
-          </SectionCard>
-
-          {caps.vault && adapter.listVaultEntries && (
-            <SectionCard
-              {...sectionProps("vault")}
-              title={t.vaultCredentials}
-              icon={<KeyRound className="size-4 shrink-0 text-primary" />}
-            >
-              <p className="mb-1 text-xs text-muted-foreground">
-                {t.vaultCredentialsHint}
-              </p>
-              <VaultCredentials
-                adapter={adapter}
-                profileId={profileId}
-                t={t}
-              />
-            </SectionCard>
-          )}
-
-          <SectionCard
-            {...sectionProps("extensions")}
-            title={t.extensions}
-            icon={<Puzzle className="size-4 shrink-0 text-primary" />}
-          >
-            <ExtensionsCard
-              adapter={adapter}
-              locale={locale}
-              id={profileId}
-              canOperate={canOperate}
-              toast={toast}
-            />
-          </SectionCard>
-
-          <SectionCard
-            {...sectionProps("logs")}
-            title={`${t.logs} · ${t.diskUsage}`}
-            icon={<ScrollText className="size-4 shrink-0 text-primary" />}
-          >
-            <LogsDiskCard
-              adapter={adapter}
-              locale={locale}
-              id={profileId}
-              canOperate={canOperate}
-              toast={toast}
-            />
-          </SectionCard>
-
-          <SectionCard
-            {...sectionProps("connection")}
-            title={t.connection}
-            icon={<Plug className="size-4 shrink-0 text-primary" />}
-          >
-            <div className="space-y-3">
-              {(
-                [
-                  [t.cdpEndpoint, cdpEndpoint],
-                  [t.mcpEndpoint, mcpEndpoint],
-                ] as const
-              ).map(([label, value]) => (
-                <div key={label} className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      {label}
+                <span className="block truncate">{proxyExitValue}</span>
+              </Row>
+              {proxyResult && (
+                <div className="py-1 pl-[calc(5rem+0.75rem)]">
+                  {proxyResult.ok ? (
+                    proxyDetailParts.length > 0 && (
+                      <p className="truncate font-mono text-xs text-muted-foreground">
+                        {proxyDetailParts.join(" · ")}
+                      </p>
+                    )
+                  ) : (
+                    <p className="font-mono text-xs text-destructive">
+                      {proxyResult.error ?? t.proxyCheckFailed}
                     </p>
-                    <CopyButton t={t} value={value} link />
-                  </div>
-                  <code className="block rounded-lg border border-border bg-muted/30 px-2.5 py-2 font-mono text-[11px] break-all whitespace-pre-wrap">
-                    {value}
-                  </code>
+                  )}
                 </div>
-              ))}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[13px] text-muted-foreground">
-                    {t.mcpTitle}
-                  </p>
-                  <CopyButton t={t} value={mcpConfig} link />
-                </div>
-                <p className="text-xs text-muted-foreground">{t.mcpHint}</p>
-                <code className="block overflow-x-auto rounded-lg border border-border bg-muted/30 px-2.5 py-2 font-mono text-[11px] whitespace-pre">
-                  {mcpConfig}
-                </code>
-              </div>
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            {...sectionProps("status")}
-            title={t.statusInfo}
-            icon={<Info className="size-4 shrink-0 text-primary" />}
-          >
-            <div>
-              <dl className="divide-y divide-border text-xs">
-                {(
-                  [
-                    [t.proxy, detail.proxyHost ?? t.direct],
-                    ...(detail.region
-                      ? [[t.regionLabel, detail.region] as const]
-                      : []),
-                    [t.timezone, detail.timezone],
-                    [t.language, detail.language],
-                    ...(detail.platform
-                      ? [
-                          [
-                            t.platformLabel,
-                            platformLabel(detail.platform) ?? detail.platform,
-                          ] as const,
-                        ]
-                      : []),
-                    ...(chromeVersionLabel(detail.chromeVersion)
-                      ? [
-                          [
-                            "Chrome",
-                            chromeVersionLabel(detail.chromeVersion),
-                          ] as const,
-                        ]
-                      : []),
-                    ...(engineLabel(detail.engine)
-                      ? [
-                          [
-                            t.engine,
-                            engineLabel(detail.engine),
-                          ] as const,
-                        ]
-                      : []),
-                    ...(detail.screen
-                      ? [[t.screenLabel, screenLabel(detail.screen)] as const]
-                      : []),
-                    [t.backend, backendLabel(t, detail.backend)],
-                    [t.controller, controllerLabel(t, detail.controller)],
-                    [
-                      t.viewers,
-                      detail.viewerCount == null
-                        ? "—"
-                        : String(detail.viewerCount),
-                    ],
-                    [t.createdAt, formatDate(detail.createdAt)],
-                  ] as const
-                ).map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="flex items-baseline justify-between gap-4 py-2"
+              )}
+              {running && caps.proxyWhileRunning && canOperate && proxyNeedsRestart && (
+                <div className="py-1">
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    className="h-auto px-0 text-xs"
+                    disabled={locked}
+                    onClick={() => void saveAndRestart()}
                   >
-                    <dt className="shrink-0 text-muted-foreground">{label}</dt>
-                    <dd className="min-w-0 text-right font-mono text-xs break-all tabular-nums">
-                      {value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          </SectionCard>
+                    {t.saveAndRestart}
+                  </Button>
+                </div>
+              )}
+            </Section>
 
-          <SectionCard
-            {...sectionProps("danger")}
-            title={t.sectionDanger}
-            icon={<Trash2 className="size-4 shrink-0 text-destructive" />}
-          >
-            <div className="flex flex-wrap items-center gap-2">
+            <Section title={t.sectionPlatform}>
+              {showPlatform && (
+                <SelectFieldRow
+                  t={t}
+                  label={t.platformLabel}
+                  source={sources.platform}
+                  options={[
+                    { value: "windows", label: "Windows" },
+                    { value: "macos", label: "macOS" },
+                    { value: "linux", label: "Linux" },
+                  ]}
+                  disabled={running || !canOperate || !hydrated}
+                  onCommit={async (platform) => {
+                    const base = fieldSources(detail);
+                    const form = { platform, screen: base.screen };
+                    await updateValue(
+                      platformScreenPatch(
+                        form,
+                        base,
+                        showPlatform,
+                        showScreen,
+                      ),
+                    );
+                  }}
+                />
+              )}
+              {showScreen && (
+                <SelectFieldRow
+                  t={t}
+                  label={t.screenLabel}
+                  source={sources.screen}
+                  options={[...new Set([sources.screen, ...SCREEN_OPTIONS])].map(
+                    (value) => ({ value, label: screenLabel(value) }),
+                  )}
+                  disabled={running || !canOperate || !hydrated}
+                  onCommit={async (screen) => {
+                    const base = fieldSources(detail);
+                    const form = { platform: base.platform, screen };
+                    await updateValue(
+                      platformScreenPatch(
+                        form,
+                        base,
+                        showPlatform,
+                        showScreen,
+                      ),
+                    );
+                  }}
+                />
+              )}
+              <TimezoneFieldRow
+                t={t}
+                locale={locale}
+                source={sources.timezone}
+                auto={Boolean(detail.timezoneAuto)}
+                actual={detail.timezone}
+                disabled={running || !canOperate || !hydrated}
+                calibrateDisabled={locked || !canOperate}
+                onCommit={async (timezone) => {
+                  await updateValue({ timezone });
+                }}
+                onCalibrate={calibrate}
+              />
+              <LanguageFieldRow
+                t={t}
+                locale={locale}
+                source={sources.language}
+                auto={Boolean(detail.languageAuto)}
+                actual={detail.language}
+                disabled={running || !canOperate || !hydrated}
+                onCommit={async (language) => {
+                  await updateValue({ language });
+                }}
+              />
+              <Row
+                label={t.fingerprintSeed}
+                action={
+                  <IconCopyButton
+                    t={t}
+                    value={detail.seed != null ? String(detail.seed) : ""}
+                    disabled={detail.seed == null}
+                  />
+                }
+              >
+                <span className="block truncate font-mono text-xs">
+                  {detail.seed != null ? String(detail.seed) : "—"}
+                </span>
+              </Row>
+              {caps.cameraPassthrough && (
+                <SwitchFieldRow
+                  t={t}
+                  label={t.cameraPassthrough}
+                  source={Boolean(detail.cameraPassthrough)}
+                  valueText={t.useLocalCamera}
+                  disabled={!canOperate || locked}
+                  onCommit={async (checked) => {
+                    await updateValue(
+                      { cameraPassthrough: checked },
+                      (p) => ({ ...p, cameraPassthrough: checked }),
+                    );
+                  }}
+                />
+              )}
+            </Section>
+
+            <Section title={t.advancedSettings}>
+              <Row
+                label={t.fingerprintSelfcheck}
+                action={
+                  <>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t.fingerprintSelfcheck}
+                          disabled={!running || locked || !canOperate}
+                          onClick={() =>
+                            void act(async () => {
+                              const res = await adapter.selfcheck(profileId);
+                              setSelfcheck(res.checks ?? []);
+                            }, "selfcheck")
+                          }
+                        >
+                          <RefreshCw />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t.fingerprintSelfcheck}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t.detail}
+                          disabled={locked}
+                          onClick={() => setDialog("selfcheck")}
+                        >
+                          <ChevronRight />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t.detail}</TooltipContent>
+                    </Tooltip>
+                  </>
+                }
+              >
+                <span
+                  className={`block truncate ${
+                    selfcheck && selfcheckIssues > 0
+                      ? "text-destructive"
+                      : undefined
+                  }`}
+                >
+                  {selfcheckSummary}
+                </span>
+              </Row>
+              {caps.vault && adapter.listVaultEntries && (
+                <Row
+                  label={t.vaultCredentials}
+                  action={
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t.vaultCredentials}
+                          disabled={locked}
+                          onClick={() => setDialog("vault")}
+                        >
+                          <ChevronRight />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t.vaultCredentials}</TooltipContent>
+                    </Tooltip>
+                  }
+                >
+                  <span className="block truncate">
+                    {vaultCount == null ? "—" : t.vaultCount(vaultCount)}
+                  </span>
+                </Row>
+              )}
+              <Row
+                label={t.extensions}
+                action={
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t.extensions}
+                        disabled={locked}
+                        onClick={() => setDialog("extensions")}
+                      >
+                        <ChevronRight />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t.extensions}</TooltipContent>
+                  </Tooltip>
+                }
+              >
+                <span className="block truncate">
+                  {extensionsCount == null
+                    ? "—"
+                    : t.extensionCount(extensionsCount)}
+                </span>
+              </Row>
+              <Row
+                label={t.snapshots}
+                action={
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t.snapshots}
+                        disabled={locked}
+                        onClick={() => setDialog("snapshots")}
+                      >
+                        <ChevronRight />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t.snapshots}</TooltipContent>
+                  </Tooltip>
+                }
+              >
+                <span className="block truncate font-mono text-xs">
+                  {latestSnapshotAt === undefined
+                    ? "—"
+                    : latestSnapshotAt === null
+                      ? t.none
+                      : formatDate(latestSnapshotAt)}
+                </span>
+              </Row>
+              {caps.idleAutoSnapshot && (
+                <>
+                  <NumberFieldRow
+                    t={t}
+                    id="detail-auto-snapshot"
+                    label={t.autoSnapshotLabel}
+                    source={
+                      detail.autoSnapshotHours == null
+                        ? ""
+                        : String(detail.autoSnapshotHours)
+                    }
+                    unit={t.hoursUnit}
+                    disabled={!canOperate || !hydrated}
+                    onCommit={async (value) => {
+                      const trimmed = value.trim();
+                      const parsed = trimmed === "" ? null : Number(trimmed);
+                      if (
+                        parsed != null &&
+                        (!Number.isFinite(parsed) || parsed < 0)
+                      ) {
+                        throw new Error(t.actionFailed);
+                      }
+                      await updateValue({ autoSnapshotHours: parsed });
+                    }}
+                  />
+                  <NumberFieldRow
+                    t={t}
+                    id="detail-idle-stop"
+                    label={t.idleStopLabel}
+                    source={
+                      detail.idleStopMinutes == null
+                        ? ""
+                        : String(detail.idleStopMinutes)
+                    }
+                    unit={t.minutesUnit}
+                    disabled={!canOperate || !hydrated}
+                    onCommit={async (value) => {
+                      const trimmed = value.trim();
+                      const parsed = trimmed === "" ? null : Number(trimmed);
+                      if (
+                        parsed != null &&
+                        (!Number.isFinite(parsed) || parsed < 0)
+                      ) {
+                        throw new Error(t.actionFailed);
+                      }
+                      await updateValue({ idleStopMinutes: parsed });
+                    }}
+                  />
+                </>
+              )}
+              <Row
+                label={t.logsDisk}
+                action={
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t.logsDisk}
+                        disabled={locked}
+                        onClick={() => setDialog("logs")}
+                      >
+                        <ChevronRight />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t.logsDisk}</TooltipContent>
+                  </Tooltip>
+                }
+              >
+                <span className="block truncate font-mono text-xs">
+                  {diskSummary == null ? "—" : `${diskSummary.totalMb} MB`}
+                </span>
+              </Row>
+              <Row
+                label={t.cdpEndpoint}
+                action={<IconCopyButton t={t} value={cdpEndpoint} />}
+              />
+              <Row
+                label={t.mcpTitle}
+                action={<IconCopyButton t={t} value={mcpConfig} />}
+              />
+            </Section>
+
+            <div className="mt-2 flex flex-col items-start gap-1">
               {canOperate && (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="link"
+                  size="xs"
+                  className="h-auto px-0 text-[13px]"
                   disabled={locked}
                   onClick={() =>
                     void act(() => adapter.clone(profileId), "clone").then(
@@ -2191,89 +2557,157 @@ export function BrowserDetail({
                     )
                   }
                 >
-                  <Copy /> {t.clone}
-                </Button>
-              )}
-              {canOperate && caps.migrate && adapter.migrate && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={locked || running}
-                  onClick={() => setConfirmMigrate(true)}
-                >
-                  {migrateTarget === "node"
-                    ? t.migrateToNode
-                    : t.migrateToCloud}
+                  {t.clone}
                 </Button>
               )}
               {canOperate && (
                 <Button
                   type="button"
-                  variant="outline"
-                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  variant="ghost"
+                  size="xs"
+                  className="h-auto px-0 text-[13px] text-muted-foreground hover:bg-transparent hover:text-destructive"
                   disabled={locked || running}
                   onClick={() => setConfirmDelete(true)}
                 >
-                  <Trash2 />
-                  {busyAction === "delete" ? t.deleting : t.delete}
+                  {t.deleteBrowser}
                 </Button>
               )}
             </div>
-          </SectionCard>
-
-          <ConfirmDialog
-            open={confirmMigrate}
-            title={
-              migrateTarget === "node"
-                ? t.migrateConfirmNode
-                : t.migrateConfirmCloud
-            }
-            confirmLabel={t.migrate}
-            cancelLabel={t.cancel}
-            destructive={false}
-            busy={busy}
-            onClose={() => setConfirmMigrate(false)}
-            onConfirm={() => {
-              setConfirmMigrate(false);
-              void act(() => adapter.migrate!(profileId, migrateTarget));
-            }}
-          />
-          <ConfirmDialog
-            open={confirmDelete}
-            title={t.confirmDeleteProfile(detail.displayName)}
-            description={t.deleteProfileBody}
-            confirmLabel={busyAction === "delete" ? t.deleting : t.delete}
-            cancelLabel={t.cancel}
-            busy={busy}
-            onClose={() => setConfirmDelete(false)}
-            onConfirm={() => {
-              void act(
-                async () => {
-                  await adapter.remove(profileId);
-                  onBack();
-                },
-                "delete",
-                { reload: false },
-              ).then((ok) => {
-                if (ok) setConfirmDelete(false);
-              });
-            }}
-          />
+          </aside>
         </div>
-      </div>
 
-      {snapshotsOpen && (
-        <SnapshotsDialog
-          adapter={adapter}
-          locale={locale}
-          profileId={profileId}
-          profileName={detail.displayName}
-          canOperate={canOperate}
-          toast={toast}
-          onClose={() => setSnapshotsOpen(false)}
-          onChanged={load}
+        <ConfirmDialog
+          open={confirmMigrate}
+          title={
+            migrateTarget === "node"
+              ? t.migrateConfirmNode
+              : t.migrateConfirmCloud
+          }
+          description={!detail.proxyHost ? t.migrateExitNote : undefined}
+          confirmLabel={t.migrate}
+          cancelLabel={t.cancel}
+          destructive={false}
+          busy={busy}
+          onClose={() => setConfirmMigrate(false)}
+          onConfirm={() => {
+            setConfirmMigrate(false);
+            void act(() => adapter.migrate!(profileId, migrateTarget));
+          }}
         />
-      )}
-    </section>
+        <ConfirmDialog
+          open={confirmForce}
+          title={t.forceTakeover}
+          confirmLabel={t.forceTakeover}
+          cancelLabel={t.cancel}
+          destructive={false}
+          busy={busy}
+          onClose={() => setConfirmForce(false)}
+          onConfirm={() => {
+            setConfirmForce(false);
+            void act(async () => {
+              await adapter.lease(profileId, "acquire", true);
+              const session = await adapter.remoteSession(profileId, "control");
+              setLive(session);
+              if (session.mode === "control") {
+                toast?.(t.controlAcquired, "info");
+              }
+            }, "takeover");
+          }}
+        />
+        <ConfirmDialog
+          open={confirmDelete}
+          title={t.confirmDeleteProfile(detail.displayName)}
+          description={t.deleteProfileBody}
+          confirmLabel={busyAction === "delete" ? t.deleting : t.delete}
+          cancelLabel={t.cancel}
+          busy={busy}
+          onClose={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            void act(
+              async () => {
+                await adapter.remove(profileId);
+                onBack();
+              },
+              "delete",
+              { reload: false },
+            ).then((ok) => {
+              if (ok) setConfirmDelete(false);
+            });
+          }}
+        />
+
+        {dialog === "selfcheck" && (
+          <SelfcheckDialog
+            locale={locale}
+            items={selfcheck}
+            running={running}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog === "vault" && caps.vault && adapter.listVaultEntries && (
+          <VaultDialog
+            adapter={adapter}
+            profileId={profileId}
+            locale={locale}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog === "extensions" && (
+          <ExtensionsDialog
+            adapter={adapter}
+            locale={locale}
+            id={profileId}
+            canOperate={canOperate}
+            running={running}
+            restartBusy={busyAction === "restart"}
+            toast={toast}
+            onRestart={() => restart()}
+            onCountChange={setExtensionsCount}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog === "logs" && (
+          <LogsDiskDialog
+            adapter={adapter}
+            locale={locale}
+            id={profileId}
+            canOperate={canOperate}
+            toast={toast}
+            onDiskChange={setDiskSummary}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog === "snapshots" && (
+          <SnapshotsDialog
+            adapter={adapter}
+            locale={locale}
+            profileId={profileId}
+            profileName={detail.displayName}
+            canOperate={canOperate}
+            toast={toast}
+            onClose={() => setDialog(null)}
+            onChanged={async () => {
+              await load();
+              try {
+                const rows = await adapter.listSnapshots(profileId);
+                let latest: string | null = null;
+                for (const row of rows) {
+                  if (!row.createdAt) continue;
+                  if (
+                    !latest ||
+                    Date.parse(row.createdAt) > Date.parse(latest)
+                  ) {
+                    latest = row.createdAt;
+                  }
+                }
+                setLatestSnapshotAt(latest);
+              } catch {
+                setLatestSnapshotAt(null);
+              }
+            }}
+          />
+        )}
+      </section>
+    </TooltipProvider>
   );
 }

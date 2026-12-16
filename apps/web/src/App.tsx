@@ -49,7 +49,9 @@ export default function App() {
     locale,
     routing.pulseNavigating,
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => routing.initialBrowserId,
+  );
   const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
   const [creating, setCreating] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -151,6 +153,7 @@ export default function App() {
         theme={theme}
         onThemeChange={setTheme}
         navigating={navigating}
+        focus={selectedId !== null}
         onSignOut={async () => {
           await api.logout();
           // Drop the shared list cache + host state so the next

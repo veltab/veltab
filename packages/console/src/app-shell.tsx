@@ -107,6 +107,8 @@ export interface AppShellProps {
   /** Keep-alive pages; inactive stay mounted, hidden. */
   pages?: { key: string; node: ReactNode }[];
   children?: ReactNode;
+  /** Focus mode: hide sidebar, mobile bar and banner; full-viewport main. */
+  focus?: boolean;
 }
 
 function initialsOf(name: string): string {
@@ -137,6 +139,7 @@ export function AppShell({
   navigating,
   pages,
   children,
+  focus,
 }: AppShellProps) {
   const t = messages(locale);
   const [langOpen, setLangOpen] = useState(false);
@@ -261,6 +264,7 @@ export function AppShell({
           <div className="vt-nav-progress h-full w-1/3 rounded-r-full bg-primary" />
         </div>
       )}
+      {!focus && (
       <Sidebar collapsible="icon">
         <SidebarHeader className="px-3 pt-5 pb-3">
           <div className="flex min-h-8 items-center gap-2.5 px-1 text-foreground group-data-[collapsible=icon]:justify-center">
@@ -323,9 +327,11 @@ export function AppShell({
           )}
         </SidebarFooter>
       </Sidebar>
+      )}
 
       <SidebarInset className="min-w-0 bg-background">
         {/* Mobile top bar */}
+        {!focus && (
         <header className="sticky top-0 z-30 flex h-14 items-center gap-1.5 border-b border-border bg-background/85 px-3 backdrop-blur md:hidden">
           <SidebarTrigger aria-label={t.menu} className="text-muted-foreground" />
           <div className="flex min-w-0 items-center gap-2 px-1 text-foreground">
@@ -333,12 +339,17 @@ export function AppShell({
           </div>
           <span className="flex-1" />
         </header>
+        )}
 
         <main
           aria-busy={navigating || undefined}
-          className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-10 sm:px-6"
+          className={
+            focus
+              ? "flex h-svh flex-col overflow-hidden p-0 max-w-none"
+              : "mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-10 sm:px-6"
+          }
         >
-          {banner}
+          {!focus && banner}
           {pages ? (
             pages.map((page) => (
               <div
@@ -347,13 +358,21 @@ export function AppShell({
                   if (el) pageRefs.current.set(page.key, el);
                   else pageRefs.current.delete(page.key);
                 }}
-                className={cn(page.key === activeKey ? undefined : "hidden")}
+                className={cn(
+                  page.key === activeKey ? undefined : "hidden",
+                  focus && "flex min-h-0 flex-1 flex-col",
+                )}
               >
                 {page.node}
               </div>
             ))
           ) : (
-            <div ref={contentRef}>{children}</div>
+            <div
+              ref={contentRef}
+              className={focus ? "flex min-h-0 flex-1 flex-col" : undefined}
+            >
+              {children}
+            </div>
           )}
         </main>
 

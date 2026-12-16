@@ -97,6 +97,9 @@ export function BrowsersPage({
           onOpen={onOpen}
           onProfilesChange={onProfilesChange}
           onLoadError={onLoadError}
+          detailUrl={(p) =>
+            `${location.origin}${location.pathname}#/browsers/${p.id}`
+          }
         />
       </div>
       {selectedId && (
@@ -109,6 +112,7 @@ export function BrowsersPage({
             canOperate={canOperate}
             toast={toast}
             onBack={onCloseDetail}
+            detailUrl={`${location.origin}${location.pathname}#/browsers/${selectedId}`}
           />
         </Suspense>
       )}
