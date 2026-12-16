@@ -459,4 +459,12 @@ export const de: Messages = {
   trialHours: (used, cap) => `${used} von ${cap} Teststunden genutzt`,
   trialNote: "Fällt nach Ablauf auf Free zurück. Ein Upgrade gilt sofort.",
   upgradeNow: "Auf Pro upgraden",
+  sectionPlatform: "Plattform & Fingerprint",
+  engineAdminHint: "Die Engine wird von einem Admin gewechselt.",
+  sectionProxy: "Proxy",
+  sectionDanger: "Gefahrenzone",
+  expandSection: "Ausklappen",
+  collapseSection: "Einklappen",
+  optimisticFailed: "Das hat nicht geklappt — der vorherige Stand wurde wiederhergestellt.",
+  nodeRestricted: "Dieser Browser liegt auf einem eingeschränkten Knoten — nur Ansicht.",
 };

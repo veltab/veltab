@@ -457,4 +457,12 @@ export const es: Messages = {
   trialHours: (used, cap) => `${used} de ${cap} horas de prueba usadas`,
   trialNote: "Vuelve a Free al terminar la prueba. La mejora se aplica al instante.",
   upgradeNow: "Mejorar a Pro",
+  sectionPlatform: "Plataforma y huella",
+  engineAdminHint: "El motor lo cambia un administrador.",
+  sectionProxy: "Proxy",
+  sectionDanger: "Zona de peligro",
+  expandSection: "Expandir",
+  collapseSection: "Contraer",
+  optimisticFailed: "No se pudo aplicar — se restauró el estado anterior.",
+  nodeRestricted: "Este navegador está en un nodo restringido: solo lectura.",
 };

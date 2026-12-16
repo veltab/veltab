@@ -455,4 +455,12 @@ export const ja: Messages = {
   trialHours: (used, cap) => `トライアル ${used} / ${cap} 時間使用`,
   trialNote: "トライアル終了後は Free に戻ります。アップグレードは即座に反映されます。",
   upgradeNow: "Pro にアップグレード",
+  sectionPlatform: "プラットフォームとフィンガープリント",
+  engineAdminHint: "エンジンの切り替えは管理者が行います。",
+  sectionProxy: "プロキシ",
+  sectionDanger: "危険な操作",
+  expandSection: "展開する",
+  collapseSection: "折りたたむ",
+  optimisticFailed: "適用できませんでした — 以前の状態に戻しました。",
+  nodeRestricted: "このブラウザは制限付きノード上にあります（閲覧のみ）。",
 };
