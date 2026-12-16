@@ -48,7 +48,12 @@ jobs:
       - name: UI & package checks
         run: |
           bun scripts/check-ui.mjs
-          (cd packages/console && bun test)
+          # Console tests import component modules (react, @veltab/ui)
+          # since the sync-contract tests landed; install the two
+          # packages first, mirroring the per-package install the
+          # repo uses locally (no root workspace install).
+          (cd packages/ui && bun install --frozen-lockfile)
+          (cd packages/console && bun install --frozen-lockfile && bun test)
           (cd apps/web && bun install --frozen-lockfile && bun run typecheck)
       - name: Contract check
         run: bun packages/contract/scripts/check.mjs
