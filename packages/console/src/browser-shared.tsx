@@ -334,6 +334,65 @@ export {
   trackRemoteHeartbeat,
 } from "./remote-window";
 
+/**
+ * One account-level console event (sync contract, owned by the
+ * sync layer; list/detail consumers subscribe via
+ * useAccountEvents). The payload is always the complete list
+ * summary for the profile — never a field-level patch — so
+ * consumers merge by id: upsert replaces the row, removed drops
+ * it. Events are a hint that state changed, not a replacement for
+ * the list/detail reads: consumers keep a low-frequency fallback
+ * poll (see FALLBACK_POLL_INTERVAL_MS) for missed events.
+ */
+export type ConsoleEvent =
+  | { type: "profile-upsert"; profile: BrowserProfile }
+  | { type: "profile-removed"; profileId: string };
+
+/**
+ * Fallback poll interval for consumers when the adapter has no
+ * subscribeEvents (open-source single-machine backend) or the
+ * event stream is down. Never poll faster than this for state
+ * refresh; the event stream is the primary channel where it
+ * exists.
+ */
+export const FALLBACK_POLL_INTERVAL_MS = 120_000;
+
+/**
+ * Subscribe to an adapter's account event stream, if it has one.
+ * Returns the adapter's unsubscribe function, or a no-op
+ * unsubscribe when the adapter does not implement subscribeEvents
+ * (the open-source downgrade path: consumers then rely on the
+ * fallback poll above, so behavior is never worse than polling
+ * alone).
+ */
+export function subscribeAccountEvents(
+  adapter: BrowserAdapter,
+  onEvent: (event: ConsoleEvent) => void,
+): () => void {
+  if (!adapter.subscribeEvents) return () => {};
+  return adapter.subscribeEvents(onEvent);
+}
+
+/**
+ * React hook form of subscribeAccountEvents: subscribes for the
+ * component's lifetime when the adapter implements
+ * subscribeEvents, and does nothing otherwise (the consumer keeps
+ * its ≥120s fallback poll). The handler is kept in a ref so a new
+ * closure per render never resubscribes.
+ */
+export function useAccountEvents(
+  adapter: BrowserAdapter,
+  onEvent: (event: ConsoleEvent) => void,
+): void {
+  const handlerRef = useRef(onEvent);
+  handlerRef.current = onEvent;
+  useEffect(() => {
+    return subscribeAccountEvents(adapter, (event) =>
+      handlerRef.current(event),
+    );
+  }, [adapter]);
+}
+
 export function formatDate(value?: string | null): string {
   if (!value) return "—";
   const date = new Date(value);

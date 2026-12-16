@@ -10,6 +10,7 @@ export interface Profile {
   startUrl?: string;
   extensions?: string[];
   createdAt: string;
+  startedAt?: string;
   exists: boolean;
   running: boolean;
   cdpReady: boolean;

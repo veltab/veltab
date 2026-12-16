@@ -3,7 +3,10 @@ package profile
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +14,8 @@ import (
 
 	"github.com/veltab/veltab/internal/audit"
 	"github.com/veltab/veltab/internal/config"
+	"github.com/veltab/veltab/internal/dockerapi"
+	"github.com/veltab/veltab/internal/lease"
 	"github.com/veltab/veltab/internal/store"
 )
 
@@ -293,5 +298,96 @@ func TestContainerEnvCameraPassthrough(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("CAMERA_PASSTHROUGH=1 missing: %v", on)
+	}
+}
+
+// fakeDockerService returns a Service whose Docker client talks
+// to a fake Docker daemon on a unix socket. inspectBody is served
+// for every container inspect; listStatus is the HTTP status for
+// the container-list endpoint (non-200 makes Statuses fall back
+// to per-profile inspect).
+func fakeDockerService(t *testing.T, inspectBody string, listStatus int) *Service {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "docker.sock")
+	listener, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1.44/containers/json", func(w http.ResponseWriter, _ *http.Request) {
+		if listStatus != http.StatusOK {
+			w.WriteHeader(listStatus)
+			return
+		}
+		_, _ = w.Write([]byte("[]"))
+	})
+	mux.HandleFunc("/v1.44/containers/", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(inspectBody))
+	})
+	go func() { _ = http.Serve(listener, mux) }()
+	return &Service{
+		Docker: dockerapi.New(sock),
+		Lease:  lease.NewManager(),
+	}
+}
+
+const testStartedAt = "2026-12-16T01:02:03.123456789Z"
+
+func TestStatusStartedAtWhenRunning(t *testing.T) {
+	svc := fakeDockerService(t,
+		`{"State":{"Running":true,"StartedAt":"`+testStartedAt+`"},"NetworkSettings":{"Networks":{}}}`,
+		http.StatusOK)
+	st := svc.Status(context.Background(), &store.Profile{ID: "p1", Name: "shop"})
+	if !st.Running {
+		t.Fatal("expected running")
+	}
+	if st.StartedAt != testStartedAt {
+		t.Fatalf("StartedAt = %q, want %q", st.StartedAt, testStartedAt)
+	}
+	data, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"startedAt":"`+testStartedAt+`"`) {
+		t.Fatalf("marshaled status missing startedAt: %s", data)
+	}
+}
+
+func TestStatusStartedAtEmptyWhenStopped(t *testing.T) {
+	// Docker reports the last start time even for a stopped
+	// container; the contract is empty unless currently running.
+	svc := fakeDockerService(t,
+		`{"State":{"Running":false,"StartedAt":"`+testStartedAt+`"},"NetworkSettings":{"Networks":{}}}`,
+		http.StatusOK)
+	st := svc.Status(context.Background(), &store.Profile{ID: "p1", Name: "shop"})
+	if st.Running {
+		t.Fatal("expected stopped")
+	}
+	if st.StartedAt != "" {
+		t.Fatalf("StartedAt = %q, want empty when stopped", st.StartedAt)
+	}
+	data, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"startedAt"`) {
+		t.Fatalf("marshaled status must omit startedAt when stopped: %s", data)
+	}
+}
+
+func TestStatusesStartedAtWhenRunning(t *testing.T) {
+	// List endpoint fails, so Statuses falls back to per-profile
+	// inspect — the path that carries State.StartedAt.
+	svc := fakeDockerService(t,
+		`{"State":{"Running":true,"StartedAt":"`+testStartedAt+`"},"NetworkSettings":{"Networks":{}}}`,
+		http.StatusInternalServerError)
+	out := svc.Statuses(context.Background(), []*store.Profile{{ID: "p1", Name: "shop"}})
+	if len(out) != 1 {
+		t.Fatalf("statuses = %d, want 1", len(out))
+	}
+	if !out[0].Running || out[0].StartedAt != testStartedAt {
+		t.Fatalf("status = running %v startedAt %q, want running with %q",
+			out[0].Running, out[0].StartedAt, testStartedAt)
 	}
 }
