@@ -131,12 +131,126 @@ func TestHeartbeatReportsCapacity(t *testing.T) {
 
 func assertEngines(t *testing.T, payload map[string]any) {
 	t.Helper()
+	assertEngineList(t, payload, []string{"adryfish", "clearcote"})
+}
+
+func assertEngineList(t *testing.T, payload map[string]any, want []string) {
+	t.Helper()
 	raw, ok := payload["supportedEngines"].([]any)
 	if !ok {
 		t.Fatalf("supportedEngines missing or not an array: %v", payload)
 	}
-	if len(raw) != 2 || raw[0] != "adryfish" || raw[1] != "clearcote" {
-		t.Fatalf("supportedEngines = %v, want [adryfish clearcote]", raw)
+	if len(raw) != len(want) {
+		t.Fatalf("supportedEngines = %v, want %v", raw, want)
+	}
+	for i, w := range want {
+		if raw[i] != w {
+			t.Fatalf("supportedEngines = %v, want %v", raw, want)
+		}
+	}
+}
+
+func TestSupportedEnginesOverridePayloads(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want []string
+	}{
+		{name: "unset defaults to both", raw: "", want: []string{"adryfish", "clearcote"}},
+		{name: "single adryfish", raw: "adryfish", want: []string{"adryfish"}},
+		{name: "both with spaces preserves order", raw: "clearcote, adryfish", want: []string{"clearcote", "adryfish"}},
+		{name: "invalid falls back to adryfish", raw: "bogus", want: []string{"adryfish"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &mockControlPlane{}
+			server := httptest.NewServer(mock.handler())
+			defer server.Close()
+			cfg := testConfig(server.URL)
+			cfg.SupportedEngines = tc.raw
+			client := New(cfg, t.TempDir(), "0.2.1")
+			if _, err := client.EnsureRegistered(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if err := client.Heartbeat(context.Background(), "vtn_testkey"); err != nil {
+				t.Fatal(err)
+			}
+			register := mock.lastRegister.Load().(map[string]any)
+			beat := mock.lastBeat.Load().(map[string]any)
+			assertEngineList(t, register, tc.want)
+			assertEngineList(t, beat, tc.want)
+			if tc.raw == "bogus" {
+				raw, _ := register["supportedEngines"].([]any)
+				for _, e := range raw {
+					if e == "bogus" {
+						t.Fatalf("register advertised invalid engine: %v", raw)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSupportedEnginesInvalidValidation(t *testing.T) {
+	for _, raw := range []string{"bogus", ",", "   ", "adryfish,bogus", "adryfish, adryfish, "} {
+		cfg := testConfig("https://veltab.app/api")
+		cfg.SupportedEngines = raw
+		if raw == "adryfish, adryfish, " {
+			if err := cfg.Validate(); err != nil {
+				t.Fatalf("duplicate override %q should validate: %v", raw, err)
+			}
+			if err := New(cfg, t.TempDir(), "0.2.1").Validate(); err != nil {
+				t.Fatalf("duplicate override %q should validate client: %v", raw, err)
+			}
+			continue
+		}
+		if err := cfg.Validate(); err == nil {
+			t.Fatalf("Config.Validate should reject %q", raw)
+		}
+		if err := New(cfg, t.TempDir(), "0.2.1").Validate(); err == nil {
+			t.Fatalf("Client.Validate should reject %q", raw)
+		}
+	}
+}
+
+func TestParseSupportedEngines(t *testing.T) {
+	cases := []struct {
+		name    string
+		raw     string
+		want    []string
+		wantErr bool
+	}{
+		{name: "empty", raw: "", want: []string{"adryfish", "clearcote"}},
+		{name: "single", raw: "adryfish", want: []string{"adryfish"}},
+		{name: "trim and order", raw: " clearcote , adryfish ", want: []string{"clearcote", "adryfish"}},
+		{name: "dedupe preserves order", raw: "clearcote,adryfish,clearcote", want: []string{"clearcote", "adryfish"}},
+		{name: "drops empty entries", raw: "adryfish,,clearcote,", want: []string{"adryfish", "clearcote"}},
+		{name: "unknown", raw: "bogus", wantErr: true},
+		{name: "mixed unknown", raw: "adryfish,bogus", wantErr: true},
+		{name: "comma only", raw: ",", wantErr: true},
+		{name: "spaces only", raw: "   ", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseSupportedEngines(tc.raw)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("parseSupportedEngines(%q) = %v, want error", tc.raw, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseSupportedEngines(%q): %v", tc.raw, err)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("parseSupportedEngines(%q) = %v, want %v", tc.raw, got, tc.want)
+			}
+			for i, w := range tc.want {
+				if got[i] != w {
+					t.Fatalf("parseSupportedEngines(%q) = %v, want %v", tc.raw, got, tc.want)
+				}
+			}
+		})
 	}
 }
 

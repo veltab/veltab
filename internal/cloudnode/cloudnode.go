@@ -31,11 +31,64 @@ import (
 	"time"
 )
 
-// supportedEngines is the engine list advertised to Cloud at
-// registration and in heartbeats. Nodes pull browser images on
-// demand, so a current agent supports both engines; older agents
-// do not send the field and Cloud treats absence as adryfish-only.
-var supportedEngines = []string{"adryfish", "clearcote"}
+// defaultSupportedEngines is the engine list advertised to Cloud
+// at registration and in heartbeats when CLOUD_SUPPORTED_ENGINES is
+// unset. Nodes pull browser images on demand, so a current agent
+// supports both engines; older agents do not send the field and
+// Cloud treats absence as adryfish-only.
+//
+// CLOUD_SUPPORTED_ENGINES overrides the advertised list per node so
+// an operator can restrict a host that cannot actually run one
+// engine. Concretely, Clearcote headful startup blocks on Rosetta Mac
+// nodes (ADR-0020), so a Rosetta node sets CLOUD_SUPPORTED_ENGINES=adryfish
+// and is never scheduled Clearcote profiles. Cloud treats the
+// reported list as the scheduling contract.
+var defaultSupportedEngines = []string{"adryfish", "clearcote"}
+
+// fallbackSupportedEngines is the conservative list used when an
+// invalid override is configured but validation was skipped.
+var fallbackSupportedEngines = []string{"adryfish"}
+
+// parseSupportedEngines resolves the raw CLOUD_SUPPORTED_ENGINES
+// value: empty means the default both-engine list; otherwise it is a
+// comma-separated list of known engines (adryfish, clearcote), with
+// spaces trimmed, empty entries dropped, and duplicates removed while
+// preserving order. Unknown engines or an empty parsed list are
+// errors naming the offending value.
+func parseSupportedEngines(raw string) ([]string, error) {
+	if raw == "" {
+		return append([]string(nil), defaultSupportedEngines...), nil
+	}
+	seen := make(map[string]bool)
+	engines := make([]string, 0, 2)
+	for _, part := range strings.Split(raw, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" || seen[name] {
+			continue
+		}
+		if name != "adryfish" && name != "clearcote" {
+			return nil, fmt.Errorf("CLOUD_SUPPORTED_ENGINES: unknown engine %q (known: adryfish, clearcote)", name)
+		}
+		seen[name] = true
+		engines = append(engines, name)
+	}
+	if len(engines) == 0 {
+		return nil, fmt.Errorf("CLOUD_SUPPORTED_ENGINES %q lists no engines (known: adryfish, clearcote)", raw)
+	}
+	return engines, nil
+}
+
+// resolveSupportedEngines returns the advertised engine list, falling
+// back to adryfish-only with a warning when the configured override is
+// invalid and the config was not validated.
+func resolveSupportedEngines(raw string) []string {
+	engines, err := parseSupportedEngines(raw)
+	if err != nil {
+		log.Printf("cloudnode: invalid CLOUD_SUPPORTED_ENGINES value %q (%v); falling back to supportedEngines [adryfish]", raw, err)
+		return append([]string(nil), fallbackSupportedEngines...)
+	}
+	return engines
+}
 
 // Config is the cloud-mode configuration from the environment.
 type Config struct {
@@ -64,6 +117,9 @@ type Config struct {
 	Region          string
 	Capacity        int
 	ChromeVersion   string
+	// SupportedEngines is the raw CLOUD_SUPPORTED_ENGINES override
+	// (comma-separated). Empty advertises both engines.
+	SupportedEngines string
 }
 
 // Enabled reports whether cloud mode is configured at all.
@@ -78,6 +134,9 @@ func (c Config) Validate() error {
 	}
 	if c.APIURL == "" {
 		return errors.New("CLOUD_API_URL must be set in cloud mode")
+	}
+	if _, err := parseSupportedEngines(c.SupportedEngines); err != nil {
+		return fmt.Errorf("validate cloud config: %w", err)
 	}
 	// Node name and tunnel hostname are optional: the name
 	// defaults to the host name and Cloud assigns the tunnel.
@@ -102,6 +161,8 @@ type Client struct {
 	dataDir string
 	http    *http.Client
 	version string
+	// engines is the resolved list advertised to Cloud.
+	engines []string
 	// RunningProfiles reports the live running count for
 	// heartbeats; nil reports 0.
 	RunningProfiles func(ctx context.Context) int
@@ -120,6 +181,7 @@ func New(cfg Config, dataDir, version string) *Client {
 		dataDir: dataDir,
 		http:    &http.Client{Timeout: 15 * time.Second},
 		version: version,
+		engines: resolveSupportedEngines(cfg.SupportedEngines),
 	}
 }
 
@@ -131,6 +193,9 @@ func (c *Client) Validate() error {
 	}
 	if c.cfg.APIURL == "" {
 		return errors.New("CLOUD_API_URL must be set in cloud mode")
+	}
+	if _, err := parseSupportedEngines(c.cfg.SupportedEngines); err != nil {
+		return fmt.Errorf("validate cloud config: %w", err)
 	}
 	if c.cfg.NodeKey == "" {
 		if _, ok := c.loadState(); !ok {
@@ -205,7 +270,7 @@ func (c *Client) EnsureRegistered(ctx context.Context) (string, error) {
 		"region":            c.cfg.Region,
 		"capacityProfiles":  c.cfg.Capacity,
 		"agentVersion":      c.version,
-		"supportedEngines":  supportedEngines,
+		"supportedEngines":  c.engines,
 	}
 	if c.cfg.TunnelHostname != "" {
 		// Legacy manual tunnel: tell Cloud where to reach us.
@@ -321,7 +386,7 @@ func (c *Client) Heartbeat(ctx context.Context, nodeKey string) error {
 		"runningProfiles":  running,
 		"capacityProfiles": c.cfg.Capacity,
 		"agentVersion":     c.version,
-		"supportedEngines": supportedEngines,
+		"supportedEngines": c.engines,
 	}
 	if c.cfg.Region != "" {
 		payload["region"] = c.cfg.Region

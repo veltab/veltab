@@ -13,6 +13,7 @@ func clearEnv(t *testing.T, dataDir string) {
 		"CLOUD_REGISTRATION_TOKEN", "CLOUD_NODE_KEY",
 		"CLOUD_NODE_NAME", "CLOUD_TUNNEL_HOSTNAME",
 		"CLOUD_TUNNEL_TOKEN", "CLOUDFLARED_PATH",
+		"CLOUD_SUPPORTED_ENGINES",
 	} {
 		t.Setenv(key, "")
 	}
@@ -78,5 +79,19 @@ func TestCloudModeRejectsShortAdminPassword(t *testing.T) {
 	t.Setenv("ADMIN_PASSWORD", "short")
 	if _, err := FromEnv(); err == nil {
 		t.Fatal("short explicit ADMIN_PASSWORD should fail")
+	}
+}
+
+func TestCloudSupportedEnginesFromEnv(t *testing.T) {
+	clearEnv(t, t.TempDir())
+	t.Setenv("CLOUD_REGISTRATION_TOKEN", "vtr_test")
+	t.Setenv("CLOUD_SUPPORTED_ENGINES", "adryfish")
+
+	cfg, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CloudSupportedEngines != "adryfish" {
+		t.Fatalf("CloudSupportedEngines = %q, want adryfish", cfg.CloudSupportedEngines)
 	}
 }
