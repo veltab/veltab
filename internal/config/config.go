@@ -47,6 +47,7 @@ type Config struct {
 	CloudflaredPath        string
 	CloudRegion            string
 	CloudCapacity          int
+	CloudSupportedEngines  string
 	// APIKeyExplicit records whether API_KEY was set in the
 	// environment (cloud mode owns the key otherwise).
 	APIKeyExplicit bool
@@ -86,6 +87,7 @@ func FromEnv() (Config, error) {
 		CloudflaredPath:        envOr("CLOUDFLARED_PATH", "cloudflared"),
 		CloudRegion:            os.Getenv("CLOUD_REGION"),
 		CloudCapacity:          envInt("CLOUD_CAPACITY_PROFILES", 8),
+		CloudSupportedEngines:  os.Getenv("CLOUD_SUPPORTED_ENGINES"),
 		APIKeyExplicit:         os.Getenv("API_KEY") != "",
 		AllowPrivateProxy:      envBool("ALLOW_PRIVATE_PROXY", false),
 		TrustProxyHeaders:      envBool("TRUST_PROXY_HEADERS", true),

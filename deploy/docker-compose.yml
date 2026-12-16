@@ -34,6 +34,7 @@ services:
       CLOUD_TUNNEL_HOSTNAME: "${CLOUD_TUNNEL_HOSTNAME:-}"
       CLOUD_REGION: "${CLOUD_REGION:-}"
       CLOUD_CAPACITY_PROFILES: "${CLOUD_CAPACITY_PROFILES:-8}"
+      CLOUD_SUPPORTED_ENGINES: "${CLOUD_SUPPORTED_ENGINES:-}"
     ports:
       # Loopback only: front with Cloudflare Tunnel / Tailscale /
       # SSH tunnel. The agent holds Docker socket access.

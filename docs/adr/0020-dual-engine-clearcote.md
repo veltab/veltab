@@ -108,3 +108,22 @@ its profiles untouched; test container and image deleted after):
 - Clearcote is a pre-release pin (`v0.1.0-pre.26`). The brand flag and
   GPU pinning must be regression-checked on every engine bump.
 - The adryfish image remains the rollback path.
+
+## Amendment (2026-12-16): node-level supportedEngines override
+
+Mechanism: the node agent honors `CLOUD_SUPPORTED_ENGINES` (comma-separated,
+known engines `adryfish` and `clearcote`) as an operator override for the
+engine list advertised to Cloud at registration and in heartbeats. Unset or
+empty advertises both engines (unchanged behavior). Unknown engine names or a
+list that parses empty (e.g. `,` or only spaces) fail startup validation in
+cloud mode, and when a client is constructed without validation the bad value
+is never advertised: resolution falls back to the conservative adryfish-only
+list and logs a warning naming the invalid value and the fallback.
+
+Why: the Rosetta headful defect above is still **UNDIAGNOSED** (suspect area:
+zygote/GPU-process interaction). This override is the guard that lets a Rosetta
+Mac node run a current agent without ever being scheduled Clearcote profiles.
+
+Removal condition: the override on a Rosetta node may only be removed after the
+defect is diagnosed and fixed AND a full-container headful Clearcote run passes
+on that node (CDP port binds, browser usable). Until then the guard stays.

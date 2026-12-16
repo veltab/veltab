@@ -77,6 +77,7 @@ func run() error {
 		Region:            cfg.CloudRegion,
 		Capacity:          cfg.CloudCapacity,
 		ChromeVersion:     httpapi.BrowserVersion,
+		SupportedEngines:  cfg.CloudSupportedEngines,
 	}
 	cloud := cloudnode.New(cloudCfg, cfg.DataDir, version)
 	if cloud.Enabled() {
