@@ -681,6 +681,7 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 		ProxyURI          string          `json:"proxyUri"`
 		CameraPassthrough bool            `json:"cameraPassthrough"`
 		Platform          string          `json:"platform"`
+		Engine            string          `json:"engine"`
 		Tags              json.RawMessage `json:"tags"`
 		StartURL          string          `json:"startUrl"`
 		Seed              json.RawMessage `json:"seed"`
@@ -732,6 +733,7 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request, id 
 		Name: body.Name, Timezone: body.Timezone, Language: body.Language,
 		Proxy: body.Proxy, CameraPassthrough: body.CameraPassthrough,
 		Platform: body.Platform,
+		Engine:   body.Engine,
 		Tags:     tags, StartURL: body.StartURL,
 		Seed: seed, Start: start,
 	})

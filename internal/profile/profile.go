@@ -135,6 +135,7 @@ type CreateSpec struct {
 	Proxy             string
 	CameraPassthrough bool
 	Platform          string
+	Engine            string
 	Tags              []string
 	StartURL          string
 	Seed              int64
@@ -155,6 +156,10 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*store.Profile, 
 	}
 	platform := strings.TrimSpace(spec.Platform)
 	if err := ValidatePlatform(platform); err != nil {
+		return nil, err
+	}
+	engine := strings.TrimSpace(spec.Engine)
+	if err := ValidateEngine(engine); err != nil {
 		return nil, err
 	}
 	startURL, err := ValidateStartURL(spec.StartURL)
@@ -217,6 +222,7 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*store.Profile, 
 		Proxy:             proxy,
 		CameraPassthrough: spec.CameraPassthrough,
 		Platform:          platform,
+		Engine:            engine,
 		Tags:              tags,
 		StartURL:          startURL,
 		VNCPassword:       auth.RandomToken(12),
@@ -256,6 +262,16 @@ func (s *Service) containerEnv(p *store.Profile) []string {
 		// the Platform field existed have it empty and keep the
 		// historical behaviour (windows, the entrypoint default).
 		"FINGERPRINT_PLATFORM=" + effectivePlatform(p.Platform),
+		// Fingerprint engine selection. Profiles created before
+		// the Engine field existed have it empty and keep the
+		// historical adryfish behaviour.
+		"BROWSER_ENGINE=" + effectiveEngine(p.Engine),
+	}
+	if effectiveEngine(p.Engine) == "clearcote" {
+		persona := GPUPersonaFor(p.Seed, effectivePlatform(p.Platform))
+		env = append(env,
+			"GPU_VENDOR="+persona.Vendor,
+			"GPU_RENDERER="+persona.Renderer)
 	}
 	if p.Proxy != "" {
 		env = append(env, "PROXY_SERVER="+p.Proxy)
@@ -278,11 +294,34 @@ func effectivePlatform(platform string) string {
 	return "windows"
 }
 
+// effectiveEngine resolves a stored Engine to the value sent to
+// the container: the stored value when set, otherwise adryfish.
+func effectiveEngine(engine string) string {
+	return EffectiveEngine(engine)
+}
+
+// EffectiveEngine resolves a stored Engine to its effective value
+// ("clearcote" or "adryfish"; empty means adryfish).
+func EffectiveEngine(engine string) string {
+	if engine != "" {
+		return engine
+	}
+	return "adryfish"
+}
+
+// browserImage selects the browser image for the profile's engine.
+func (s *Service) browserImage(p *store.Profile) string {
+	if effectiveEngine(p.Engine) == "clearcote" {
+		return s.Cfg.BrowserImageClearcote
+	}
+	return s.Cfg.BrowserImage
+}
+
 func (s *Service) createContainer(ctx context.Context, p *store.Profile) error {
 	env := s.containerEnv(p)
 	return s.Docker.Create(ctx, dockerapi.CreateSpec{
 		Name:        containerName(p.ID),
-		Image:       s.Cfg.BrowserImage,
+		Image:       s.browserImage(p),
 		Platform:    s.Cfg.BrowserPlatform,
 		Env:         env,
 		Labels:      map[string]string{"fp.profile": p.ID, "fp.managed-by": "veltab"},
@@ -301,8 +340,9 @@ func (s *Service) EnsureContainer(ctx context.Context, p *store.Profile) (*docke
 	if err != nil {
 		return nil, err
 	}
+	image := s.browserImage(p)
 	if info != nil {
-		if imageID := s.Docker.ImageID(ctx, s.Cfg.BrowserImage); imageID != "" &&
+		if imageID := s.Docker.ImageID(ctx, image); imageID != "" &&
 			info.Image != "" && info.Image != imageID {
 			_ = s.Docker.Remove(ctx, containerName(p.ID))
 			info = nil
@@ -311,8 +351,8 @@ func (s *Service) EnsureContainer(ctx context.Context, p *store.Profile) (*docke
 	if info == nil {
 		// Zero-config installs have no local browser image yet;
 		// pull it (published GHCR image by default) on first use.
-		if s.Docker.ImageID(ctx, s.Cfg.BrowserImage) == "" {
-			if err := s.pullImageOnce(ctx, s.Cfg.BrowserImage, s.Cfg.BrowserPlatform); err != nil {
+		if s.Docker.ImageID(ctx, image) == "" {
+			if err := s.pullImageOnce(ctx, image, s.Cfg.BrowserPlatform); err != nil {
 				return nil, err
 			}
 		}
@@ -777,6 +817,10 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, ove
 		mp.Platform = strings.TrimSpace(mp.Platform)
 		if err := ValidatePlatform(mp.Platform); err != nil {
 			return restored, skipped, fmt.Errorf("invalid platform for profile %q in backup manifest: %w", mp.Name, err)
+		}
+		mp.Engine = strings.TrimSpace(mp.Engine)
+		if err := ValidateEngine(mp.Engine); err != nil {
+			return restored, skipped, fmt.Errorf("invalid engine for profile %q in backup manifest: %w", mp.Name, err)
 		}
 		if mp.Proxy != "" {
 			if _, err := geo.ValidateProxyURI(ctx, mp.Proxy, s.Cfg.AllowPrivateProxy); err != nil {

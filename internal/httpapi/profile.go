@@ -564,6 +564,21 @@ func (s *Server) handlePatchProfile(w http.ResponseWriter, r *http.Request, p *s
 		}
 		platform = &trimmed
 	}
+	if value, ok, err := stringField("engine"); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		trimmed := strings.TrimSpace(value)
+		if err := profile.ValidateEngine(trimmed); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if profile.EffectiveEngine(trimmed) != profile.EffectiveEngine(p.Engine) {
+			writeError(w, http.StatusBadRequest,
+				"engine is fixed at creation; recreate the profile to change engine")
+			return
+		}
+	}
 	var cameraPassthrough *bool
 	if raw, ok := body["cameraPassthrough"]; ok {
 		var value bool
@@ -771,6 +786,54 @@ func (s *Server) handleSelfCheck(w http.ResponseWriter, r *http.Request, p *stor
 		const canvas = document.createElement('canvas');
 		const gl = canvas.getContext('webgl');
 		const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+		const hashString = (s) => {
+			let h = 2166136261;
+			for (let i = 0; i < s.length; i++) {
+				h ^= s.charCodeAt(i);
+				h = Math.imul(h, 16777619) >>> 0;
+			}
+			return s.length + ':' + h.toString(16);
+		};
+		const contentCanvasHash = () => {
+			const c = document.createElement('canvas');
+			c.width = 256; c.height = 128;
+			const ctx = c.getContext('2d');
+			const grad = ctx.createLinearGradient(0, 0, 256, 128);
+			grad.addColorStop(0, '#f00');
+			grad.addColorStop(1, '#00f');
+			ctx.fillStyle = grad;
+			ctx.fillRect(0, 0, 256, 128);
+			ctx.fillStyle = '#fff';
+			ctx.font = '24px sans-serif';
+			ctx.fillText('veltab-canvas', 12, 64);
+			return hashString(c.toDataURL());
+		};
+		let canvasHash = null, canvasHash2 = null, canvasReadMs = null, audioSampleRate = null;
+		try { canvasHash = contentCanvasHash(); } catch (e) { canvasHash = null; }
+		try { canvasHash2 = contentCanvasHash(); } catch (e) { canvasHash2 = null; }
+		try {
+			const solid = document.createElement('canvas');
+			solid.width = 64; solid.height = 64;
+			const sctx = solid.getContext('2d');
+			sctx.fillStyle = '#123456';
+			sctx.fillRect(0, 0, 64, 64);
+			const gradCanvas = document.createElement('canvas');
+			gradCanvas.width = 256; gradCanvas.height = 256;
+			const gctx = gradCanvas.getContext('2d');
+			const grad = gctx.createLinearGradient(0, 0, 256, 256);
+			grad.addColorStop(0, '#ffffff');
+			grad.addColorStop(1, '#000000');
+			gctx.fillStyle = grad;
+			gctx.fillRect(0, 0, 256, 256);
+			const t0 = performance.now();
+			sctx.getImageData(0, 0, 64, 64);
+			gctx.getImageData(0, 0, 256, 256);
+			canvasReadMs = performance.now() - t0;
+		} catch (e) { canvasReadMs = null; }
+		try {
+			const AC = window.AudioContext || window.webkitAudioContext;
+			audioSampleRate = new AC().sampleRate;
+		} catch (e) { audioSampleRate = null; }
 		return {
 			tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
 			lang: navigator.language, langs: navigator.languages,
@@ -779,6 +842,10 @@ func (s *Server) handleSelfCheck(w http.ResponseWriter, r *http.Request, p *stor
 			screen: screen.width + 'x' + screen.height,
 			webgl: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null,
 			plugins: navigator.plugins.length,
+			canvasHash: canvasHash,
+			canvasHash2: canvasHash2,
+			canvasReadMs: canvasReadMs,
+			audioSampleRate: audioSampleRate,
 		};
 	})()`)
 	if err != nil {

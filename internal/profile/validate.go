@@ -240,6 +240,18 @@ func ValidatePlatform(platform string) error {
 	}
 }
 
+// ValidateEngine checks a fingerprint engine value. Empty is
+// allowed and means adryfish (the pre-field behaviour). Non-empty
+// values must be one of clearcote or adryfish.
+func ValidateEngine(engine string) error {
+	switch engine {
+	case "", "clearcote", "adryfish":
+		return nil
+	default:
+		return fmt.Errorf("engine must be one of clearcote, adryfish")
+	}
+}
+
 // IsMaskedProxy reports whether proxy is the redacted form returned
 // by Public (credentials replaced with ***). Accepting it back
 // would silently destroy the stored credentials.

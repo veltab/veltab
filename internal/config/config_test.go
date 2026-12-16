@@ -9,7 +9,7 @@ import (
 func clearEnv(t *testing.T, dataDir string) {
 	t.Helper()
 	for _, key := range []string{
-		"ADMIN_PASSWORD", "API_KEY", "BROWSER_IMAGE",
+		"ADMIN_PASSWORD", "API_KEY", "BROWSER_IMAGE", "BROWSER_IMAGE_CLEARCOTE",
 		"CLOUD_REGISTRATION_TOKEN", "CLOUD_NODE_KEY",
 		"CLOUD_NODE_NAME", "CLOUD_TUNNEL_HOSTNAME",
 		"CLOUD_TUNNEL_TOKEN", "CLOUDFLARED_PATH",
@@ -37,6 +37,9 @@ func TestCloudModeGeneratesAdminPassword(t *testing.T) {
 	}
 	if cfg.BrowserImage != "ghcr.io/veltab/veltab-browser:latest" {
 		t.Fatalf("BrowserImage = %q", cfg.BrowserImage)
+	}
+	if cfg.BrowserImageClearcote != "ghcr.io/veltab/veltab-browser-clearcote:latest" {
+		t.Fatalf("BrowserImageClearcote = %q", cfg.BrowserImageClearcote)
 	}
 	info, err := os.Stat(filepath.Join(dir, adminPasswordFile))
 	if err != nil {

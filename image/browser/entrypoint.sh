@@ -8,6 +8,7 @@ if [ "$(id -u)" = "0" ]; then
 fi
 
 : "${FINGERPRINT_SEED:?set FINGERPRINT_SEED to a fixed 32-bit integer per profile}"
+BROWSER_ENGINE="${BROWSER_ENGINE:-adryfish}"
 SCREEN="${SCREEN:-1920x1080x24}"
 TIMEZONE="${TIMEZONE:-America/New_York}"
 LANG_CODE="${LANG_CODE:-en-US}"
@@ -216,19 +217,6 @@ ARGS=(
   --fingerprint="$FINGERPRINT_SEED"
   --fingerprint-platform="${FINGERPRINT_PLATFORM:-windows}"
   --fingerprint-brand="${FINGERPRINT_BRAND:-Chrome}"
-  # The fingerprint engine's canvas spoofing is fatally broken in
-  # the pinned build: its noise path never returns (or crashes the
-  # renderer) on low-entropy canvas readbacks >= 4x4 px — exactly
-  # the solid-fill probes every fingerprint checker, captcha and
-  # liveness flow starts with — across getImageData (2D and
-  # OffscreenCanvas), willReadFrequently contexts and WebGL
-  # readPixels. Disabling only the canvas module restores native
-  # readback at 0-2 ms on every path (verified against the pinned
-  # binary, entrypoint-equivalent flags; see docs/adr/0019). The
-  # accepted cost: canvas and WebGL *render output* are no longer
-  # seed-unique (one shared hash per host stack), while WebGL
-  # *metadata* and every other spoofed surface stay seed-derived.
-  --disable-spoofing=canvas
   --timezone="$TIMEZONE"
   --lang="$LANG_CODE"
   --accept-lang="$LANG_CODE,${LANG_CODE%%-*}"
@@ -241,6 +229,29 @@ ARGS=(
   # Keep WebRTC from leaking the server's real IP around the proxy.
   --force-webrtc-ip-handling-policy=disable_non_proxied_udp
 )
+if [ "$BROWSER_ENGINE" = "clearcote" ]; then
+  # Clearcote: canvas farbling is seed-derived and readback-safe
+  # (ADR-0020), so canvas spoofing stays on. Its WebGL renderer string
+  # is host-anchored, so the persona GPU pair the agent derived
+  # from the profile seed is pinned explicitly when provided.
+  if [ -n "${GPU_RENDERER:-}" ]; then
+    ARGS+=(--fingerprint-gpu-vendor="${GPU_VENDOR:-}" --fingerprint-gpu-renderer="$GPU_RENDERER")
+  fi
+else
+  # The fingerprint engine's canvas spoofing is fatally broken in
+  # the pinned build: its noise path never returns (or crashes the
+  # renderer) on low-entropy canvas readbacks >= 4x4 px — exactly
+  # the solid-fill probes every fingerprint checker, captcha and
+  # liveness flow starts with — across getImageData (2D and
+  # OffscreenCanvas), willReadFrequently contexts and WebGL
+  # readPixels. Disabling only the canvas module restores native
+  # readback at 0-2 ms on every path (verified against the pinned
+  # binary, entrypoint-equivalent flags; see docs/adr/0019). The
+  # accepted cost: canvas and WebGL *render output* are no longer
+  # seed-unique (one shared hash per host stack), while WebGL
+  # *metadata* and every other spoofed surface stay seed-derived.
+  ARGS+=(--disable-spoofing=canvas)
+fi
 # PROXY_SERVER examples: socks5://user:pass@host:1080  http://user:pass@host:8080
 # Chromium cannot do proxy auth, so gost listens on 127.0.0.1:18080
 # unauthenticated and forwards to the upstream with credentials.

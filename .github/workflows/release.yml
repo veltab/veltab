@@ -58,3 +58,9 @@ jobs:
           docker build --platform linux/amd64 -f image/browser/Dockerfile -t $image:${GITHUB_REF_NAME} -t $image:latest .
           docker push $image:${GITHUB_REF_NAME}
           docker push $image:latest
+      - name: Build and push Clearcote browser image
+        run: |
+          image=ghcr.io/veltab/veltab-browser-clearcote
+          docker build --platform linux/amd64 --build-arg BROWSER_VARIANT=clearcote -f image/browser/Dockerfile -t $image:${GITHUB_REF_NAME} -t $image:latest .
+          docker push $image:${GITHUB_REF_NAME}
+          docker push $image:latest

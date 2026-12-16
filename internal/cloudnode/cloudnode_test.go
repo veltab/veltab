@@ -85,6 +85,7 @@ func TestRegisterPersistsKeyAndSkipsSecondTime(t *testing.T) {
 	if key != "vtn_testkey" {
 		t.Fatalf("key = %q", key)
 	}
+	assertEngines(t, mock.lastRegister.Load().(map[string]any))
 	info, err := os.Stat(filepath.Join(dir, stateFile))
 	if err != nil {
 		t.Fatal(err)
@@ -124,6 +125,18 @@ func TestHeartbeatReportsCapacity(t *testing.T) {
 		beat["capacityProfiles"] != float64(6) ||
 		beat["agentVersion"] != "0.2.1" {
 		t.Fatalf("beat = %v", beat)
+	}
+	assertEngines(t, beat)
+}
+
+func assertEngines(t *testing.T, payload map[string]any) {
+	t.Helper()
+	raw, ok := payload["engines"].([]any)
+	if !ok {
+		t.Fatalf("engines missing or not an array: %v", payload)
+	}
+	if len(raw) != 2 || raw[0] != "adryfish" || raw[1] != "clearcote" {
+		t.Fatalf("engines = %v, want [adryfish clearcote]", raw)
 	}
 }
 
