@@ -766,22 +766,63 @@ func (s *Server) handleSelfCheck(w http.ResponseWriter, r *http.Request, p *stor
 		writeError(w, http.StatusConflict, "profile not running")
 		return
 	}
-	// Probe a page showing real web content when one exists: on
-	// about:blank the persona shim never runs and deviceMemory is
-	// not exposed, so a blank first tab would report persona
-	// values the user's real tabs never see (see cdp.PickWebPage).
-	tabID := ""
-	if pages, err := cdp.ListPages(ctx, ip); err == nil {
-		if page := cdp.PickWebPage(pages); page != nil {
-			tabID = page.ID
+	respond := func(info map[string]any, pageErr error) {
+		detected, probeErr := s.Geo.Detect(ctx, p.Proxy, true)
+		var detectedPtr *geo.Result
+		if probeErr == nil {
+			detectedPtr = &detected
+		}
+		checks := buildSelfChecks(info, p, detectedPtr, probeErr, pageErr)
+		writeJSON(w, http.StatusOK, map[string]any{"checks": checks, "info": info})
+	}
+	release := func(session *cdp.Session, cleanup func()) {
+		if session != nil {
+			session.Close()
+		}
+		if cleanup != nil {
+			cleanup()
 		}
 	}
-	session, err := cdp.DialPage(ctx, ip, tabID)
-	if err != nil {
-		writeError(w, http.StatusConflict, err.Error())
+
+	// Evaluate on a real http(s) page: on about:blank the persona
+	// shim's content scripts never run, so plugins reads 0 and the
+	// self-check false-fails. Prefer an existing web tab; otherwise
+	// create a temporary probe page and close only what we created.
+	ops := probeTargetOps{
+		list:   func(ctx context.Context) ([]cdp.Page, error) { return cdp.ListPages(ctx, ip) },
+		create: func(ctx context.Context, u string) (*cdp.Page, error) { return cdp.CreatePage(ctx, ip, u) },
+		close:  func(ctx context.Context, id string) error { return cdp.ClosePage(ctx, ip, id) },
+	}
+	tabID, cleanup, resolveErr := resolveProbeTarget(ctx, ops, p)
+	temporary := cleanup != nil
+
+	var (
+		session *cdp.Session
+		pageErr error
+	)
+	if resolveErr != nil {
+		pageErr = resolveErr
+	} else {
+		var dialErr error
+		session, dialErr = cdp.DialPage(ctx, ip, tabID)
+		switch {
+		case dialErr != nil && temporary:
+			pageErr = dialErr
+		case dialErr != nil:
+			// An existing user page failed to dial: keep the old 409.
+			writeError(w, http.StatusConflict, dialErr.Error())
+			return
+		case temporary:
+			eval := func(expr string) (any, error) { return session.Evaluate(ctx, expr) }
+			pageErr = waitForProbeLoad(ctx, eval, 15*time.Second, 250*time.Millisecond)
+		}
+	}
+	if pageErr != nil {
+		release(session, cleanup)
+		respond(map[string]any{}, pageErr)
 		return
 	}
-	defer session.Close()
+
 	value, err := session.Evaluate(ctx, `(() => {
 		const canvas = document.createElement('canvas');
 		const gl = canvas.getContext('webgl');
@@ -849,17 +890,21 @@ func (s *Server) handleSelfCheck(w http.ResponseWriter, r *http.Request, p *stor
 		};
 	})()`)
 	if err != nil {
+		if temporary {
+			release(session, cleanup)
+			respond(map[string]any{}, err)
+			return
+		}
+		// An existing user page failed to evaluate: keep the old 409.
+		session.Close()
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
 	info, _ := value.(map[string]any)
-	detected, probeErr := s.Geo.Detect(ctx, p.Proxy, true)
-	var detectedPtr *geo.Result
-	if probeErr == nil {
-		detectedPtr = &detected
-	}
-	checks := buildSelfChecks(info, p, detectedPtr, probeErr)
-	writeJSON(w, http.StatusOK, map[string]any{"checks": checks, "info": info})
+	// Close the session before the temporary target so the CDP
+	// connection is torn down while the page still exists.
+	release(session, cleanup)
+	respond(info, nil)
 }
 
 func (s *Server) handleExtensions(w http.ResponseWriter, r *http.Request, id auth.Identity, p *store.Profile, parts []string) {

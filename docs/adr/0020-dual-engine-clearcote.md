@@ -127,3 +127,25 @@ Mac node run a current agent without ever being scheduled Clearcote profiles.
 Removal condition: the override on a Rosetta node may only be removed after the
 defect is diagnosed and fixed AND a full-container headful Clearcote run passes
 on that node (CDP port binds, browser usable). Until then the guard stays.
+
+## Amendment (2026-12-16): self-check probe page
+
+Self-check page-derived values are only meaningful on a real http(s) page where
+the persona shim's content scripts run: on about:blank `navigator.plugins`
+reads 0 and the self-check false-fails.
+
+PR #35's `PickWebPage` preference was insufficient: profiles with no http(s)
+target at all (created via API/MCP without a startUrl, or with all real tabs
+closed) still fell back to a blank page and false-failed in production
+acceptance on all three backends.
+
+Mechanism: the agent prefers an existing http(s) target; otherwise it creates a
+temporary probe target (profile startUrl when it is http(s), else
+`https://example.com/`), waits for load to complete, evaluates, and closes only
+the target it created.
+
+If the probe page cannot be established or loaded, page-derived items degrade
+to warn with a readable detail (`probe page unavailable: ...`) instead of
+failing or erroring the whole self-check; exit-IP items are unaffected.
+
+Cloud's DO-side self-check implementation aligns to the same semantics.

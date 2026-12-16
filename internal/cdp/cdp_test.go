@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,55 @@ func TestListPagesFiltersPagesAndHandlesErrors(t *testing.T) {
 	})
 	if _, err := ListPages(context.Background(), "127.0.0.1"); err == nil {
 		t.Fatalf("expected error on invalid JSON")
+	}
+}
+
+func TestCreatePageAndClosePage(t *testing.T) {
+	origTransport := http.DefaultClient.Transport
+	t.Cleanup(func() { http.DefaultClient.Transport = origTransport })
+
+	target := "https://example.com/"
+	http.DefaultClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodPut {
+			t.Fatalf("CreatePage method = %s, want PUT", r.Method)
+		}
+		if r.URL.Path != "/json/new" {
+			t.Fatalf("CreatePage path = %s, want /json/new", r.URL.Path)
+		}
+		if r.URL.RawQuery != url.QueryEscape(target) {
+			t.Fatalf("CreatePage query = %q, want %q", r.URL.RawQuery, url.QueryEscape(target))
+		}
+		body := `{"id":"probe1","type":"page","url":"https://example.com/","webSocketDebuggerUrl":"ws://127.0.0.1:9222/devtools/page/probe1"}`
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Header:     make(http.Header),
+		}, nil
+	})
+
+	page, err := CreatePage(context.Background(), "127.0.0.1", target)
+	if err != nil {
+		t.Fatalf("CreatePage: %v", err)
+	}
+	if page.ID != "probe1" {
+		t.Fatalf("CreatePage page = %+v, want probe1", page)
+	}
+
+	http.DefaultClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet {
+			t.Fatalf("ClosePage method = %s, want GET", r.Method)
+		}
+		if r.URL.Path != "/json/close/probe1" {
+			t.Fatalf("ClosePage path = %s, want /json/close/probe1", r.URL.Path)
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader("Target closed")),
+			Header:     make(http.Header),
+		}, nil
+	})
+	if err := ClosePage(context.Background(), "127.0.0.1", "probe1"); err != nil {
+		t.Fatalf("ClosePage: %v", err)
 	}
 }
 
