@@ -1,19 +1,4 @@
-/**
- * Browser status monitor (@veltab/console): one compact Card of
- * dense monitor rows (~56px) replaces the old card grid entirely.
- * Status is the first visual hierarchy, telemetry sits in the
- * middle, and quick actions / overflow menu sit on the right.
- * Thumbnails are fetched on demand only (open panel or a one-shot
- * refresh after a state change), never on a 15s list-wide poll.
- * Events drive list sync first with silent merges and a slow
- * fallback poll; optimistic start/stop rolls back per row. All data
- * flows through the BrowserAdapter; edition differences are
- * capabilities. No virtualization: the account cap is 100 profiles
- * and the rows are cheap to render.
- */
-import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
-import { Card } from "@veltab/ui/components/ui/card";
 import { Checkbox } from "@veltab/ui/components/ui/checkbox";
 import {
   DropdownMenu,
@@ -22,33 +7,35 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@veltab/ui/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@veltab/ui/components/ui/empty";
+import { Input } from "@veltab/ui/components/ui/input";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from "@veltab/ui/components/ui/input-group";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@veltab/ui/components/ui/popover";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@veltab/ui/components/ui/tabs";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@veltab/ui/components/ui/tooltip";
 import { cn } from "@veltab/ui/lib/utils";
 import {
   Camera,
-  ChevronDown,
-  ChevronUp,
+  Check,
   Copy,
-  Eye,
-  Hand,
-  Info,
+  ExternalLink,
+  LayoutGrid,
+  List as ListIcon,
   Loader2,
-  Monitor,
   MoreVertical,
+  Pencil,
   Pin,
   PinOff,
   Play,
@@ -56,6 +43,7 @@ import {
   Search,
   Square,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   Fragment,
@@ -67,6 +55,7 @@ import {
 } from "react";
 import type {
   BrowserAdapter,
+  BrowserController,
   BrowserProfile,
   BrowserState,
   UsageSummary,
@@ -76,11 +65,8 @@ import {
   engineLabel,
   ErrorRetry,
   FALLBACK_POLL_INTERVAL_MS,
-  openRemoteWindow,
-  platformLabel,
-  ResidentPill,
-  screenLabel,
-  TagPill,
+  StatusPill,
+  statusLabel,
   useAccountEvents,
   useVisiblePolling,
 } from "./browser-shared";
@@ -88,129 +74,26 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { CreateBrowserDialog } from "./create-browser-dialog";
 import { messages, type Locale, type Messages } from "./i18n/index";
 import { PageHeader } from "./page-header";
+import { isValidProxy } from "./proxy-uri";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
 
 type Filter = "all" | "running" | "ai" | "human" | "failed" | "stopped";
-
-/**
- * Minimum gap between preview refreshes while the preview panel is
- * open, running, and on screen. One-shot refreshes (panel open, state
- * change) are separate from this poll.
- */
-export const THUMB_MIN_INTERVAL_MS = 60_000;
-
-type MonitorTone =
-  | "error"
-  | "offline"
-  | "stopping"
-  | "starting"
-  | "human"
-  | "ai"
-  | "idle-run"
-  | "stopped";
-
 type PendingState = "starting" | "stopping";
+type ListView = "card" | "list";
 
-function monitorStatus(
-  t: Messages,
-  profile: Pick<BrowserProfile, "state" | "controller" | "lease">,
-  pending?: PendingState,
-): { tone: MonitorTone; label: string } {
-  if (profile.state === "failed") return { tone: "error", label: t.failed };
-  if (profile.state === "unknown")
-    return { tone: "offline", label: t.stateNodeOffline };
-  if (pending === "stopping")
-    return { tone: "stopping", label: t.stateStopping };
-  if (profile.state === "starting" || pending === "starting")
-    return { tone: "starting", label: t.starting };
-  if (profile.state === "running" && profile.controller === "human") {
-    return {
-      tone: "human",
-      label: profile.lease?.holder
-        ? t.humanHolder(profile.lease.holder)
-        : t.humanControl,
-    };
+export const THUMB_MIN_INTERVAL_MS = 60_000;
+const LIST_VIEW_STORAGE_KEY = "veltab.browserList.view";
+
+function readViewPreference(): ListView {
+  if (typeof window === "undefined") return "card";
+  try {
+    const value = window.localStorage.getItem(LIST_VIEW_STORAGE_KEY);
+    if (value === "card" || value === "list") return value;
+  } catch {
+    // Storage may be unavailable in restricted contexts.
   }
-  if (profile.state === "running" && profile.controller === "automation")
-    return { tone: "ai", label: t.aiOperating };
-  if (profile.state === "running")
-    return { tone: "idle-run", label: `${t.running} · ${t.controllerIdle}` };
-  return { tone: "stopped", label: t.stopped };
-}
-
-const PILL_TONE: Record<MonitorTone, { badge: string; dot: string }> = {
-  error: {
-    badge: "bg-[var(--vt-status-error-bg)] text-destructive",
-    dot: "bg-destructive",
-  },
-  offline: {
-    badge: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
-    dot: "border border-[var(--vt-status-idle)] bg-transparent",
-  },
-  stopping: {
-    badge: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
-    dot: "animate-pulse bg-[var(--vt-status-idle)]",
-  },
-  starting: {
-    badge: "bg-primary/10 text-primary",
-    dot: "animate-pulse bg-primary",
-  },
-  human: {
-    badge: "bg-[var(--vt-status-warn-bg)] text-[var(--vt-status-warn)]",
-    dot: "bg-[var(--vt-status-warn)]",
-  },
-  ai: {
-    badge: "bg-primary/10 text-primary",
-    dot: "bg-primary",
-  },
-  "idle-run": {
-    badge: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
-    dot: "bg-[var(--vt-status-idle)]",
-  },
-  stopped: {
-    badge: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
-    dot: "border border-[var(--vt-status-idle)] bg-transparent",
-  },
-};
-
-const PLACEHOLDER_TONE: Record<MonitorTone, string> = {
-  error: "bg-[var(--vt-status-error-bg)] text-destructive",
-  offline: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
-  stopping: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
-  starting: "bg-primary/10 text-primary",
-  human: "bg-[var(--vt-status-warn-bg)] text-[var(--vt-status-warn)]",
-  ai: "bg-primary/10 text-primary",
-  "idle-run": "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
-  stopped: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
-};
-
-function MonitorStatusPill({
-  t,
-  profile,
-  pending,
-}: {
-  t: Messages;
-  profile: Pick<BrowserProfile, "state" | "controller" | "lease">;
-  pending?: PendingState;
-}) {
-  const { tone, label } = monitorStatus(t, profile, pending);
-  const classes = PILL_TONE[tone];
-  return (
-    <Badge
-      variant="outline"
-      className={cn(
-        "h-5 shrink-0 gap-1.5 border-transparent px-1.5 text-[11px] leading-4 font-medium",
-        classes.badge,
-      )}
-    >
-      <span
-        aria-hidden
-        className={cn("size-1.5 shrink-0 rounded-full", classes.dot)}
-      />
-      <span className="truncate">{label}</span>
-    </Badge>
-  );
+  return "card";
 }
 
 function sameProfile(a: BrowserProfile, b: BrowserProfile): boolean {
@@ -255,10 +138,6 @@ function sameProfile(a: BrowserProfile, b: BrowserProfile): boolean {
   return true;
 }
 
-/**
- * Reuse the previous profile object for every row whose shallow
- * fields are unchanged so untouched rows neither re-render nor jump.
- */
 function mergeProfiles(
   prev: BrowserProfile[],
   next: BrowserProfile[],
@@ -274,20 +153,24 @@ function mergeProfiles(
   return same ? prev : merged;
 }
 
-function statusRank(
-  profile: Pick<BrowserProfile, "state">,
-  pending?: PendingState,
-): number {
-  if (profile.state === "failed") return 0;
-  if (profile.state === "unknown") return 1;
-  if (
-    profile.state === "starting" ||
-    pending === "starting" ||
-    pending === "stopping"
-  )
-    return 2;
-  if (profile.state === "running") return 3;
-  return 4;
+function sortProfiles(profiles: BrowserProfile[]): BrowserProfile[] {
+  return profiles
+    .map((profile, index) => {
+      const parsed = profile.createdAt ? Date.parse(profile.createdAt) : NaN;
+      return {
+        profile,
+        index,
+        time: Number.isNaN(parsed) ? null : parsed,
+      };
+    })
+    .sort((a, b) => {
+      if (a.time == null && b.time == null) return a.index - b.index;
+      if (a.time == null) return 1;
+      if (b.time == null) return -1;
+      if (a.time !== b.time) return a.time - b.time;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.profile);
 }
 
 function formatRuntime(t: Messages, seconds: number): string {
@@ -298,51 +181,42 @@ function formatRuntime(t: Messages, seconds: number): string {
   return t.hoursShort((s / 3600).toFixed(1));
 }
 
-function TagRow({ tags }: { tags: string[] }) {
-  const shown = tags.slice(0, 3);
-  const extra = tags.length - shown.length;
-  return (
-    <div
-      className="flex min-w-0 items-center gap-1 overflow-hidden"
-      title={tags.length ? tags.join(", ") : undefined}
-    >
-      {shown.map((tag) => (
-        <TagPill key={tag} label={tag} />
-      ))}
-      {extra > 0 && <TagPill label={`+${extra}`} />}
-    </div>
-  );
-}
-
-/**
- * On-demand thumbnail: a hidden preload swaps in only after load
- * (shownSrc) so a frame never flashes back to the placeholder, and
- * one error retries once before staying on the placeholder.
- */
-function MonitorThumb({
+function ProfileThumb({
   adapter,
-  profile,
+  profile: p,
   t,
   pending,
-  open,
-  visible,
   bumpAt,
+  rowError,
+  compact = false,
 }: {
   adapter: BrowserAdapter;
   profile: BrowserProfile;
   t: Messages;
   pending?: PendingState;
-  open: boolean;
-  visible: boolean;
   bumpAt?: number;
+  rowError?: string;
+  compact?: boolean;
 }) {
-  const running = profile.state === "running";
+  const running = p.state === "running";
   const [cycle, setCycle] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [shownSrc, setShownSrc] = useState<string | null>(null);
-  const prevOpenRef = useRef(false);
+  const [visible, setVisible] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const lastBumpRef = useRef<number | undefined>(undefined);
   const lastFetchRef = useRef(0);
+
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => setVisible(entries.some((entry) => entry.isIntersecting)),
+      { rootMargin: "200px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   const request = useCallback(() => {
     lastFetchRef.current = Date.now();
@@ -350,23 +224,16 @@ function MonitorThumb({
     setCycle((value) => value + 1);
   }, []);
 
-  // Entering the viewport while running earns one frame, at most
-  // once per THUMB_MIN_INTERVAL_MS — never a standing poll.
   useEffect(() => {
     if (!visible || !running) return;
     if (Date.now() - lastFetchRef.current < THUMB_MIN_INTERVAL_MS) return;
-    if (cycle === 0) request();
+    request();
   }, [visible, running, cycle, request]);
-
-  useEffect(() => {
-    if (open && !prevOpenRef.current) request();
-    prevOpenRef.current = open;
-  }, [open, request]);
 
   useVisiblePolling(
     () => request(),
     THUMB_MIN_INTERVAL_MS,
-    open && running && visible,
+    running && visible,
   );
 
   useEffect(() => {
@@ -378,398 +245,519 @@ function MonitorThumb({
 
   const src =
     cycle > 0 && attempt < 2
-      ? adapter.screenshotUrl(profile.id, cycle * 2 + attempt)
+      ? adapter.screenshotUrl(p.id, cycle * 2 + attempt)
       : null;
-  const { tone, label } = monitorStatus(t, profile, pending);
-  const extraMeta = [
-    profile.timezone,
-    profile.language,
-    profile.screen ? screenLabel(profile.screen) : null,
-    platformLabel(profile.platform),
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
+  const stopping = pending === "stopping";
+  const starting = p.state === "starting" || pending === "starting";
+  let message: string | null = null;
+  let error = false;
+  if (p.state === "failed") {
+    message = rowError || t.failed;
+    error = true;
+  } else if (p.state === "unknown") {
+    message = t.stateNodeOffline;
+  } else if (stopping) {
+    message = t.stopping;
+  } else if (starting) {
+    message = t.startingLabel;
+  } else if (!running) {
+    message = t.stopped;
+  }
+
+  const showShot = running && !pending && message === null;
   const preload =
-    src && src !== shownSrc ? (
+    showShot && src && src !== shownSrc ? (
       <img
         src={src}
         alt=""
         aria-hidden
-        className={
-          open
-            ? "absolute inset-0 h-full w-full opacity-0"
-            : "hidden"
-        }
+        className="hidden"
         onLoad={() => setShownSrc(src)}
         onError={() => setAttempt((value) => value + 1)}
       />
     ) : null;
 
   return (
-    <>
-      {!open && preload}
-      {open && (
-        <div
-          className="border-t border-border/60 bg-muted/20 px-3 py-3"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="relative aspect-[16/10] w-full max-w-xs shrink-0 overflow-hidden rounded-lg border border-border/60">
-              <div
-                aria-hidden
-                className={cn(
-                  "absolute inset-0 flex flex-col items-center justify-center gap-2",
-                  PLACEHOLDER_TONE[tone],
-                )}
-              >
-                <Monitor className="size-4" />
-                <span className="px-2 text-center text-xs leading-4 font-medium">
-                  {label}
-                </span>
-              </div>
-              {shownSrc && (
-                <img
-                  src={shownSrc}
-                  alt={profile.displayName}
-                  className={cn(
-                    "absolute inset-0 h-full w-full animate-in object-cover object-top fade-in duration-300",
-                    !running && "opacity-55 grayscale",
-                  )}
-                />
-              )}
-              {shownSrc && !running && (
-                <span aria-hidden className="absolute inset-0 bg-muted/25" />
-              )}
-              {preload}
-            </div>
-            <p className="min-w-0 flex-1 font-mono text-xs leading-5 text-muted-foreground">
-              {extraMeta || "—"}
-            </p>
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
-function MonitorRow({
-  adapter,
-  profile: p,
-  t,
-  canOperate,
-  selected,
-  pending,
-  rowError,
-  bumpAt,
-  runtimeSeconds,
-  busyAction,
-  onOpen,
-  onToggleSelected,
-  onRetry,
-  onStart,
-  onStop,
-  onWatch,
-  onTakeover,
-  moreMenu,
-}: {
-  adapter: BrowserAdapter;
-  profile: BrowserProfile;
-  t: Messages;
-  canOperate: boolean;
-  selected: boolean;
-  pending?: PendingState;
-  rowError?: string;
-  bumpAt?: number;
-  runtimeSeconds: number | null;
-  busyAction?: string;
-  onOpen: (profile: BrowserProfile) => void;
-  onToggleSelected: (id: string) => void;
-  onRetry: () => void;
-  onStart: () => void;
-  onStop: () => void;
-  onWatch: () => void;
-  onTakeover: () => void;
-  moreMenu: ReactNode;
-}) {
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [visible, setVisible] = useState(false);
-  const rowRef = useRef<HTMLDivElement>(null);
-  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [line1] = browserMeta(t, p);
-  const engine = engineLabel(p.engine);
-  const platform = platformLabel(p.platform);
-  const running = p.state === "running";
-  const busy = Boolean(busyAction);
-
-  useEffect(() => {
-    const node = rowRef.current;
-    if (!node) return;
-    const observer = new IntersectionObserver(
-      (entries) => setVisible(entries.some((entry) => entry.isIntersecting)),
-      { rootMargin: "200px" },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    },
-    [],
-  );
-
-  const onPreviewEnter = () => {
-    if (previewOpen) return;
-    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    hoverTimerRef.current = setTimeout(() => setPreviewOpen(true), 600);
-  };
-  const onPreviewLeave = () => {
-    if (hoverTimerRef.current) {
-      clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
-    }
-  };
-
-  const metaParts: ReactNode[] = [];
-  if (platform) metaParts.push(<span key="platform">{platform}</span>);
-  if (runtimeSeconds != null) {
-    metaParts.push(
-      <span key="runtime" title={t.runningFor}>
-        {formatRuntime(t, runtimeSeconds)}
-      </span>,
-    );
-  }
-  metaParts.push(
-    <span key="tz" className="truncate">
-      {p.timezone} · {p.language}
-    </span>,
-  );
-
-  return (
     <div
-      ref={rowRef}
-      className="border-b border-border/60 last:border-b-0"
+      ref={rootRef}
+      className="relative h-full w-full overflow-hidden bg-muted"
     >
-      <div
-        role="button"
-        tabIndex={0}
-        className={cn(
-          "flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 transition-colors hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none sm:min-h-14",
-          selected && "bg-primary/5",
-        )}
-        onClick={() => onOpen(p)}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onOpen(p);
-          }
-        }}
-      >
-        {canOperate && (
-          <span
-            className="flex shrink-0"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Checkbox
-              aria-label={p.displayName}
-              checked={selected}
-              onCheckedChange={() => onToggleSelected(p.id)}
-            />
-          </span>
-        )}
-        <MonitorStatusPill t={t} profile={p} pending={pending} />
-        <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span
-              className="min-w-0 truncate text-sm leading-5 font-semibold tracking-tight"
-              title={p.displayName}
-            >
-              {p.displayName}
-            </span>
-            <ResidentPill t={t} profile={p} />
-            {p.tags.length > 0 && (
-              <span className="hidden min-w-0 sm:inline-flex">
-                <TagRow tags={p.tags} />
-              </span>
-            )}
-          </div>
-          <span
-            className="truncate font-mono text-[11px] leading-4 text-muted-foreground md:hidden"
-            title={line1}
-          >
-            {line1}
-          </span>
-        </div>
-        <div className="hidden min-w-0 flex-col gap-0.5 font-mono text-xs leading-4 text-muted-foreground tabular-nums md:flex">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 truncate" title={line1}>
-              {line1}
-            </span>
-            {engine && (
-              <Badge
-                variant="outline"
-                className="h-4 shrink-0 border-border/80 px-1 font-mono text-[10px] leading-none font-normal text-muted-foreground"
-              >
-                {engine}
-              </Badge>
-            )}
-          </div>
-          <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-            {metaParts.map((part, i) => (
-              <Fragment key={i}>
-                {i > 0 && <span aria-hidden>·</span>}
-                {part}
-              </Fragment>
-            ))}
-          </div>
-        </div>
-        <div
-          className="ml-auto flex shrink-0 items-center gap-1"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t.preview}
-            title={t.preview}
-            aria-expanded={previewOpen}
-            className="text-muted-foreground"
-            onMouseEnter={onPreviewEnter}
-            onMouseLeave={onPreviewLeave}
-            onClick={() => setPreviewOpen((value) => !value)}
-          >
-            {previewOpen ? <ChevronUp /> : <ChevronDown />}
-          </Button>
-          {running ? (
-            <>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="outline"
-                aria-label={t.watch}
-                title={t.watch}
-                disabled={busy}
-                onClick={onWatch}
-              >
-                {busyAction === "watch" ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <Eye />
-                )}
-              </Button>
-              {canOperate && (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t.takeover}
-                  title={t.takeover}
-                  disabled={busy}
-                  onClick={onTakeover}
-                >
-                  {busyAction === "takeover" ? (
-                    <Loader2 className="animate-spin" />
-                  ) : (
-                    <Hand />
-                  )}
-                </Button>
-              )}
-              {canOperate && (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t.stop}
-                  title={t.stop}
-                  disabled={busy || Boolean(pending)}
-                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  onClick={onStop}
-                >
-                  {pending === "stopping" || busyAction === "stop" ? (
-                    <Loader2 className="animate-spin" />
-                  ) : (
-                    <Square />
-                  )}
-                </Button>
-              )}
-            </>
-          ) : (
-            (p.state === "stopped" || p.state === "failed") &&
-            canOperate && (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="outline"
-                aria-label={t.start}
-                title={t.start}
-                disabled={busy || Boolean(pending)}
-                onClick={onStart}
-              >
-                {pending === "starting" || busyAction === "start" ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <Play />
-                )}
-              </Button>
-            )
+      {showShot && !shownSrc && (
+        <span
+          className={cn(
+            "absolute inset-0 flex items-center justify-center px-2 text-center leading-tight text-muted-foreground",
+            compact ? "text-[11px]" : "text-[13px]",
           )}
-          {moreMenu}
-        </div>
-      </div>
-      {rowError && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-destructive/20 bg-destructive/5 px-3 py-2">
-          <p className="min-w-0 flex-1 text-[13px] text-destructive">
-            {rowError}
-          </p>
-          <Button type="button" size="xs" variant="outline" onClick={onRetry}>
-            {t.retry}
-          </Button>
-        </div>
+        >
+          {t.running}
+        </span>
       )}
-      <MonitorThumb
-        adapter={adapter}
-        profile={p}
-        t={t}
-        pending={pending}
-        open={previewOpen}
-        visible={visible}
-        bumpAt={bumpAt}
-      />
+      {message && (
+        <span
+          className={cn(
+            "absolute inset-0 flex items-center justify-center px-2 text-center leading-tight",
+            compact ? "text-[11px]" : "text-[13px]",
+            error ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {message}
+        </span>
+      )}
+      {showShot && shownSrc && (
+        <img
+          src={shownSrc}
+          alt={p.displayName}
+          className="absolute inset-0 h-full w-full animate-in object-cover object-top fade-in duration-300"
+        />
+      )}
+      {preload}
     </div>
   );
 }
 
-/**
- * Last loaded list, kept per adapter so returning from a detail
- * page (which unmounts the list in some hosts) paints instantly
- * with the same data / search / filter / scroll, then refreshes
- * silently — no skeleton flash on the way back. Short TTL bounds
- * staleness (and how long a signed-out session's rows can linger).
- */
+function NameEditor({
+  t,
+  profile: p,
+  canOperate,
+  busy,
+  onRename,
+}: {
+  t: Messages;
+  profile: BrowserProfile;
+  canOperate: boolean;
+  busy: boolean;
+  onRename: (displayName: string) => void | Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(p.displayName);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cancelRef = useRef(false);
+
+  useEffect(() => {
+    if (!editing) return;
+    const id = requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [editing]);
+
+  const startEdit = () => {
+    cancelRef.current = false;
+    setDraft(p.displayName);
+    setEditing(true);
+  };
+
+  const submit = () => {
+    if (cancelRef.current) return;
+    const trimmed = draft.trim();
+    setEditing(false);
+    if (!trimmed || trimmed === p.displayName) return;
+    void onRename(trimmed);
+  };
+
+  const cancel = () => {
+    cancelRef.current = true;
+    setEditing(false);
+  };
+
+  if (editing) {
+    return (
+      <span
+        className="flex min-w-0 flex-1 items-center"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <Input
+          ref={inputRef}
+          value={draft}
+          aria-label={t.name}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={submit}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              cancel();
+            }
+          }}
+          className="h-7 min-w-0 flex-1 px-2 text-sm"
+        />
+      </span>
+    );
+  }
+
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1">
+      <span
+        className="min-w-0 truncate text-sm font-medium tracking-tight"
+        title={p.displayName}
+      >
+        {p.displayName}
+      </span>
+      {canOperate && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t.rename}
+          title={t.rename}
+          disabled={busy}
+          className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          onClick={(e) => {
+            e.stopPropagation();
+            startEdit();
+          }}
+        >
+          <Pencil />
+        </Button>
+      )}
+    </span>
+  );
+}
+
+function ProxyPopover({
+  t,
+  profile: p,
+  canEdit,
+  running,
+  onSave,
+}: {
+  t: Messages;
+  profile: BrowserProfile;
+  canEdit: boolean;
+  running: boolean;
+  onSave: (proxyUri: string | null) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const initialRef = useRef("");
+
+  const exitLabel =
+    p.state === "unknown"
+      ? `${p.nodeId ?? t.node} · ${t.nodeOffline}`
+      : p.region || p.proxyHost || t.direct;
+
+  if (!canEdit) return <span>{exitLabel}</span>;
+
+  const handleOpenChange = (next: boolean) => {
+    if (next) {
+      const initial = p.proxyUriMasked ?? "";
+      initialRef.current = initial;
+      setValue(initial);
+      setError("");
+    }
+    setOpen(next);
+  };
+
+  const submit = async () => {
+    if (saving) return;
+    const trimmed = value.trim();
+    if (trimmed === initialRef.current.trim()) {
+      setOpen(false);
+      return;
+    }
+    if (trimmed && !isValidProxy(trimmed)) {
+      setError(t.proxyInvalid);
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(trimmed === "" ? null : trimmed);
+      setOpen(false);
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message ? e.message : t.actionFailed,
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger asChild>
+        <span
+          role="button"
+          tabIndex={0}
+          aria-label={t.proxy}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              handleOpenChange(true);
+            }
+          }}
+          className="-mx-0.5 inline cursor-pointer rounded-sm px-0.5 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          {exitLabel}
+        </span>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        side="bottom"
+        sideOffset={6}
+        className="w-80"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <div className="text-xs text-muted-foreground">
+          {t.proxyOfName(p.displayName)}
+        </div>
+        <div className="flex items-center gap-1">
+          <Input
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setError("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void submit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setOpen(false);
+              }
+            }}
+            placeholder={t.proxyPlaceholder}
+            aria-label={t.proxy}
+            spellCheck={false}
+            disabled={saving}
+            className="h-8 flex-1 font-mono text-xs"
+          />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label={t.check}
+                disabled={saving}
+                onClick={() => void submit()}
+              >
+                {saving ? <Loader2 className="animate-spin" /> : <Check />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t.check}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t.cancel}
+                disabled={saving}
+                onClick={() => setOpen(false)}
+              >
+                <X />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t.cancel}</TooltipContent>
+          </Tooltip>
+        </div>
+        {running && (
+          <p className="text-xs text-muted-foreground">
+            {t.proxyAppliesNextStart}
+          </p>
+        )}
+        {error && <p className="text-xs text-destructive">{error}</p>}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ProfileMeta({
+  t,
+  profile: p,
+  controller,
+  pillText,
+  runtimeSeconds,
+  canOperate,
+  proxyWhileRunning,
+  onSaveProxy,
+}: {
+  t: Messages;
+  profile: BrowserProfile;
+  controller: BrowserController;
+  pillText: string;
+  runtimeSeconds: number | null;
+  canOperate: boolean;
+  proxyWhileRunning: boolean;
+  onSaveProxy: (proxyUri: string | null) => Promise<void>;
+}) {
+  const running = p.state === "running";
+  let whoText: string | null = null;
+  if (running) {
+    if (controller === "automation") whoText = t.aiOperating;
+    else if (controller === "human")
+      whoText = p.lease?.holder
+        ? t.humanTakingOver(p.lease.holder)
+        : t.humanTakeover;
+    else if (controller === "idle") whoText = t.controllerIdle;
+  }
+  const pillHasHolder =
+    running && controller === "human" && Boolean(p.lease?.holder);
+  const showWho =
+    whoText !== null && !pillHasHolder && whoText !== pillText;
+
+  const engine = engineLabel(p.engine);
+  const parts: ReactNode[] = [];
+  if (showWho && whoText) {
+    parts.push(
+      <span key="who" className="text-foreground/70">
+        {whoText}
+      </span>,
+    );
+  }
+  if (engine) {
+    parts.push(<span key="engine">{engine}</span>);
+  }
+  parts.push(
+    <span key="exit">
+      <ProxyPopover
+        t={t}
+        profile={p}
+        canEdit={canOperate && (!running || proxyWhileRunning)}
+        running={running}
+        onSave={onSaveProxy}
+      />
+    </span>,
+  );
+  if (running && runtimeSeconds != null) {
+    parts.push(
+      <span
+        key="runtime"
+        className="font-mono tabular-nums"
+        title={t.runningFor}
+      >
+        {formatRuntime(t, runtimeSeconds)}
+      </span>,
+    );
+  }
+  if (p.resident) {
+    parts.push(
+      <span key="resident" className="text-muted-foreground/70">
+        {t.resident}
+      </span>,
+    );
+  }
+
+  return (
+    <div className="truncate text-xs leading-4 text-muted-foreground">
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <span aria-hidden> · </span>}
+          {part}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+function RowActions({
+  t,
+  profile: p,
+  pending,
+  busyAction,
+  canOperate,
+  onStart,
+  onStop,
+}: {
+  t: Messages;
+  profile: BrowserProfile;
+  pending?: PendingState;
+  busyAction?: string;
+  canOperate: boolean;
+  onStart: () => void;
+  onStop: () => void;
+}) {
+  const transitioning = Boolean(pending) || p.state === "starting";
+  const actionBusy = busyAction === "start" || busyAction === "stop";
+  if (transitioning || actionBusy) {
+    return (
+      <span className="inline-flex size-7 shrink-0 items-center justify-center text-muted-foreground">
+        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+      </span>
+    );
+  }
+  if (p.state === "running") {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t.stop}
+            disabled={!canOperate || Boolean(busyAction)}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={(e) => {
+              e.stopPropagation();
+              onStop();
+            }}
+          >
+            <Square />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{t.stop}</TooltipContent>
+      </Tooltip>
+    );
+  }
+  if (p.state === "stopped" || p.state === "failed") {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t.start}
+            disabled={!canOperate || Boolean(busyAction)}
+            className="text-primary hover:bg-primary/10 hover:text-primary"
+            onClick={(e) => {
+              e.stopPropagation();
+              onStart();
+            }}
+          >
+            <Play />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{t.start}</TooltipContent>
+      </Tooltip>
+    );
+  }
+  return null;
+}
+
 interface ListCache {
   profiles: BrowserProfile[];
   totalSize: number | null;
   nextToken: string | null;
-  query: string;
-  filter: Filter;
-  scrollY: number;
   savedAt: number;
 }
 const listCache = new WeakMap<BrowserAdapter, ListCache>();
 const LIST_CACHE_TTL_MS = 120_000;
 
-/**
- * Drop the cached list for an adapter. Hosts call this on sign-out
- * (and on a 401 that ends the session) so a different account signing
- * in on the same tab never flashes the previous account's rows from
- * the 120s return cache.
- */
+interface UiStateCache {
+  query: string;
+  filter: Filter;
+  scrollY: number;
+}
+const uiStateCache = new WeakMap<BrowserAdapter, UiStateCache>();
+
 export function clearBrowserListCache(adapter: BrowserAdapter): void {
   listCache.delete(adapter);
+  uiStateCache.delete(adapter);
 }
 
 function readListCache(adapter: BrowserAdapter): ListCache | null {
@@ -777,6 +765,10 @@ function readListCache(adapter: BrowserAdapter): ListCache | null {
   if (!cached || Date.now() - cached.savedAt > LIST_CACHE_TTL_MS)
     return null;
   return cached;
+}
+
+function readUiState(adapter: BrowserAdapter): UiStateCache | undefined {
+  return uiStateCache.get(adapter);
 }
 
 export function BrowserList({
@@ -791,53 +783,60 @@ export function BrowserList({
   reloadKey = 0,
   pollMs = FALLBACK_POLL_INTERVAL_MS,
   active = true,
+  detailUrl,
 }: {
   adapter: BrowserAdapter;
   locale: Locale;
   canOperate?: boolean;
   toast?: ToastFn;
   onOpen: (profile: BrowserProfile) => void;
-  /** Host-owned create dialog; omit to use the built-in one. */
   onCreate?: () => void;
   onProfilesChange?: (profiles: BrowserProfile[]) => void;
-  /** Load failures (e.g. 401 → host signs out). */
   onLoadError?: (error: unknown) => void;
-  /** Bump to force a reload (e.g. after host-side create). */
   reloadKey?: number;
   pollMs?: number;
-  /** Pause background polling when this view is hidden. */
   active?: boolean;
+  detailUrl?: (profile: BrowserProfile) => string;
 }) {
   const t = messages(locale);
   const caps = adapter.capabilities;
-  const [restored] = useState(() => readListCache(adapter));
+  const [initial] = useState(() => ({
+    list: readListCache(adapter),
+    ui: readUiState(adapter),
+  }));
   const [profiles, setProfiles] = useState<BrowserProfile[]>(
-    () => restored?.profiles ?? [],
+    () => initial.list?.profiles ?? [],
   );
-  const [query, setQuery] = useState(() => restored?.query ?? "");
+  const [query, setQuery] = useState(() => initial.ui?.query ?? "");
   const [filter, setFilter] = useState<Filter>(
-    () => restored?.filter ?? "all",
+    () => initial.ui?.filter ?? "all",
   );
+  const [view, setView] = useState<ListView>(readViewPreference);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<BrowserProfile | null>(
     null,
   );
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
-  // List rows may carry no controller; detail does. Filled on demand
-  // for running browsers when the AI/human filter is active.
-  const [controllers, setControllers] = useState<Record<string, string>>({});
+  const [controllers, setControllers] = useState<
+    Record<string, BrowserController>
+  >({});
   const [snapshotsFor, setSnapshotsFor] = useState<BrowserProfile | null>(
     null,
   );
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [batchBusy, setBatchBusy] = useState<string | null>(null);
+  const [batchFailure, setBatchFailure] = useState<{
+    count: number;
+    details: string;
+    action: "start" | "stop";
+  } | null>(null);
   const [error, setError] = useState("");
-  const [loaded, setLoaded] = useState(() => restored !== null);
+  const [loaded, setLoaded] = useState(() => initial.list !== null);
   const [totalSize, setTotalSize] = useState<number | null>(
-    () => restored?.totalSize ?? null,
+    () => initial.list?.totalSize ?? null,
   );
   const [nextToken, setNextToken] = useState<string | null>(
-    () => restored?.nextToken ?? null,
+    () => initial.list?.nextToken ?? null,
   );
   const [showSkeleton, setShowSkeleton] = useState(false);
   const loadSeqRef = useRef(0);
@@ -854,6 +853,10 @@ export function BrowserList({
   const [bumpAt, setBumpAt] = useState<Record<string, number>>({});
   const prevStatesRef = useRef<Record<string, BrowserState>>({});
   const profilesRef = useRef<BrowserProfile[]>(profiles);
+  const queryRef = useRef(query);
+  const filterRef = useRef(filter);
+  queryRef.current = query;
+  filterRef.current = filter;
 
   useEffect(() => {
     profilesRef.current = profiles;
@@ -868,36 +871,49 @@ export function BrowserList({
     return () => clearTimeout(timer);
   }, [loaded]);
 
-  // Keep the return-trip cache current; scroll is tracked live so
-  // an unmount (opening a detail page) loses nothing.
   useEffect(() => {
     if (!loaded) return;
     listCache.set(adapter, {
       profiles,
       totalSize,
       nextToken,
-      query,
-      filter,
-      scrollY: listCache.get(adapter)?.scrollY ?? window.scrollY,
       savedAt: Date.now(),
     });
-  }, [adapter, loaded, profiles, totalSize, nextToken, query, filter]);
+  }, [adapter, loaded, profiles, totalSize, nextToken]);
+
+  useEffect(() => {
+    const ui = uiStateCache.get(adapter);
+    uiStateCache.set(adapter, {
+      query,
+      filter,
+      scrollY:
+        ui?.scrollY ??
+        (typeof window !== "undefined" ? window.scrollY : 0),
+    });
+  }, [adapter, query, filter]);
 
   useEffect(() => {
     const onScroll = () => {
-      const cached = listCache.get(adapter);
-      if (cached) cached.scrollY = window.scrollY;
+      const ui = uiStateCache.get(adapter);
+      if (ui) {
+        ui.scrollY = window.scrollY;
+      } else {
+        uiStateCache.set(adapter, {
+          query: queryRef.current,
+          filter: filterRef.current,
+          scrollY: window.scrollY,
+        });
+      }
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [adapter]);
 
   useEffect(() => {
-    if (restored && restored.scrollY > 0) {
-      const y = restored.scrollY;
+    const y = initial.ui?.scrollY ?? 0;
+    if (y > 0) {
       requestAnimationFrame(() => window.scrollTo(0, y));
     }
-    // Mount only: later scrolls belong to the user.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -914,10 +930,10 @@ export function BrowserList({
     });
   }, [profiles]);
 
-  // Track session-observed runtime per profile as a fallback;
-  // cleared when it leaves running. Rows whose adapter supplies
-  // startedAt (the sync contract field) render from that instead —
-  // this map only covers adapters/rows without it.
+  useEffect(() => {
+    if (selected.size === 0) setBatchFailure(null);
+  }, [selected.size]);
+
   useEffect(() => {
     const map = startedAtRef.current;
     const runningIds = new Set(
@@ -946,7 +962,6 @@ export function BrowserList({
     profiles.some((p) => p.state === "running"),
   );
 
-  // One-shot thumbnail refresh trigger when a profile's state changes.
   useEffect(() => {
     const prev = prevStatesRef.current;
     const next: Record<string, BrowserState> = {};
@@ -964,42 +979,35 @@ export function BrowserList({
     if (any) setBumpAt((current) => ({ ...current, ...changed }));
   }, [profiles]);
 
-  // Events drive list sync first; merges never trigger a full load().
-  // The event contract is browser-shared's ConsoleEvent, consumed via
-  // useAccountEvents (a no-op for adapters without subscribeEvents —
-  // the open-source downgrade keeps the fallback poll below).
   useAccountEvents(adapter, (event) => {
-      if (event.type === "profile-upsert") {
-        const prev = profilesRef.current;
-        const exists = prev.some((p) => p.id === event.profile.id);
-        const next = exists
-          ? mergeProfiles(
-              prev,
-              prev.map((p) =>
-                p.id === event.profile.id ? event.profile : p,
-              ),
-            )
-          : [...prev, event.profile];
-        profilesRef.current = next;
-        setProfiles(next);
-        if (!exists) {
-          setTotalSize((size) => (size == null ? size : size + 1));
-        }
-      } else {
-        const prev = profilesRef.current;
-        const next = prev.filter((p) => p.id !== event.profileId);
-        if (next.length === prev.length) return;
-        profilesRef.current = next;
-        setProfiles(next);
-        setTotalSize((size) =>
-          size == null ? size : Math.max(next.length, size - 1),
-        );
+    if (event.type === "profile-upsert") {
+      const prev = profilesRef.current;
+      const exists = prev.some((p) => p.id === event.profile.id);
+      const next = exists
+        ? mergeProfiles(
+            prev,
+            prev.map((p) =>
+              p.id === event.profile.id ? event.profile : p,
+            ),
+          )
+        : [...prev, event.profile];
+      profilesRef.current = next;
+      setProfiles(next);
+      if (!exists) {
+        setTotalSize((size) => (size == null ? size : size + 1));
       }
+    } else {
+      const prev = profilesRef.current;
+      const next = prev.filter((p) => p.id !== event.profileId);
+      if (next.length === prev.length) return;
+      profilesRef.current = next;
+      setProfiles(next);
+      setTotalSize((size) =>
+        size == null ? size : Math.max(next.length, size - 1),
+      );
+    }
   });
 
-  // Server-side search/state/pagination when the edition supports
-  // it. Stopped/failed are client-side over the q results because a
-  // single-state API cannot express them.
   const fetchPage = useCallback(
     async (token?: string, knownVersion?: string) => {
       if (!caps.serverSearch && !caps.pagination)
@@ -1020,10 +1028,6 @@ export function BrowserList({
     [adapter, caps.serverSearch, caps.pagination, query, filter],
   );
 
-  // Version of the currently displayed result set, for the fallback
-  // poll's conditional request. Reset by every non-poll load (first
-  // load, filter/query change, host-forced reload): a version is
-  // only meaningful for the exact view it was issued for.
   const listVersionRef = useRef<string | undefined>(undefined);
 
   const load = useCallback(
@@ -1036,8 +1040,6 @@ export function BrowserList({
         if (seq !== loadSeqRef.current) return;
         if (result.version) listVersionRef.current = result.version;
         if (result.notModified) {
-          // Nothing changed server-side: keep rows, scroll, and
-          // controller cache exactly as they are.
           setError("");
           return;
         }
@@ -1063,14 +1065,14 @@ export function BrowserList({
   }, [load, query, reloadKey]);
 
   useEffect(() => {
-    if (filter !== "ai" && filter !== "human") return;
+    if (!loaded) return;
     const runningIds = profiles
       .filter((p) => p.state === "running" && p.controller === "unknown")
       .map((p) => p.id)
       .filter((id) => !(id in controllers));
     if (!runningIds.length) return;
     let cancelled = false;
-    const entries: Array<readonly [string, string]> = [];
+    const entries: Array<readonly [string, BrowserController]> = [];
     let cursor = 0;
     const workerCount = Math.min(6, runningIds.length);
     const workers = Array.from({ length: workerCount }, async () => {
@@ -1091,14 +1093,8 @@ export function BrowserList({
     return () => {
       cancelled = true;
     };
-  }, [filter, profiles, controllers, adapter]);
+  }, [loaded, profiles, controllers, adapter]);
 
-  // Slow silent fallback poll (default 120s), paused while the tab is
-  // hidden with one immediate refresh when it becomes visible again.
-  // Poll loads carry the displayed set's version (knownVersion):
-  // adapters with version support answer notModified and the rows
-  // stay untouched; the rest just return the full page as before.
-  // Paginated (partial) views are not polled, as before.
   useVisiblePolling(
     () => {
       if (!nextToken) void load({ poll: true });
@@ -1139,6 +1135,17 @@ export function BrowserList({
     });
   };
 
+  const cacheUiNow = () => {
+    uiStateCache.set(adapter, {
+      query: queryRef.current,
+      filter: filterRef.current,
+      scrollY:
+        typeof window !== "undefined"
+          ? window.scrollY
+          : (uiStateCache.get(adapter)?.scrollY ?? 0),
+    });
+  };
+
   const act = async (
     profile: BrowserProfile,
     action: string,
@@ -1151,6 +1158,7 @@ export function BrowserList({
     try {
       await fn();
       clearBrowserListCache(adapter);
+      cacheUiNow();
       await load();
       if (done) toast?.(done, "success");
     } catch (e) {
@@ -1228,19 +1236,59 @@ export function BrowserList({
     }
   };
 
+  const renameRow = async (profile: BrowserProfile, displayName: string) => {
+    clearRowError(profile.id);
+    setBusy((prev) => ({ ...prev, [profile.id]: "rename" }));
+    try {
+      await adapter.update(profile.id, { displayName });
+      await mergeSingle(profile.id);
+    } catch (e) {
+      const message =
+        e instanceof Error && e.message ? e.message : t.actionFailed;
+      if (toast) toast(message, "error");
+      setRowErrors((prev) => ({ ...prev, [profile.id]: message }));
+    } finally {
+      setBusy((prev) => {
+        const next = { ...prev };
+        delete next[profile.id];
+        return next;
+      });
+    }
+  };
+
+  const saveProxy = async (
+    profile: BrowserProfile,
+    proxyUri: string | null,
+  ) => {
+    clearRowError(profile.id);
+    await adapter.update(profile.id, { proxyUri });
+    await mergeSingle(profile.id);
+  };
+
   const runBatch = async (action: "start" | "stop", ids: string[]) => {
     setBatchBusy(action);
     setError("");
+    setBatchFailure(null);
     try {
       const { results } = await adapter.batch(action, ids);
       clearBrowserListCache(adapter);
+      cacheUiNow();
       await load();
       const failed = results.filter((r) => !r.ok);
+      const failedIds = new Set(failed.map((r) => r.id));
+      setSelected((prev) =>
+        new Set([...prev].filter((id) => failedIds.has(id))),
+      );
       if (failed.length) {
-        toast?.(failed[0]!.error ?? t.actionFailed, "error");
-        if (!toast) setError(failed[0]!.error ?? t.actionFailed);
-      } else {
-        setSelected(new Set());
+        const details = failed
+          .map((r) => {
+            const name =
+              profilesRef.current.find((p) => p.id === r.id)?.displayName ??
+              r.id;
+            return `${name} · ${r.error ?? t.actionFailed}`;
+          })
+          .join("; ");
+        setBatchFailure({ count: failed.length, details, action });
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : t.actionFailed;
@@ -1256,9 +1304,9 @@ export function BrowserList({
     try {
       const { results } = await adapter.batch("delete", [...selected]);
       clearBrowserListCache(adapter);
+      cacheUiNow();
       await load();
       const failed = results.filter((r) => !r.ok);
-      // Keep failures (e.g. still running) selected, drop the rest.
       setSelected(new Set(failed.map((r) => r.id)));
       if (failed.length) {
         const message = failed.map((r) => r.error ?? r.id).join("; ");
@@ -1283,30 +1331,25 @@ export function BrowserList({
       return next;
     });
 
-  const controllerOf = (p: BrowserProfile) =>
-    p.controller !== "unknown" ? p.controller : controllers[p.id];
+  const controllerOf = (p: BrowserProfile): BrowserController =>
+    p.controller !== "unknown"
+      ? p.controller
+      : (controllers[p.id] ?? "unknown");
 
-  const sorted = profiles
-    .map((profile, index) => ({
-      profile,
-      index,
-      rank: statusRank(profile, pendingState[profile.id]),
-    }))
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
-    .map((entry) => entry.profile);
-
+  const sorted = sortProfiles(profiles);
   const needle = query.trim().toLowerCase();
   const shown = sorted.filter((p) => {
+    const controller = controllerOf(p);
     const stateOk =
       filter === "all" ||
       (filter === "running"
         ? p.state === "running"
         : filter === "ai"
-          ? p.state === "running" && controllerOf(p) === "automation"
+          ? p.state === "running" && controller === "automation"
           : filter === "human"
-            ? p.state === "running" && controllerOf(p) === "human"
+            ? p.state === "running" && controller === "human"
             : filter === "failed"
-              ? p.state === "failed"
+              ? p.state === "failed" || p.state === "unknown"
               : p.state === "stopped");
     if (!stateOk) return false;
     if (!needle || caps.serverSearch) return true;
@@ -1322,138 +1365,678 @@ export function BrowserList({
     ].some((value) => value.toLowerCase().includes(needle));
   });
 
-  const running = profiles.filter((p) => p.state === "running").length;
-  const starting = profiles.filter((p) => p.state === "starting").length;
-  const stopped = profiles.filter(
-    (p) => p.state === "stopped" || p.state === "failed",
-  ).length;
-  const failedCount = profiles.filter((p) => p.state === "failed").length;
-  const isEmpty =
-    loaded && !profiles.length && !error && !query.trim() && filter === "all";
-  const openCreate = () => (onCreate ? onCreate() : setCreating(true));
-  const allShownSelected =
-    shown.length > 0 && shown.every((p) => selected.has(p.id));
-  const someShownSelected =
-    !allShownSelected && shown.some((p) => selected.has(p.id));
-  const toggleAllShown = (checked: boolean | "indeterminate") =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const p of shown) {
-        if (checked === true) next.add(p.id);
-        else next.delete(p.id);
-      }
-      return next;
-    });
-  const selectAllCheckbox = () => (
-    <Checkbox
-      aria-label={t.selectAll}
-      checked={
-        allShownSelected ? true : someShownSelected ? "indeterminate" : false
-      }
-      onCheckedChange={toggleAllShown}
-    />
-  );
+  const counts: Record<Filter, number> = {
+    all: profiles.length,
+    running: profiles.filter((p) => p.state === "running").length,
+    ai: profiles.filter(
+      (p) => p.state === "running" && controllerOf(p) === "automation",
+    ).length,
+    human: profiles.filter(
+      (p) => p.state === "running" && controllerOf(p) === "human",
+    ).length,
+    failed: profiles.filter(
+      (p) => p.state === "failed" || p.state === "unknown",
+    ).length,
+    stopped: profiles.filter((p) => p.state === "stopped").length,
+  };
 
-  const moreMenu = (p: BrowserProfile) => (
-    <span onClick={(e) => e.stopPropagation()}>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+  const isEmpty =
+    loaded && !profiles.length && !query.trim() && filter === "all";
+  const openCreate = () => (onCreate ? onCreate() : setCreating(true));
+
+  const filterOptions: readonly (readonly [Filter, string])[] = [
+    ["all", t.all],
+    ["running", t.running],
+    ["ai", t.aiOperating],
+    ["human", t.humanTakeover],
+    ["failed", t.abnormal],
+    ["stopped", t.stopped],
+  ];
+
+  let quotaWarning: string | null = null;
+  if (
+    caps.quota &&
+    usage &&
+    usage.activeHoursLimit != null &&
+    usage.activeHoursLimit > 0 &&
+    usage.activeHours >= usage.activeHoursLimit * 0.8
+  ) {
+    const active = usage.activeHours.toFixed(
+      usage.activeHours % 1 ? 2 : 0,
+    );
+    quotaWarning = t.quotaHeadsUp(active, String(usage.activeHoursLimit));
+  }
+
+  const residentSelected = profiles.filter(
+    (p) => selected.has(p.id) && p.resident,
+  ).length;
+  const selecting = selected.size > 0;
+
+  const changeView = (next: ListView) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(LIST_VIEW_STORAGE_KEY, next);
+    } catch {
+      // Storage may be unavailable in restricted contexts.
+    }
+  };
+
+  const moreMenu = (p: BrowserProfile) => {
+    const href = detailUrl?.(p);
+    return (
+      <span onClick={(e) => e.stopPropagation()}>
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t.more}
+                  disabled={Boolean(busy[p.id])}
+                  className="shrink-0 text-muted-foreground"
+                >
+                  <MoreVertical />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent>{t.more}</TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end">
+            {canOperate && (
+              <DropdownMenuItem
+                onClick={() =>
+                  void act(p, "clone", () => adapter.clone(p.id), t.cloned)
+                }
+              >
+                <Copy /> {t.clone}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => setSnapshotsFor(p)}>
+              <Camera /> {t.snapshots}
+            </DropdownMenuItem>
+            {canOperate && caps.resident && (
+              <DropdownMenuItem
+                onClick={() =>
+                  void act(p, "resident", () =>
+                    adapter.update(p.id, { resident: !p.resident }),
+                  )
+                }
+              >
+                {p.resident ? <PinOff /> : <Pin />}{" "}
+                {p.resident ? t.unmarkResident : t.markResident}
+              </DropdownMenuItem>
+            )}
+            {href && (
+              <DropdownMenuItem asChild>
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <ExternalLink /> {t.openInNewTab}
+                </a>
+              </DropdownMenuItem>
+            )}
+            {canOperate && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={p.state === "running"}
+                  onClick={() => setConfirmDelete(p)}
+                >
+                  <Trash2 /> {t.delete}
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </span>
+    );
+  };
+
+  const renderRowError = (p: BrowserProfile, rowError?: string) => {
+    if (!rowError) return null;
+    return (
+      <div className="flex items-center gap-1 px-4 pt-1 text-xs text-destructive">
+        <span className="min-w-0 truncate">{rowError}</span>
+        {canOperate && lastActionRef.current[p.id] && (
           <Button
             type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t.more}
-            disabled={Boolean(busy[p.id])}
-            className="-mr-1.5 shrink-0 text-muted-foreground max-md:size-10"
+            variant="link"
+            size="xs"
+            className="h-auto shrink-0 px-0 text-destructive"
+            onClick={(e) => {
+              e.stopPropagation();
+              lastActionRef.current[p.id]?.();
+            }}
           >
-            <MoreVertical />
+            {t.retry}
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => onOpen(p)}>
-            <Monitor /> {t.detail}
-          </DropdownMenuItem>
-          {canOperate && (
-            <DropdownMenuItem
-              onClick={() =>
-                void act(p, "clone", () => adapter.clone(p.id), t.cloned)
-              }
-            >
-              <Copy /> {t.clone}
-            </DropdownMenuItem>
-          )}
-          {canOperate && caps.resident && (
-            <DropdownMenuItem
-              onClick={() =>
-                void act(p, "resident", () =>
-                  adapter.update(p.id, { resident: !p.resident }),
-                )
-              }
-            >
-              {p.resident ? <PinOff /> : <Pin />}{" "}
-              {p.resident ? t.unmarkResident : t.markResident}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={() => setSnapshotsFor(p)}>
-            <Camera /> {t.snapshots}
-          </DropdownMenuItem>
-          {canOperate && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={p.state === "running"}
-                onClick={() => setConfirmDelete(p)}
-              >
-                <Trash2 /> {t.delete}
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </span>
-  );
+        )}
+      </div>
+    );
+  };
 
-  if (isEmpty) {
+  const profileRuntime = (p: BrowserProfile): number | null => {
+    const serverStarted = p.startedAt ? Date.parse(p.startedAt) : NaN;
+    const startedAt = Number.isNaN(serverStarted)
+      ? startedAtRef.current.get(p.id)
+      : serverStarted;
+    return startedAt != null ? Math.max(0, (now - startedAt) / 1000) : null;
+  };
+
+  const profilePill = (
+    p: BrowserProfile,
+    controller: BrowserController,
+  ): BrowserProfile =>
+    controller === p.controller ? p : { ...p, controller };
+
+  const renderCard = (p: BrowserProfile) => {
+    const controller = controllerOf(p);
+    const pillProfile = profilePill(p, controller);
+    const pending = pendingState[p.id];
+    const rowError = rowErrors[p.id];
+    const isSelected = selected.has(p.id);
+    const runtimeSeconds = profileRuntime(p);
     return (
-      <section>
-        <Empty className="py-14">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Monitor />
-            </EmptyMedia>
-            <EmptyTitle className="text-2xl">{t.empty}</EmptyTitle>
-            <EmptyDescription>{t.emptyHint}</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent className="max-w-3xl">
-            <ol className="grid w-full gap-3 text-left sm:grid-cols-3">
-              {t.emptySteps.map(([title, body], i) => (
-                <li
-                  key={title}
-                  className="rounded-xl border border-border bg-card p-4"
+      <div
+        key={p.id}
+        role="button"
+        tabIndex={0}
+        onClick={() => onOpen(p)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOpen(p);
+          }
+        }}
+        className={cn(
+          "group relative cursor-pointer overflow-hidden rounded-xl border bg-card transition-colors hover:border-input focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          isSelected && "border-primary",
+        )}
+      >
+        <div className="relative aspect-[16/10] overflow-hidden bg-muted">
+          <ProfileThumb
+            adapter={adapter}
+            profile={p}
+            t={t}
+            pending={pending}
+            bumpAt={bumpAt[p.id]}
+            rowError={rowError}
+          />
+          {canOperate && (
+            <span
+              className={cn(
+                "absolute top-2 left-2 z-10 transition-opacity focus-within:opacity-100",
+                selecting
+                  ? "opacity-100"
+                  : "opacity-0 group-hover:opacity-100",
+              )}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <Checkbox
+                aria-label={p.displayName}
+                checked={isSelected}
+                onCheckedChange={() => toggleSelected(p.id)}
+              />
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 px-4 pt-3">
+          <NameEditor
+            t={t}
+            profile={p}
+            canOperate={canOperate}
+            busy={Boolean(busy[p.id])}
+            onRename={(name) => renameRow(p, name)}
+          />
+          <StatusPill t={t} profile={pillProfile} pending={pending} />
+        </div>
+        {renderRowError(p, rowError)}
+        <div className="px-4 pt-1">
+          <ProfileMeta
+            t={t}
+            profile={p}
+            controller={controller}
+            pillText={statusLabel(t, pillProfile, pending)}
+            runtimeSeconds={runtimeSeconds}
+            canOperate={canOperate}
+            proxyWhileRunning={Boolean(caps.proxyWhileRunning)}
+            onSaveProxy={(proxyUri) => saveProxy(p, proxyUri)}
+          />
+        </div>
+        <div className="flex items-center justify-end gap-1 px-4 pt-2 pb-3">
+          {moreMenu(p)}
+          <RowActions
+            t={t}
+            profile={p}
+            pending={pending}
+            busyAction={busy[p.id]}
+            canOperate={canOperate}
+            onStart={() => void startRow(p.id)}
+            onStop={() => void stopRow(p.id)}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  const renderListRow = (p: BrowserProfile) => {
+    const controller = controllerOf(p);
+    const pillProfile = profilePill(p, controller);
+    const pending = pendingState[p.id];
+    const rowError = rowErrors[p.id];
+    const isSelected = selected.has(p.id);
+    const runtimeSeconds = profileRuntime(p);
+    return (
+      <div
+        key={p.id}
+        role="button"
+        tabIndex={0}
+        onClick={() => onOpen(p)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOpen(p);
+          }
+        }}
+        className={cn(
+          "group relative flex cursor-pointer items-center gap-3 rounded-lg border bg-card p-2 pr-3 transition-colors hover:border-input focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          isSelected && "border-primary",
+        )}
+      >
+        <div className="relative aspect-[16/10] w-24 shrink-0 overflow-hidden rounded-md bg-muted">
+          <ProfileThumb
+            adapter={adapter}
+            profile={p}
+            t={t}
+            pending={pending}
+            bumpAt={bumpAt[p.id]}
+            rowError={rowError}
+            compact
+          />
+          {canOperate && (
+            <span
+              className={cn(
+                "absolute top-1 left-1 z-10 transition-opacity focus-within:opacity-100",
+                selecting
+                  ? "opacity-100"
+                  : "opacity-0 group-hover:opacity-100",
+              )}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <Checkbox
+                aria-label={p.displayName}
+                checked={isSelected}
+                onCheckedChange={() => toggleSelected(p.id)}
+              />
+            </span>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-1">
+            <NameEditor
+              t={t}
+              profile={p}
+              canOperate={canOperate}
+              busy={Boolean(busy[p.id])}
+              onRename={(name) => renameRow(p, name)}
+            />
+          </div>
+          {renderRowError(p, rowError)}
+          <ProfileMeta
+            t={t}
+            profile={p}
+            controller={controller}
+            pillText={statusLabel(t, pillProfile, pending)}
+            runtimeSeconds={runtimeSeconds}
+            canOperate={canOperate}
+            proxyWhileRunning={Boolean(caps.proxyWhileRunning)}
+            onSaveProxy={(proxyUri) => saveProxy(p, proxyUri)}
+          />
+        </div>
+        <StatusPill
+          t={t}
+          profile={pillProfile}
+          pending={pending}
+          className="w-24 justify-start"
+        />
+        <div className="flex shrink-0 items-center gap-1">
+          {moreMenu(p)}
+          <RowActions
+            t={t}
+            profile={p}
+            pending={pending}
+            busyAction={busy[p.id]}
+            canOperate={canOperate}
+            onStart={() => void startRow(p.id)}
+            onStop={() => void stopRow(p.id)}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <TooltipProvider>
+      <section className={selected.size > 0 ? "pb-28" : undefined}>
+        <PageHeader title={t.browsers}>
+          <InputGroup className="w-full sm:w-64">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              placeholder={t.searchPlaceholder}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label={t.search}
+            />
+          </InputGroup>
+          <div className="flex h-8 items-center gap-0.5 rounded-md bg-muted p-0.5">
+            {(["card", "list"] as const).map((value) => {
+              const label = value === "card" ? t.grid : t.list;
+              return (
+                <Tooltip key={value}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant={view === value ? "secondary" : "ghost"}
+                      aria-label={label}
+                      aria-pressed={view === value}
+                      className="size-7 rounded-sm"
+                      onClick={() => changeView(value)}
+                    >
+                      {value === "card" ? <LayoutGrid /> : <ListIcon />}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{label}</TooltipContent>
+                </Tooltip>
+              );
+            })}
+          </div>
+          {canOperate && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon"
+                  aria-label={t.newBrowser}
+                  onClick={openCreate}
                 >
-                  <span className="mb-2 flex size-6 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
-                    {i + 1}
-                  </span>
-                  <p className="font-semibold">{title}</p>
-                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                    {body}
-                  </p>
-                </li>
-              ))}
-            </ol>
-            {canOperate && (
+                  <Plus />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t.newBrowser}</TooltipContent>
+            </Tooltip>
+          )}
+        </PageHeader>
+
+        <div className="mb-5 flex items-end justify-between gap-4 border-b border-border">
+          <div className="flex min-w-0 items-center gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {filterOptions.map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                variant="ghost"
+                aria-pressed={filter === key}
+                className={cn(
+                  "h-auto shrink-0 rounded-none border-x-0 border-t-0 border-b-2 border-b-transparent px-0 py-2 text-sm font-medium text-muted-foreground hover:bg-transparent hover:text-foreground",
+                  filter === key && "border-b-primary text-foreground",
+                )}
+                onClick={() => setFilter(key)}
+              >
+                {label}
+                <span className="ml-1.5 font-mono text-xs text-muted-foreground">
+                  {counts[key]}
+                </span>
+              </Button>
+            ))}
+          </div>
+          {quotaWarning && (
+            <p className="shrink-0 pb-2 text-xs text-[var(--vt-status-warn)]">
+              {quotaWarning}
+            </p>
+          )}
+        </div>
+
+        {!canOperate && loaded && profiles.length > 0 && (
+          <p className="mb-4 text-xs text-muted-foreground">
+            {t.viewOnlyNotice}
+          </p>
+        )}
+
+        {error && (
+          <div className="mb-4">
+            <ErrorRetry
+              message={error}
+              retryLabel={t.retry}
+              onRetry={() => void load()}
+            />
+          </div>
+        )}
+
+        {!loaded && showSkeleton && !error && (
+          <div
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+            aria-hidden
+          >
+            {Array.from({ length: 6 }, (_, i) => (
+              <div
+                key={i}
+                className="overflow-hidden rounded-xl border border-border bg-card"
+              >
+                <Skeleton className="aspect-[16/10] w-full rounded-none" />
+                <div className="space-y-2 p-4">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3 w-full" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {loaded && shown.length > 0 && !error && (
+          view === "card" ? (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {shown.map((p) => renderCard(p))}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {shown.map((p) => renderListRow(p))}
+            </div>
+          )
+        )}
+
+        {loaded && !shown.length && !error && (
+          isEmpty ? (
+            <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
+              <p className="text-sm text-muted-foreground">{t.empty}</p>
+              {canOperate && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon"
+                      aria-label={t.newBrowser}
+                      onClick={openCreate}
+                    >
+                      <Plus />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t.newBrowser}</TooltipContent>
+                </Tooltip>
+              )}
+            </div>
+          ) : (
+            <p className="py-16 text-center text-sm text-muted-foreground">
+              {t.noMatch}
+            </p>
+          )
+        )}
+
+        {nextToken && (
+          <div className="mt-4 text-center">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              {loadingMore && <Loader2 className="animate-spin" />}
+              {t.more} (
+              {t.showingOf(profiles.length, totalSize ?? profiles.length)})
+            </Button>
+          </div>
+        )}
+
+        {canOperate && selected.size > 0 && (
+          <div className="fixed bottom-6 left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-1.5">
+            {batchFailure && (
+              <p className="max-w-full truncate rounded-md bg-popover px-2 py-1 text-xs text-destructive shadow-md ring-1 ring-border">
+                {t.batchFailedSummary(
+                  batchFailure.count,
+                  batchFailure.details,
+                  batchFailure.action,
+                )}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-border bg-popover px-3 py-2 text-sm shadow-lg">
+              <span className="text-muted-foreground">
+                {t.selectedCount(selected.size)}
+              </span>
               <Button
                 type="button"
-                size="lg"
-                className="mt-2 h-11 px-6"
-                onClick={openCreate}
+                variant="ghost"
+                size="xs"
+                className="text-primary"
+                disabled={batchBusy !== null}
+                onClick={() =>
+                  setSelected((prev) => {
+                    const next = new Set(prev);
+                    for (const p of shown) next.add(p.id);
+                    return next;
+                  })
+                }
               >
-                <Plus /> {t.newBrowser}
+                {t.selectAll}
               </Button>
-            )}
-          </EmptyContent>
-        </Empty>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={t.start}
+                    disabled={batchBusy !== null}
+                    className="text-primary hover:bg-primary/10 hover:text-primary"
+                    onClick={() => void runBatch("start", [...selected])}
+                  >
+                    {batchBusy === "start" ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <Play />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t.start}</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={t.stop}
+                    disabled={batchBusy !== null}
+                    className="text-muted-foreground hover:text-foreground"
+                    onClick={() => void runBatch("stop", [...selected])}
+                  >
+                    {batchBusy === "stop" ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <Square />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t.stop}</TooltipContent>
+              </Tooltip>
+              {residentSelected > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {t.containsResident(residentSelected)}
+                </span>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="text-muted-foreground hover:text-destructive"
+                disabled={batchBusy !== null}
+                onClick={() => setConfirmBatchDelete(true)}
+              >
+                {t.deleteSelected}
+              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={t.clearSelection}
+                    disabled={batchBusy !== null}
+                    onClick={() => {
+                      setSelected(new Set());
+                      setBatchFailure(null);
+                    }}
+                  >
+                    <X />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t.clearSelection}</TooltipContent>
+              </Tooltip>
+            </div>
+          </div>
+        )}
+
+        <ConfirmDialog
+          open={confirmDelete !== null}
+          title={t.confirmDeleteProfile(confirmDelete?.displayName ?? "")}
+          description={t.deleteProfileBody}
+          confirmLabel={
+            confirmDelete && busy[confirmDelete.id] === "delete"
+              ? t.deleting
+              : t.delete
+          }
+          cancelLabel={t.cancel}
+          busy={Boolean(confirmDelete && busy[confirmDelete.id])}
+          onClose={() => setConfirmDelete(null)}
+          onConfirm={() => {
+            const target = confirmDelete;
+            if (!target) return;
+            void act(target, "delete", () => adapter.remove(target.id)).then(
+              () => setConfirmDelete(null),
+            );
+          }}
+        />
+        <ConfirmDialog
+          open={confirmBatchDelete}
+          title={t.confirmDeleteSelected(selected.size)}
+          description={t.deleteProfileBody}
+          confirmLabel={batchBusy ? t.deleting : t.delete}
+          cancelLabel={t.cancel}
+          busy={batchBusy !== null}
+          onClose={() => setConfirmBatchDelete(false)}
+          onConfirm={() => void batchDelete()}
+        />
         {!onCreate && (
           <CreateBrowserDialog
             adapter={adapter}
@@ -1464,352 +2047,19 @@ export function BrowserList({
             onCreated={load}
           />
         )}
-      </section>
-    );
-  }
-
-  return (
-    <section>
-      <PageHeader
-        title={t.browsers}
-        sub={
-          <>
-            <p
-              className="mt-1 flex items-center gap-2 text-[13px] text-muted-foreground"
-              aria-live="polite"
-            >
-              {loaded ? (
-                <span>
-                  {t.summary(totalSize ?? profiles.length, running, starting)}{" "}
-                  · {stopped} {t.stopped}
-                </span>
-              ) : (
-                <Skeleton className="h-4 w-56" aria-hidden />
-              )}
-            </p>
-            {usage && (
-              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-                {t.profileCount}{" "}
-                {usage.profileLimit != null
-                  ? t.quotaOf(String(usage.profileCount), String(usage.profileLimit))
-                  : usage.profileCount}
-                {" · "}
-                {t.concurrentLabel}{" "}
-                {usage.concurrentLimit != null
-                  ? t.quotaOf(String(usage.runningCount), String(usage.concurrentLimit))
-                  : usage.runningCount}
-                {" · "}
-                {t.activeHours}{" "}
-                {usage.activeHoursLimit != null
-                  ? t.quotaOf(
-                      usage.activeHours.toFixed(usage.activeHours % 1 ? 2 : 0),
-                      String(usage.activeHoursLimit),
-                    )
-                  : usage.activeHours.toFixed(usage.activeHours % 1 ? 2 : 0)}
-              </p>
-            )}
-          </>
-        }
-      >
-        {canOperate && (
-          <Button type="button" onClick={openCreate}>
-            <Plus /> <span className="hidden sm:inline">{t.newBrowser}</span>
-            <span className="sm:hidden">{t.create}</span>
-          </Button>
-        )}
-      </PageHeader>
-
-      {/*
-        Toolbar: search, state filter, then select-all on the right —
-        one row, all controls h-8. Batch actions appear only in the
-        selection bar once rows are checked. On mobile the search
-        takes the full row, the filter scrolls sideways (faded edge),
-        and select-all is desktop-only — mobile selection starts from
-        the per-row checkboxes.
-      */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <InputGroup className="w-full shrink-0 sm:w-60 lg:w-72">
-          <InputGroupAddon>
-            <Search />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            placeholder={t.searchPlaceholder}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label={t.search}
+        {snapshotsFor && (
+          <SnapshotsDialog
+            adapter={adapter}
+            locale={locale}
+            profileId={snapshotsFor.id}
+            profileName={snapshotsFor.displayName}
+            canOperate={canOperate}
+            toast={toast}
+            onClose={() => setSnapshotsFor(null)}
+            onChanged={load}
           />
-        </InputGroup>
-        <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] sm:flex-none sm:[mask-image:none] [&::-webkit-scrollbar]:hidden">
-          <Tabs
-            value={filter}
-            onValueChange={(value) => setFilter(value as Filter)}
-            className="gap-0"
-          >
-            <TabsList aria-label={t.browsers} className="h-8">
-              {(
-                [
-                  ["all", t.all],
-                  ["running", t.running],
-                  ["ai", t.ai],
-                  ["human", t.human],
-                  ["failed", t.failed],
-                  ["stopped", t.stopped],
-                ] as const
-              ).map(([key, label]) => (
-                <TabsTrigger
-                  key={key}
-                  value={key}
-                  className="gap-1 px-2.5 text-[13px]"
-                >
-                  {label}
-                  {key === "failed" && failedCount > 0 && (
-                    <span className="font-mono text-destructive">
-                      {failedCount}
-                    </span>
-                  )}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-1">
-          {canOperate && shown.length > 0 && (
-            <label className="hidden cursor-pointer items-center gap-2 px-1.5 text-[13px] text-muted-foreground select-none hover:text-foreground sm:flex">
-              {selectAllCheckbox()}
-              <span>{t.selectAll}</span>
-            </label>
-          )}
-        </div>
-      </div>
-
-      {canOperate && selected.size > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
-          <span className="text-[13px] font-medium">
-            {t.selectedCount(selected.size)}
-          </span>
-          <span aria-hidden className="mx-1 h-4 w-px bg-border" />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={batchBusy !== null}
-            onClick={() => void runBatch("start", [...selected])}
-          >
-            {batchBusy === "start" ? (
-              <Loader2 className="animate-spin" />
-            ) : (
-              <Play />
-            )}
-            {batchBusy === "start" ? t.startingLabel : t.startSelected}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
-            disabled={batchBusy !== null}
-            onClick={() => void runBatch("stop", [...selected])}
-          >
-            {batchBusy === "stop" ? (
-              <Loader2 className="animate-spin" />
-            ) : (
-              <Square />
-            )}
-            {batchBusy === "stop" ? t.stopping : t.stopSelected}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            disabled={batchBusy !== null}
-            onClick={() => setConfirmBatchDelete(true)}
-          >
-            {batchBusy === "delete" ? (
-              <Loader2 className="animate-spin" />
-            ) : (
-              <Trash2 />
-            )}
-            {batchBusy === "delete" ? t.deleting : t.deleteSelected}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="ml-auto text-muted-foreground hover:text-foreground"
-            disabled={batchBusy !== null}
-            onClick={() => setSelected(new Set())}
-          >
-            {t.clearSelection}
-          </Button>
-        </div>
-      )}
-
-      {!canOperate && loaded && profiles.length > 0 && (
-        <div className="mb-3 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground">
-          <Info className="size-4 shrink-0" aria-hidden />
-          <span>{t.viewOnlyNotice}</span>
-        </div>
-      )}
-
-      {error && (
-        <div className="mb-4">
-          <ErrorRetry message={error} retryLabel={t.retry} onRetry={load} />
-        </div>
-      )}
-      {!loaded && showSkeleton && !error && (
-        <Card className="gap-0 overflow-hidden rounded-xl p-0" aria-hidden>
-          {Array.from({ length: 6 }, (_, i) => (
-            <div
-              key={i}
-              className="flex min-h-14 items-center gap-3 border-b border-border/60 px-3 py-2.5 last:border-b-0"
-            >
-              {canOperate && (
-                <Skeleton className="size-4 shrink-0 rounded-[4px]" />
-              )}
-              <Skeleton className="h-5 w-16 shrink-0 rounded-full" />
-              <div className="min-w-0 flex-1 space-y-1">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-3 w-24 md:hidden" />
-              </div>
-              <Skeleton className="hidden h-8 w-44 shrink-0 md:block" />
-              <Skeleton className="ml-auto h-7 w-24 shrink-0 rounded-lg" />
-            </div>
-          ))}
-        </Card>
-      )}
-      {loaded && !shown.length && !error && (
-        <Card className="items-center px-6 py-10 text-center">
-          <p className="text-base font-semibold">{t.noMatch}</p>
-          <Button
-            type="button"
-            variant="outline"
-            className="mt-4"
-            onClick={() => {
-              setQuery("");
-              setFilter("all");
-            }}
-          >
-            {t.resetFilters}
-          </Button>
-        </Card>
-      )}
-
-      {loaded && shown.length > 0 && (
-        <Card className="gap-0 overflow-hidden rounded-xl p-0">
-          {shown.map((p) => {
-            const serverStarted = p.startedAt ? Date.parse(p.startedAt) : NaN;
-            const startedAt = Number.isNaN(serverStarted)
-              ? startedAtRef.current.get(p.id)
-              : serverStarted;
-            const runtimeSeconds =
-              startedAt != null ? Math.max(0, (now - startedAt) / 1000) : null;
-            return (
-              <MonitorRow
-                key={p.id}
-                adapter={adapter}
-                profile={p}
-                t={t}
-                canOperate={canOperate}
-                selected={selected.has(p.id)}
-                pending={pendingState[p.id]}
-                rowError={rowErrors[p.id]}
-                bumpAt={bumpAt[p.id]}
-                runtimeSeconds={runtimeSeconds}
-                busyAction={busy[p.id]}
-                onOpen={onOpen}
-                onToggleSelected={toggleSelected}
-                onRetry={() => lastActionRef.current[p.id]?.()}
-                onStart={() => void startRow(p.id)}
-                onStop={() => void stopRow(p.id)}
-                onWatch={() =>
-                  void act(p, "watch", () =>
-                    openRemoteWindow(adapter, p.id, "watch"),
-                  )
-                }
-                onTakeover={() =>
-                  void act(
-                    p,
-                    "takeover",
-                    () => openRemoteWindow(adapter, p.id, "control"),
-                    t.controlAcquired,
-                  )
-                }
-                moreMenu={moreMenu(p)}
-              />
-            );
-          })}
-        </Card>
-      )}
-
-      {nextToken && (
-        <div className="mt-4 text-center">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={loadingMore}
-            onClick={() => void loadMore()}
-          >
-            {loadingMore && <Loader2 className="animate-spin" />}
-            {t.more} (
-            {t.showingOf(profiles.length, totalSize ?? profiles.length)})
-          </Button>
-        </div>
-      )}
-
-      <ConfirmDialog
-        open={confirmDelete !== null}
-        title={t.confirmDeleteProfile(confirmDelete?.displayName ?? "")}
-        description={t.deleteProfileBody}
-        confirmLabel={
-          confirmDelete && busy[confirmDelete.id] === "delete"
-            ? t.deleting
-            : t.delete
-        }
-        cancelLabel={t.cancel}
-        busy={Boolean(confirmDelete && busy[confirmDelete.id])}
-        onClose={() => setConfirmDelete(null)}
-        onConfirm={() => {
-          const target = confirmDelete;
-          if (!target) return;
-          void act(target, "delete", () => adapter.remove(target.id)).then(
-            () => setConfirmDelete(null),
-          );
-        }}
-      />
-      <ConfirmDialog
-        open={confirmBatchDelete}
-        title={t.confirmDeleteSelected(selected.size)}
-        description={t.deleteProfileBody}
-        confirmLabel={batchBusy ? t.deleting : t.delete}
-        cancelLabel={t.cancel}
-        busy={batchBusy !== null}
-        onClose={() => setConfirmBatchDelete(false)}
-        onConfirm={() => void batchDelete()}
-      />
-      {!onCreate && (
-        <CreateBrowserDialog
-          adapter={adapter}
-          locale={locale}
-          open={creating}
-          toast={toast}
-          onClose={() => setCreating(false)}
-          onCreated={load}
-        />
-      )}
-      {snapshotsFor && (
-        <SnapshotsDialog
-          adapter={adapter}
-          locale={locale}
-          profileId={snapshotsFor.id}
-          profileName={snapshotsFor.displayName}
-          canOperate={canOperate}
-          toast={toast}
-          onClose={() => setSnapshotsFor(null)}
-          onChanged={load}
-        />
-      )}
-    </section>
+        )}
+      </section>
+    </TooltipProvider>
   );
 }

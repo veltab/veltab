@@ -4,12 +4,14 @@ import { join } from "node:path";
 import type { BrowserProfile } from "../src/adapter";
 import {
   DETAIL_FALLBACK_POLL_MS,
-  DETAIL_SECTION_DEFAULT_OPEN,
-  loadSectionState,
   mergeProfileEvent,
-  saveSectionState,
   subscribeConsoleEvents,
 } from "../src/browser-detail-workbench";
+import {
+  composeProxyUri,
+  isValidProxy,
+  parseProxyUri,
+} from "../src/proxy-uri";
 
 const src = (name: string) =>
   readFileSync(join(import.meta.dir, "..", "src", name), "utf8");
@@ -85,43 +87,6 @@ describe("subscribeConsoleEvents", () => {
   });
 });
 
-describe("section state persistence (per profile)", () => {
-  function fakeStorage() {
-    const map = new Map<string, string>();
-    return {
-      getItem: (k: string) => map.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        map.set(k, v);
-      },
-    };
-  }
-
-  test("defaults: frequent sections open, low-frequency closed", () => {
-    const state = loadSectionState("p1", fakeStorage());
-    expect(state).toEqual(DETAIL_SECTION_DEFAULT_OPEN);
-    expect(state.proxy).toBe(true);
-    expect(state.danger).toBe(false);
-  });
-
-  test("round-trips per profile without leaking across profiles", () => {
-    const storage = fakeStorage();
-    const state = loadSectionState("p1", storage);
-    saveSectionState("p1", { ...state, logs: true, proxy: false }, storage);
-    const restored = loadSectionState("p1", storage);
-    expect(restored.logs).toBe(true);
-    expect(restored.proxy).toBe(false);
-    expect(loadSectionState("p2", storage).logs).toBe(false);
-  });
-
-  test("corrupt stored JSON falls back to defaults", () => {
-    const storage = fakeStorage();
-    storage.setItem("veltab:detail-sections:p1", "{nope");
-    expect(loadSectionState("p1", storage)).toEqual(
-      DETAIL_SECTION_DEFAULT_OPEN,
-    );
-  });
-});
-
 describe("detail sync wiring (source)", () => {
   const detail = src("browser-detail.tsx");
 
@@ -137,13 +102,55 @@ describe("detail sync wiring (source)", () => {
     expect(detail).toContain("profile-removed");
   });
 
-  test("background updates never write the settings form after hydration", () => {
-    // The only form writes are user edits, save/reset paths and the
-    // pre-hydration seed; the event handler merges into `detail`
-    // only. Guard: no setForm inside the subscription effect block.
+  test("event handler merges into detail only and never writes a settings form", () => {
     const start = detail.indexOf("subscribeConsoleEvents(adapter");
     const block = detail.slice(start, detail.indexOf("}, [adapter", start));
     expect(block).not.toContain("setForm");
     expect(block).toContain("mergeProfileEvent");
+  });
+
+  test("no collapsible section cards or section state remain", () => {
+    expect(detail).not.toContain("SectionCard");
+    expect(detail).not.toContain("loadSectionState");
+    expect(detail).not.toContain("saveSectionState");
+  });
+});
+
+describe("proxy uri split/compose", () => {
+  test("parses supported schemes and preserves the address part", () => {
+    expect(parseProxyUri("http://proxy.example:8080")).toEqual({
+      scheme: "http",
+      address: "proxy.example:8080",
+    });
+    expect(
+      parseProxyUri("socks5://user:pass@proxy.example.com:1080"),
+    ).toEqual({
+      scheme: "socks5",
+      address: "user:pass@proxy.example.com:1080",
+    });
+    expect(parseProxyUri("https://proxy.example:8443")).toEqual({
+      scheme: "https",
+      address: "proxy.example:8443",
+    });
+    expect(parseProxyUri("socks5h://proxy.example:1080")).toEqual({
+      scheme: "socks5",
+      address: "proxy.example:1080",
+    });
+  });
+
+  test("rejects empty, maskless and unsupported input", () => {
+    expect(parseProxyUri("")).toBeNull();
+    expect(parseProxyUri("http://")).toBeNull();
+    expect(parseProxyUri("ftp://proxy.example")).toBeNull();
+    expect(parseProxyUri("not a uri")).toBeNull();
+  });
+
+  test("composed URI is accepted by the shape check", () => {
+    const uri = composeProxyUri("https", "user:pass@proxy.example:8443");
+    expect(uri).toBe("https://user:pass@proxy.example:8443");
+    expect(isValidProxy(uri)).toBe(true);
+    expect(isValidProxy(composeProxyUri("socks5", "proxy.example:1080"))).toBe(
+      true,
+    );
   });
 });

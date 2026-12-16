@@ -76,9 +76,12 @@ export function controllerLabel(t: Messages, controller: string): string {
 export function statusLabel(
   t: Messages,
   profile: Pick<BrowserProfile, "state" | "controller" | "lease">,
+  pending?: "starting" | "stopping",
 ): string {
-  if (profile.state === "starting") return t.starting;
   if (profile.state === "failed") return t.failed;
+  if (profile.state === "unknown") return t.stateNodeOffline;
+  if (pending === "stopping") return t.stateStopping;
+  if (profile.state === "starting" || pending === "starting") return t.starting;
   if (profile.state !== "running") return t.stopped;
   if (profile.controller === "human")
     return profile.lease?.holder
@@ -95,16 +98,21 @@ export function statusLabel(
 export function StatusPill({
   t,
   profile,
+  pending,
   className,
 }: {
   t: Messages;
   profile: Pick<BrowserProfile, "state" | "controller" | "lease">;
+  pending?: "starting" | "stopping";
   className?: string;
 }) {
-  const running = profile.state === "running";
-  const human = running && profile.controller === "human";
-  const starting = profile.state === "starting";
+  const stopping = pending === "stopping";
+  const starting = profile.state === "starting" || pending === "starting";
   const failed = profile.state === "failed";
+  const offline = profile.state === "unknown";
+  const error = failed || offline;
+  const running = profile.state === "running" && !stopping && !starting;
+  const human = running && profile.controller === "human";
   return (
     <Badge
       variant="outline"
@@ -115,11 +123,15 @@ export function StatusPill({
           "bg-[var(--vt-status-running-bg)] text-[var(--vt-status-running)]",
         human &&
           "bg-[var(--vt-status-warn-bg)] text-[var(--vt-status-warn)]",
+        stopping &&
+          "bg-[var(--vt-status-warn-bg)] text-[var(--vt-status-warn)]",
         starting && "bg-primary/10 text-primary",
-        failed && "bg-[var(--vt-status-error-bg)] text-destructive",
+        error && "bg-[var(--vt-status-error-bg)] text-destructive",
         !running &&
+          !human &&
+          !stopping &&
           !starting &&
-          !failed &&
+          !error &&
           "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
         className,
       )}
@@ -130,15 +142,18 @@ export function StatusPill({
           "size-1.5 shrink-0 rounded-full",
           running && !human && "bg-[var(--vt-status-running)]",
           human && "bg-[var(--vt-status-warn)]",
+          stopping && "animate-pulse bg-[var(--vt-status-warn)]",
           starting && "animate-pulse bg-primary",
-          failed && "bg-destructive",
+          error && "bg-destructive",
           !running &&
+            !human &&
+            !stopping &&
             !starting &&
-            !failed &&
+            !error &&
             "bg-[var(--vt-status-idle)]",
         )}
       />
-      <span className="truncate">{statusLabel(t, profile)}</span>
+      <span className="truncate">{statusLabel(t, profile, pending)}</span>
     </Badge>
   );
 }

@@ -146,6 +146,8 @@ export interface VaultEntrySummary {
   id: string;
   site: string;
   username: string;
+  /** How the agent may use this credential (Cloud exposes it; optional). */
+  agentPermission?: "auto" | "ask" | null;
 }
 
 export interface BrowserListParams {

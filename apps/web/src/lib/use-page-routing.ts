@@ -8,6 +8,16 @@ export function pageFromHash(): Page {
     : "browsers";
 }
 
+export function browserIdFromHash(hash = window.location.hash): string | null {
+  const match = /^browsers\/(.+)$/.exec(hash.replace(/^#\/?/, ""));
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]!);
+  } catch {
+    return match[1]!;
+  }
+}
+
 /**
  * State routing with keep-alive visited flags, the design-system
  * hash mirror, per-page window-scroll memory and the top progress
@@ -36,6 +46,7 @@ export function usePageRouting() {
     },
     [],
   );
+  const [initialBrowserId] = useState<string | null>(() => browserIdFromHash());
   const [page, setPageState] = useState<Page>(() => pageFromHash());
   const [visited, setVisited] = useState<Record<Page, boolean>>(() => ({
     browsers: true,
@@ -68,6 +79,7 @@ export function usePageRouting() {
 
   return {
     page,
+    initialBrowserId,
     setPage,
     visited,
     navigating,

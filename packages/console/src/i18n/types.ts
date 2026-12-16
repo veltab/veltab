@@ -520,4 +520,48 @@ export interface Messages {
   readonly viewOnlyNotice: string;
   readonly preview: string;
   readonly runningFor: string;
+  readonly rename: string;
+  readonly humanTakeover: string;
+  readonly humanTakingOver: (holder: string) => string;
+  readonly abnormal: string;
+  readonly node: string;
+  readonly openInNewTab: string;
+  readonly proxyOfName: (name: string) => string;
+  readonly quotaHeadsUp: (active: string, limit: string) => string;
+  readonly containsResident: (n: number) => string;
+  readonly batchFailedSummary: (
+    n: number,
+    details: string,
+    action?: "start" | "stop",
+  ) => string;
+
+  readonly sectionIdentity: string;
+  readonly watchingBand: string;
+  readonly controlSelfBand: string;
+  readonly renewLease: string;
+  readonly migrateExitNote: string;
+  readonly addTag: string;
+  readonly restricted: string;
+  readonly protocol: string;
+  readonly address: string;
+  readonly proxyAddressPlaceholder: string;
+  readonly proxyMaskedReenter: string;
+  readonly exitPlace: string;
+  readonly proxyConnected: string;
+  readonly fingerprintSeed: string;
+  readonly useLocalCamera: string;
+  readonly selfcheckAllPass: (n: number) => string;
+  readonly selfcheckIssues: (n: number) => string;
+  readonly selfcheckNotRun: string;
+  readonly selfcheckNeedsRun: string;
+  readonly vaultCount: (n: number) => string;
+  readonly extensionCount: (n: number) => string;
+  readonly none: string;
+  readonly autoSnapshotLabel: string;
+  readonly idleStopLabel: string;
+  readonly hoursUnit: string;
+  readonly minutesUnit: string;
+  readonly logsDisk: string;
+  readonly deleteBrowser: string;
+  readonly restartBrowser: string;
 }
