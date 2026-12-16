@@ -65,6 +65,7 @@
   --secondary-foreground: var(--vt-text-primary);
   --muted: #eef0f3;
   --vt-skeleton: #dde1e8;
+  --vt-skeleton-shine: #eef1f6;
   --muted-foreground: var(--vt-text-muted);
   --accent: #e8eaee;
   --accent-foreground: var(--vt-text-primary);
@@ -133,6 +134,7 @@
   --secondary-foreground: var(--vt-text-primary);
   --muted: #161a23;
   --vt-skeleton: #202634;
+  --vt-skeleton-shine: #2c3549;
   --muted-foreground: var(--vt-text-muted);
   --accent: #1f2533;
   --accent-foreground: var(--vt-text-primary);
