@@ -589,6 +589,18 @@
         "status": "done",
         "evidence": "/v1/vaultEntries"
       }
+    },
+    {
+      "id": "profile-engine",
+      "name": "Per-profile fingerprint engine (clearcote | adryfish, pinned at creation)",
+      "oss": {
+        "status": "planned",
+        "reason": "Contract lands first; the agent image selection, Clearcote browser image and entrypoint flag sets follow in the dual-engine change."
+      },
+      "cloud": {
+        "status": "planned",
+        "reason": "Cloud stores the field and defaults new profiles to clearcote; scheduling by node engine set follows the agent capability report."
+      }
     }
   ]
 }

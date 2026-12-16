@@ -80,6 +80,7 @@ var ProfileFields = []ProfileField{
 	{Canonical: "resident", Type: "boolean", OSS: "", Cloud: "resident"},
 	{Canonical: "cameraPassthrough", Type: "boolean", OSS: "cameraPassthrough", Cloud: "cameraPassthrough"},
 	{Canonical: "platform", Type: "string?", OSS: "platform", Cloud: "platform"},
+	{Canonical: "engine", Type: "string?", OSS: "engine", Cloud: "engine"},
 }
 
 // MCPTool is one MCP tool definition served by tools/list.
@@ -101,11 +102,12 @@ var MCPTools = []MCPTool{
 	},
 	{
 		Name:        "veltab_create_profile",
-		Description: "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31).",
+		Description: "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31). engine 'clearcote' (default on Cloud) or 'adryfish' pins the fingerprint engine at creation.",
 		InputSchema: map[string]any{
 			"type":     "object",
 			"required": []string{"name"},
 			"properties": map[string]any{
+				"engine":   map[string]any{"type": "string"},
 				"lang":     map[string]any{"type": "string"},
 				"language": map[string]any{"type": "string"},
 				"name":     map[string]any{"type": "string"},

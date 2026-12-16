@@ -31,9 +31,10 @@
       "required": []
     },
     {
-      "description": "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31).",
+      "description": "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31). engine 'clearcote' (default on Cloud) or 'adryfish' pins the fingerprint engine at creation.",
       "name": "veltab_create_profile",
       "properties": {
+        "engine": "string",
         "lang": "string",
         "language": "string",
         "name": "string",
@@ -433,6 +434,13 @@
       "note": "Per-profile fingerprint platform (windows | macos | linux), driven by the FINGERPRINT_PLATFORM environment variable the browser entrypoint passes to --fingerprint-platform. Empty/unspecified means windows. The node agent previously never carried this field, so the platform was always windows on nodes; it now stores the field per profile and delivers it via containerEnv (changing it recreates the container, like proxy).",
       "oss": "platform",
       "type": "string?"
+    },
+    {
+      "canonical": "engine",
+      "cloud": "engine",
+      "note": "Per-profile fingerprint engine (clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to clearcote). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine.",
+      "oss": "engine",
+      "type": "string?"
     }
   ],
   "semantics": {
@@ -442,7 +450,8 @@
     "profileName": "Profile names are unique per account (Cloud) / per instance (open source). Creating, renaming, or cloning to an existing name fails with 409 ALREADY_EXISTS and reason PROFILE_NAME_EXISTS.",
     "seed": "Fingerprint seeds are integers in [seedMin, seedMax]. An absent seed on create means 'assign a random seed in range'; an explicit seed outside the range (including 0) is INVALID_ARGUMENT on create, update, clone, and MCP.",
     "snapshots": "A profile keeps at most maxSnapshotsPerProfile snapshots. Creating a snapshot beyond the cap prunes the oldest one(s); every prune is written to the audit log.",
-    "takeover": "A takeover URL defaults to mode=watch (view-only). mode=control acquires the human lease. Tokens are short-lived (leaseMinutes) and scoped to one profile and mode. The takeover-url response also carries wsUrl: an absolute ws/wss URL pointing straight at the KasmVNC websocket endpoint (same mode and token); the shared console player frames the KasmVNC client page (url) inside its own shell instead of embedding a third-party page. Watch is enforced server-side by the read-only Kasm user the gateway proxies to, and the response carries qualityTier (the server-side KasmVNC quality cap in force) plus clearQualityEntitled so the player can lock its clear option when the tier does not include it. A lease action of 'watch' is a presence heartbeat: it registers or refreshes the caller as a watcher (driving the viewer count) without touching the control lease, and read-only identities may send it."
+    "takeover": "A takeover URL defaults to mode=watch (view-only). mode=control acquires the human lease. Tokens are short-lived (leaseMinutes) and scoped to one profile and mode. The takeover-url response also carries wsUrl: an absolute ws/wss URL pointing straight at the KasmVNC websocket endpoint (same mode and token); the shared console player frames the KasmVNC client page (url) inside its own shell instead of embedding a third-party page. Watch is enforced server-side by the read-only Kasm user the gateway proxies to, and the response carries qualityTier (the server-side KasmVNC quality cap in force) plus clearQualityEntitled so the player can lock its clear option when the tier does not include it. A lease action of 'watch' is a presence heartbeat: it registers or refreshes the caller as a watcher (driving the viewer count) without touching the control lease, and read-only identities may send it.",
+    "engine": "A profile's engine is fixed at creation. Changing engine on an existing profile is not supported (recreate the profile); the stored value never changes when the platform default changes."
   },
   "version": 1
 }
