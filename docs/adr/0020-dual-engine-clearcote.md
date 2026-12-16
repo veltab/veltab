@@ -69,8 +69,32 @@ adryfish-only for Cloud scheduling.
 
 ### Rosetta (Mac node) verification
 
-Rosetta re-check on ruidemac-mini: PENDING — filled in by the
-verification pass of this change.
+Measured 2026-12-16 on ruidemac-mini (Apple Silicon, Colima vz +
+Rosetta, `--platform linux/amd64`), with the Clearcote variant image
+built on the node and run as a standalone container (node agent and
+its profiles untouched; test container and image deleted after):
+
+- Persona semantics verified (headless run with the exact entrypoint
+  flag set, seed 11111, windows persona): `navigator.plugins` is the
+  standard **5** PDF plugins and `pdfViewerEnabled` is true natively —
+  unlike adryfish under Rosetta, Clearcote does **not** lose its
+  plugin list, so the shim's plugins replica is a no-op safety net
+  for this engine (its deviceMemory clamp still applies).
+  UA-CH brands carry `Google Chrome 151` with full version
+  `151.0.7922.108`; the WebGL vendor/renderer report exactly the
+  pinned GPU pair (`Google Inc. (NVIDIA)` / ANGLE RTX 3060 D3D11);
+  solid-canvas pixel reads back exact and the solid+gradient+text
+  readback takes 23.9 ms under emulation (no hang);
+  `AudioContext.sampleRate` is 48000.
+- **Headful startup is NOT cleared on Rosetta**: in the full
+  container (KasmVNC + entrypoint), the Clearcote browser process
+  stayed blocked during startup — the CDP port never bound within
+  10 minutes at ~1 s of CPU — while headless Chromium 151 on the
+  same node and image runs fine, and adryfish headful containers
+  run on this node in production. Clearcote profiles must not be
+  scheduled onto Rosetta Mac nodes until this is diagnosed
+  (zygote/GPU-process interaction is the suspect area); x86 hosts
+  are unaffected (the spike verified headful on native x86).
 
 ## Consequences and risks
 
