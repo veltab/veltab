@@ -35,10 +35,17 @@ type probeTargetOps struct {
 
 // resolveProbeTarget picks the tab the self-check evaluates on.
 // An existing http(s) page wins and is never closed. When none exists a
-// temporary probe page is created; the returned cleanup closes exactly
-// that page. cleanup is nil when an existing page was picked or when
-// creation failed — only a created probe page has a non-nil cleanup,
-// which is how the caller knows the tab is temporary.
+// temporary probe page is created at about:blank; the returned cleanup
+// closes exactly that page. cleanup is nil when an existing page was
+// picked or when creation failed — only a created probe page has a
+// non-nil cleanup, which is how the caller knows the tab is temporary.
+//
+// The created target is deliberately not opened at the probe URL: under
+// Rosetta the created target's initial load cannot be trusted to receive
+// document_start content scripts, so its first document misses the
+// persona shim. A blank page that is navigated afterwards is the form
+// verified to receive the shim; prepareProbePage performs that
+// navigation and settles the page before the caller evaluates it.
 func resolveProbeTarget(ctx context.Context, ops probeTargetOps, p *store.Profile) (tabID string, cleanup func(), err error) {
 	pages, listErr := ops.list(ctx)
 	if listErr == nil {
@@ -46,7 +53,7 @@ func resolveProbeTarget(ctx context.Context, ops probeTargetOps, p *store.Profil
 			return page.ID, nil, nil
 		}
 	}
-	page, err := ops.create(ctx, probeURLFor(p))
+	page, err := ops.create(ctx, "about:blank")
 	if err != nil {
 		return "", nil, err
 	}
@@ -58,27 +65,139 @@ func resolveProbeTarget(ctx context.Context, ops probeTargetOps, p *store.Profil
 	return page.ID, cleanup, nil
 }
 
-// waitForProbeLoad polls eval("document.readyState") until "complete"
-// or the timeout elapses. interval is a parameter for tests.
-func waitForProbeLoad(ctx context.Context, eval func(string) (any, error), timeout, interval time.Duration) error {
+// probePageOps abstracts the CDP operations prepareProbePage needs on a
+// temporary probe target, so the settlement states stay unit-testable
+// without a browser.
+type probePageOps struct {
+	eval     func(string) (any, error)
+	navigate func(string) error
+	reload   func() error
+}
+
+// probeStateExpr evaluates to {ready, plugins, href} in the page.
+const probeStateExpr = `({ready: document.readyState, plugins: navigator.plugins.length, href: location.href})`
+
+// probeWindowOutcome is what one bounded polling window observed.
+type probeWindowOutcome struct {
+	settled  bool   // ready=="complete" and plugins>0
+	lastHref string // last successfully parsed href in this window
+}
+
+// isProbeHTTPURL reports whether href is a real http(s) location, as
+// opposed to about:blank or a chrome-error:// page.
+func isProbeHTTPURL(href string) bool {
+	return strings.HasPrefix(href, "http://") || strings.HasPrefix(href, "https://")
+}
+
+// pollProbeWindow evaluates probeStateExpr on each tick until the page
+// settles, resolves to a non-http(s) location, ctx is done, or window
+// elapses. Eval errors mean "not ready" and are retried on the next tick.
+// loadComplete is set when a window observes a completed http(s) page;
+// it accumulates across windows.
+func pollProbeWindow(ctx context.Context, ops probePageOps, window, interval time.Duration, loadComplete *bool) (probeWindowOutcome, error) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	timer := time.NewTimer(timeout)
+	timer := time.NewTimer(window)
 	defer timer.Stop()
+
+	var out probeWindowOutcome
 	for {
-		if state, evalErr := eval("document.readyState"); evalErr == nil {
-			if s, ok := state.(string); ok && s == "complete" {
-				return nil
+		if state, evalErr := ops.eval(probeStateExpr); evalErr == nil {
+			if m, ok := state.(map[string]any); ok {
+				ready, _ := m["ready"].(string)
+				plugins, _ := m["plugins"].(float64)
+				href, _ := m["href"].(string)
+				// The blank document the target was created with
+				// (href "" or about:blank) is complete by
+				// definition, but the navigation has not
+				// committed yet: it is "not ready", never an
+				// error page and never settled — on a native
+				// browser its plugin list is even non-empty,
+				// which would settle the probe on the wrong
+				// document.
+				if href != "" && href != "about:blank" {
+					out.lastHref = href
+					if ready == "complete" && plugins > 0 && isProbeHTTPURL(href) {
+						out.settled = true
+						return out, nil
+					}
+					if ready == "complete" && !isProbeHTTPURL(href) {
+						// The probe URL did not load (e.g.
+						// chrome-error://chromewebdata/). Do
+						// not reload: another attempt cannot
+						// fix a URL that failed to open.
+						return out, fmt.Errorf("probe page resolved to non-http location %q", href)
+					}
+					if ready == "complete" && isProbeHTTPURL(href) {
+						*loadComplete = true
+					}
+				}
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return out, ctx.Err()
 		case <-timer.C:
-			return fmt.Errorf("probe page did not finish loading within %s", timeout)
+			return out, nil
 		case <-ticker.C:
 		}
 	}
+}
+
+// prepareProbePage navigates a freshly created (blank) probe target to
+// targetURL and waits for the persona shim to settle. The created
+// target's first load can miss document_start scripts under Rosetta, so
+// an unsettled first window is followed by one reload and a second
+// window. window and interval are parameters for tests.
+func prepareProbePage(ctx context.Context, ops probePageOps, targetURL string, window, interval time.Duration) error {
+	if err := ops.navigate(targetURL); err != nil {
+		return fmt.Errorf("probe page navigate: %w", err)
+	}
+
+	var loadComplete bool
+	first, err := pollProbeWindow(ctx, ops, window, interval, &loadComplete)
+	if err != nil {
+		return err
+	}
+	if first.settled {
+		return nil
+	}
+
+	// A conclusive non-http(s) location was already returned as an
+	// error by the poll above. Reaching here means the last observed
+	// href was http(s) or nothing conclusive. If a real document
+	// committed, reload once to give the shim the second injection
+	// opportunity it takes in production. If no document ever
+	// committed (the target is still on its initial blank page),
+	// reloading would just reload the blank page and could cancel
+	// the pending navigation — navigate again instead.
+	if first.lastHref != "" {
+		if err := ops.reload(); err != nil {
+			return fmt.Errorf("probe page reload: %w", err)
+		}
+	} else if err := ops.navigate(targetURL); err != nil {
+		return fmt.Errorf("probe page re-navigate: %w", err)
+	}
+
+	second, err := pollProbeWindow(ctx, ops, window, interval, &loadComplete)
+	if err != nil {
+		return err
+	}
+	if second.settled {
+		return nil
+	}
+	if loadComplete {
+		// The page did reach ready=="complete" on an http(s) URL,
+		// but plugins stayed 0 through both the navigation into
+		// the live target and the reload — the two injection
+		// opportunities production shows the shim takes. A still
+		// empty list on a genuinely loaded page is a real persona
+		// absence, not a probe problem: proceed so the caller's
+		// main evaluation reads it and fails the plugins check
+		// honestly instead of masking it as "probe unavailable".
+		return nil
+	}
+	return fmt.Errorf("probe page did not finish loading within %s", window)
 }
 
 // selfCheckItem is one row of the fingerprint selfcheck report.

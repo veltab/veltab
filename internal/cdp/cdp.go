@@ -289,6 +289,29 @@ func (s *Session) Evaluate(ctx context.Context, expression string) (any, error) 
 	return result.Result.Value, nil
 }
 
+// Navigate navigates the session's page to targetURL. Chrome reports a
+// navigation failure in the result's errorText rather than as a CDP error.
+func (s *Session) Navigate(ctx context.Context, targetURL string) error {
+	var result struct {
+		FrameID   string `json:"frameId"`
+		LoaderID  string `json:"loaderId"`
+		ErrorText string `json:"errorText"`
+	}
+	if err := s.Call(ctx, "Page.navigate", map[string]any{"url": targetURL}, &result); err != nil {
+		return err
+	}
+	if result.ErrorText != "" {
+		return fmt.Errorf("page navigate: %s", result.ErrorText)
+	}
+	return nil
+}
+
+// Reload reloads the session's page. The cache parameter is left at its
+// default (false), so the reload revalidates the page normally.
+func (s *Session) Reload(ctx context.Context) error {
+	return s.Call(ctx, "Page.reload", nil, nil)
+}
+
 // Screenshot captures a JPEG screenshot.
 func (s *Session) Screenshot(ctx context.Context) ([]byte, error) {
 	var result struct {
