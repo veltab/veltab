@@ -103,3 +103,12 @@ jobs:
           tags: veltab-browser:ci
           cache-from: type=gha,scope=browser
           cache-to: type=gha,scope=browser,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: image/browser/Dockerfile
+          platforms: linux/amd64
+          tags: veltab-browser-clearcote:ci
+          build-args: BROWSER_VARIANT=clearcote
+          cache-from: type=gha,scope=browser-clearcote
+          cache-to: type=gha,scope=browser-clearcote,mode=max

@@ -31,6 +31,12 @@ import (
 	"time"
 )
 
+// supportedEngines is the engine list advertised to Cloud at
+// registration and in heartbeats. Nodes pull browser images on
+// demand, so a current agent supports both engines; older agents
+// do not send the field and Cloud treats absence as adryfish-only.
+var supportedEngines = []string{"adryfish", "clearcote"}
+
 // Config is the cloud-mode configuration from the environment.
 type Config struct {
 	// APIURL is the control-plane base, e.g. https://veltab.app/api.
@@ -199,6 +205,7 @@ func (c *Client) EnsureRegistered(ctx context.Context) (string, error) {
 		"region":            c.cfg.Region,
 		"capacityProfiles":  c.cfg.Capacity,
 		"agentVersion":      c.version,
+		"engines":           supportedEngines,
 	}
 	if c.cfg.TunnelHostname != "" {
 		// Legacy manual tunnel: tell Cloud where to reach us.
@@ -314,6 +321,7 @@ func (c *Client) Heartbeat(ctx context.Context, nodeKey string) error {
 		"runningProfiles":  running,
 		"capacityProfiles": c.cfg.Capacity,
 		"agentVersion":     c.version,
+		"engines":          supportedEngines,
 	}
 	if c.cfg.Region != "" {
 		payload["region"] = c.cfg.Region

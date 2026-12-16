@@ -33,7 +33,13 @@ type Profile struct {
 	// FINGERPRINT_PLATFORM. Empty means unspecified: the
 	// entrypoint default (windows) applies, which is also how
 	// profiles created before this field existed behave.
-	Platform    string   `json:"platform,omitempty"`
+	Platform string `json:"platform,omitempty"`
+	// Engine is the per-profile fingerprint engine
+	// (clearcote/adryfish), chosen at creation and pinned for the
+	// profile's life. Delivered to the entrypoint as BROWSER_ENGINE.
+	// Empty means adryfish, which is also how profiles created
+	// before this field existed behave.
+	Engine      string   `json:"engine,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
 	StartURL    string   `json:"startUrl,omitempty"`
 	Extensions  []string `json:"extensions,omitempty"`

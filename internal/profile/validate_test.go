@@ -34,6 +34,19 @@ func TestValidatePlatform(t *testing.T) {
 	}
 }
 
+func TestValidateEngine(t *testing.T) {
+	for _, in := range []string{"", "clearcote", "adryfish"} {
+		if err := ValidateEngine(in); err != nil {
+			t.Errorf("ValidateEngine(%q) rejected: %v", in, err)
+		}
+	}
+	for _, in := range []string{"Clearcote", "ADRYFISH", "clearcoat", "adry", "chrome"} {
+		if err := ValidateEngine(in); err == nil {
+			t.Errorf("ValidateEngine(%q) accepted", in)
+		}
+	}
+}
+
 func TestScreenForSeedNeverPanics(t *testing.T) {
 	for _, seed := range []int64{-100, -1, 0, 1, MaxSeed, 1 << 40} {
 		if screenForSeed(seed) == "" {

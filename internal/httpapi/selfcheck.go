@@ -40,6 +40,13 @@ type selfCheckItem struct {
 //     only — the value itself is seed-derived persona data).
 //   - plugins:   navigator.plugins is non-empty (stock Chrome
 //     reports the five built-in PDF plugins).
+//   - canvas:    content canvas readback is stable across two
+//     fresh canvases and fast (< 1000 ms); a missing hash warns.
+//     The detail names the engine form (clearcote seed-noised
+//     canvas vs adryfish canvas noise disabled, ADR-0019).
+//   - audio:     AudioContext.sampleRate is 48000 (persona
+//     follows the seed; the audio render hash is not used).
+//     Missing/zero warns, another value fails.
 //   - exit-ip:   the exit-IP probe returned an address.
 //   - tz-vs-exit: the exit IP's IANA timezone equals the profile
 //     timezone. Only present when the probe succeeded; a failed
@@ -87,6 +94,42 @@ func buildSelfChecks(info map[string]any, p *store.Profile, detected *geo.Result
 	add("cores", boolPtr(cores >= 2), fmt.Sprint(info["cores"]))
 	plugins, _ := info["plugins"].(float64)
 	add("plugins", boolPtr(plugins > 0), fmt.Sprint(info["plugins"]))
+
+	hash1, hasHash1 := info["canvasHash"].(string)
+	hash2, hasHash2 := info["canvasHash2"].(string)
+	readMs, hasReadMs := info["canvasReadMs"].(float64)
+	var canvasOK *bool
+	switch {
+	case hasReadMs && readMs >= 1000:
+		canvasOK = boolPtr(false)
+	case hasHash1 && hasHash2 && hash1 != "" && hash2 != "":
+		canvasOK = boolPtr(hash1 == hash2)
+	default:
+		canvasOK = nil
+	}
+	canvasForm := "canvas noise disabled (known form, ADR-0019); readback fast and hash stable"
+	if profile.EffectiveEngine(p.Engine) == "clearcote" {
+		canvasForm = "content canvas is seed-noised and stable across loads (clearcote)"
+	}
+	readDetail := "readback n/a"
+	if hasReadMs {
+		readDetail = fmt.Sprintf("readback %.1f ms", readMs)
+	}
+	add("canvas", canvasOK, canvasForm+"; "+readDetail)
+
+	sampleRate, hasSampleRate := info["audioSampleRate"].(float64)
+	var audioOK *bool
+	switch {
+	case !hasSampleRate || sampleRate == 0:
+		audioOK = nil
+	case sampleRate == 48000:
+		audioOK = boolPtr(true)
+	default:
+		audioOK = boolPtr(false)
+	}
+	add("audio", audioOK,
+		"sampleRate follows persona (seeded 48000); audio render hash is host-identical and not a uniqueness signal")
+
 	if probeErr != nil {
 		add("exit-ip", nil, probeErr.Error())
 		return checks

@@ -244,7 +244,9 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 		p, err := s.Profiles.Create(ctx, profile.CreateSpec{
 			Name: argString(args, "name"), Timezone: argString(args, "timezone"),
 			Language: language, Proxy: argString(args, "proxy"),
-			Tags: tags, StartURL: argString(args, "startUrl"),
+			Platform: argString(args, "platform"),
+			Engine:   argString(args, "engine"),
+			Tags:     tags, StartURL: argString(args, "startUrl"),
 			Seed: seed,
 			// Default to not starting, matching REST /v1.
 			Start: argBool(args, "start", false),

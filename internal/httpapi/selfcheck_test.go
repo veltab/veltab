@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/veltab/veltab/internal/geo"
@@ -103,6 +104,91 @@ func TestBuildSelfChecksProbeFailureWarns(t *testing.T) {
 	}
 	if got := statusOf(checks, "tz-vs-exit"); got != "" {
 		t.Errorf("tz-vs-exit present (%q) despite a failed probe, want absent", got)
+	}
+}
+
+func TestBuildSelfChecksCanvasAndAudioPass(t *testing.T) {
+	p := selfCheckProfile()
+	info := healthyInfo()
+	info["canvasHash"] = "123:abcd"
+	info["canvasHash2"] = "123:abcd"
+	info["canvasReadMs"] = float64(2.5)
+	info["audioSampleRate"] = float64(48000)
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	checks := buildSelfChecks(info, p, detected, nil)
+	if got := statusOf(checks, "canvas"); got != "pass" {
+		t.Errorf("canvas = %q, want pass", got)
+	}
+	if got := statusOf(checks, "audio"); got != "pass" {
+		t.Errorf("audio = %q, want pass", got)
+	}
+	for _, c := range checks {
+		if c.Name == "canvas" {
+			if !strings.Contains(c.Detail, "canvas noise disabled") ||
+				!strings.Contains(c.Detail, "2.5 ms") {
+				t.Errorf("canvas detail = %q", c.Detail)
+			}
+		}
+		if c.Name == "audio" {
+			if !strings.Contains(c.Detail, "audio render hash is host-identical and not a uniqueness signal") {
+				t.Errorf("audio detail = %q", c.Detail)
+			}
+		}
+	}
+	p.Engine = "clearcote"
+	checks = buildSelfChecks(info, p, detected, nil)
+	for _, c := range checks {
+		if c.Name == "canvas" && (!strings.Contains(c.Detail, "(clearcote)") ||
+			!strings.Contains(c.Detail, "seed-noised")) {
+			t.Errorf("clearcote canvas detail = %q", c.Detail)
+		}
+	}
+}
+
+func TestBuildSelfChecksCanvasFails(t *testing.T) {
+	p := selfCheckProfile()
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	info := healthyInfo()
+	info["canvasHash"] = "123:aaaa"
+	info["canvasHash2"] = "123:bbbb"
+	info["canvasReadMs"] = float64(1)
+	checks := buildSelfChecks(info, p, detected, nil)
+	if got := statusOf(checks, "canvas"); got != "fail" {
+		t.Errorf("canvas mismatch = %q, want fail", got)
+	}
+	info = healthyInfo()
+	info["canvasHash"] = "123:aaaa"
+	info["canvasHash2"] = "123:aaaa"
+	info["canvasReadMs"] = float64(1000)
+	checks = buildSelfChecks(info, p, detected, nil)
+	if got := statusOf(checks, "canvas"); got != "fail" {
+		t.Errorf("canvas slow read = %q, want fail", got)
+	}
+	info = healthyInfo()
+	checks = buildSelfChecks(info, p, detected, nil)
+	if got := statusOf(checks, "canvas"); got != "warn" {
+		t.Errorf("canvas missing hash = %q, want warn", got)
+	}
+}
+
+func TestBuildSelfChecksAudioFailAndWarn(t *testing.T) {
+	p := selfCheckProfile()
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	info := healthyInfo()
+	info["audioSampleRate"] = float64(44100)
+	checks := buildSelfChecks(info, p, detected, nil)
+	if got := statusOf(checks, "audio"); got != "fail" {
+		t.Errorf("audio 44100 = %q, want fail", got)
+	}
+	delete(info, "audioSampleRate")
+	checks = buildSelfChecks(info, p, detected, nil)
+	if got := statusOf(checks, "audio"); got != "warn" {
+		t.Errorf("audio missing = %q, want warn", got)
+	}
+	info["audioSampleRate"] = float64(0)
+	checks = buildSelfChecks(info, p, detected, nil)
+	if got := statusOf(checks, "audio"); got != "warn" {
+		t.Errorf("audio zero = %q, want warn", got)
 	}
 }
 

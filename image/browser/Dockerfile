@@ -28,8 +28,18 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /veltab-camera ./cmd/ve
 FROM debian:bookworm-slim
 LABEL org.opencontainers.image.source="https://github.com/veltab/veltab"
 
+# Browser fingerprint engine variant: adryfish (fingerprint-chromium)
+# or clearcote (Clearcote open edition). Container env BROWSER_ENGINE
+# defaults to the variant built here for manual runs; the agent
+# passes BROWSER_ENGINE per profile. See docs/adr/0020.
+ARG BROWSER_VARIANT=adryfish
+ENV BROWSER_ENGINE=${BROWSER_VARIANT}
+
 ARG FP_VERSION=150.0.7871.186
 ARG FP_SHA256=48eff860053efd9ad498d51370f0a1f59f983df39c02a72ad2a8682cdead4055
+ARG CLEARCOTE_VERSION=0.1.0-pre.26
+ARG CLEARCOTE_CHROMIUM=151.0.7922.108
+ARG CLEARCOTE_SHA256=6c06f95783410d09799828b93f7bb26ac8174354b87f580827c8bcf1f2226b7e
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates curl xz-utils gosu python3-minimal \
@@ -71,14 +81,33 @@ RUN curl -fsSL -o /tmp/gost.tar.gz \
     && tar -xzf /tmp/gost.tar.gz -C /usr/local/bin gost \
     && rm /tmp/gost.tar.gz
 
-# fingerprint-chromium (ungoogled-chromium fork, --fingerprint=<seed> engine-level spoofing)
-RUN curl -fsSL -o /tmp/fp.tar.xz \
-      "https://github.com/adryfish/fingerprint-chromium/releases/download/${FP_VERSION}/ungoogled-chromium-${FP_VERSION}-1-x86_64_linux.tar.xz" \
-    && echo "${FP_SHA256}  /tmp/fp.tar.xz" | sha256sum -c - \
-    && mkdir -p /opt/chromium \
-    && tar -xJf /tmp/fp.tar.xz -C /opt/chromium --strip-components=1 \
-    && rm /tmp/fp.tar.xz \
-    && ln -s /opt/chromium/chrome /usr/local/bin/chrome
+# Clearcote pin verified at pin time by SHA-256 against the official
+# .sha256/SHA256SUMS and GPG signature with the Clearcote release key
+# (fingerprint CA96 F185 … B7A8 6B0F) — see docs/adr/0020; the build
+# itself checks SHA-256 like every other pinned artifact in this file.
+# Browser binary: adryfish fingerprint-chromium (ungoogled-chromium
+# fork, --fingerprint=<seed> engine-level spoofing) or Clearcote open
+# edition, selected by BROWSER_VARIANT.
+RUN set -eu; \
+    mkdir -p /opt/chromium; \
+    case "${BROWSER_VARIANT}" in \
+      adryfish) \
+        curl -fsSL -o /tmp/fp.tar.xz \
+          "https://github.com/adryfish/fingerprint-chromium/releases/download/${FP_VERSION}/ungoogled-chromium-${FP_VERSION}-1-x86_64_linux.tar.xz" \
+        && echo "${FP_SHA256}  /tmp/fp.tar.xz" | sha256sum -c - \
+        && tar -xJf /tmp/fp.tar.xz -C /opt/chromium --strip-components=1 \
+        && rm /tmp/fp.tar.xz ;; \
+      clearcote) \
+        curl -fsSL -o /tmp/clearcote.tar.xz \
+          "https://github.com/clearcotelabs/clearcote-browser/releases/download/v${CLEARCOTE_VERSION}/clearcote-${CLEARCOTE_CHROMIUM}-linux-x64.tar.xz" \
+        && echo "${CLEARCOTE_SHA256}  /tmp/clearcote.tar.xz" | sha256sum -c - \
+        && tar -xJf /tmp/clearcote.tar.xz -C /opt/chromium --strip-components=1 \
+        && rm /tmp/clearcote.tar.xz ;; \
+      *) \
+        echo "unknown BROWSER_VARIANT: ${BROWSER_VARIANT} (expected adryfish or clearcote)" >&2; \
+        exit 1 ;; \
+    esac; \
+    ln -s /opt/chromium/chrome /usr/local/bin/chrome
 
 # KasmVNC validates the (default) snakeoil TLS paths even with
 # require_ssl off, and the key is group-readable only: chrome
