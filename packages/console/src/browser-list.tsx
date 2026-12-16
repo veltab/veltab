@@ -75,11 +75,13 @@ import {
   browserMeta,
   engineLabel,
   ErrorRetry,
+  FALLBACK_POLL_INTERVAL_MS,
   openRemoteWindow,
   platformLabel,
   ResidentPill,
   screenLabel,
   TagPill,
+  useAccountEvents,
   useVisiblePolling,
 } from "./browser-shared";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -97,17 +99,6 @@ type Filter = "all" | "running" | "ai" | "human" | "failed" | "stopped";
  * change) are separate from this poll.
  */
 export const THUMB_MIN_INTERVAL_MS = 60_000;
-
-/** Slow silent fallback poll for adapters without event streaming. */
-const FALLBACK_POLL_MS = 120_000;
-
-type ConsoleEventLike =
-  | { type: "profile-upsert"; profile: BrowserProfile }
-  | { type: "profile-removed"; profileId: string };
-
-type SubscribableAdapter = BrowserAdapter & {
-  subscribeEvents?: (cb: (e: ConsoleEventLike) => void) => () => void;
-};
 
 type MonitorTone =
   | "error"
@@ -798,7 +789,7 @@ export function BrowserList({
   onProfilesChange,
   onLoadError,
   reloadKey = 0,
-  pollMs = FALLBACK_POLL_MS,
+  pollMs = FALLBACK_POLL_INTERVAL_MS,
   active = true,
 }: {
   adapter: BrowserAdapter;
@@ -923,8 +914,10 @@ export function BrowserList({
     });
   }, [profiles]);
 
-  // Track session-observed runtime per profile; cleared when it leaves
-  // running. Session-observed until the adapter grows startedAt.
+  // Track session-observed runtime per profile as a fallback;
+  // cleared when it leaves running. Rows whose adapter supplies
+  // startedAt (the sync contract field) render from that instead —
+  // this map only covers adapters/rows without it.
   useEffect(() => {
     const map = startedAtRef.current;
     const runningIds = new Set(
@@ -972,12 +965,10 @@ export function BrowserList({
   }, [profiles]);
 
   // Events drive list sync first; merges never trigger a full load().
-  // Aligns with ConsoleEvent exported from browser-shared once that lands.
-  useEffect(() => {
-    const sub = adapter as SubscribableAdapter;
-    const subscribe = sub.subscribeEvents;
-    if (typeof subscribe !== "function") return;
-    return subscribe.call(sub, (event) => {
+  // The event contract is browser-shared's ConsoleEvent, consumed via
+  // useAccountEvents (a no-op for adapters without subscribeEvents —
+  // the open-source downgrade keeps the fallback poll below).
+  useAccountEvents(adapter, (event) => {
       if (event.type === "profile-upsert") {
         const prev = profilesRef.current;
         const exists = prev.some((p) => p.id === event.profile.id);
@@ -1004,15 +995,17 @@ export function BrowserList({
           size == null ? size : Math.max(next.length, size - 1),
         );
       }
-    });
-  }, [adapter]);
+  });
 
   // Server-side search/state/pagination when the edition supports
   // it. Stopped/failed are client-side over the q results because a
   // single-state API cannot express them.
   const fetchPage = useCallback(
-    async (token?: string) => {
-      if (!caps.serverSearch && !caps.pagination) return adapter.list();
+    async (token?: string, knownVersion?: string) => {
+      if (!caps.serverSearch && !caps.pagination)
+        return adapter.list(
+          knownVersion ? { knownVersion } : undefined,
+        );
       return adapter.list({
         query: query.trim() || undefined,
         state:
@@ -1021,29 +1014,48 @@ export function BrowserList({
             : undefined,
         pageToken: token,
         pageSize: 200,
+        knownVersion,
       });
     },
     [adapter, caps.serverSearch, caps.pagination, query, filter],
   );
 
-  const load = useCallback(async () => {
-    const seq = ++loadSeqRef.current;
-    try {
-      const result = await fetchPage();
-      if (seq !== loadSeqRef.current) return;
-      setProfiles((prev) => mergeProfiles(prev, result.profiles));
-      setTotalSize(result.totalSize ?? result.profiles.length);
-      setNextToken(result.nextPageToken ?? null);
-      setControllers({});
-      setError("");
-    } catch (e) {
-      if (seq !== loadSeqRef.current) return;
-      setError(e instanceof Error ? e.message : t.loadFailed);
-      onLoadError?.(e);
-    } finally {
-      if (seq === loadSeqRef.current) setLoaded(true);
-    }
-  }, [fetchPage, t, onLoadError]);
+  // Version of the currently displayed result set, for the fallback
+  // poll's conditional request. Reset by every non-poll load (first
+  // load, filter/query change, host-forced reload): a version is
+  // only meaningful for the exact view it was issued for.
+  const listVersionRef = useRef<string | undefined>(undefined);
+
+  const load = useCallback(
+    async (opts?: { poll?: boolean }) => {
+      const seq = ++loadSeqRef.current;
+      const knownVersion = opts?.poll ? listVersionRef.current : undefined;
+      if (!opts?.poll) listVersionRef.current = undefined;
+      try {
+        const result = await fetchPage(undefined, knownVersion);
+        if (seq !== loadSeqRef.current) return;
+        if (result.version) listVersionRef.current = result.version;
+        if (result.notModified) {
+          // Nothing changed server-side: keep rows, scroll, and
+          // controller cache exactly as they are.
+          setError("");
+          return;
+        }
+        setProfiles((prev) => mergeProfiles(prev, result.profiles));
+        setTotalSize(result.totalSize ?? result.profiles.length);
+        setNextToken(result.nextPageToken ?? null);
+        setControllers({});
+        setError("");
+      } catch (e) {
+        if (seq !== loadSeqRef.current) return;
+        setError(e instanceof Error ? e.message : t.loadFailed);
+        onLoadError?.(e);
+      } finally {
+        if (seq === loadSeqRef.current) setLoaded(true);
+      }
+    },
+    [fetchPage, t, onLoadError],
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => void load(), query ? 300 : 0);
@@ -1083,12 +1095,13 @@ export function BrowserList({
 
   // Slow silent fallback poll (default 120s), paused while the tab is
   // hidden with one immediate refresh when it becomes visible again.
-  // adapter.list has no version/ETag param yet; the >=120s interval is
-  // the interim until the adapter grows one. Paginated (partial) views
-  // are not polled, as before.
+  // Poll loads carry the displayed set's version (knownVersion):
+  // adapters with version support answer notModified and the rows
+  // stay untouched; the rest just return the full page as before.
+  // Paginated (partial) views are not polled, as before.
   useVisiblePolling(
     () => {
-      if (!nextToken) void load();
+      if (!nextToken) void load({ poll: true });
     },
     pollMs,
     Boolean(pollMs) && active,
@@ -1686,7 +1699,10 @@ export function BrowserList({
       {loaded && shown.length > 0 && (
         <Card className="gap-0 overflow-hidden rounded-xl p-0">
           {shown.map((p) => {
-            const startedAt = startedAtRef.current.get(p.id);
+            const serverStarted = p.startedAt ? Date.parse(p.startedAt) : NaN;
+            const startedAt = Number.isNaN(serverStarted)
+              ? startedAtRef.current.get(p.id)
+              : serverStarted;
             const runtimeSeconds =
               startedAt != null ? Math.max(0, (now - startedAt) / 1000) : null;
             return (
