@@ -52,6 +52,13 @@ export function platformLabel(platform?: string | null): string | null {
   );
 }
 
+export function engineLabel(engine?: string | null): string | null {
+  if (!engine) return null;
+  return (
+    { clearcote: "Clearcote", adryfish: "Adryfish" }[engine] ?? null
+  );
+}
+
 export function backendLabel(t: Messages, backend?: string | null): string {
   return backend && backend !== "cloudflare-containers" && backend !== "containers"
     ? t.backendNode
