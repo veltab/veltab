@@ -44,9 +44,10 @@ type selfCheckItem struct {
 //     fresh canvases and fast (< 1000 ms); a missing hash warns.
 //     The detail names the engine form (clearcote seed-noised
 //     canvas vs adryfish canvas noise disabled, ADR-0019).
-//   - audio:     AudioContext.sampleRate is 48000 (persona
-//     follows the seed; the audio render hash is not used).
-//     Missing/zero warns, another value fails.
+//   - audio:     AudioContext.sampleRate is a standard step (44100
+//     or 48000; a seeded persona reports 48000); the render hash is
+//     host-identical and never a uniqueness criterion.
+//     Missing/zero warns, any other value fails.
 //   - exit-ip:   the exit-IP probe returned an address.
 //   - tz-vs-exit: the exit IP's IANA timezone equals the profile
 //     timezone. Only present when the probe succeeded; a failed
@@ -122,13 +123,13 @@ func buildSelfChecks(info map[string]any, p *store.Profile, detected *geo.Result
 	switch {
 	case !hasSampleRate || sampleRate == 0:
 		audioOK = nil
-	case sampleRate == 48000:
+	case sampleRate == 44100 || sampleRate == 48000:
 		audioOK = boolPtr(true)
 	default:
 		audioOK = boolPtr(false)
 	}
 	add("audio", audioOK,
-		"sampleRate follows persona (seeded 48000); audio render hash is host-identical and not a uniqueness signal")
+		"sampleRate follows persona (standard step 44100/48000; seeded persona 48000); audio render hash is host-identical and not a uniqueness signal")
 
 	if probeErr != nil {
 		add("exit-ip", nil, probeErr.Error())

@@ -55,15 +55,19 @@ the adryfish branch is unchanged.
    ANGLE D3D11 real strings, Linux → ANGLE OpenGL (Mesa/driver)
    strings, macOS → ANGLE Metal. The same seed yields the same pair
    across restarts.
-4. Self-check criteria follow the measured semantics: canvas is judged
-   on content-canvas hash stability across loads and readback < 1 s
-   (not cross-site uniqueness); audio is judged on metadata only
-   (sampleRate follows the persona, 48000 seeded) because the render
-   hash is host-identical.
+4. Self-check criteria follow the measured semantics: canvas pass
+   requires the content-canvas (gradient+text) hash to be equal across
+   two loads AND solid+gradient readback under 1 s (no hang), judged
+   per profile on its own site — cross-site uniqueness is NOT a
+   criterion (measured: Clearcote open edition farbling is seed-derived
+   only, identical across sites). Audio is metadata only: pass when
+   `AudioContext.sampleRate` is a standard step (44100 or 48000; a
+   seeded persona reports 48000); the render hash is host-identical on
+   every engine and is never a uniqueness criterion.
 
 ### Node capability
 
-Agents report their supported engines `["adryfish","clearcote"]` on
+Agents report `supportedEngines: ["adryfish", "clearcote"]` on
 register and heartbeat. Absence of the field (old agents) means
 adryfish-only for Cloud scheduling.
 
