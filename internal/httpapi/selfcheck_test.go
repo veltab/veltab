@@ -272,8 +272,8 @@ func TestResolveProbeTargetCreatesProbe(t *testing.T) {
 	if tabID != "probe1" {
 		t.Errorf("tabID = %q, want probe1", tabID)
 	}
-	if gotURL != defaultProbeURL {
-		t.Errorf("probe URL = %q, want default %q", gotURL, defaultProbeURL)
+	if gotURL != "about:blank" {
+		t.Errorf("created URL = %q, want about:blank", gotURL)
 	}
 	if cleanup == nil {
 		t.Fatal("cleanup must be non-nil for a created probe")
@@ -293,8 +293,8 @@ func TestResolveProbeTargetCreatesProbe(t *testing.T) {
 	if tabID != "probe1" {
 		t.Errorf("tabID = %q, want probe1", tabID)
 	}
-	if gotURL != "https://example.org/x" {
-		t.Errorf("probe URL = %q, want the profile start URL", gotURL)
+	if gotURL != "about:blank" {
+		t.Errorf("created URL = %q, want about:blank even with a start URL", gotURL)
 	}
 	if cleanup == nil {
 		t.Fatal("cleanup must be non-nil for a created probe")
@@ -327,38 +327,208 @@ func TestResolveProbeTargetCreateFails(t *testing.T) {
 	}
 }
 
-func TestWaitForProbeLoad(t *testing.T) {
-	t.Run("never completes", func(t *testing.T) {
-		eval := func(string) (any, error) { return "loading", nil }
-		err := waitForProbeLoad(context.Background(), eval, 60*time.Millisecond, 10*time.Millisecond)
+func TestPrepareProbePage(t *testing.T) {
+	const target = "https://example.com/"
+	const httpsHref = "https://example.com/"
+
+	type probeState struct {
+		ready   string
+		plugins float64
+		href    string
+	}
+	state := func(s probeState) any {
+		return map[string]any{"ready": s.ready, "plugins": s.plugins, "href": s.href}
+	}
+	loaded := func(plugins float64) any {
+		return state(probeState{"complete", plugins, httpsHref})
+	}
+
+	t.Run("settles immediately", func(t *testing.T) {
+		navTarget, reloads := "", 0
+		ops := probePageOps{
+			eval:     func(expr string) (any, error) { return loaded(5), nil },
+			navigate: func(u string) error { navTarget = u; return nil },
+			reload:   func() error { reloads++; return nil },
+		}
+		if err := prepareProbePage(context.Background(), ops, target, time.Second, 10*time.Millisecond); err != nil {
+			t.Fatalf("prepareProbePage: %v", err)
+		}
+		if navTarget != target {
+			t.Errorf("navigate target = %q, want %q", navTarget, target)
+		}
+		if reloads != 0 {
+			t.Errorf("reloads = %d, want 0", reloads)
+		}
+	})
+
+	t.Run("initial blank document is not an error page", func(t *testing.T) {
+		// Before the navigation commits, polls observe the created
+		// target's blank document: ready complete, href about:blank,
+		// and (emulating a native browser) a non-empty plugin list.
+		// That state must neither error nor settle — the probe has
+		// to wait for the real document.
+		calls, reloads := 0, 0
+		ops := probePageOps{
+			eval: func(string) (any, error) {
+				calls++
+				if calls <= 3 {
+					return state(probeState{"complete", 5, "about:blank"}), nil
+				}
+				return loaded(5), nil
+			},
+			navigate: func(string) error { return nil },
+			reload:   func() error { reloads++; return nil },
+		}
+		if err := prepareProbePage(context.Background(), ops, target, time.Second, 10*time.Millisecond); err != nil {
+			t.Fatalf("prepareProbePage: %v", err)
+		}
+		if calls <= 3 {
+			t.Errorf("eval calls = %d, want polling to continue past the blank document", calls)
+		}
+		if reloads != 0 {
+			t.Errorf("reloads = %d, want 0", reloads)
+		}
+	})
+
+	t.Run("late settle without reload", func(t *testing.T) {
+		calls, reloads := 0, 0
+		ops := probePageOps{
+			eval: func(string) (any, error) {
+				calls++
+				if calls <= 2 {
+					return loaded(0), nil
+				}
+				return loaded(5), nil
+			},
+			navigate: func(string) error { return nil },
+			reload:   func() error { reloads++; return nil },
+		}
+		if err := prepareProbePage(context.Background(), ops, target, time.Second, 10*time.Millisecond); err != nil {
+			t.Fatalf("prepareProbePage: %v", err)
+		}
+		if reloads != 0 {
+			t.Errorf("reloads = %d, want 0", reloads)
+		}
+	})
+
+	t.Run("reload recovers", func(t *testing.T) {
+		reloaded, reloads := false, 0
+		ops := probePageOps{
+			eval: func(string) (any, error) {
+				if reloaded {
+					return loaded(5), nil
+				}
+				return loaded(0), nil
+			},
+			navigate: func(string) error { return nil },
+			reload: func() error {
+				reloads++
+				reloaded = true
+				return nil
+			},
+		}
+		if err := prepareProbePage(context.Background(), ops, target, 60*time.Millisecond, 10*time.Millisecond); err != nil {
+			t.Fatalf("prepareProbePage: %v", err)
+		}
+		if reloads != 1 {
+			t.Errorf("reloads = %d, want 1", reloads)
+		}
+	})
+
+	t.Run("error page does not reload", func(t *testing.T) {
+		reloads := 0
+		ops := probePageOps{
+			eval: func(string) (any, error) {
+				return state(probeState{"complete", 0, "chrome-error://chromewebdata/"}), nil
+			},
+			navigate: func(string) error { return nil },
+			reload:   func() error { reloads++; return nil },
+		}
+		err := prepareProbePage(context.Background(), ops, target, time.Second, 10*time.Millisecond)
+		if err == nil || !strings.Contains(err.Error(), "chrome-error") {
+			t.Fatalf("err = %v, want error mentioning chrome-error", err)
+		}
+		if reloads != 0 {
+			t.Errorf("reloads = %d, want 0", reloads)
+		}
+	})
+
+	t.Run("still zero after reload proceeds", func(t *testing.T) {
+		reloads := 0
+		ops := probePageOps{
+			eval:     func(string) (any, error) { return loaded(0), nil },
+			navigate: func(string) error { return nil },
+			reload:   func() error { reloads++; return nil },
+		}
+		if err := prepareProbePage(context.Background(), ops, target, 60*time.Millisecond, 10*time.Millisecond); err != nil {
+			t.Fatalf("prepareProbePage: %v", err)
+		}
+		if reloads != 1 {
+			t.Errorf("reloads = %d, want 1", reloads)
+		}
+	})
+
+	t.Run("load never completes", func(t *testing.T) {
+		reloads := 0
+		ops := probePageOps{
+			eval: func(string) (any, error) {
+				return state(probeState{"loading", 0, httpsHref}), nil
+			},
+			navigate: func(string) error { return nil },
+			reload:   func() error { reloads++; return nil },
+		}
+		err := prepareProbePage(context.Background(), ops, target, 60*time.Millisecond, 10*time.Millisecond)
 		if err == nil || !strings.Contains(err.Error(), "did not finish loading") {
 			t.Fatalf("err = %v, want a load timeout error", err)
 		}
-	})
-	t.Run("complete", func(t *testing.T) {
-		eval := func(string) (any, error) { return "complete", nil }
-		if err := waitForProbeLoad(context.Background(), eval, time.Second, 10*time.Millisecond); err != nil {
-			t.Fatalf("waitForProbeLoad: %v", err)
+		if reloads != 1 {
+			t.Errorf("reloads = %d, want 1", reloads)
 		}
 	})
-	t.Run("eval error then complete", func(t *testing.T) {
+
+	t.Run("navigate error skips polling", func(t *testing.T) {
+		evals := 0
+		ops := probePageOps{
+			eval:     func(string) (any, error) { evals++; return loaded(5), nil },
+			navigate: func(string) error { return errors.New("navigate boom") },
+			reload:   func() error { return nil },
+		}
+		err := prepareProbePage(context.Background(), ops, target, time.Second, 10*time.Millisecond)
+		if err == nil || !strings.Contains(err.Error(), "navigate boom") {
+			t.Fatalf("err = %v, want wrapped navigate error", err)
+		}
+		if evals != 0 {
+			t.Errorf("evals = %d, want 0", evals)
+		}
+	})
+
+	t.Run("eval errors are tolerated", func(t *testing.T) {
 		calls := 0
-		eval := func(string) (any, error) {
-			calls++
-			if calls == 1 {
-				return nil, errors.New("navigating")
-			}
-			return "complete", nil
+		ops := probePageOps{
+			eval: func(string) (any, error) {
+				calls++
+				if calls == 1 {
+					return nil, errors.New("navigating")
+				}
+				return loaded(5), nil
+			},
+			navigate: func(string) error { return nil },
+			reload:   func() error { return nil },
 		}
-		if err := waitForProbeLoad(context.Background(), eval, time.Second, 10*time.Millisecond); err != nil {
-			t.Fatalf("waitForProbeLoad: %v", err)
+		if err := prepareProbePage(context.Background(), ops, target, time.Second, 10*time.Millisecond); err != nil {
+			t.Fatalf("prepareProbePage: %v", err)
 		}
 	})
+
 	t.Run("ctx done", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		eval := func(string) (any, error) { return "loading", nil }
-		if err := waitForProbeLoad(ctx, eval, time.Second, 10*time.Millisecond); !errors.Is(err, context.Canceled) {
+		ops := probePageOps{
+			eval:     func(string) (any, error) { return state(probeState{"loading", 0, httpsHref}), nil },
+			navigate: func(string) error { return nil },
+			reload:   func() error { return nil },
+		}
+		if err := prepareProbePage(ctx, ops, target, time.Second, 10*time.Millisecond); !errors.Is(err, context.Canceled) {
 			t.Fatalf("err = %v, want context.Canceled", err)
 		}
 	})

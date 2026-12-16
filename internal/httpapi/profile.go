@@ -813,8 +813,11 @@ func (s *Server) handleSelfCheck(w http.ResponseWriter, r *http.Request, p *stor
 			writeError(w, http.StatusConflict, dialErr.Error())
 			return
 		case temporary:
-			eval := func(expr string) (any, error) { return session.Evaluate(ctx, expr) }
-			pageErr = waitForProbeLoad(ctx, eval, 15*time.Second, 250*time.Millisecond)
+			pageErr = prepareProbePage(ctx, probePageOps{
+				eval:     func(expr string) (any, error) { return session.Evaluate(ctx, expr) },
+				navigate: func(u string) error { return session.Navigate(ctx, u) },
+				reload:   func() error { return session.Reload(ctx) },
+			}, probeURLFor(p), 10*time.Second, 250*time.Millisecond)
 		}
 	}
 	if pageErr != nil {

@@ -244,6 +244,105 @@ func TestSessionCallSuccessErrorEventCancelAndClose(t *testing.T) {
 	})
 }
 
+func TestSessionNavigateAndReload(t *testing.T) {
+	const target = "https://example.com/"
+
+	t.Run("navigate sends url and reads errorText", func(t *testing.T) {
+		type call struct {
+			Method string
+			Params map[string]any
+		}
+		calls := make(chan call, 1)
+		s := newTestSession(t, func(ctx context.Context, conn *websocket.Conn) {
+			var req struct {
+				ID     int             `json:"id"`
+				Method string          `json:"method"`
+				Params json.RawMessage `json:"params"`
+			}
+			if err := wsjson.Read(ctx, conn, &req); err != nil {
+				return
+			}
+			var params map[string]any
+			_ = json.Unmarshal(req.Params, &params)
+			calls <- call{Method: req.Method, Params: params}
+			_ = wsjson.Write(ctx, conn, map[string]any{
+				"id": req.ID,
+				"result": map[string]any{
+					"frameId": "f1", "loaderId": "l1", "errorText": "",
+				},
+			})
+			<-ctx.Done()
+		})
+
+		if err := s.Navigate(context.Background(), target); err != nil {
+			t.Fatalf("Navigate: %v", err)
+		}
+		got := <-calls
+		if got.Method != "Page.navigate" {
+			t.Errorf("method = %q, want Page.navigate", got.Method)
+		}
+		if got.Params["url"] != target {
+			t.Errorf("url param = %v, want %q", got.Params["url"], target)
+		}
+	})
+
+	t.Run("navigate surfaces errorText", func(t *testing.T) {
+		s := newTestSession(t, func(ctx context.Context, conn *websocket.Conn) {
+			var req struct {
+				ID int `json:"id"`
+			}
+			if err := wsjson.Read(ctx, conn, &req); err != nil {
+				return
+			}
+			_ = wsjson.Write(ctx, conn, map[string]any{
+				"id":     req.ID,
+				"result": map[string]any{"errorText": "net::ERR_NAME_NOT_RESOLVED"},
+			})
+			<-ctx.Done()
+		})
+
+		err := s.Navigate(context.Background(), target)
+		if err == nil || !strings.Contains(err.Error(), "net::ERR_NAME_NOT_RESOLVED") {
+			t.Fatalf("Navigate err = %v, want errorText surfaced", err)
+		}
+	})
+
+	t.Run("reload has no params", func(t *testing.T) {
+		type call struct {
+			Method string
+			Params json.RawMessage
+		}
+		calls := make(chan call, 1)
+		s := newTestSession(t, func(ctx context.Context, conn *websocket.Conn) {
+			var req struct {
+				ID     int             `json:"id"`
+				Method string          `json:"method"`
+				Params json.RawMessage `json:"params"`
+			}
+			if err := wsjson.Read(ctx, conn, &req); err != nil {
+				return
+			}
+			calls <- call{Method: req.Method, Params: req.Params}
+			_ = wsjson.Write(ctx, conn, map[string]any{
+				"id":     req.ID,
+				"result": map[string]any{},
+			})
+			<-ctx.Done()
+		})
+
+		if err := s.Reload(context.Background()); err != nil {
+			t.Fatalf("Reload: %v", err)
+		}
+		got := <-calls
+		if got.Method != "Page.reload" {
+			t.Errorf("method = %q, want Page.reload", got.Method)
+		}
+		if len(got.Params) != 0 {
+			t.Errorf("params = %s, want none", got.Params)
+		}
+	})
+}
+
 func TestPickWebPage(t *testing.T) {
 	blank := Page{ID: "a", URL: "about:blank", Type: "page"}
 	web := Page{ID: "b", URL: "https://example.com", Type: "page"}

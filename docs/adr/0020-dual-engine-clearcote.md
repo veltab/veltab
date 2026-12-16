@@ -149,3 +149,44 @@ to warn with a readable detail (`probe page unavailable: ...`) instead of
 failing or erroring the whole self-check; exit-IP items are unaffected.
 
 Cloud's DO-side self-check implementation aligns to the same semantics.
+
+## Amendment (2026-12-16): F1b — probe page shim settlement
+
+Production re-verification: on the Rosetta node (adryfish, ruidemac-mini),
+a probe page created via `/json/new` read `navigator.plugins = 0` stably —
+including on a fresh profile after a 25 s wait — giving self-check 11/12.
+Navigating an existing blank page to a real https URL instead read
+plugins = 5 and passed 12/12. A cloud DO-side probe on native x86 read 5,
+but native x86 has a non-empty native plugin list, so that path never
+exercises the persona shim's install-only-when-native-empty branch and
+cannot reproduce the Rosetta defect.
+
+Local diagnostic experiment: on Chromium 160 x86, an instrumented copy of
+the shim carrying an execution marker showed the content script runs at
+`document_start` on `/json/new`-created pages in both the escaped and raw
+URL forms, immediately (t+0), without throwing; reload and blank-page
+navigation behaved identically. Conclusion: generic `/json/new` injection
+is sound. The defect is specific to the FIRST load of a DevTools-created
+target under Rosetta — the new-renderer content-script registration misses
+the initial `document_start`, amplified by translation slowness. Native
+x86 cannot reproduce it.
+
+Final mechanism: temporary probe targets are created at `about:blank` and
+then navigated to the real probe URL via CDP `Page.navigate` — the form
+verified to work in production. The agent polls a bounded settlement state
+(`document.readyState`, `navigator.plugins.length`, `location.href`) on a
+ticker: a complete http(s) page with plugins > 0 settles immediately; an
+error page (e.g. `chrome-error://chromewebdata/`) degrades to warn without
+reloading; and an unsettled first window triggers exactly one `Page.reload`
+followed by a second window. A page that never finishes loading over
+http(s) also degrades to warn (load timeout / navigate failure). Plugins
+still 0 on a genuinely loaded http(s) page after both navigate and reload
+are NOT treated as a probe problem: the shim has had the two injection
+opportunities production shows it takes, so evaluation proceeds and the
+main check fails the plugins item honestly rather than masking a real
+persona absence as "probe page unavailable".
+
+Open verification item: a Rosetta-node retest with the upgraded agent is
+still REQUIRED and has NOT been performed in this change. The node upgrade
+happens in the orchestrated re-verification stage; this change does not
+claim that retest passed.
