@@ -177,8 +177,13 @@ func TestBuildSelfChecksAudioFailAndWarn(t *testing.T) {
 	info := healthyInfo()
 	info["audioSampleRate"] = float64(44100)
 	checks := buildSelfChecks(info, p, detected, nil)
+	if got := statusOf(checks, "audio"); got != "pass" {
+		t.Errorf("audio 44100 = %q, want pass", got)
+	}
+	info["audioSampleRate"] = float64(22050)
+	checks = buildSelfChecks(info, p, detected, nil)
 	if got := statusOf(checks, "audio"); got != "fail" {
-		t.Errorf("audio 44100 = %q, want fail", got)
+		t.Errorf("audio 22050 = %q, want fail", got)
 	}
 	delete(info, "audioSampleRate")
 	checks = buildSelfChecks(info, p, detected, nil)

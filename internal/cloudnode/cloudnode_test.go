@@ -131,12 +131,12 @@ func TestHeartbeatReportsCapacity(t *testing.T) {
 
 func assertEngines(t *testing.T, payload map[string]any) {
 	t.Helper()
-	raw, ok := payload["engines"].([]any)
+	raw, ok := payload["supportedEngines"].([]any)
 	if !ok {
-		t.Fatalf("engines missing or not an array: %v", payload)
+		t.Fatalf("supportedEngines missing or not an array: %v", payload)
 	}
 	if len(raw) != 2 || raw[0] != "adryfish" || raw[1] != "clearcote" {
-		t.Fatalf("engines = %v, want [adryfish clearcote]", raw)
+		t.Fatalf("supportedEngines = %v, want [adryfish clearcote]", raw)
 	}
 }
 
