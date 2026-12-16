@@ -447,4 +447,12 @@ export const zhCN: Messages = {
   trialHours: (used, cap) => `试用期已用 ${used} / ${cap} 小时`,
   trialNote: "试用结束自动回到 Free，升级后立即生效。",
   upgradeNow: "升级 Pro",
+  sectionPlatform: "平台与指纹",
+  engineAdminHint: "引擎由管理员切换。",
+  sectionProxy: "代理",
+  sectionDanger: "危险操作",
+  expandSection: "展开",
+  collapseSection: "收起",
+  optimisticFailed: "操作没成功，已恢复到之前的状态。",
+  nodeRestricted: "该浏览器位于受限节点上，仅可查看。",
 };

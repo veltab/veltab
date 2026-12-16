@@ -448,4 +448,12 @@ export const zhTW: Messages = {
   trialHours: (used, cap) => `試用期已用 ${used} / ${cap} 小時`,
   trialNote: "試用結束自動回到 Free，升級後立即生效。",
   upgradeNow: "升級 Pro",
+  sectionPlatform: "平台與指紋",
+  engineAdminHint: "引擎由管理員切換。",
+  sectionProxy: "代理",
+  sectionDanger: "危險操作",
+  expandSection: "展開",
+  collapseSection: "收合",
+  optimisticFailed: "操作未成功，已還原為先前的狀態。",
+  nodeRestricted: "此瀏覽器位於受限節點上，僅可檢視。",
 };

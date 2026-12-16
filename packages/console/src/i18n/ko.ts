@@ -452,4 +452,12 @@ export const ko: Messages = {
   trialHours: (used, cap) => `체험 시간 ${used} / ${cap}시간 사용`,
   trialNote: "체험이 끝나면 Free로 전환되며, 업그레이드 시 즉시 적용됩니다.",
   upgradeNow: "Pro로 업그레이드",
+  sectionPlatform: "플랫폼 및 핑거프린트",
+  engineAdminHint: "엔진은 관리자가 전환합니다.",
+  sectionProxy: "프록시",
+  sectionDanger: "위험 구역",
+  expandSection: "펼치기",
+  collapseSection: "접기",
+  optimisticFailed: "적용되지 않았습니다 — 이전 상태로 되돌렸습니다.",
+  nodeRestricted: "이 브라우저는 제한된 노드에 있어 보기만 가능합니다.",
 };

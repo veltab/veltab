@@ -1,11 +1,16 @@
 /**
- * Browser detail page (@veltab/console): header with back/name/
- * state/actions, embedded remote view (watch/takeover, lease
- * countdown, heartbeat, return-to-AI, pop out, close), environment
- * self-check, settings editing with running locks and dirty save,
- * snapshots dialog, extensions, logs + disk + clean cache, and a
- * right rail with lease, connection info and status. Edition
- * differences are adapter capabilities, not forks.
+ * Browser detail page (@veltab/console): a single-browser
+ * workbench. A sticky status bar (live state, controller, lease
+ * countdown, watch/takeover/start/stop) stays on screen; below it
+ * the remote view, then collapsible section cards ordered by
+ * frequency — proxy, platform & fingerprint, self-check, settings,
+ * then vault, extensions, snapshots, logs & disk, connection,
+ * status and danger — each edited and saved in place. Section
+ * open state is remembered per profile. Sync is event-driven
+ * (adapter subscribeEvents) with a >=120s fallback poll; user
+ * actions update optimistically and roll back with a plain
+ * message on failure. Edition differences are adapter
+ * capabilities, not forks.
  */
 import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
@@ -24,7 +29,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@veltab/ui/components/ui/select";
-import { Separator } from "@veltab/ui/components/ui/separator";
 import { Switch } from "@veltab/ui/components/ui/switch";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import {
@@ -32,13 +36,20 @@ import {
   Camera,
   Copy,
   Eye,
+  Fingerprint,
   Hand,
+  Info,
+  KeyRound,
   Loader2,
   Lock,
   Monitor,
+  Network,
   Play,
+  Plug,
   Puzzle,
   RefreshCw,
+  ScrollText,
+  Settings,
   ShieldCheck,
   Square,
   Trash2,
@@ -70,6 +81,16 @@ import {
   stopRemoteHeartbeat,
   useVisiblePolling,
 } from "./browser-shared";
+import {
+  DETAIL_FALLBACK_POLL_MS,
+  loadSectionState,
+  mergeProfileEvent,
+  saveSectionState,
+  SectionCard,
+  subscribeConsoleEvents,
+  type DetailSectionId,
+  type DetailSectionState,
+} from "./browser-detail-workbench";
 import { ConfirmDialog } from "./confirm-dialog";
 import { TagInput } from "./form-controls";
 import { messages, type Locale, type Messages } from "./i18n/index";
@@ -305,7 +326,7 @@ function DetailSkeleton({ visible }: { visible: boolean }) {
         <Skeleton className="hidden h-9 w-24 sm:block" />
         <Skeleton className="hidden h-9 w-24 sm:block" />
       </div>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="space-y-4">
         <div className="min-w-0 space-y-4">
           <Card className="gap-0 overflow-hidden p-0">
             <div className="flex items-end gap-3 border-b border-border px-3 pt-2.5">
@@ -438,10 +459,9 @@ function ExtensionsCard({
   };
 
   return (
-    <Card>
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle className="text-base">{t.extensions}</CardTitle>
-        {canOperate && (
+    <div>
+      {canOperate && (
+        <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
           <>
             <input
               ref={fileRef}
@@ -468,9 +488,9 @@ function ExtensionsCard({
               <Upload /> {t.installExtension}
             </Button>
           </>
-        )}
-      </CardHeader>
-      <CardContent className="space-y-2">
+        </div>
+      )}
+      <div className="space-y-2">
         {error && <p className="text-[13px] text-destructive">{error}</p>}
         {notice && (
           <p className="text-[13px] text-muted-foreground">{notice}</p>
@@ -509,7 +529,7 @@ function ExtensionsCard({
             )}
           </div>
         ))}
-      </CardContent>
+      </div>
       <ConfirmDialog
         open={confirmDelete !== null}
         title={t.confirmDeleteExtension(confirmDelete ?? "")}
@@ -525,7 +545,7 @@ function ExtensionsCard({
           );
         }}
       />
-    </Card>
+    </div>
   );
 }
 
@@ -571,14 +591,14 @@ function LogsDiskCard({
   }, [load]);
   const skeletonVisible = useDelayedVisible(!loaded && !error);
   return (
-    <Card>
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle className="text-base">
-          {t.logs} · {t.diskUsage}
+    <div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="font-mono text-xs text-muted-foreground">
+          {t.diskUsage}
           {disk
             ? ` ${t.totalLabel} ${disk.totalMb} MB · ${t.cacheLabel} ${disk.cacheMb} MB`
             : ""}
-        </CardTitle>
+        </p>
         <span className="flex gap-2">
           {canOperate && adapter.capabilities.cleanCache !== false && (
             <Button
@@ -614,8 +634,8 @@ function LogsDiskCard({
             <RefreshCw /> {t.refresh}
           </Button>
         </span>
-      </CardHeader>
-      <CardContent>
+      </div>
+      <div>
         {error && <p className="text-[13px] text-destructive">{error}</p>}
         {notice && (
           <p className="mb-2 text-[13px] text-muted-foreground">{notice}</p>
@@ -632,8 +652,8 @@ function LogsDiskCard({
             {logs || t.noLogs}
           </pre>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
@@ -690,6 +710,27 @@ export function BrowserDetail({
   initialRef.current = initialProfile;
   const tRef = useRef(t);
   tRef.current = t;
+  const detailRef = useRef<BrowserProfile | null>(null);
+  detailRef.current = detail;
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+  // Collapsible sections, remembered per profile (see workbench).
+  const [sections, setSections] = useState<DetailSectionState>(() =>
+    loadSectionState(profileId),
+  );
+  useEffect(() => {
+    setSections(loadSectionState(profileId));
+  }, [profileId]);
+  const toggleSection = useCallback(
+    (id: DetailSectionId) => {
+      setSections((current) => {
+        const next = { ...current, [id]: !current[id] };
+        saveSectionState(profileId, next);
+        return next;
+      });
+    },
+    [profileId],
+  );
   const hydratedRef = useRef(false);
   const loadSeqRef = useRef(0);
   // Consecutive detail polls that reported no lease at all; the
@@ -745,11 +786,41 @@ export function BrowserDetail({
     void load();
   }, [load, profileId]);
 
-  // Detail poll every 15s, paused while the tab is hidden with one
-  // immediate refresh when it becomes visible again.
-  useVisiblePolling(() => void load(), 15000);
+  // Event subscription (cross-line contract): the adapter pushes
+  // profile upserts/removals, merged into the displayed profile
+  // field-by-field. This handler NEVER writes the settings form —
+  // a push landing mid-edit updates status/controller/lease only
+  // (the form reads `detail` solely through its pre-hydration seed
+  // and explicit save/reset paths), so unsaved edits cannot be
+  // overwritten by a background update.
+  useEffect(() => {
+    const unsubscribe = subscribeConsoleEvents(adapter, (event) => {
+      if (event.type === "profile-removed") {
+        if (event.profileId === profileId) onBackRef.current();
+        return;
+      }
+      if (event.type !== "profile-upsert") return;
+      if (event.profile.id !== profileId) return;
+      nullLeasePollsRef.current = nextNullLeasePolls(
+        nullLeasePollsRef.current,
+        event.profile.lease != null,
+      );
+      setDetail((current) =>
+        current ? mergeProfileEvent(current, event.profile) : current,
+      );
+    });
+    return () => unsubscribe?.();
+  }, [adapter, profileId]);
+
+  // Fallback only: a >=120s visible-only poll covers adapters
+  // without a subscription channel (and missed pushes). It goes
+  // through the same load() path, which never writes the form
+  // after hydration, and React re-renders in place — displayed
+  // content does not flash or reset while it lands.
+  useVisiblePolling(() => void load(), DETAIL_FALLBACK_POLL_MS);
 
   const leaseExpiresAt = detail?.lease?.expiresAt ?? null;
+  const leaseClock = useLeaseClock(leaseExpiresAt);
 
   // Keep human control lease alive while embedded control is open.
   useEffect(() => {
@@ -817,8 +888,21 @@ export function BrowserDetail({
   const act = async (
     fn: () => Promise<unknown>,
     action = "",
-    options?: { reload?: boolean },
+    options?: {
+      reload?: boolean;
+      /**
+       * Optimistic update: applied to the displayed profile before
+       * the request runs. On failure the previous profile is
+       * restored verbatim and the error is one plain localized
+       * sentence (t.optimisticFailed), not a raw server message.
+       */
+      optimistic?: (profile: BrowserProfile) => BrowserProfile;
+    },
   ): Promise<boolean> => {
+    const snapshot = options?.optimistic ? detailRef.current : null;
+    if (options?.optimistic && snapshot) {
+      setDetail(options.optimistic(snapshot));
+    }
     setBusy(true);
     setBusyAction(action);
     setError("");
@@ -829,7 +913,13 @@ export function BrowserDetail({
       await onChanged?.();
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.actionFailed);
+      if (snapshot) {
+        // Roll back the optimistic update.
+        setDetail(snapshot);
+        setError(tRef.current.optimisticFailed);
+      } else {
+        setError(e instanceof Error ? e.message : t.actionFailed);
+      }
       return false;
     } finally {
       setBusy(false);
@@ -966,7 +1056,8 @@ export function BrowserDetail({
     }
     const proxyChanged = form.proxyTouched;
     const wasRunning = running;
-    return act(async () => {
+    return act(
+      async () => {
       // Send only changed fields. The masked proxy is never sent
       // back: untouched means omitted, cleared means null.
       const body: Parameters<BrowserAdapter["update"]>[1] = {};
@@ -998,7 +1089,19 @@ export function BrowserDetail({
         wasRunning && proxyChanged ? t.proxyAppliesNextStart : t.saved,
       );
       toast?.(t.saved, "success");
-    });
+      },
+      "",
+      {
+        optimistic: (p) => ({
+          ...p,
+          displayName: form.displayName.trim() || p.displayName,
+          tags: form.tags,
+          startUrl: form.startUrl.trim() ? form.startUrl.trim() : null,
+          ...(showPlatform ? { platform: form.platform } : {}),
+          ...(showScreen ? { screen: form.screen } : {}),
+        }),
+      },
+    );
   };
 
   const saveAndRestart = async () => {
@@ -1035,39 +1138,98 @@ export function BrowserDetail({
       ? "node"
       : "containers";
 
-  return (
-    <section aria-busy={!hydrated}>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+  // One shared save bar for every form-bearing section (proxy /
+  // platform / settings edit the same form state): save is
+  // reachable from whichever section the user just edited.
+  const saveBar = (
+    <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
+      {canOperate && (
         <Button
           type="button"
-          variant="outline"
-          size="icon"
-          aria-label={t.back}
-          onClick={onBack}
+          disabled={
+            locked || !dirty || proxyInvalid || !form.displayName.trim()
+          }
+          onClick={() => void save()}
         >
-          <ArrowLeft />
+          {t.save}
         </Button>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            <h1 className="truncate font-mono text-xl font-semibold leading-tight">
-              {detail.displayName}
-            </h1>
-            <StatusPill t={t} profile={detail} />
-            <ResidentPill t={t} profile={detail} />
+      )}
+      {running && caps.proxyWhileRunning && canOperate && (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={
+            locked || !dirty || proxyInvalid || !form.displayName.trim()
+          }
+          onClick={() => void saveAndRestart()}
+        >
+          {t.saveAndRestart}
+        </Button>
+      )}
+      {dirty && canOperate && (
+        <>
+          <span className="text-xs text-muted-foreground">
+            {t.unsavedChanges}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={locked}
+            onClick={() => setForm(formFrom(detail))}
+          >
+            {t.discardChanges}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+
+  const sectionProps = (id: DetailSectionId) => ({
+    id: `detail-section-${id}`,
+    open: sections[id],
+    onToggle: () => toggleSection(id),
+    expandLabel: t.expandSection,
+    collapseLabel: t.collapseSection,
+  });
+
+  return (
+    <section aria-busy={!hydrated}>
+      {/* Sticky status bar: live state + controller + lease
+          countdown + watch/takeover/start/stop stay on screen at
+          every scroll position, including 390px (the mobile shell
+          header occupies the first 3.5rem, hence top-14 there). */}
+      <div className="sticky top-14 z-20 -mx-4 mb-5 border-b border-border bg-background/85 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 md:top-0">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={t.back}
+            onClick={onBack}
+          >
+            <ArrowLeft />
+          </Button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <h1 className="truncate font-mono text-xl font-semibold leading-tight">
+                {detail.displayName}
+              </h1>
+              <StatusPill t={t} profile={detail} />
+              <ResidentPill t={t} profile={detail} />
+            </div>
+            <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+              id: {detail.id}
+              {detail.seed != null && ` · seed: ${detail.seed}`} ·{" "}
+              {detail.timezone} · {detail.language}
+              {!hydrated && !error && (
+                <Loader2
+                  aria-label={t.loading}
+                  className="ml-2 inline size-3 animate-spin align-[-1px] text-muted-foreground"
+                />
+              )}
+            </p>
           </div>
-          <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-            id: {detail.id}
-            {detail.seed != null && ` · seed: ${detail.seed}`} ·{" "}
-            {detail.timezone} · {detail.language}
-            {!hydrated && !error && (
-              <Loader2
-                aria-label={t.loading}
-                className="ml-2 inline size-3 animate-spin align-[-1px] text-muted-foreground"
-              />
-            )}
-          </p>
-        </div>
-        <span className="flex-1" />
+          <span className="flex-1" />
         {running ? (
           <>
             <Button
@@ -1094,10 +1256,14 @@ export function BrowserDetail({
                 className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 disabled={locked}
                 onClick={() =>
-                  void act(async () => {
-                    setLive(null);
-                    await adapter.stop(profileId);
-                  }, "stop")
+                  void act(
+                    async () => {
+                      setLive(null);
+                      await adapter.stop(profileId);
+                    },
+                    "stop",
+                    { optimistic: (p) => ({ ...p, state: "stopped" }) },
+                  )
                 }
               >
                 {busyAction === "stop" ? (
@@ -1115,7 +1281,9 @@ export function BrowserDetail({
               type="button"
               disabled={locked || detail.state === "starting"}
               onClick={() =>
-                void act(() => adapter.start(profileId), "start")
+                void act(() => adapter.start(profileId), "start", {
+                      optimistic: (p) => ({ ...p, state: "starting" }),
+                    })
               }
             >
               {busyAction === "start" ? (
@@ -1126,6 +1294,25 @@ export function BrowserDetail({
               {busyAction === "start" ? t.startingLabel : t.start}
             </Button>
           )
+        )}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted-foreground sm:pl-12">
+          <span>
+            {t.controller}: {controllerLabel(t, detail.controller)}
+          </span>
+          {leaseClock && lease && (
+            <span className="tabular-nums">{t.leaseLeft(leaseClock)}</span>
+          )}
+          {engineLabel(detail.engine) && (
+            <Badge variant="secondary" className="font-mono">
+              {engineLabel(detail.engine)}
+            </Badge>
+          )}
+        </div>
+        {!canOperate && (
+          <p className="mt-2 text-[13px] text-muted-foreground sm:pl-12">
+            {t.nodeRestricted}
+          </p>
         )}
       </div>
 
@@ -1140,7 +1327,7 @@ export function BrowserDetail({
         </p>
       )}
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="space-y-4">
         <div className="min-w-0 space-y-4">
           <Card className="gap-0 overflow-hidden p-0">
             <div className="flex items-end gap-3 border-b border-border px-3 pt-2.5">
@@ -1311,7 +1498,9 @@ export function BrowserDetail({
                       className="mt-2"
                       disabled={locked || detail.state === "starting"}
                       onClick={() =>
-                        void act(() => adapter.start(profileId), "start")
+                        void act(() => adapter.start(profileId), "start", {
+                      optimistic: (p) => ({ ...p, state: "starting" }),
+                    })
                       }
                     >
                       <Play /> {t.start}
@@ -1322,458 +1511,7 @@ export function BrowserDetail({
             )}
           </Card>
 
-          <Card>
-            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ShieldCheck className="size-4 text-primary" />
-                {t.envSelfcheckTitle}
-              </CardTitle>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={locked}
-                  onClick={() =>
-                    void act(async () => {
-                      setProxyResult(await adapter.proxyCheck(profileId));
-                    })
-                  }
-                >
-                  {t.checkProxy}
-                </Button>
-                {canOperate && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={locked}
-                    onClick={() =>
-                      void act(async () => {
-                        const res = await adapter.calibrate(profileId);
-                        if (res.geo) setProxyResult({ ok: true, geo: res.geo });
-                        setNotice(
-                          res.changed
-                            ? t.calibratedChanged
-                            : t.calibratedUnchanged,
-                        );
-                      })
-                    }
-                  >
-                    {t.calibrateTzLang}
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!running || locked}
-                  onClick={() =>
-                    void act(async () => {
-                      const res = await adapter.selfcheck(profileId);
-                      setSelfcheck(res.checks ?? []);
-                    })
-                  }
-                >
-                  {t.fingerprintSelfcheck}
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2.5">
-              {!running && (
-                <p className="text-[13px] text-muted-foreground">
-                  {t.startForEnvCheckHint}
-                </p>
-              )}
-              {proxyResult && (
-                <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5 font-mono text-xs">
-                  {proxyResult.ok && proxyResult.geo ? (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                      <Badge>OK</Badge>
-                      <span>IP: {proxyResult.geo.ip}</span>
-                      {proxyResult.geo.country && (
-                        <span>
-                          {proxyResult.geo.country}
-                          {proxyResult.geo.city
-                            ? ` · ${proxyResult.geo.city}`
-                            : ""}
-                        </span>
-                      )}
-                      {proxyResult.geo.timezone && (
-                        <span>TZ: {proxyResult.geo.timezone}</span>
-                      )}
-                      {proxyResult.latencyMs !== undefined && (
-                        <span>{proxyResult.latencyMs}ms</span>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="text-destructive">
-                      {proxyResult.error ?? t.proxyCheckFailed}
-                    </span>
-                  )}
-                </div>
-              )}
-              {selfcheck && selfcheck.length > 0 && (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {selfcheck.map((item) => (
-                    <div
-                      key={item.name}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 text-xs transition-colors hover:bg-muted/40"
-                    >
-                      <span className="font-mono font-medium">{item.name}</span>
-                      <span className="min-w-0 flex-1 truncate text-right font-mono text-muted-foreground">
-                        {item.detail}
-                      </span>
-                      <Badge
-                        variant={
-                          item.status === "pass"
-                            ? "default"
-                            : item.status === "fail"
-                              ? "destructive"
-                              : "secondary"
-                        }
-                      >
-                        {item.status}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t.browserSettings}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3.5">
-              {running && (
-                <p className="text-[13px] text-muted-foreground">
-                  {t.stopFirstHint}
-                </p>
-              )}
-              <div className="grid gap-3.5 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="detail-name">{t.name}</Label>
-                  <Input
-                    id="detail-name"
-                    value={form.displayName}
-                    disabled={!canOperate || !hydrated}
-                    onChange={(e) =>
-                      setForm({ ...form, displayName: e.target.value })
-                    }
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>{t.tags}</Label>
-                  <TagInput
-                    value={form.tags}
-                    disabled={!canOperate || !hydrated}
-                    locale={locale}
-                    placeholder={t.tagsHint}
-                    onChange={(tags) => setForm({ ...form, tags })}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>{t.timezone}</Label>
-                  <TimezoneSelect
-                    locale={locale}
-                    disabled={running || !canOperate || !hydrated}
-                    value={form.timezone}
-                    onChange={(timezone) => setForm({ ...form, timezone })}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>{t.language}</Label>
-                  <LanguageSelect
-                    locale={locale}
-                    disabled={running || !canOperate || !hydrated}
-                    value={form.language}
-                    onChange={(language) => setForm({ ...form, language })}
-                  />
-                </div>
-                {showPlatform && (
-                  <div className="space-y-1.5">
-                    <Label>{t.platformLabel}</Label>
-                    <Select
-                      value={form.platform}
-                      disabled={running || !canOperate || !hydrated}
-                      onValueChange={(platform) =>
-                        setForm({ ...form, platform })
-                      }
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="windows">Windows</SelectItem>
-                        <SelectItem value="macos">macOS</SelectItem>
-                        <SelectItem value="linux">Linux</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                {showScreen && (
-                  <div className="space-y-1.5">
-                    <Label>{t.screenLabel}</Label>
-                    <Select
-                      value={form.screen}
-                      disabled={running || !canOperate || !hydrated}
-                      onValueChange={(screen) =>
-                        setForm({ ...form, screen })
-                      }
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {[...new Set([form.screen, ...SCREEN_OPTIONS])].map(
-                          (value) => (
-                            <SelectItem key={value} value={value}>
-                              {screenLabel(value)}
-                            </SelectItem>
-                          ),
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="detail-proxy">{t.proxy}</Label>
-                  <Input
-                    id="detail-proxy"
-                    className="font-mono text-xs"
-                    disabled={
-                      (running && !caps.proxyWhileRunning) ||
-                      !canOperate ||
-                      !hydrated
-                    }
-                    placeholder={t.proxyPlaceholder}
-                    aria-invalid={proxyInvalid || undefined}
-                    value={form.proxyUri}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        proxyUri: e.target.value,
-                        proxyTouched: true,
-                      })
-                    }
-                  />
-                  {proxyInvalid ? (
-                    <p className="text-xs text-destructive">{t.proxyInvalid}</p>
-                  ) : running && caps.proxyWhileRunning ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t.proxyAppliesNextStart}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {t.proxyHint}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="detail-start-url">{t.startUrl}</Label>
-                  <Input
-                    id="detail-start-url"
-                    className="font-mono text-xs"
-                    placeholder="https://example.com"
-                    disabled={!canOperate || !hydrated}
-                    value={form.startUrl}
-                    onChange={(e) =>
-                      setForm({ ...form, startUrl: e.target.value })
-                    }
-                  />
-                </div>
-                {caps.idleAutoSnapshot && (
-                  <>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="detail-idle">{t.idleStopMinutes}</Label>
-                      <Input
-                        id="detail-idle"
-                        type="number"
-                        min={0}
-                        max={1440}
-                        disabled={!canOperate || !hydrated}
-                        value={form.idleStopMinutes}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            idleStopMinutes: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="detail-auto-snapshot">
-                        {t.autoSnapshotHours}
-                      </Label>
-                      <Input
-                        id="detail-auto-snapshot"
-                        type="number"
-                        min={0}
-                        max={720}
-                        disabled={!canOperate || !hydrated}
-                        value={form.autoSnapshotHours}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            autoSnapshotHours: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
-              <Separator />
-              <div className="flex flex-wrap items-center gap-2">
-                {canOperate && (
-                  <Button
-                    type="button"
-                    disabled={
-                      locked || !dirty || proxyInvalid || !form.displayName.trim()
-                    }
-                    onClick={() => void save()}
-                  >
-                    {t.save}
-                  </Button>
-                )}
-                {running && caps.proxyWhileRunning && canOperate && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={
-                      locked || !dirty || proxyInvalid || !form.displayName.trim()
-                    }
-                    onClick={() => void saveAndRestart()}
-                  >
-                    {t.saveAndRestart}
-                  </Button>
-                )}
-                {dirty && canOperate && (
-                  <>
-                    <span className="text-xs text-muted-foreground">
-                      {t.unsavedChanges}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={locked}
-                      onClick={() => setForm(formFrom(detail))}
-                    >
-                      {t.discardChanges}
-                    </Button>
-                  </>
-                )}
-                <span className="flex-1" />
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={locked}
-                  onClick={() => setSnapshotsOpen(true)}
-                >
-                  <Camera /> {t.snapshots}
-                </Button>
-                {canOperate && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={locked}
-                    onClick={() =>
-                      void act(
-                        () => adapter.clone(profileId),
-                        "clone",
-                      ).then((ok) => {
-                        if (ok) toast?.(t.cloned, "success");
-                      })
-                    }
-                  >
-                    <Copy /> {t.clone}
-                  </Button>
-                )}
-                {canOperate && caps.migrate && adapter.migrate && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={locked || running}
-                    onClick={() => setConfirmMigrate(true)}
-                  >
-                    {migrateTarget === "node"
-                      ? t.migrateToNode
-                      : t.migrateToCloud}
-                  </Button>
-                )}
-                {canOperate && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    disabled={locked || running}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    <Trash2 />
-                    {busyAction === "delete" ? t.deleting : t.delete}
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <ExtensionsCard
-            adapter={adapter}
-            locale={locale}
-            id={profileId}
-            canOperate={canOperate}
-            toast={toast}
-          />
-          <LogsDiskCard
-            adapter={adapter}
-            locale={locale}
-            id={profileId}
-            canOperate={canOperate}
-            toast={toast}
-          />
-
-          <ConfirmDialog
-            open={confirmMigrate}
-            title={
-              migrateTarget === "node"
-                ? t.migrateConfirmNode
-                : t.migrateConfirmCloud
-            }
-            confirmLabel={t.migrate}
-            cancelLabel={t.cancel}
-            destructive={false}
-            busy={busy}
-            onClose={() => setConfirmMigrate(false)}
-            onConfirm={() => {
-              setConfirmMigrate(false);
-              void act(() => adapter.migrate!(profileId, migrateTarget));
-            }}
-          />
-          <ConfirmDialog
-            open={confirmDelete}
-            title={t.confirmDeleteProfile(detail.displayName)}
-            description={t.deleteProfileBody}
-            confirmLabel={busyAction === "delete" ? t.deleting : t.delete}
-            cancelLabel={t.cancel}
-            busy={busy}
-            onClose={() => setConfirmDelete(false)}
-            onConfirm={() => {
-              void act(
-                async () => {
-                  await adapter.remove(profileId);
-                  onBack();
-                },
-                "delete",
-                { reload: false },
-              ).then((ok) => {
-                if (ok) setConfirmDelete(false);
-              });
-            }}
-          />
-        </div>
-
-        <div className="min-w-0 space-y-4">
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <CardTitle className="text-base">{t.takeoverLease}</CardTitle>
@@ -1861,11 +1599,479 @@ export function BrowserDetail({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t.connection}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
+          <SectionCard
+            {...sectionProps("proxy")}
+            title={t.sectionProxy}
+            icon={<Network className="size-4 shrink-0 text-primary" />}
+            headerExtra={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={locked}
+                onClick={() =>
+                  void act(async () => {
+                    setProxyResult(await adapter.proxyCheck(profileId));
+                  })
+                }
+              >
+                {t.checkProxy}
+              </Button>
+            }
+          >
+            <div className="space-y-3.5">
+              {running && (
+                <p className="text-[13px] text-muted-foreground">
+                  {t.stopFirstHint}
+                </p>
+              )}
+              <div className="grid gap-3.5 sm:grid-cols-2">
+<div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="detail-proxy">{t.proxy}</Label>
+                  <Input
+                    id="detail-proxy"
+                    className="font-mono text-xs"
+                    disabled={
+                      (running && !caps.proxyWhileRunning) ||
+                      !canOperate ||
+                      !hydrated
+                    }
+                    placeholder={t.proxyPlaceholder}
+                    aria-invalid={proxyInvalid || undefined}
+                    value={form.proxyUri}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        proxyUri: e.target.value,
+                        proxyTouched: true,
+                      })
+                    }
+                  />
+                  {proxyInvalid ? (
+                    <p className="text-xs text-destructive">{t.proxyInvalid}</p>
+                  ) : running && caps.proxyWhileRunning ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t.proxyAppliesNextStart}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {t.proxyHint}
+                    </p>
+                  )}
+                </div>
+                              </div>
+              {proxyResult && (
+                <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5 font-mono text-xs">
+                  {proxyResult.ok && proxyResult.geo ? (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <Badge>OK</Badge>
+                      <span>IP: {proxyResult.geo.ip}</span>
+                      {proxyResult.geo.country && (
+                        <span>
+                          {proxyResult.geo.country}
+                          {proxyResult.geo.city
+                            ? ` · ${proxyResult.geo.city}`
+                            : ""}
+                        </span>
+                      )}
+                      {proxyResult.geo.timezone && (
+                        <span>TZ: {proxyResult.geo.timezone}</span>
+                      )}
+                      {proxyResult.latencyMs !== undefined && (
+                        <span>{proxyResult.latencyMs}ms</span>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-destructive">
+                      {proxyResult.error ?? t.proxyCheckFailed}
+                    </span>
+                  )}
+                </div>
+              )}
+              {saveBar}
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            {...sectionProps("platform")}
+            title={t.sectionPlatform}
+            icon={<Fingerprint className="size-4 shrink-0 text-primary" />}
+            headerExtra={
+              canOperate ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={locked}
+                  onClick={() =>
+                    void act(async () => {
+                      const res = await adapter.calibrate(profileId);
+                      if (res.geo) setProxyResult({ ok: true, geo: res.geo });
+                      setNotice(
+                        res.changed
+                          ? t.calibratedChanged
+                          : t.calibratedUnchanged,
+                      );
+                    })
+                  }
+                >
+                  {t.calibrateTzLang}
+                </Button>
+              ) : undefined
+            }
+          >
+            <div className="space-y-3.5">
+              <div className="grid gap-3.5 sm:grid-cols-2">
+<div className="space-y-1.5">
+                  <Label>{t.timezone}</Label>
+                  <TimezoneSelect
+                    locale={locale}
+                    disabled={running || !canOperate || !hydrated}
+                    value={form.timezone}
+                    onChange={(timezone) => setForm({ ...form, timezone })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{t.language}</Label>
+                  <LanguageSelect
+                    locale={locale}
+                    disabled={running || !canOperate || !hydrated}
+                    value={form.language}
+                    onChange={(language) => setForm({ ...form, language })}
+                  />
+                </div>
+                {showPlatform && (
+                  <div className="space-y-1.5">
+                    <Label>{t.platformLabel}</Label>
+                    <Select
+                      value={form.platform}
+                      disabled={running || !canOperate || !hydrated}
+                      onValueChange={(platform) =>
+                        setForm({ ...form, platform })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="windows">Windows</SelectItem>
+                        <SelectItem value="macos">macOS</SelectItem>
+                        <SelectItem value="linux">Linux</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {showScreen && (
+                  <div className="space-y-1.5">
+                    <Label>{t.screenLabel}</Label>
+                    <Select
+                      value={form.screen}
+                      disabled={running || !canOperate || !hydrated}
+                      onValueChange={(screen) =>
+                        setForm({ ...form, screen })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[...new Set([form.screen, ...SCREEN_OPTIONS])].map(
+                          (value) => (
+                            <SelectItem key={value} value={value}>
+                              {screenLabel(value)}
+                            </SelectItem>
+                          ),
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {t.engine}
+                </span>
+                {engineLabel(detail.engine) ? (
+                  <Badge variant="secondary" className="font-mono">
+                    {engineLabel(detail.engine)}
+                  </Badge>
+                ) : (
+                  <span className="font-mono text-xs text-muted-foreground">—</span>
+                )}
+                {chromeVersionLabel(detail.chromeVersion) && (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    Chrome {chromeVersionLabel(detail.chromeVersion)}
+                  </span>
+                )}
+                <span className="text-xs text-muted-foreground">
+                  {t.engineAdminHint}
+                </span>
+              </div>
+              {caps.cameraPassthrough && (
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <Label htmlFor="detail-camera">{t.cameraPassthrough}</Label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {t.cameraPassthroughHint}
+                    </p>
+                  </div>
+                  <Switch
+                    id="detail-camera"
+                    checked={Boolean(detail.cameraPassthrough)}
+                    disabled={!canOperate || locked}
+                    onCheckedChange={(checked) =>
+                      void act(
+                        () =>
+                          adapter.update(profileId, {
+                            cameraPassthrough: checked,
+                          }),
+                        "",
+                        {
+                          optimistic: (p) => ({
+                            ...p,
+                            cameraPassthrough: checked,
+                          }),
+                        },
+                      )
+                    }
+                  />
+                </div>
+              )}
+              {saveBar}
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            {...sectionProps("selfcheck")}
+            title={t.envSelfcheckTitle}
+            icon={<ShieldCheck className="size-4 shrink-0 text-primary" />}
+            headerExtra={
+              <Button
+                type="button"
+                size="sm"
+                disabled={!running || locked}
+                onClick={() =>
+                  void act(async () => {
+                    const res = await adapter.selfcheck(profileId);
+                    setSelfcheck(res.checks ?? []);
+                  })
+                }
+              >
+                {t.fingerprintSelfcheck}
+              </Button>
+            }
+          >
+            <div className="space-y-2.5">
+              {!running && (
+                <p className="text-[13px] text-muted-foreground">
+                  {t.startForEnvCheckHint}
+                </p>
+              )}
+              {selfcheck && selfcheck.length > 0 && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {selfcheck.map((item) => (
+                    <div
+                      key={item.name}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 text-xs transition-colors hover:bg-muted/40"
+                    >
+                      <span className="font-mono font-medium">{item.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-right font-mono text-muted-foreground">
+                        {item.detail}
+                      </span>
+                      <Badge
+                        variant={
+                          item.status === "pass"
+                            ? "default"
+                            : item.status === "fail"
+                              ? "destructive"
+                              : "secondary"
+                        }
+                      >
+                        {item.status}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            {...sectionProps("settings")}
+            title={t.browserSettings}
+            icon={<Settings className="size-4 shrink-0 text-primary" />}
+          >
+            <div className="space-y-3.5">
+              <div className="grid gap-3.5 sm:grid-cols-2">
+<div className="space-y-1.5">
+                  <Label htmlFor="detail-name">{t.name}</Label>
+                  <Input
+                    id="detail-name"
+                    value={form.displayName}
+                    disabled={!canOperate || !hydrated}
+                    onChange={(e) =>
+                      setForm({ ...form, displayName: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{t.tags}</Label>
+                  <TagInput
+                    value={form.tags}
+                    disabled={!canOperate || !hydrated}
+                    locale={locale}
+                    placeholder={t.tagsHint}
+                    onChange={(tags) => setForm({ ...form, tags })}
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="detail-start-url">{t.startUrl}</Label>
+                  <Input
+                    id="detail-start-url"
+                    className="font-mono text-xs"
+                    placeholder="https://example.com"
+                    disabled={!canOperate || !hydrated}
+                    value={form.startUrl}
+                    onChange={(e) =>
+                      setForm({ ...form, startUrl: e.target.value })
+                    }
+                  />
+                </div>
+                {caps.idleAutoSnapshot && (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="detail-idle">{t.idleStopMinutes}</Label>
+                      <Input
+                        id="detail-idle"
+                        type="number"
+                        min={0}
+                        max={1440}
+                        disabled={!canOperate || !hydrated}
+                        value={form.idleStopMinutes}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            idleStopMinutes: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="detail-auto-snapshot">
+                        {t.autoSnapshotHours}
+                      </Label>
+                      <Input
+                        id="detail-auto-snapshot"
+                        type="number"
+                        min={0}
+                        max={720}
+                        disabled={!canOperate || !hydrated}
+                        value={form.autoSnapshotHours}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            autoSnapshotHours: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+              {caps.resident && (
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <Label htmlFor="detail-resident">{t.resident}</Label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {t.residentHint}
+                    </p>
+                  </div>
+                  <Switch
+                    id="detail-resident"
+                    checked={Boolean(detail.resident)}
+                    disabled={!canOperate || locked}
+                    onCheckedChange={(checked) =>
+                      void act(
+                        () => adapter.update(profileId, { resident: checked }),
+                        "",
+                        { optimistic: (p) => ({ ...p, resident: checked }) },
+                      )
+                    }
+                  />
+                </div>
+              )}
+              {saveBar}
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            {...sectionProps("snapshots")}
+            title={t.snapshots}
+            icon={<Camera className="size-4 shrink-0 text-primary" />}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                onClick={() => setSnapshotsOpen(true)}
+              >
+                <Camera /> {t.snapshots}
+              </Button>
+            </div>
+          </SectionCard>
+
+          {caps.vault && adapter.listVaultEntries && (
+            <SectionCard
+              {...sectionProps("vault")}
+              title={t.vaultCredentials}
+              icon={<KeyRound className="size-4 shrink-0 text-primary" />}
+            >
+              <p className="mb-1 text-xs text-muted-foreground">
+                {t.vaultCredentialsHint}
+              </p>
+              <VaultCredentials
+                adapter={adapter}
+                profileId={profileId}
+                t={t}
+              />
+            </SectionCard>
+          )}
+
+          <SectionCard
+            {...sectionProps("extensions")}
+            title={t.extensions}
+            icon={<Puzzle className="size-4 shrink-0 text-primary" />}
+          >
+            <ExtensionsCard
+              adapter={adapter}
+              locale={locale}
+              id={profileId}
+              canOperate={canOperate}
+              toast={toast}
+            />
+          </SectionCard>
+
+          <SectionCard
+            {...sectionProps("logs")}
+            title={`${t.logs} · ${t.diskUsage}`}
+            icon={<ScrollText className="size-4 shrink-0 text-primary" />}
+          >
+            <LogsDiskCard
+              adapter={adapter}
+              locale={locale}
+              id={profileId}
+              canOperate={canOperate}
+              toast={toast}
+            />
+          </SectionCard>
+
+          <SectionCard
+            {...sectionProps("connection")}
+            title={t.connection}
+            icon={<Plug className="size-4 shrink-0 text-primary" />}
+          >
+            <div className="space-y-3">
               {(
                 [
                   [t.cdpEndpoint, cdpEndpoint],
@@ -1896,14 +2102,15 @@ export function BrowserDetail({
                   {mcpConfig}
                 </code>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </SectionCard>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t.statusInfo}</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <SectionCard
+            {...sectionProps("status")}
+            title={t.statusInfo}
+            icon={<Info className="size-4 shrink-0 text-primary" />}
+          >
+            <div>
               <dl className="divide-y divide-border text-xs">
                 {(
                   [
@@ -1962,74 +2169,96 @@ export function BrowserDetail({
                   </div>
                 ))}
               </dl>
-              {caps.resident && (
-                <>
-                  <Separator className="my-3" />
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <Label htmlFor="detail-resident">{t.resident}</Label>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {t.residentHint}
-                      </p>
-                    </div>
-                    <Switch
-                      id="detail-resident"
-                      checked={Boolean(detail.resident)}
-                      disabled={!canOperate || locked}
-                      onCheckedChange={(checked) =>
-                        void act(() =>
-                          adapter.update(profileId, { resident: checked }),
-                        )
-                      }
-                    />
-                  </div>
-                </>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            {...sectionProps("danger")}
+            title={t.sectionDanger}
+            icon={<Trash2 className="size-4 shrink-0 text-destructive" />}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {canOperate && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={locked}
+                  onClick={() =>
+                    void act(() => adapter.clone(profileId), "clone").then(
+                      (ok) => {
+                        if (ok) toast?.(t.cloned, "success");
+                      },
+                    )
+                  }
+                >
+                  <Copy /> {t.clone}
+                </Button>
               )}
-              {caps.cameraPassthrough && (
-                <>
-                  <Separator className="my-3" />
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <Label htmlFor="detail-camera">{t.cameraPassthrough}</Label>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {t.cameraPassthroughHint}
-                      </p>
-                    </div>
-                    <Switch
-                      id="detail-camera"
-                      checked={Boolean(detail.cameraPassthrough)}
-                      disabled={!canOperate || locked}
-                      onCheckedChange={(checked) =>
-                        void act(() =>
-                          adapter.update(profileId, {
-                            cameraPassthrough: checked,
-                          }),
-                        )
-                      }
-                    />
-                  </div>
-                </>
+              {canOperate && caps.migrate && adapter.migrate && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={locked || running}
+                  onClick={() => setConfirmMigrate(true)}
+                >
+                  {migrateTarget === "node"
+                    ? t.migrateToNode
+                    : t.migrateToCloud}
+                </Button>
               )}
-              {caps.vault && adapter.listVaultEntries && (
-                <>
-                  <Separator className="my-3" />
-                  <div>
-                    <Label>{t.vaultCredentials}</Label>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {t.vaultCredentialsHint}
-                    </p>
-                    <div className="mt-1">
-                      <VaultCredentials
-                        adapter={adapter}
-                        profileId={profileId}
-                        t={t}
-                      />
-                    </div>
-                  </div>
-                </>
+              {canOperate && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  disabled={locked || running}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <Trash2 />
+                  {busyAction === "delete" ? t.deleting : t.delete}
+                </Button>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </SectionCard>
+
+          <ConfirmDialog
+            open={confirmMigrate}
+            title={
+              migrateTarget === "node"
+                ? t.migrateConfirmNode
+                : t.migrateConfirmCloud
+            }
+            confirmLabel={t.migrate}
+            cancelLabel={t.cancel}
+            destructive={false}
+            busy={busy}
+            onClose={() => setConfirmMigrate(false)}
+            onConfirm={() => {
+              setConfirmMigrate(false);
+              void act(() => adapter.migrate!(profileId, migrateTarget));
+            }}
+          />
+          <ConfirmDialog
+            open={confirmDelete}
+            title={t.confirmDeleteProfile(detail.displayName)}
+            description={t.deleteProfileBody}
+            confirmLabel={busyAction === "delete" ? t.deleting : t.delete}
+            cancelLabel={t.cancel}
+            busy={busy}
+            onClose={() => setConfirmDelete(false)}
+            onConfirm={() => {
+              void act(
+                async () => {
+                  await adapter.remove(profileId);
+                  onBack();
+                },
+                "delete",
+                { reload: false },
+              ).then((ok) => {
+                if (ok) setConfirmDelete(false);
+              });
+            }}
+          />
         </div>
       </div>
 

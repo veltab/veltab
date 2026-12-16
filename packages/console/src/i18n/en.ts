@@ -454,4 +454,12 @@ export const en: Messages = {
   trialNote:
     "Falls back to Free when the trial ends. Upgrading takes effect right away.",
   upgradeNow: "Upgrade to Pro",
+  sectionPlatform: "Platform & fingerprint",
+  engineAdminHint: "The engine is switched by an admin.",
+  sectionProxy: "Proxy",
+  sectionDanger: "Danger zone",
+  expandSection: "Expand",
+  collapseSection: "Collapse",
+  optimisticFailed: "That didn't go through — the previous state was restored.",
+  nodeRestricted: "This browser is on a restricted node — view only.",
 };

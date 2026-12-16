@@ -457,4 +457,12 @@ export const ru: Messages = {
   trialHours: (used, cap) => `Использовано ${used} из ${cap} пробных ч`,
   trialNote: "По окончании вернётся на Free. Улучшение действует сразу.",
   upgradeNow: "Перейти на Pro",
+  sectionPlatform: "Платформа и отпечаток",
+  engineAdminHint: "Движок переключает администратор.",
+  sectionProxy: "Прокси",
+  sectionDanger: "Опасная зона",
+  expandSection: "Развернуть",
+  collapseSection: "Свернуть",
+  optimisticFailed: "Не удалось применить — восстановлено прежнее состояние.",
+  nodeRestricted: "Этот браузер находится на ограниченном узле — только просмотр.",
 };

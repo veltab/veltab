@@ -506,4 +506,12 @@ export interface Messages {
   readonly trialHours: (used: string, cap: number) => string;
   readonly trialNote: string;
   readonly upgradeNow: string;
+  readonly sectionProxy: string;
+  readonly sectionPlatform: string;
+  readonly engineAdminHint: string;
+  readonly sectionDanger: string;
+  readonly expandSection: string;
+  readonly collapseSection: string;
+  readonly optimisticFailed: string;
+  readonly nodeRestricted: string;
 }
