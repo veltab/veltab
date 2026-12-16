@@ -460,4 +460,10 @@ export const ko: Messages = {
   collapseSection: "접기",
   optimisticFailed: "적용되지 않았습니다 — 이전 상태로 되돌렸습니다.",
   nodeRestricted: "이 브라우저는 제한된 노드에 있어 보기만 가능합니다.",
+  stateNodeOffline: "노드 오프라인",
+  stateStopping: "중지 중",
+  rowActionFailed: "작업이 실패했습니다. 상태는 그대로입니다. 다시 시도하세요.",
+  viewOnlyNotice: "보기 전용 — 이 역할은 브라우저를 조작할 수 없습니다.",
+  preview: "미리보기",
+  runningFor: "실행 시간",
 };
