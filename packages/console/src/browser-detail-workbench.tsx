@@ -1,9 +1,10 @@
 /**
  * Workbench helpers for the browser detail page (@veltab/console):
- * the event-subscription contract (line-1 cross-line contract,
- * consumed at the type level until it lands in browser-shared),
- * incremental profile merging, collapsible-section persistence,
- * and the SectionCard shell every detail section renders in.
+ * the event-subscription surface (the sync contract itself lives
+ * in browser-shared + adapter; this module only adapts it to the
+ * detail page's null-for-no-channel semantics), incremental
+ * profile merging, collapsible-section persistence, and the
+ * SectionCard shell every detail section renders in.
  *
  * Sync model (replaces the old 15s full reload):
  * - subscribeEvents pushes profile upserts/removals; upserts merge
@@ -26,42 +27,43 @@ import { cn } from "@veltab/ui/lib/utils";
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import type { BrowserAdapter, BrowserProfile } from "./adapter";
+import {
+  FALLBACK_POLL_INTERVAL_MS,
+  subscribeAccountEvents,
+  type ConsoleEvent,
+} from "./browser-shared";
 
 /**
- * Cross-line contract (implemented by the list/sync line in
- * browser-shared + adapter): an adapter MAY push console events.
- * The profile payload is a profile summary — fields it omits keep
- * their currently displayed values (see mergeProfileEvent).
+ * The event contract is owned by browser-shared (ConsoleEvent)
+ * and adapter.ts (BrowserAdapter.subscribeEvents); re-exported
+ * here for this module's existing consumers. The profile payload
+ * is a profile summary — fields it omits keep their currently
+ * displayed values (see mergeProfileEvent).
  */
-export type ConsoleEvent =
-  | { type: "profile-upsert"; profile: BrowserProfile }
-  | { type: "profile-removed"; profileId: string };
-
-type EventCapableAdapter = BrowserAdapter & {
-  subscribeEvents?: (cb: (e: ConsoleEvent) => void) => () => void;
-};
+export type { ConsoleEvent };
 
 /**
  * Subscribe when the adapter offers the channel; returns the
  * unsubscribe function, or null when there is no channel (the
  * caller then relies on the fallback poll alone). A throwing
  * subscribe is treated as "no channel", never as a page error.
+ * (subscribeAccountEvents alone cannot express the null case —
+ * it returns a no-op unsubscribe for channel-less adapters.)
  */
 export function subscribeConsoleEvents(
   adapter: BrowserAdapter,
   cb: (e: ConsoleEvent) => void,
 ): (() => void) | null {
-  const subscribe = (adapter as EventCapableAdapter).subscribeEvents;
-  if (typeof subscribe !== "function") return null;
+  if (typeof adapter.subscribeEvents !== "function") return null;
   try {
-    return subscribe.call(adapter, cb);
+    return subscribeAccountEvents(adapter, cb);
   } catch {
     return null;
   }
 }
 
 /** Fallback poll cadence: >=120s, visible tabs only. */
-export const DETAIL_FALLBACK_POLL_MS = 120_000;
+export const DETAIL_FALLBACK_POLL_MS = FALLBACK_POLL_INTERVAL_MS;
 
 /**
  * Merge a pushed profile summary into the displayed profile.
