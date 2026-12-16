@@ -207,25 +207,36 @@
 }
 
 /*
- * Skeleton pulse, quieter than upstream animate-pulse (opacity
- * 1↔0.6 over 2s instead of 1↔0.5). Unlayered for the same
- * reason as the card edge: it must beat the generated utility.
+ * Skeleton shimmer: a soft highlight band sweeps across the
+ * block so a loading placeholder is visibly alive. The previous
+ * opacity pulse (1↔0.6) read as completely static on the auth
+ * card. Colors come from the --vt-skeleton / --vt-skeleton-shine
+ * tokens in both themes. Unlayered for the same reason as the
+ * card edge: it must beat the generated animate-pulse utility
+ * on the upstream component.
  */
-@keyframes vt-skeleton-pulse {
-  0%,
-  100% {
-    opacity: 1;
+@keyframes vt-skeleton-shimmer {
+  from {
+    background-position: 200% 0;
   }
-  50% {
-    opacity: 0.6;
+  to {
+    background-position: -200% 0;
   }
 }
 [data-slot="skeleton"] {
-  animation: vt-skeleton-pulse 2s ease-in-out infinite;
   background-color: var(--vt-skeleton);
+  background-image: linear-gradient(
+    100deg,
+    var(--vt-skeleton) 40%,
+    var(--vt-skeleton-shine) 50%,
+    var(--vt-skeleton) 60%
+  );
+  background-size: 200% 100%;
+  animation: vt-skeleton-shimmer 1.8s var(--vt-ease) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-slot="skeleton"] {
     animation: none;
+    background-image: none;
   }
 }
