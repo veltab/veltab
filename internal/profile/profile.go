@@ -95,6 +95,10 @@ type Status struct {
 	Running        bool   `json:"running"`
 	CDPReady       bool   `json:"cdpReady"`
 	BrowserVersion string `json:"browserVersion,omitempty"`
+	// StartedAt is the current running session's start time
+	// (docker inspect State.StartedAt, RFC3339Nano, passed
+	// through verbatim); empty when not running.
+	StartedAt string `json:"startedAt,omitempty"`
 	lease.State
 }
 
@@ -429,6 +433,7 @@ func (s *Service) Statuses(ctx context.Context, list []*store.Profile) []Status 
 			st.Exists = true
 			st.Running = info.State.Running
 			if st.Running {
+				st.StartedAt = info.State.StartedAt
 				if ip := info.IP(s.Cfg.DockerNetwork); ip != "" {
 					probes = append(probes, probeTarget{idx: i, ip: ip})
 				}
@@ -487,6 +492,7 @@ func (s *Service) Status(ctx context.Context, p *store.Profile) Status {
 	st.Exists = true
 	st.Running = info.State.Running
 	if st.Running {
+		st.StartedAt = info.State.StartedAt
 		if ip := info.IP(s.Cfg.DockerNetwork); ip != "" {
 			if version := cdpVersion(ctx, ip); version != "" {
 				st.CDPReady = true

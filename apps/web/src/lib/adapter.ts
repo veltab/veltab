@@ -39,6 +39,7 @@ function normalize(p: Profile): BrowserProfile {
     chromeVersion: p.browserVersion ?? null,
     backend: "node",
     createdAt: p.createdAt,
+    startedAt: p.startedAt ?? null,
     viewerCount: p.viewers,
     lease: p.leaseExpiresAt
       ? {

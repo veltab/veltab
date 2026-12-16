@@ -82,6 +82,8 @@ export interface ProfileResource {
   extensions: string[];
   /** oss: createdAt · cloud: createTime */
   createdAt: string;
+  /** oss: startedAt · cloud: startedAt */
+  startedAt: string | null;
   /** oss: running · cloud: state · Cloud folds running into state (running/stopped/...); open source exposes running + controller. */
   running: boolean;
   /** oss: controller · cloud: controller · idle | automation | human */
@@ -165,6 +167,12 @@ export const PROFILE_FIELDS = [
     "cloud": "createTime",
     "oss": "createdAt",
     "type": "string"
+  },
+  {
+    "canonical": "startedAt",
+    "cloud": "startedAt",
+    "oss": "startedAt",
+    "type": "string?"
   },
   {
     "canonical": "running",

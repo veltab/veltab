@@ -71,6 +71,7 @@ var ProfileFields = []ProfileField{
 	{Canonical: "startUrl", Type: "string?", OSS: "startUrl", Cloud: "startUrl"},
 	{Canonical: "extensions", Type: "string[]", OSS: "extensions", Cloud: "extensions"},
 	{Canonical: "createdAt", Type: "string", OSS: "createdAt", Cloud: "createTime"},
+	{Canonical: "startedAt", Type: "string?", OSS: "startedAt", Cloud: "startedAt"},
 	{Canonical: "running", Type: "boolean", OSS: "running", Cloud: "state"},
 	{Canonical: "controller", Type: "string", OSS: "controller", Cloud: "controller"},
 	{Canonical: "leaseHolder", Type: "string?", OSS: "leaseHolder", Cloud: "leaseHolder"},

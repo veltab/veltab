@@ -81,6 +81,12 @@ export interface BrowserProfile {
    */
   cameraPassthrough?: boolean;
   createdAt?: string | null;
+  /**
+   * Start time of the current running session as an ISO string;
+   * null or omitted when not running / unknown. List runtime
+   * duration is computed from this.
+   */
+  startedAt?: string | null;
   viewerCount?: number | null;
   lease?: BrowserLease | null;
   connection?: BrowserConnection | null;
@@ -147,12 +153,33 @@ export interface BrowserListParams {
   state?: "running" | "stopped";
   pageToken?: string;
   pageSize?: number;
+  /**
+   * Version the consumer already holds from a previous list
+   * result (see BrowserListResult.version). When the adapter can
+   * prove nothing changed since that version it may answer with
+   * notModified instead of the full list. Optional: adapters that
+   * ignore it simply return the full list (graceful downgrade).
+   */
+  knownVersion?: string;
 }
 
 export interface BrowserListResult {
   profiles: BrowserProfile[];
   totalSize?: number;
   nextPageToken?: string | null;
+  /**
+   * Opaque version of this list result. Consumers pass it back as
+   * knownVersion on the next list call to enable a conditional
+   * (not-modified) response. Optional: adapters that omit it never
+   * get a knownVersion from consumers.
+   */
+  version?: string;
+  /**
+   * True when the list is unchanged since the caller's
+   * knownVersion: profiles may then be empty and consumers must
+   * keep the data they already hold.
+   */
+  notModified?: boolean;
 }
 
 export interface CreateBrowserInput {
@@ -295,8 +322,23 @@ export interface RemoteSession {
   cameraWsUrl?: string | null;
 }
 
+import type { ConsoleEvent } from "./browser-shared";
+
 export interface BrowserAdapter {
   capabilities: BrowserCapabilities;
+  /**
+   * Optional account-level event stream: subscribe to profile
+   * state/controller/lease changes for the whole account (one
+   * aggregated stream, not one per profile) and get an
+   * unsubscribe function back. Editions without a push channel
+   * (the open-source single-machine backend) simply omit this
+   * method; consumers then keep their ≥120s fallback poll (see
+   * useAccountEvents / FALLBACK_POLL_INTERVAL_MS in
+   * browser-shared) and behave no worse than polling alone.
+   */
+  subscribeEvents?: (
+    cb: (e: ConsoleEvent) => void,
+  ) => () => void;
   list(params?: BrowserListParams): Promise<BrowserListResult>;
   get(id: string): Promise<BrowserProfile>;
   create(input: CreateBrowserInput): Promise<unknown>;

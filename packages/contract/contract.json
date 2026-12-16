@@ -374,6 +374,12 @@
       "type": "string"
     },
     {
+      "canonical": "startedAt",
+      "cloud": "startedAt",
+      "oss": "startedAt",
+      "type": "string?"
+    },
+    {
       "canonical": "running",
       "cloud": "state",
       "note": "Cloud folds running into state (running/stopped/...); open source exposes running + controller.",
