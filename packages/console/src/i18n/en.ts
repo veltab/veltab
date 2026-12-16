@@ -462,4 +462,10 @@ export const en: Messages = {
   collapseSection: "Collapse",
   optimisticFailed: "That didn't go through — the previous state was restored.",
   nodeRestricted: "This browser is on a restricted node — view only.",
+  stateNodeOffline: "Node offline",
+  stateStopping: "Stopping",
+  rowActionFailed: "That didn't go through — nothing changed. Try again.",
+  viewOnlyNotice: "View only — your role can't operate browsers.",
+  preview: "Preview",
+  runningFor: "Running for",
 };

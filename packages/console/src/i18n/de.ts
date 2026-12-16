@@ -467,4 +467,10 @@ export const de: Messages = {
   collapseSection: "Einklappen",
   optimisticFailed: "Das hat nicht geklappt — der vorherige Stand wurde wiederhergestellt.",
   nodeRestricted: "Dieser Browser liegt auf einem eingeschränkten Knoten — nur Ansicht.",
+  stateNodeOffline: "Node offline",
+  stateStopping: "Wird gestoppt",
+  rowActionFailed: "Das hat nicht geklappt — nichts wurde geändert. Bitte erneut versuchen.",
+  viewOnlyNotice: "Nur Ansicht — Ihre Rolle kann keine Browser bedienen.",
+  preview: "Vorschau",
+  runningFor: "Laufzeit",
 };

@@ -1,14 +1,17 @@
 /**
- * Browser list page (@veltab/console): header summary, search,
- * five-state filter, grid/list toggle (remembered as veltab-view),
- * select-all + batch bar, equal-height cards with a 16/10
- * thumbnail frame in every state (live screenshot while running,
- * dimmed last frame or quiet placeholder otherwise), one primary
- * action per state, delete only in the overflow menu, delayed
- * isomorphic skeleton, stale-while-revalidate return cache, error
- * retry, and optional server search + pagination. All data flows
- * through the BrowserAdapter; edition differences are capabilities.
+ * Browser status monitor (@veltab/console): one compact Card of
+ * dense monitor rows (~56px) replaces the old card grid entirely.
+ * Status is the first visual hierarchy, telemetry sits in the
+ * middle, and quick actions / overflow menu sit on the right.
+ * Thumbnails are fetched on demand only (open panel or a one-shot
+ * refresh after a state change), never on a 15s list-wide poll.
+ * Events drive list sync first with silent merges and a slow
+ * fallback poll; optimistic start/stop rolls back per row. All data
+ * flows through the BrowserAdapter; edition differences are
+ * capabilities. No virtualization: the account cap is 100 profiles
+ * and the rows are cheap to render.
  */
+import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import { Card } from "@veltab/ui/components/ui/card";
 import { Checkbox } from "@veltab/ui/components/ui/checkbox";
@@ -33,27 +36,19 @@ import {
   InputGroupInput,
 } from "@veltab/ui/components/ui/input-group";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@veltab/ui/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@veltab/ui/components/ui/tabs";
 import { cn } from "@veltab/ui/lib/utils";
 import {
   Camera,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Eye,
   Hand,
-  LayoutGrid,
-  List,
+  Info,
   Loader2,
   Monitor,
   MoreVertical,
-  Network,
   Pin,
   PinOff,
   Play,
@@ -62,19 +57,28 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type {
   BrowserAdapter,
   BrowserProfile,
+  BrowserState,
   UsageSummary,
 } from "./adapter";
 import {
   browserMeta,
+  engineLabel,
   ErrorRetry,
   openRemoteWindow,
+  platformLabel,
   ResidentPill,
-  statusLabel,
-  StatusPill,
+  screenLabel,
   TagPill,
   useVisiblePolling,
 } from "./browser-shared";
@@ -85,138 +89,230 @@ import { PageHeader } from "./page-header";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
 
-type Filter = "all" | "running" | "ai" | "human" | "stopped";
+type Filter = "all" | "running" | "ai" | "human" | "failed" | "stopped";
 
 /**
- * Card thumbnail, same 16/10 frame in every state so cards stay
- * equal height and nothing jumps when a browser starts or stops.
- * Running browsers show the live screenshot (lazy, refreshed every
- * 15s while on screen, one retry on failure). Stopped / failed
- * browsers try the last screenshot and show it dimmed; when there
- * is none, a quiet placeholder (small icon + status) fills the
- * frame instead of a lone glyph in a blank field.
+ * Minimum gap between preview refreshes while the preview panel is
+ * open, running, and on screen. One-shot refreshes (panel open, state
+ * change) are separate from this poll.
  */
-function BrowserThumb({
-  adapter,
-  profile,
+export const THUMB_MIN_INTERVAL_MS = 60_000;
+
+/** Slow silent fallback poll for adapters without event streaming. */
+const FALLBACK_POLL_MS = 120_000;
+
+type ConsoleEventLike =
+  | { type: "profile-upsert"; profile: BrowserProfile }
+  | { type: "profile-removed"; profileId: string };
+
+type SubscribableAdapter = BrowserAdapter & {
+  subscribeEvents?: (cb: (e: ConsoleEventLike) => void) => () => void;
+};
+
+type MonitorTone =
+  | "error"
+  | "offline"
+  | "stopping"
+  | "starting"
+  | "human"
+  | "ai"
+  | "idle-run"
+  | "stopped";
+
+type PendingState = "starting" | "stopping";
+
+function monitorStatus(
+  t: Messages,
+  profile: Pick<BrowserProfile, "state" | "controller" | "lease">,
+  pending?: PendingState,
+): { tone: MonitorTone; label: string } {
+  if (profile.state === "failed") return { tone: "error", label: t.failed };
+  if (profile.state === "unknown")
+    return { tone: "offline", label: t.stateNodeOffline };
+  if (pending === "stopping")
+    return { tone: "stopping", label: t.stateStopping };
+  if (profile.state === "starting" || pending === "starting")
+    return { tone: "starting", label: t.starting };
+  if (profile.state === "running" && profile.controller === "human") {
+    return {
+      tone: "human",
+      label: profile.lease?.holder
+        ? t.humanHolder(profile.lease.holder)
+        : t.humanControl,
+    };
+  }
+  if (profile.state === "running" && profile.controller === "automation")
+    return { tone: "ai", label: t.aiOperating };
+  if (profile.state === "running")
+    return { tone: "idle-run", label: `${t.running} · ${t.controllerIdle}` };
+  return { tone: "stopped", label: t.stopped };
+}
+
+const PILL_TONE: Record<MonitorTone, { badge: string; dot: string }> = {
+  error: {
+    badge: "bg-[var(--vt-status-error-bg)] text-destructive",
+    dot: "bg-destructive",
+  },
+  offline: {
+    badge: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
+    dot: "border border-[var(--vt-status-idle)] bg-transparent",
+  },
+  stopping: {
+    badge: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
+    dot: "animate-pulse bg-[var(--vt-status-idle)]",
+  },
+  starting: {
+    badge: "bg-primary/10 text-primary",
+    dot: "animate-pulse bg-primary",
+  },
+  human: {
+    badge: "bg-[var(--vt-status-warn-bg)] text-[var(--vt-status-warn)]",
+    dot: "bg-[var(--vt-status-warn)]",
+  },
+  ai: {
+    badge: "bg-primary/10 text-primary",
+    dot: "bg-primary",
+  },
+  "idle-run": {
+    badge: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
+    dot: "bg-[var(--vt-status-idle)]",
+  },
+  stopped: {
+    badge: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
+    dot: "border border-[var(--vt-status-idle)] bg-transparent",
+  },
+};
+
+const PLACEHOLDER_TONE: Record<MonitorTone, string> = {
+  error: "bg-[var(--vt-status-error-bg)] text-destructive",
+  offline: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
+  stopping: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
+  starting: "bg-primary/10 text-primary",
+  human: "bg-[var(--vt-status-warn-bg)] text-[var(--vt-status-warn)]",
+  ai: "bg-primary/10 text-primary",
+  "idle-run": "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
+  stopped: "bg-[var(--vt-status-idle-bg)] text-muted-foreground",
+};
+
+function MonitorStatusPill({
   t,
+  profile,
+  pending,
 }: {
-  adapter: BrowserAdapter;
-  profile: BrowserProfile;
   t: Messages;
+  profile: Pick<BrowserProfile, "state" | "controller" | "lease">;
+  pending?: PendingState;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [tick, setTick] = useState(0);
-  const [visible, setVisible] = useState(false);
-  const [failures, setFailures] = useState(0);
-  const [shownSrc, setShownSrc] = useState<string | null>(null);
-  const running = profile.state === "running";
-  const starting = profile.state === "starting";
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    const observer = new IntersectionObserver(
-      (entries) => setVisible(entries.some((entry) => entry.isIntersecting)),
-      { rootMargin: "200px" },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  // A state change (start/stop) earns a fresh attempt: the live
-  // frame after start, the historical frame after stop. The last
-  // shown frame stays up meanwhile (dimmed once stopped), so the
-  // thumbnail never blanks between states or 15s refreshes.
-  useEffect(() => {
-    setFailures(0);
-  }, [profile.id, profile.state]);
-  useEffect(() => {
-    setShownSrc(null);
-  }, [profile.id]);
-  // Each refresh cycle gets its own first try + one retry.
-  useEffect(() => {
-    setFailures(0);
-  }, [tick]);
-
-  // Live screenshot while the card is on screen: every 15s, paused
-  // while the tab is hidden, one immediate refresh when it returns.
-  useVisiblePolling(() => setTick((v) => v + 1), 15000, visible && running);
-
-  // failures doubles as the retry cache-buster: 0 = first try,
-  // 1 = the single retry, 2 = give up and keep the placeholder.
-  const src =
-    visible && failures < 2
-      ? adapter.screenshotUrl(profile.id, tick * 2 + failures)
-      : null;
-
+  const { tone, label } = monitorStatus(t, profile, pending);
+  const classes = PILL_TONE[tone];
   return (
-    <div
-      ref={ref}
-      className="relative aspect-[16/10] w-full shrink-0 overflow-hidden border-b border-border/60 bg-muted/50"
+    <Badge
+      variant="outline"
+      className={cn(
+        "h-5 shrink-0 gap-1.5 border-transparent px-1.5 text-[11px] leading-4 font-medium",
+        classes.badge,
+      )}
     >
-      <div
+      <span
         aria-hidden
-        className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle, var(--border) 1px, transparent 1px)",
-          backgroundSize: "14px 14px",
-        }}
-      >
-        <span className="flex size-9 items-center justify-center rounded-full border border-border/80 bg-background/70">
-          {starting ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Monitor className="size-4" />
-          )}
-        </span>
-        <span
-          className={cn(
-            "text-xs leading-4 font-medium",
-            profile.state === "failed" && "text-destructive",
-          )}
-        >
-          {statusLabel(t, profile)}
-        </span>
-      </div>
-      {shownSrc && (
-        <img
-          src={shownSrc}
-          alt={profile.displayName}
-          className={cn(
-            "absolute inset-0 h-full w-full animate-in object-cover object-top fade-in duration-300",
-            !running && !starting && "opacity-55 grayscale",
-          )}
-        />
-      )}
-      {shownSrc && !running && !starting && (
-        <span aria-hidden className="absolute inset-0 bg-muted/25" />
-      )}
-      {/* Next frame preloads invisibly, then swaps in — the
-          visible frame never flashes back to the placeholder. */}
-      {src && src !== shownSrc && (
-        <img
-          src={src}
-          alt=""
-          aria-hidden
-          loading="lazy"
-          className="absolute inset-0 h-full w-full opacity-0"
-          onLoad={() => setShownSrc(src)}
-          onError={() => setFailures((v) => v + 1)}
-        />
-      )}
-    </div>
+        className={cn("size-1.5 shrink-0 rounded-full", classes.dot)}
+      />
+      <span className="truncate">{label}</span>
+    </Badge>
   );
 }
 
-/** Tag row capped to one line; the empty row keeps cards equal. */
+function sameProfile(a: BrowserProfile, b: BrowserProfile): boolean {
+  const aRec = a as unknown as Record<string, unknown>;
+  const bRec = b as unknown as Record<string, unknown>;
+  const keys = new Set([...Object.keys(aRec), ...Object.keys(bRec)]);
+  for (const key of keys) {
+    if (key === "tags") {
+      if (
+        a.tags.length !== b.tags.length ||
+        a.tags.some((tag, i) => tag !== b.tags[i])
+      )
+        return false;
+    } else if (key === "lease") {
+      const al = a.lease ?? null;
+      const bl = b.lease ?? null;
+      if ((al === null) !== (bl === null)) return false;
+      if (al && bl) {
+        if (
+          al.holder !== bl.holder ||
+          (al.expiresAt ?? null) !== (bl.expiresAt ?? null) ||
+          al.holderType !== bl.holderType ||
+          al.heldBySelf !== bl.heldBySelf
+        )
+          return false;
+      }
+    } else if (key === "connection") {
+      const ac = a.connection ?? null;
+      const bc = b.connection ?? null;
+      if ((ac === null) !== (bc === null)) return false;
+      if (
+        ac &&
+        bc &&
+        (ac.cdpEndpoint !== bc.cdpEndpoint ||
+          ac.mcpEndpoint !== bc.mcpEndpoint)
+      )
+        return false;
+    } else if (aRec[key] !== bRec[key]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Reuse the previous profile object for every row whose shallow
+ * fields are unchanged so untouched rows neither re-render nor jump.
+ */
+function mergeProfiles(
+  prev: BrowserProfile[],
+  next: BrowserProfile[],
+): BrowserProfile[] {
+  const byId = new Map(prev.map((p) => [p.id, p]));
+  let same = prev.length === next.length;
+  const merged = next.map((profile, i) => {
+    const old = byId.get(profile.id);
+    const chosen = old && sameProfile(old, profile) ? old : profile;
+    if (chosen !== prev[i]) same = false;
+    return chosen;
+  });
+  return same ? prev : merged;
+}
+
+function statusRank(
+  profile: Pick<BrowserProfile, "state">,
+  pending?: PendingState,
+): number {
+  if (profile.state === "failed") return 0;
+  if (profile.state === "unknown") return 1;
+  if (
+    profile.state === "starting" ||
+    pending === "starting" ||
+    pending === "stopping"
+  )
+    return 2;
+  if (profile.state === "running") return 3;
+  return 4;
+}
+
+function formatRuntime(t: Messages, seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return t.secondsShort(s);
+  const m = Math.floor(s / 60);
+  if (m < 60) return t.minutesShort(m);
+  return t.hoursShort((s / 3600).toFixed(1));
+}
+
 function TagRow({ tags }: { tags: string[] }) {
   const shown = tags.slice(0, 3);
   const extra = tags.length - shown.length;
   return (
     <div
-      className="flex h-5 items-center gap-1 overflow-hidden"
+      className="flex min-w-0 items-center gap-1 overflow-hidden"
       title={tags.length ? tags.join(", ") : undefined}
     >
       {shown.map((tag) => (
@@ -227,6 +323,434 @@ function TagRow({ tags }: { tags: string[] }) {
   );
 }
 
+/**
+ * On-demand thumbnail: a hidden preload swaps in only after load
+ * (shownSrc) so a frame never flashes back to the placeholder, and
+ * one error retries once before staying on the placeholder.
+ */
+function MonitorThumb({
+  adapter,
+  profile,
+  t,
+  pending,
+  open,
+  visible,
+  bumpAt,
+}: {
+  adapter: BrowserAdapter;
+  profile: BrowserProfile;
+  t: Messages;
+  pending?: PendingState;
+  open: boolean;
+  visible: boolean;
+  bumpAt?: number;
+}) {
+  const running = profile.state === "running";
+  const [cycle, setCycle] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const [shownSrc, setShownSrc] = useState<string | null>(null);
+  const prevOpenRef = useRef(false);
+  const lastBumpRef = useRef<number | undefined>(undefined);
+  const lastFetchRef = useRef(0);
+
+  const request = useCallback(() => {
+    lastFetchRef.current = Date.now();
+    setAttempt(0);
+    setCycle((value) => value + 1);
+  }, []);
+
+  // Entering the viewport while running earns one frame, at most
+  // once per THUMB_MIN_INTERVAL_MS — never a standing poll.
+  useEffect(() => {
+    if (!visible || !running) return;
+    if (Date.now() - lastFetchRef.current < THUMB_MIN_INTERVAL_MS) return;
+    if (cycle === 0) request();
+  }, [visible, running, cycle, request]);
+
+  useEffect(() => {
+    if (open && !prevOpenRef.current) request();
+    prevOpenRef.current = open;
+  }, [open, request]);
+
+  useVisiblePolling(
+    () => request(),
+    THUMB_MIN_INTERVAL_MS,
+    open && running && visible,
+  );
+
+  useEffect(() => {
+    if (bumpAt == null) return;
+    if (lastBumpRef.current === bumpAt) return;
+    lastBumpRef.current = bumpAt;
+    if (visible && running) request();
+  }, [bumpAt, visible, running, request]);
+
+  const src =
+    cycle > 0 && attempt < 2
+      ? adapter.screenshotUrl(profile.id, cycle * 2 + attempt)
+      : null;
+  const { tone, label } = monitorStatus(t, profile, pending);
+  const extraMeta = [
+    profile.timezone,
+    profile.language,
+    profile.screen ? screenLabel(profile.screen) : null,
+    platformLabel(profile.platform),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const preload =
+    src && src !== shownSrc ? (
+      <img
+        src={src}
+        alt=""
+        aria-hidden
+        className={
+          open
+            ? "absolute inset-0 h-full w-full opacity-0"
+            : "hidden"
+        }
+        onLoad={() => setShownSrc(src)}
+        onError={() => setAttempt((value) => value + 1)}
+      />
+    ) : null;
+
+  return (
+    <>
+      {!open && preload}
+      {open && (
+        <div
+          className="border-t border-border/60 bg-muted/20 px-3 py-3"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="relative aspect-[16/10] w-full max-w-xs shrink-0 overflow-hidden rounded-lg border border-border/60">
+              <div
+                aria-hidden
+                className={cn(
+                  "absolute inset-0 flex flex-col items-center justify-center gap-2",
+                  PLACEHOLDER_TONE[tone],
+                )}
+              >
+                <Monitor className="size-4" />
+                <span className="px-2 text-center text-xs leading-4 font-medium">
+                  {label}
+                </span>
+              </div>
+              {shownSrc && (
+                <img
+                  src={shownSrc}
+                  alt={profile.displayName}
+                  className={cn(
+                    "absolute inset-0 h-full w-full animate-in object-cover object-top fade-in duration-300",
+                    !running && "opacity-55 grayscale",
+                  )}
+                />
+              )}
+              {shownSrc && !running && (
+                <span aria-hidden className="absolute inset-0 bg-muted/25" />
+              )}
+              {preload}
+            </div>
+            <p className="min-w-0 flex-1 font-mono text-xs leading-5 text-muted-foreground">
+              {extraMeta || "—"}
+            </p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function MonitorRow({
+  adapter,
+  profile: p,
+  t,
+  canOperate,
+  selected,
+  pending,
+  rowError,
+  bumpAt,
+  runtimeSeconds,
+  busyAction,
+  onOpen,
+  onToggleSelected,
+  onRetry,
+  onStart,
+  onStop,
+  onWatch,
+  onTakeover,
+  moreMenu,
+}: {
+  adapter: BrowserAdapter;
+  profile: BrowserProfile;
+  t: Messages;
+  canOperate: boolean;
+  selected: boolean;
+  pending?: PendingState;
+  rowError?: string;
+  bumpAt?: number;
+  runtimeSeconds: number | null;
+  busyAction?: string;
+  onOpen: (profile: BrowserProfile) => void;
+  onToggleSelected: (id: string) => void;
+  onRetry: () => void;
+  onStart: () => void;
+  onStop: () => void;
+  onWatch: () => void;
+  onTakeover: () => void;
+  moreMenu: ReactNode;
+}) {
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [line1] = browserMeta(t, p);
+  const engine = engineLabel(p.engine);
+  const platform = platformLabel(p.platform);
+  const running = p.state === "running";
+  const busy = Boolean(busyAction);
+
+  useEffect(() => {
+    const node = rowRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => setVisible(entries.some((entry) => entry.isIntersecting)),
+      { rootMargin: "200px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    },
+    [],
+  );
+
+  const onPreviewEnter = () => {
+    if (previewOpen) return;
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = setTimeout(() => setPreviewOpen(true), 600);
+  };
+  const onPreviewLeave = () => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+
+  const metaParts: ReactNode[] = [];
+  if (platform) metaParts.push(<span key="platform">{platform}</span>);
+  if (runtimeSeconds != null) {
+    metaParts.push(
+      <span key="runtime" title={t.runningFor}>
+        {formatRuntime(t, runtimeSeconds)}
+      </span>,
+    );
+  }
+  metaParts.push(
+    <span key="tz" className="truncate">
+      {p.timezone} · {p.language}
+    </span>,
+  );
+
+  return (
+    <div
+      ref={rowRef}
+      className="border-b border-border/60 last:border-b-0"
+    >
+      <div
+        role="button"
+        tabIndex={0}
+        className={cn(
+          "flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 transition-colors hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none sm:min-h-14",
+          selected && "bg-primary/5",
+        )}
+        onClick={() => onOpen(p)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOpen(p);
+          }
+        }}
+      >
+        {canOperate && (
+          <span
+            className="flex shrink-0"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Checkbox
+              aria-label={p.displayName}
+              checked={selected}
+              onCheckedChange={() => onToggleSelected(p.id)}
+            />
+          </span>
+        )}
+        <MonitorStatusPill t={t} profile={p} pending={pending} />
+        <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span
+              className="min-w-0 truncate text-sm leading-5 font-semibold tracking-tight"
+              title={p.displayName}
+            >
+              {p.displayName}
+            </span>
+            <ResidentPill t={t} profile={p} />
+            {p.tags.length > 0 && (
+              <span className="hidden min-w-0 sm:inline-flex">
+                <TagRow tags={p.tags} />
+              </span>
+            )}
+          </div>
+          <span
+            className="truncate font-mono text-[11px] leading-4 text-muted-foreground md:hidden"
+            title={line1}
+          >
+            {line1}
+          </span>
+        </div>
+        <div className="hidden min-w-0 flex-col gap-0.5 font-mono text-xs leading-4 text-muted-foreground tabular-nums md:flex">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 truncate" title={line1}>
+              {line1}
+            </span>
+            {engine && (
+              <Badge
+                variant="outline"
+                className="h-4 shrink-0 border-border/80 px-1 font-mono text-[10px] leading-none font-normal text-muted-foreground"
+              >
+                {engine}
+              </Badge>
+            )}
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+            {metaParts.map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 && <span aria-hidden>·</span>}
+                {part}
+              </Fragment>
+            ))}
+          </div>
+        </div>
+        <div
+          className="ml-auto flex shrink-0 items-center gap-1"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t.preview}
+            title={t.preview}
+            aria-expanded={previewOpen}
+            className="text-muted-foreground"
+            onMouseEnter={onPreviewEnter}
+            onMouseLeave={onPreviewLeave}
+            onClick={() => setPreviewOpen((value) => !value)}
+          >
+            {previewOpen ? <ChevronUp /> : <ChevronDown />}
+          </Button>
+          {running ? (
+            <>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label={t.watch}
+                title={t.watch}
+                disabled={busy}
+                onClick={onWatch}
+              >
+                {busyAction === "watch" ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Eye />
+                )}
+              </Button>
+              {canOperate && (
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t.takeover}
+                  title={t.takeover}
+                  disabled={busy}
+                  onClick={onTakeover}
+                >
+                  {busyAction === "takeover" ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <Hand />
+                  )}
+                </Button>
+              )}
+              {canOperate && (
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t.stop}
+                  title={t.stop}
+                  disabled={busy || Boolean(pending)}
+                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  onClick={onStop}
+                >
+                  {pending === "stopping" || busyAction === "stop" ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <Square />
+                  )}
+                </Button>
+              )}
+            </>
+          ) : (
+            (p.state === "stopped" || p.state === "failed") &&
+            canOperate && (
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label={t.start}
+                title={t.start}
+                disabled={busy || Boolean(pending)}
+                onClick={onStart}
+              >
+                {pending === "starting" || busyAction === "start" ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Play />
+                )}
+              </Button>
+            )
+          )}
+          {moreMenu}
+        </div>
+      </div>
+      {rowError && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-destructive/20 bg-destructive/5 px-3 py-2">
+          <p className="min-w-0 flex-1 text-[13px] text-destructive">
+            {rowError}
+          </p>
+          <Button type="button" size="xs" variant="outline" onClick={onRetry}>
+            {t.retry}
+          </Button>
+        </div>
+      )}
+      <MonitorThumb
+        adapter={adapter}
+        profile={p}
+        t={t}
+        pending={pending}
+        open={previewOpen}
+        visible={visible}
+        bumpAt={bumpAt}
+      />
+    </div>
+  );
+}
 
 /**
  * Last loaded list, kept per adapter so returning from a detail
@@ -274,7 +798,7 @@ export function BrowserList({
   onProfilesChange,
   onLoadError,
   reloadKey = 0,
-  pollMs = 30000,
+  pollMs = FALLBACK_POLL_MS,
   active = true,
 }: {
   adapter: BrowserAdapter;
@@ -298,12 +822,6 @@ export function BrowserList({
   const [restored] = useState(() => readListCache(adapter));
   const [profiles, setProfiles] = useState<BrowserProfile[]>(
     () => restored?.profiles ?? [],
-  );
-  const [view, setView] = useState<"grid" | "list">(() =>
-    typeof localStorage !== "undefined" &&
-    localStorage.getItem("veltab-view") === "list"
-      ? "list"
-      : "grid",
   );
   const [query, setQuery] = useState(() => restored?.query ?? "");
   const [filter, setFilter] = useState<Filter>(
@@ -330,20 +848,25 @@ export function BrowserList({
   const [nextToken, setNextToken] = useState<string | null>(
     () => restored?.nextToken ?? null,
   );
-  // Skeleton only after 200ms so fast loads never flash it; a
-  // refresh over existing data shows just a small spinner (after
-  // 300ms) in the summary line instead of blanking the grid.
   const [showSkeleton, setShowSkeleton] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const loadedRef = useRef(restored !== null);
   const loadSeqRef = useRef(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [usage, setUsage] = useState<UsageSummary | null>(null);
+  const [pendingState, setPendingState] = useState<
+    Record<string, PendingState>
+  >({});
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const lastActionRef = useRef<Record<string, () => void>>({});
+  const startedAtRef = useRef<Map<string, number>>(new Map());
+  const [now, setNow] = useState(() => Date.now());
+  const [bumpAt, setBumpAt] = useState<Record<string, number>>({});
+  const prevStatesRef = useRef<Record<string, BrowserState>>({});
+  const profilesRef = useRef<BrowserProfile[]>(profiles);
 
   useEffect(() => {
-    localStorage.setItem("veltab-view", view);
-  }, [view]);
+    profilesRef.current = profiles;
+  }, [profiles]);
 
   useEffect(() => {
     if (loaded) {
@@ -400,9 +923,93 @@ export function BrowserList({
     });
   }, [profiles]);
 
+  // Track session-observed runtime per profile; cleared when it leaves
+  // running. Session-observed until the adapter grows startedAt.
+  useEffect(() => {
+    const map = startedAtRef.current;
+    const runningIds = new Set(
+      profiles.filter((p) => p.state === "running").map((p) => p.id),
+    );
+    let changed = false;
+    for (const id of [...map.keys()]) {
+      if (!runningIds.has(id)) {
+        map.delete(id);
+        changed = true;
+      }
+    }
+    const stamp = Date.now();
+    for (const id of runningIds) {
+      if (!map.has(id)) {
+        map.set(id, stamp);
+        changed = true;
+      }
+    }
+    if (changed) setNow(stamp);
+  }, [profiles]);
+
+  useVisiblePolling(
+    () => setNow(Date.now()),
+    30_000,
+    profiles.some((p) => p.state === "running"),
+  );
+
+  // One-shot thumbnail refresh trigger when a profile's state changes.
+  useEffect(() => {
+    const prev = prevStatesRef.current;
+    const next: Record<string, BrowserState> = {};
+    const changed: Record<string, number> = {};
+    let any = false;
+    const stamp = Date.now();
+    for (const p of profiles) {
+      next[p.id] = p.state;
+      if (p.id in prev && prev[p.id] !== p.state) {
+        changed[p.id] = stamp;
+        any = true;
+      }
+    }
+    prevStatesRef.current = next;
+    if (any) setBumpAt((current) => ({ ...current, ...changed }));
+  }, [profiles]);
+
+  // Events drive list sync first; merges never trigger a full load().
+  // Aligns with ConsoleEvent exported from browser-shared once that lands.
+  useEffect(() => {
+    const sub = adapter as SubscribableAdapter;
+    const subscribe = sub.subscribeEvents;
+    if (typeof subscribe !== "function") return;
+    return subscribe.call(sub, (event) => {
+      if (event.type === "profile-upsert") {
+        const prev = profilesRef.current;
+        const exists = prev.some((p) => p.id === event.profile.id);
+        const next = exists
+          ? mergeProfiles(
+              prev,
+              prev.map((p) =>
+                p.id === event.profile.id ? event.profile : p,
+              ),
+            )
+          : [...prev, event.profile];
+        profilesRef.current = next;
+        setProfiles(next);
+        if (!exists) {
+          setTotalSize((size) => (size == null ? size : size + 1));
+        }
+      } else {
+        const prev = profilesRef.current;
+        const next = prev.filter((p) => p.id !== event.profileId);
+        if (next.length === prev.length) return;
+        profilesRef.current = next;
+        setProfiles(next);
+        setTotalSize((size) =>
+          size == null ? size : Math.max(next.length, size - 1),
+        );
+      }
+    });
+  }, [adapter]);
+
   // Server-side search/state/pagination when the edition supports
-  // it. Stopped also covers failed, which a single-state API cannot
-  // express, so that filter stays client-side over the q results.
+  // it. Stopped/failed are client-side over the q results because a
+  // single-state API cannot express them.
   const fetchPage = useCallback(
     async (token?: string) => {
       if (!caps.serverSearch && !caps.pagination) return adapter.list();
@@ -421,15 +1028,10 @@ export function BrowserList({
 
   const load = useCallback(async () => {
     const seq = ++loadSeqRef.current;
-    // Refresh over existing data: local spinner only, and only if
-    // the request is actually slow — polls stay invisible.
-    const spinner = loadedRef.current
-      ? setTimeout(() => setRefreshing(true), 300)
-      : null;
     try {
       const result = await fetchPage();
       if (seq !== loadSeqRef.current) return;
-      setProfiles(result.profiles);
+      setProfiles((prev) => mergeProfiles(prev, result.profiles));
       setTotalSize(result.totalSize ?? result.profiles.length);
       setNextToken(result.nextPageToken ?? null);
       setControllers({});
@@ -439,12 +1041,7 @@ export function BrowserList({
       setError(e instanceof Error ? e.message : t.loadFailed);
       onLoadError?.(e);
     } finally {
-      if (spinner) clearTimeout(spinner);
-      if (seq === loadSeqRef.current) {
-        setRefreshing(false);
-        loadedRef.current = true;
-        setLoaded(true);
-      }
+      if (seq === loadSeqRef.current) setLoaded(true);
     }
   }, [fetchPage, t, onLoadError]);
 
@@ -484,9 +1081,11 @@ export function BrowserList({
     };
   }, [filter, profiles, controllers, adapter]);
 
-  // Full-list poll (default 30s), paused while the tab is hidden
-  // with one immediate refresh when it becomes visible again. A
-  // paginated (partial) view is not polled, as before.
+  // Slow silent fallback poll (default 120s), paused while the tab is
+  // hidden with one immediate refresh when it becomes visible again.
+  // adapter.list has no version/ETag param yet; the >=120s interval is
+  // the interim until the adapter grows one. Paginated (partial) views
+  // are not polled, as before.
   useVisiblePolling(
     () => {
       if (!nextToken) void load();
@@ -518,12 +1117,22 @@ export function BrowserList({
     }
   };
 
+  const clearRowError = (id: string) => {
+    setRowErrors((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
   const act = async (
     profile: BrowserProfile,
     action: string,
     fn: () => Promise<unknown>,
     done?: string,
   ) => {
+    clearRowError(profile.id);
     setBusy((prev) => ({ ...prev, [profile.id]: action }));
     setError("");
     try {
@@ -544,8 +1153,70 @@ export function BrowserList({
     }
   };
 
-  const runBatch = async (action: "start" | "stop", ids?: string[]) => {
-    setBatchBusy(ids ? action : "stopAll");
+  const mergeSingle = async (id: string) => {
+    try {
+      const updated = await adapter.get(id);
+      setProfiles((prev) =>
+        mergeProfiles(
+          prev,
+          prev.map((p) => (p.id === id ? updated : p)),
+        ),
+      );
+    } catch {
+      await load();
+    }
+  };
+
+  const startRow = async (id: string) => {
+    lastActionRef.current[id] = () => void startRow(id);
+    clearRowError(id);
+    setPendingState((prev) => ({ ...prev, [id]: "starting" }));
+    try {
+      await adapter.start(id);
+      setPendingState((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      await mergeSingle(id);
+    } catch (e) {
+      setPendingState((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      const message =
+        e instanceof Error && e.message ? e.message : t.rowActionFailed;
+      setRowErrors((prev) => ({ ...prev, [id]: message }));
+    }
+  };
+
+  const stopRow = async (id: string) => {
+    lastActionRef.current[id] = () => void stopRow(id);
+    clearRowError(id);
+    setPendingState((prev) => ({ ...prev, [id]: "stopping" }));
+    try {
+      await adapter.stop(id);
+      setPendingState((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      await mergeSingle(id);
+    } catch (e) {
+      setPendingState((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      const message =
+        e instanceof Error && e.message ? e.message : t.rowActionFailed;
+      setRowErrors((prev) => ({ ...prev, [id]: message }));
+    }
+  };
+
+  const runBatch = async (action: "start" | "stop", ids: string[]) => {
+    setBatchBusy(action);
     setError("");
     try {
       const { results } = await adapter.batch(action, ids);
@@ -602,8 +1273,17 @@ export function BrowserList({
   const controllerOf = (p: BrowserProfile) =>
     p.controller !== "unknown" ? p.controller : controllers[p.id];
 
+  const sorted = profiles
+    .map((profile, index) => ({
+      profile,
+      index,
+      rank: statusRank(profile, pendingState[profile.id]),
+    }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((entry) => entry.profile);
+
   const needle = query.trim().toLowerCase();
-  const shown = profiles.filter((p) => {
+  const shown = sorted.filter((p) => {
     const stateOk =
       filter === "all" ||
       (filter === "running"
@@ -612,7 +1292,9 @@ export function BrowserList({
           ? p.state === "running" && controllerOf(p) === "automation"
           : filter === "human"
             ? p.state === "running" && controllerOf(p) === "human"
-            : p.state === "stopped" || p.state === "failed");
+            : filter === "failed"
+              ? p.state === "failed"
+              : p.state === "stopped");
     if (!stateOk) return false;
     if (!needle || caps.serverSearch) return true;
     const [line1, line2] = browserMeta(t, p);
@@ -632,6 +1314,7 @@ export function BrowserList({
   const stopped = profiles.filter(
     (p) => p.state === "stopped" || p.state === "failed",
   ).length;
+  const failedCount = profiles.filter((p) => p.state === "failed").length;
   const isEmpty =
     loaded && !profiles.length && !error && !query.trim() && filter === "all";
   const openCreate = () => (onCreate ? onCreate() : setCreating(true));
@@ -718,120 +1401,6 @@ export function BrowserList({
     </span>
   );
 
-  /**
-   * One primary action per state (接管 / 启动, solid), secondary
-   * actions outline/ghost, 停止 quiet until hover, and 删除 only
-   * in the overflow menu — no candy-pink buttons on the card.
-   */
-  const actions = (p: BrowserProfile, align: "start" | "end" = "start") => {
-    const busyAction = busy[p.id];
-    const starting = p.state === "starting";
-    return (
-      <div
-        className={cn(
-          "flex min-h-7 flex-wrap items-center gap-2",
-          align === "end" && "justify-end",
-        )}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {p.state === "running" ? (
-          <>
-            {canOperate && (
-              <Button
-                type="button"
-                size="sm"
-                disabled={Boolean(busyAction)}
-                onClick={() =>
-                  void act(
-                    p,
-                    "takeover",
-                    () => openRemoteWindow(adapter, p.id, "control"),
-                    t.controlAcquired,
-                  )
-                }
-              >
-                {busyAction === "takeover" ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <Hand />
-                )}
-                {t.takeover}
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={Boolean(busyAction)}
-              onClick={() =>
-                void act(p, "watch", () =>
-                  openRemoteWindow(adapter, p.id, "watch"),
-                )
-              }
-            >
-              {busyAction === "watch" ? (
-                <Loader2 className="animate-spin" />
-              ) : (
-                <Eye />
-              )}
-              {t.watch}
-            </Button>
-            {canOperate && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="ml-auto text-muted-foreground hover:bg-destructive/10 hover:text-destructive max-md:ml-0"
-                disabled={Boolean(busyAction)}
-                onClick={() =>
-                  void act(p, "stop", () => adapter.stop(p.id))
-                }
-              >
-                {busyAction === "stop" ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <Square />
-                )}
-                {busyAction === "stop" ? t.stopping : t.stop}
-              </Button>
-            )}
-          </>
-        ) : (
-          <>
-            {canOperate && (
-              <Button
-                type="button"
-                size="sm"
-                disabled={Boolean(busyAction) || starting}
-                onClick={() =>
-                  void act(p, "start", () => adapter.start(p.id))
-                }
-              >
-                {busyAction === "start" || starting ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <Play />
-                )}
-                {busyAction === "start" || starting
-                  ? t.startingLabel
-                  : t.start}
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground hover:text-foreground"
-              onClick={() => onOpen(p)}
-            >
-              {t.detail}
-            </Button>
-          </>
-        )}
-      </div>
-    );
-  };
-
   if (isEmpty) {
     return (
       <section>
@@ -904,14 +1473,6 @@ export function BrowserList({
               ) : (
                 <Skeleton className="h-4 w-56" aria-hidden />
               )}
-              <Loader2
-                aria-hidden={!refreshing}
-                aria-label={refreshing ? t.loading : undefined}
-                className={cn(
-                  "size-3.5 shrink-0 animate-spin transition-opacity",
-                  refreshing ? "opacity-100" : "opacity-0",
-                )}
-              />
             </p>
             {usage && (
               <p className="mt-0.5 font-mono text-xs text-muted-foreground">
@@ -946,14 +1507,12 @@ export function BrowserList({
       </PageHeader>
 
       {/*
-        Toolbar: search, state filter, then select-all / stop-all /
-        view toggle on the right — one row, all controls h-8. The
-        segmented controls are Tabs (muted track, raised selected
-        chip) instead of solid-primary buttons. On mobile the
-        search takes the full row, the filter scrolls sideways
-        (faded edge), and select-all is desktop-only — an
-        unlabeled checkbox alone read as a stray control; mobile
-        selection starts from the per-card checkboxes.
+        Toolbar: search, state filter, then select-all on the right —
+        one row, all controls h-8. Batch actions appear only in the
+        selection bar once rows are checked. On mobile the search
+        takes the full row, the filter scrolls sideways (faded edge),
+        and select-all is desktop-only — mobile selection starts from
+        the per-row checkboxes.
       */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <InputGroup className="w-full shrink-0 sm:w-60 lg:w-72">
@@ -981,15 +1540,21 @@ export function BrowserList({
                   ["running", t.running],
                   ["ai", t.ai],
                   ["human", t.human],
+                  ["failed", t.failed],
                   ["stopped", t.stopped],
                 ] as const
               ).map(([key, label]) => (
                 <TabsTrigger
                   key={key}
                   value={key}
-                  className="px-2.5 text-[13px]"
+                  className="gap-1 px-2.5 text-[13px]"
                 >
                   {label}
+                  {key === "failed" && failedCount > 0 && (
+                    <span className="font-mono text-destructive">
+                      {failedCount}
+                    </span>
+                  )}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -1002,51 +1567,6 @@ export function BrowserList({
               <span>{t.selectAll}</span>
             </label>
           )}
-          {canOperate && running > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-label={t.stopAll}
-              title={t.stopAll}
-              className="inline-flex text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-              disabled={batchBusy !== null}
-              onClick={() => void runBatch("stop")}
-            >
-              {batchBusy === "stopAll" ? (
-                <Loader2 className="animate-spin" />
-              ) : (
-                <Square />
-              )}
-              <span className="hidden sm:inline">
-                {batchBusy === "stopAll" ? t.stopping : t.stopAll}
-              </span>
-            </Button>
-          )}
-          <Tabs
-            value={view}
-            onValueChange={(value) => setView(value as "grid" | "list")}
-            className="gap-0"
-          >
-            <TabsList aria-label={view === "grid" ? t.list : t.grid} className="h-8">
-              <TabsTrigger
-                value="grid"
-                aria-label={t.grid}
-                title={t.grid}
-                className="px-2"
-              >
-                <LayoutGrid className="size-4" />
-              </TabsTrigger>
-              <TabsTrigger
-                value="list"
-                aria-label={t.list}
-                title={t.list}
-                className="px-2"
-              >
-                <List className="size-4" />
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
         </div>
       </div>
 
@@ -1113,62 +1633,38 @@ export function BrowserList({
         </div>
       )}
 
+      {!canOperate && loaded && profiles.length > 0 && (
+        <div className="mb-3 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground">
+          <Info className="size-4 shrink-0" aria-hidden />
+          <span>{t.viewOnlyNotice}</span>
+        </div>
+      )}
+
       {error && (
         <div className="mb-4">
           <ErrorRetry message={error} retryLabel={t.retry} onRetry={load} />
         </div>
       )}
-      {!loaded && showSkeleton && view === "grid" && (
-        <div
-          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-          aria-hidden
-        >
+      {!loaded && showSkeleton && !error && (
+        <Card className="gap-0 overflow-hidden rounded-xl p-0" aria-hidden>
           {Array.from({ length: 6 }, (_, i) => (
             <div
               key={i}
-              className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
+              className="flex min-h-14 items-center gap-3 border-b border-border/60 px-3 py-2.5 last:border-b-0"
             >
-              <Skeleton className="aspect-[16/10] w-full rounded-none" />
-              <div className="flex flex-col gap-3 p-4">
-                <div className="flex min-h-7 items-center gap-2">
-                  <Skeleton className="size-4 shrink-0 rounded-[4px]" />
-                  <Skeleton className="h-4 w-2/5" />
-                  <Skeleton className="ml-auto h-5 w-14 shrink-0 rounded-full" />
-                  <Skeleton className="size-7 shrink-0 rounded-lg" />
-                </div>
-                <div className="space-y-1">
-                  <Skeleton className="h-5 w-3/4" />
-                  <Skeleton className="h-5 w-1/2" />
-                </div>
-                <Skeleton className="h-5 w-20 rounded-full" />
-                <div className="flex items-center gap-2 border-t border-border pt-3">
-                  <Skeleton className="h-7 w-20 rounded-lg" />
-                  <Skeleton className="h-7 w-16 rounded-lg" />
-                  <Skeleton className="ml-auto h-7 w-16 rounded-lg" />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      {!loaded && showSkeleton && view === "list" && (
-        <div
-          className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
-          aria-hidden
-        >
-          {Array.from({ length: 6 }, (_, i) => (
-            <div
-              key={i}
-              className="flex items-center gap-4 border-b border-border/60 px-4 py-3.5 last:border-b-0"
-            >
-              <Skeleton className="size-4 shrink-0 rounded-[4px]" />
-              <Skeleton className="h-4 w-40" />
+              {canOperate && (
+                <Skeleton className="size-4 shrink-0 rounded-[4px]" />
+              )}
               <Skeleton className="h-5 w-16 shrink-0 rounded-full" />
-              <Skeleton className="hidden h-4 w-48 md:block" />
-              <Skeleton className="ml-auto h-7 w-36 shrink-0 rounded-lg" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-24 md:hidden" />
+              </div>
+              <Skeleton className="hidden h-8 w-44 shrink-0 md:block" />
+              <Skeleton className="ml-auto h-7 w-24 shrink-0 rounded-lg" />
             </div>
           ))}
-        </div>
+        </Card>
       )}
       {loaded && !shown.length && !error && (
         <Card className="items-center px-6 py-10 text-center">
@@ -1187,170 +1683,47 @@ export function BrowserList({
         </Card>
       )}
 
-      {loaded && shown.length > 0 && view === "grid" && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {loaded && shown.length > 0 && (
+        <Card className="gap-0 overflow-hidden rounded-xl p-0">
           {shown.map((p) => {
-            const [line1, line2] = browserMeta(t, p);
-            const isSelected = selected.has(p.id);
+            const startedAt = startedAtRef.current.get(p.id);
+            const runtimeSeconds =
+              startedAt != null ? Math.max(0, (now - startedAt) / 1000) : null;
             return (
-              <Card
+              <MonitorRow
                 key={p.id}
-                role="button"
-                tabIndex={0}
-                className={cn(
-                  "h-full cursor-pointer gap-0 overflow-hidden p-0 transition-shadow hover:ring-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  isSelected && "ring-2 ring-primary/60 hover:ring-primary/60",
-                )}
-                onClick={() => onOpen(p)}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onOpen(p);
-                  }
-                }}
-              >
-                <BrowserThumb adapter={adapter} profile={p} t={t} />
-                <div className="flex flex-1 flex-col gap-3 p-4">
-                  <div className="flex min-h-7 items-center gap-2">
-                    {canOperate && (
-                      <span
-                        className="flex shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Checkbox
-                          aria-label={p.displayName}
-                          checked={isSelected}
-                          onCheckedChange={() => toggleSelected(p.id)}
-                        />
-                      </span>
-                    )}
-                    <h2
-                      className="min-w-0 flex-1 truncate text-sm leading-5 font-semibold tracking-tight"
-                      title={p.displayName}
-                    >
-                      {p.displayName}
-                    </h2>
-                    <StatusPill t={t} profile={p} />
-                    <ResidentPill t={t} profile={p} />
-                    {moreMenu(p)}
-                  </div>
-                  <div className="space-y-1">
-                    <p className="flex h-5 items-center gap-2 text-muted-foreground">
-                      <Network className="size-3.5 shrink-0 text-muted-foreground/70" />
-                      <span
-                        className="min-w-0 truncate font-mono text-xs leading-5"
-                        title={line1}
-                      >
-                        {line1}
-                      </span>
-                    </p>
-                    <p className="flex h-5 items-center gap-2 text-muted-foreground">
-                      <Monitor className="size-3.5 shrink-0 text-muted-foreground/70" />
-                      <span
-                        className="min-w-0 truncate font-mono text-xs leading-5"
-                        title={line2}
-                      >
-                        {line2}
-                      </span>
-                    </p>
-                  </div>
-                  <TagRow tags={p.tags} />
-                  <div className="mt-auto border-t border-border pt-3">
-                    {actions(p)}
-                  </div>
-                </div>
-              </Card>
+                adapter={adapter}
+                profile={p}
+                t={t}
+                canOperate={canOperate}
+                selected={selected.has(p.id)}
+                pending={pendingState[p.id]}
+                rowError={rowErrors[p.id]}
+                bumpAt={bumpAt[p.id]}
+                runtimeSeconds={runtimeSeconds}
+                busyAction={busy[p.id]}
+                onOpen={onOpen}
+                onToggleSelected={toggleSelected}
+                onRetry={() => lastActionRef.current[p.id]?.()}
+                onStart={() => void startRow(p.id)}
+                onStop={() => void stopRow(p.id)}
+                onWatch={() =>
+                  void act(p, "watch", () =>
+                    openRemoteWindow(adapter, p.id, "watch"),
+                  )
+                }
+                onTakeover={() =>
+                  void act(
+                    p,
+                    "takeover",
+                    () => openRemoteWindow(adapter, p.id, "control"),
+                    t.controlAcquired,
+                  )
+                }
+                moreMenu={moreMenu(p)}
+              />
             );
           })}
-        </div>
-      )}
-
-      {loaded && shown.length > 0 && view === "list" && (
-        <Card className="overflow-x-auto p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {canOperate && (
-                  <TableHead className="w-10">{selectAllCheckbox()}</TableHead>
-                )}
-                <TableHead>{t.name}</TableHead>
-                <TableHead>{t.statusInfo}</TableHead>
-                <TableHead>
-                  {t.timezone} / {t.language}
-                </TableHead>
-                <TableHead>{t.proxy}</TableHead>
-                <TableHead className="text-right">{t.action}</TableHead>
-                <TableHead className="w-10" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((p) => {
-                const [line1, line2] = browserMeta(t, p);
-                return (
-                  <TableRow
-                    key={p.id}
-                    tabIndex={0}
-                    className={cn(
-                      "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      selected.has(p.id) && "bg-primary/5",
-                    )}
-                    onClick={() => onOpen(p)}
-                    onKeyDown={(e) => {
-                      if (e.target !== e.currentTarget) return;
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        onOpen(p);
-                      }
-                    }}
-                  >
-                    {canOperate && (
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          aria-label={p.displayName}
-                          checked={selected.has(p.id)}
-                          onCheckedChange={() => toggleSelected(p.id)}
-                        />
-                      </TableCell>
-                    )}
-                    <TableCell className="max-w-56">
-                      <span
-                        className="block truncate text-sm leading-5 font-semibold tracking-tight"
-                        title={p.displayName}
-                      >
-                        {p.displayName}
-                      </span>
-                      {p.tags.length > 0 && (
-                        <span className="mt-1 block">
-                          <TagRow tags={p.tags} />
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <span className="flex items-center gap-1.5">
-                        <StatusPill t={t} profile={p} />
-                        <ResidentPill t={t} profile={p} />
-                      </span>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs leading-5 text-muted-foreground">
-                      <span className="block truncate">
-                        {p.timezone} · {p.language}
-                      </span>
-                      <span className="block truncate">{line2}</span>
-                    </TableCell>
-                    <TableCell
-                      className="max-w-52 truncate font-mono text-xs leading-5 text-muted-foreground"
-                      title={line1}
-                    >
-                      {line1}
-                    </TableCell>
-                    <TableCell>{actions(p, "end")}</TableCell>
-                    <TableCell>{moreMenu(p)}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
         </Card>
       )}
 

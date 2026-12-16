@@ -514,4 +514,10 @@ export interface Messages {
   readonly collapseSection: string;
   readonly optimisticFailed: string;
   readonly nodeRestricted: string;
+  readonly stateNodeOffline: string;
+  readonly stateStopping: string;
+  readonly rowActionFailed: string;
+  readonly viewOnlyNotice: string;
+  readonly preview: string;
+  readonly runningFor: string;
 }

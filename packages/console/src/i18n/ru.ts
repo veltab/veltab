@@ -465,4 +465,10 @@ export const ru: Messages = {
   collapseSection: "Свернуть",
   optimisticFailed: "Не удалось применить — восстановлено прежнее состояние.",
   nodeRestricted: "Этот браузер находится на ограниченном узле — только просмотр.",
+  stateNodeOffline: "Узел офлайн",
+  stateStopping: "Остановка",
+  rowActionFailed: "Не получилось — ничего не изменилось. Попробуйте ещё раз.",
+  viewOnlyNotice: "Только просмотр — ваша роль не может управлять браузерами.",
+  preview: "Предпросмотр",
+  runningFor: "Время работы",
 };

@@ -465,4 +465,10 @@ export const es: Messages = {
   collapseSection: "Contraer",
   optimisticFailed: "No se pudo aplicar — se restauró el estado anterior.",
   nodeRestricted: "Este navegador está en un nodo restringido: solo lectura.",
+  stateNodeOffline: "Nodo sin conexión",
+  stateStopping: "Deteniendo",
+  rowActionFailed: "No se pudo completar — nada cambió. Inténtalo de nuevo.",
+  viewOnlyNotice: "Solo lectura — tu rol no puede operar navegadores.",
+  preview: "Vista previa",
+  runningFor: "Tiempo en ejecución",
 };

@@ -455,4 +455,10 @@ export const zhCN: Messages = {
   collapseSection: "收起",
   optimisticFailed: "操作没成功，已恢复到之前的状态。",
   nodeRestricted: "该浏览器位于受限节点上，仅可查看。",
+  stateNodeOffline: "节点离线",
+  stateStopping: "停止中",
+  rowActionFailed: "操作没成功，状态没变，再试一次。",
+  viewOnlyNotice: "仅查看 — 当前角色不能操作浏览器。",
+  preview: "预览",
+  runningFor: "已运行",
 };

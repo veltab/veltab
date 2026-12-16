@@ -456,4 +456,10 @@ export const zhTW: Messages = {
   collapseSection: "收合",
   optimisticFailed: "操作未成功，已還原為先前的狀態。",
   nodeRestricted: "此瀏覽器位於受限節點上，僅可檢視。",
+  stateNodeOffline: "節點離線",
+  stateStopping: "停止中",
+  rowActionFailed: "操作沒成功，狀態沒變，再試一次。",
+  viewOnlyNotice: "僅檢視 — 目前角色不能操作瀏覽器。",
+  preview: "預覽",
+  runningFor: "已運行",
 };

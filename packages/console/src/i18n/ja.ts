@@ -463,4 +463,10 @@ export const ja: Messages = {
   collapseSection: "折りたたむ",
   optimisticFailed: "適用できませんでした — 以前の状態に戻しました。",
   nodeRestricted: "このブラウザは制限付きノード上にあります（閲覧のみ）。",
+  stateNodeOffline: "ノードオフライン",
+  stateStopping: "停止中",
+  rowActionFailed: "操作できませんでした。状態は変わっていません。もう一度お試しください。",
+  viewOnlyNotice: "閲覧のみ — このロールではブラウザを操作できません。",
+  preview: "プレビュー",
+  runningFor: "稼働時間",
 };
