@@ -58,6 +58,7 @@ import {
   chromeVersionLabel,
   controllerLabel,
   CopyButton,
+  engineLabel,
   ErrorRetry,
   formatDate,
   isValidProxy,
@@ -1925,6 +1926,14 @@ export function BrowserDetail({
                           [
                             "Chrome",
                             chromeVersionLabel(detail.chromeVersion),
+                          ] as const,
+                        ]
+                      : []),
+                    ...(engineLabel(detail.engine)
+                      ? [
+                          [
+                            t.engine,
+                            engineLabel(detail.engine),
                           ] as const,
                         ]
                       : []),

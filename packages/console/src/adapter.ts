@@ -60,6 +60,8 @@ export interface BrowserProfile {
   /** e.g. "1920x1080". */
   screen?: string | null;
   chromeVersion?: string | null;
+  /** Engine brand for read-only display on the detail page. */
+  engine?: "clearcote" | "adryfish" | null;
   region?: string | null;
   backend?: string | null;
   nodeId?: string | null;
