@@ -77,12 +77,12 @@ export function apiErrorText(
     : {};
 
   if (reason === "RESIDENT_SLOTS_EXHAUSTED") {
-    const total = parseInteger(metadata.totalSlots);
+    const total = parseInteger(metadata["totalSlots"]);
     if (total === null) return defaultText(error, fallback);
     return total <= 0 ? t.apiErrorResidentNone : t.apiErrorResidentFull(total);
   }
   if (reason === "CONCURRENT_LIMIT_EXCEEDED") {
-    const limit = parseInteger(metadata.limit);
+    const limit = parseInteger(metadata["limit"]);
     if (limit === null || limit <= 0) return defaultText(error, fallback);
     return t.apiErrorConcurrentLimit(limit);
   }
