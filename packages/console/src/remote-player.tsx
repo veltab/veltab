@@ -603,6 +603,21 @@ export function RemotePlayer({
           className="h-full w-full border-0"
           allow="clipboard-read; clipboard-write; fullscreen"
         />
+        {mode === "watch" &&
+          status === "connected" &&
+          onTakeOverHere &&
+          !heldByOther && (
+            <button
+              type="button"
+              aria-label={t.takeover}
+              onClick={onTakeOverHere}
+              className="group absolute inset-0 flex cursor-pointer items-center justify-center"
+            >
+              <span className="flex items-center gap-1.5 rounded-full bg-background/85 px-3 py-1.5 text-[13px] font-medium opacity-0 shadow-sm backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100">
+                <Hand className="size-4" aria-hidden /> {t.takeover}
+              </span>
+            </button>
+          )}
         {status === "connecting" && (
           // Opaque on purpose: the frame underneath is already
           // loading the Kasm client, whose watermark and native

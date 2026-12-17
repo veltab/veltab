@@ -80,6 +80,7 @@ import {
   StatusPill,
   stopRemoteHeartbeat,
   TagPill,
+  takeLiveIntent,
   useVisiblePolling,
 } from "./browser-shared";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -708,14 +709,14 @@ function TimezoneFieldRow({
             locale={locale}
             disabled={disabled || field.saving}
             value={field.draft}
-            triggerClassName="h-7 border-transparent bg-transparent px-2 text-[13px]"
+            triggerClassName="h-7 min-w-0 border-transparent bg-transparent px-2 text-[13px]"
             onChange={(next) => {
               field.markEdited(next);
               void field.submitValue(next);
             }}
           />
           {auto && (
-            <span className="shrink-0 truncate text-xs text-muted-foreground">
+            <span className="min-w-0 truncate text-xs text-muted-foreground">
               {t.autoFollowExitIp} · {actual}
             </span>
           )}
@@ -762,14 +763,14 @@ function LanguageFieldRow({
           locale={locale}
           disabled={disabled || field.saving}
           value={field.draft}
-          triggerClassName="h-7 border-transparent bg-transparent px-2 text-[13px]"
+          triggerClassName="h-7 min-w-0 border-transparent bg-transparent px-2 text-[13px]"
           onChange={(next) => {
             field.markEdited(next);
             void field.submitValue(next);
           }}
         />
         {auto && (
-          <span className="shrink-0 truncate text-xs text-muted-foreground">
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
             {t.autoFollowExitIp} · {actual}
           </span>
         )}
@@ -1214,6 +1215,7 @@ export function BrowserDetail({
   const loadSeqRef = useRef(0);
   const nullLeasePollsRef = useRef(0);
   const liveRestoredRef = useRef(false);
+  const liveIntentRef = useRef(false);
   const hadLiveRef = useRef(false);
   const prevLiveModeRef = useRef<"watch" | "control" | null>(null);
   const staleExitFiredRef = useRef(false);
@@ -1261,6 +1263,7 @@ export function BrowserDetail({
     setConfirmMigrate(false);
     setConfirmForce(false);
     liveRestoredRef.current = false;
+    liveIntentRef.current = false;
     hadLiveRef.current = false;
     prevLiveModeRef.current = null;
     staleExitFiredRef.current = false;
@@ -1515,6 +1518,27 @@ export function BrowserDetail({
       }
     })();
   }, [detail, live, adapter, profileId, hydrated]);
+
+  // List handoff: the card takeover button records a one-shot
+  // intent before opening this view. Another human holding the
+  // lease routes to the same force-takeover confirmation the
+  // band offers; anything else enters control directly.
+  useEffect(() => {
+    if (liveIntentRef.current || !hydrated || !detail) return;
+    const intent = takeLiveIntent(profileId);
+    liveIntentRef.current = true;
+    if (intent !== "control") return;
+    if (detail.state !== "running" || !canOperate) return;
+    if (
+      detail.lease?.holderType === "human" &&
+      detail.lease?.heldBySelf !== true
+    ) {
+      setConfirmForce(true);
+      return;
+    }
+    if (live?.mode === "control") return;
+    void startLive("control");
+  }, [hydrated, detail, live, canOperate, profileId]);
 
   const restart = () =>
     act(async () => {
