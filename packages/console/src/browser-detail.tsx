@@ -29,7 +29,6 @@ import {
 } from "@veltab/ui/components/ui/tooltip";
 import {
   ArrowLeft,
-  ArrowUpToLine,
   Check,
   ChevronRight,
   Copy,
@@ -1988,39 +1987,6 @@ export function BrowserDetail({
           )}
           <span className="min-w-0 flex-1" />
           <div className="flex shrink-0 items-center gap-1.5">
-            {caps.pin && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={detail.pinned ? t.unpin : t.pinToTop}
-                    aria-pressed={Boolean(detail.pinned)}
-                    disabled={!canOperate || locked}
-                    className={
-                      detail.pinned
-                        ? "text-primary hover:text-primary"
-                        : "text-muted-foreground"
-                    }
-                    onClick={() => {
-                      const nextPinned = !detail.pinned;
-                      void updateValue(
-                        { pinned: nextPinned },
-                        (p) => ({ ...p, pinned: nextPinned }),
-                      ).catch((e) => {
-                        setError(apiErrorText(e, t, t.actionFailed));
-                      });
-                    }}
-                  >
-                    <ArrowUpToLine />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {detail.pinned ? t.unpin : t.pinToTop}
-                </TooltipContent>
-              </Tooltip>
-            )}
             {detailUrl && (
               <Tooltip>
                 <TooltipTrigger asChild>

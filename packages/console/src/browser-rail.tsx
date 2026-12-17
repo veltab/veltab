@@ -16,9 +16,10 @@ import {
   TooltipTrigger,
 } from "@veltab/ui/components/ui/tooltip";
 import { cn } from "@veltab/ui/lib/utils";
-import { ArrowUpToLine, LayoutGrid, Rows3, Search, X } from "lucide-react";
+import { House, LayoutGrid, Pin, Rows3, Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BrowserAdapter, BrowserProfile } from "./adapter";
+import { errorReason } from "./api-error";
 import {
   mergeProfiles,
   profileMatchesFilter,
@@ -34,6 +35,7 @@ import {
   useVisiblePolling,
 } from "./browser-shared";
 import { messages, type Locale, type Messages } from "./i18n/index";
+import { useUpgradeGate } from "./upgrade-gate";
 
 type RailView = "list" | "card";
 
@@ -122,6 +124,10 @@ export function BrowserRail({
   const [shotTick] = useState(() => Date.now());
   const [shotErrors, setShotErrors] = useState<Record<string, boolean>>({});
   const [pinBusy, setPinBusy] = useState<Record<string, boolean>>({});
+  const [residentBusy, setResidentBusy] = useState<Record<string, boolean>>(
+    {},
+  );
+  const openUpgrade = useUpgradeGate();
   const profilesRef = useRef<BrowserProfile[]>(profiles);
   profilesRef.current = profiles;
   const loadSeqRef = useRef(0);
@@ -229,6 +235,48 @@ export function BrowserRail({
     }
   };
 
+  const toggleResident = async (profile: BrowserProfile) => {
+    if (residentBusy[profile.id]) return;
+    const prevResident = Boolean(profile.resident);
+    const nextResident = !prevResident;
+    setResidentBusy((prev) => ({ ...prev, [profile.id]: true }));
+    setProfiles((prev) => {
+      const next = prev.map((p) =>
+        p.id === profile.id ? { ...p, resident: nextResident } : p,
+      );
+      profilesRef.current = next;
+      return next;
+    });
+    try {
+      await adapter.update(profile.id, { resident: nextResident });
+    } catch (e) {
+      setProfiles((prev) => {
+        const reverted = prev.map((p) =>
+          p.id === profile.id ? { ...p, resident: prevResident } : p,
+        );
+        profilesRef.current = reverted;
+        return reverted;
+      });
+      // Same plan gate as the browser list: running out of
+      // resident slots routes to the upgrade dialog instead of
+      // failing quietly.
+      const reason = errorReason(e);
+      if (
+        openUpgrade &&
+        (reason === "RESIDENT_SLOTS_EXCEEDED" ||
+          reason === "RESIDENT_SLOTS_EXHAUSTED")
+      ) {
+        openUpgrade("resident-slots");
+      }
+    } finally {
+      setResidentBusy((prev) => {
+        const next = { ...prev };
+        delete next[profile.id];
+        return next;
+      });
+    }
+  };
+
   const selectItem = (id: string) => {
     onSelect(id);
     onClose?.();
@@ -267,14 +315,14 @@ export function BrowserRail({
                 "shrink-0",
                 p.pinned
                   ? "text-primary hover:text-primary"
-                  : "text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100",
+                  : "text-muted-foreground opacity-100 transition-opacity lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100",
               )}
               onClick={(e) => {
                 e.stopPropagation();
                 void togglePin(p);
               }}
             >
-              <ArrowUpToLine className="size-3.5" />
+              <Pin className={cn("size-3.5", p.pinned && "fill-current")} />
             </Button>
           </TooltipTrigger>
           <TooltipContent>{p.pinned ? t.unpin : t.pinToTop}</TooltipContent>
@@ -288,11 +336,101 @@ export function BrowserRail({
           aria-label={t.pinToTop}
           className="inline-flex shrink-0 text-primary"
         >
-          <ArrowUpToLine className="size-3.5 text-primary" aria-hidden />
+          <Pin className="size-3.5 fill-current text-primary" aria-hidden />
         </span>
       );
     }
     return null;
+  };
+
+  /**
+   * Card-density corner cluster on the picture's top-right:
+   * pin + resident state toggles, same rules as the browser
+   * list cards (active = always visible, filled brand glyph;
+   * inactive = hover reveal, always visible on small viewports).
+   */
+  const renderCardCorner = (p: BrowserProfile) => {
+    const pinToggle = caps.pin ? (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon-xs"
+            disabled={Boolean(pinBusy[p.id])}
+            aria-label={p.pinned ? t.unpin : t.pinToTop}
+            aria-pressed={Boolean(p.pinned)}
+            className={cn(
+              "shadow-sm transition-opacity duration-200",
+              p.pinned
+                ? "text-primary opacity-100 hover:text-primary"
+                : "text-muted-foreground opacity-100 lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100",
+            )}
+            onClick={(e) => {
+              e.stopPropagation();
+              void togglePin(p);
+            }}
+          >
+            <Pin className={cn(p.pinned && "fill-current")} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{p.pinned ? t.unpin : t.pinToTop}</TooltipContent>
+      </Tooltip>
+    ) : p.pinned ? (
+      <span
+        title={t.pinToTop}
+        aria-label={t.pinToTop}
+        className="flex size-6 items-center justify-center rounded-md bg-secondary text-primary shadow-sm"
+      >
+        <Pin className="size-3.5 fill-current" aria-hidden />
+      </span>
+    ) : null;
+    const residentToggle = caps.resident ? (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon-xs"
+            disabled={Boolean(residentBusy[p.id])}
+            aria-label={t.resident}
+            aria-pressed={Boolean(p.resident)}
+            className={cn(
+              "shadow-sm transition-opacity duration-200",
+              p.resident
+                ? "text-primary opacity-100 hover:text-primary"
+                : "text-muted-foreground opacity-100 lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100",
+            )}
+            onClick={(e) => {
+              e.stopPropagation();
+              void toggleResident(p);
+            }}
+          >
+            <House className={cn(p.resident && "fill-current")} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{t.resident}</TooltipContent>
+      </Tooltip>
+    ) : p.resident ? (
+      <span
+        title={t.resident}
+        aria-label={t.resident}
+        className="flex size-6 items-center justify-center rounded-md bg-secondary text-primary shadow-sm"
+      >
+        <House className="size-3.5 fill-current" aria-hidden />
+      </span>
+    ) : null;
+    if (!pinToggle && !residentToggle) return null;
+    return (
+      <div
+        className="absolute top-1.5 right-1.5 z-10 flex items-center gap-1"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        {pinToggle}
+        {residentToggle}
+      </div>
+    );
   };
 
   return (
@@ -484,6 +622,7 @@ export function BrowserRail({
                         {statusLabel(t, p)}
                       </span>
                     )}
+                    {renderCardCorner(p)}
                   </div>
                   <div className="mt-1.5 flex min-w-0 items-center gap-1.5 px-0.5">
                     <span
@@ -492,9 +631,7 @@ export function BrowserRail({
                     >
                       {p.displayName}
                     </span>
-                    {!caps.pin && renderPinControl(p)}
                     <StatusPill t={t} profile={p} />
-                    {caps.pin && renderPinControl(p)}
                   </div>
                 </div>
               );
