@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { apiErrorText } from "../src/api-error";
+import { apiErrorText, errorReason } from "../src/api-error";
 import { messages } from "../src/i18n/index";
 
 function apiError(reason: string, metadata?: Record<string, string>): Error {
@@ -64,5 +64,27 @@ describe("apiErrorText", () => {
     expect(apiErrorText("oops", en, "fallback")).toBe("fallback");
     expect(apiErrorText(null, zh, "fallback")).toBe("fallback");
     expect(apiErrorText({ reason: 42 }, en, "fallback")).toBe("fallback");
+  });
+});
+
+describe("errorReason", () => {
+  test("extracts machine-readable string reason", () => {
+    expect(errorReason(apiError("ACTIVE_HOURS_EXCEEDED"))).toBe(
+      "ACTIVE_HOURS_EXCEEDED",
+    );
+    expect(errorReason({ reason: "CONCURRENT_LIMIT_EXCEEDED" })).toBe(
+      "CONCURRENT_LIMIT_EXCEEDED",
+    );
+    expect(errorReason({ reason: "RESIDENT_SLOTS_EXCEEDED" })).toBe(
+      "RESIDENT_SLOTS_EXCEEDED",
+    );
+  });
+
+  test("returns null for plain Error, empty reason, or non-objects", () => {
+    expect(errorReason(new Error("plain"))).toBeNull();
+    expect(errorReason({ reason: "" })).toBeNull();
+    expect(errorReason({ reason: 123 })).toBeNull();
+    expect(errorReason(null)).toBeNull();
+    expect(errorReason("string")).toBeNull();
   });
 });

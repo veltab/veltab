@@ -29,6 +29,7 @@ import {
 } from "@veltab/ui/components/ui/tooltip";
 import {
   ArrowLeft,
+  ArrowUpToLine,
   Check,
   ChevronRight,
   Copy,
@@ -36,6 +37,7 @@ import {
   Eye,
   Hand,
   Loader2,
+  PanelLeft,
   Play,
   Plus,
   RefreshCw,
@@ -58,7 +60,7 @@ import type {
   SelfcheckItem,
   UpdateBrowserInput,
 } from "./adapter";
-import { apiErrorText } from "./api-error";
+import { apiErrorText, errorReason } from "./api-error";
 import {
   ExtensionsDialog,
   LogsDiskDialog,
@@ -70,6 +72,7 @@ import {
   mergeProfileEvent,
   subscribeConsoleEvents,
 } from "./browser-detail-workbench";
+import { BrowserRail } from "./browser-rail";
 import {
   backendLabel,
   chromeVersionLabel,
@@ -84,6 +87,7 @@ import {
   takeLiveIntent,
   useVisiblePolling,
 } from "./browser-shared";
+import { CloneBrowserDialog } from "./clone-browser-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { messages, type Locale, type Messages } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
@@ -101,6 +105,9 @@ import {
 } from "./remote-player-logic";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
+import { useUpgradeGate } from "./upgrade-gate";
+
+const DETAIL_RAIL_OPEN_KEY = "veltab.detailRail.open";
 
 function fieldSources(profile: BrowserProfile) {
   return {
@@ -254,11 +261,16 @@ function DetailSkeleton({ visible }: { visible: boolean }) {
   );
 }
 
-function useFieldAction(t: Messages) {
+function useFieldAction(
+  t: Messages,
+  onError?: (error: unknown) => boolean,
+) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const savingRef = useRef(false);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -279,6 +291,9 @@ function useFieldAction(t: Messages) {
         timerRef.current = setTimeout(() => setSaved(false), 1600);
         return true;
       } catch (e) {
+        if (onErrorRef.current?.(e)) {
+          return false;
+        }
         setError(apiErrorText(e, t, t.actionFailed));
         return false;
       } finally {
@@ -296,19 +311,26 @@ function useCommittedField<T>({
   onCommit,
   t,
   normalize,
+  onError,
 }: {
   source: T;
   onCommit: (value: T) => Promise<void>;
   t: Messages;
   normalize?: (value: T) => T;
+  onError?: (error: unknown) => boolean;
 }) {
   const norm = normalize ?? ((value: T) => value);
   const [draft, setDraft] = useState<T>(source);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
+  const handledErrorRef = useRef(false);
   const sourceRef = useRef(source);
   sourceRef.current = source;
-  const action = useFieldAction(t);
+  const action = useFieldAction(t, (e) => {
+    const handled = Boolean(onError?.(e));
+    handledErrorRef.current = handled;
+    return handled;
+  });
 
   useEffect(() => {
     if (!dirtyRef.current) setDraft(source);
@@ -341,10 +363,15 @@ function useCommittedField<T>({
       setDraft(base);
       return true;
     }
+    handledErrorRef.current = false;
     const ok = await action.run(async () => {
       await onCommit(next);
     });
-    if (ok) clearDirty();
+    if (ok) {
+      clearDirty();
+    } else if (handledErrorRef.current) {
+      reset();
+    }
     return ok;
   };
 
@@ -453,13 +480,13 @@ function TopNameInput({
   };
   return (
     <div className="min-w-0 max-w-80">
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         {/* Content-fit width: a hidden sizer in the same grid cell
             measures the draft in the input's own type; size={1}
             keeps the input's intrinsic width out of the sizing.
             The sizer carries the input's padding plus a little
             breathing room; min/max bounds live on the wrappers. */}
-        <div className="inline-grid min-w-20 max-w-full">
+        <div className="inline-grid min-w-12 max-w-full">
           <span
             aria-hidden
             className="invisible col-start-1 row-start-1 min-w-0 overflow-hidden pr-6 pl-2 text-lg font-semibold whitespace-pre"
@@ -472,7 +499,7 @@ function TopNameInput({
             disabled={disabled || field.saving}
             aria-label={t.name}
             spellCheck={false}
-            className="col-start-1 row-start-1 h-8 min-w-0 border-transparent bg-transparent px-2 text-lg font-semibold hover:border-input focus-visible:border-ring focus-visible:bg-muted/40"
+            className="col-start-1 row-start-1 h-8 min-w-0 truncate border-transparent bg-transparent px-2 text-lg font-semibold hover:border-input focus-visible:border-ring focus-visible:bg-muted/40"
           aria-invalid={field.error ? true : undefined}
           onChange={(e) => field.markEdited(e.target.value)}
           onBlur={submit}
@@ -811,6 +838,7 @@ function SwitchFieldRow({
   valueText,
   disabled,
   onCommit,
+  onError,
 }: {
   t: Messages;
   label: string;
@@ -818,8 +846,9 @@ function SwitchFieldRow({
   valueText?: string;
   disabled: boolean;
   onCommit: (value: boolean) => Promise<void>;
+  onError?: (error: unknown) => boolean;
 }) {
-  const field = useCommittedField({ source, onCommit, t });
+  const field = useCommittedField({ source, onCommit, t, onError });
   return (
     <Row
       label={label}
@@ -1177,6 +1206,7 @@ export function BrowserDetail({
   toast,
   onBack,
   onChanged,
+  onSelectProfile,
 }: {
   adapter: BrowserAdapter;
   locale: Locale;
@@ -1191,9 +1221,12 @@ export function BrowserDetail({
   toast?: ToastFn;
   onBack: () => void;
   onChanged?: () => Promise<void> | void;
+  /** When supplied, renders the collapsible left BrowserRail for switching profiles in place. */
+  onSelectProfile?: (id: string) => void;
 }) {
   const t = messages(locale);
   const caps = adapter.capabilities;
+  const openUpgrade = useUpgradeGate();
   const showPlatform = Boolean(caps.platformScreen || caps.platform);
   const showScreen = Boolean(caps.platformScreen);
   const initial = initialProfile?.id === profileId ? initialProfile : null;
@@ -1204,8 +1237,11 @@ export function BrowserDetail({
   const [busy, setBusy] = useState(false);
   const [busyAction, setBusyAction] = useState("");
   const [dialog, setDialog] = useState<
-    null | "selfcheck" | "vault" | "extensions" | "logs" | "snapshots"
+    null | "selfcheck" | "vault" | "extensions" | "logs" | "snapshots" | "clone"
   >(null);
+  const [railOpen, setRailOpen] = useState(true);
+  const [isDesktop, setIsDesktop] = useState(true);
+  const [railReloadKey, setRailReloadKey] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmMigrate, setConfirmMigrate] = useState(false);
   const [confirmForce, setConfirmForce] = useState(false);
@@ -1242,6 +1278,44 @@ export function BrowserDetail({
   const prevLiveModeRef = useRef<"watch" | "control" | null>(null);
   const staleExitFiredRef = useRef(false);
   const startedAtRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!onSelectProfile || typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const syncViewport = (desktop: boolean) => {
+      setIsDesktop(desktop);
+      if (!desktop) {
+        setRailOpen(false);
+        return;
+      }
+      try {
+        const stored = window.localStorage.getItem(DETAIL_RAIL_OPEN_KEY);
+        setRailOpen(stored === "0" ? false : true);
+      } catch {
+        setRailOpen(true);
+      }
+    };
+    syncViewport(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => syncViewport(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [onSelectProfile]);
+
+  const toggleRail = () => {
+    setRailOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(DETAIL_RAIL_OPEN_KEY, next ? "1" : "0");
+      } catch {
+        // Storage may be unavailable in restricted contexts.
+      }
+      return next;
+    });
+  };
+
+  const closeMobileRail = () => {
+    setRailOpen(false);
+  };
 
   const running = detail?.state === "running";
 
@@ -1456,6 +1530,7 @@ export function BrowserDetail({
     options?: {
       reload?: boolean;
       optimistic?: (profile: BrowserProfile) => BrowserProfile;
+      onError?: (error: unknown) => boolean;
     },
   ): Promise<boolean> => {
     const snapshot = options?.optimistic ? detailRef.current : null;
@@ -1474,6 +1549,11 @@ export function BrowserDetail({
     } catch (e) {
       if (snapshot) {
         setDetail(snapshot);
+      }
+      if (options?.onError?.(e)) {
+        return false;
+      }
+      if (snapshot) {
         setError(tRef.current.optimisticFailed);
       } else {
         setError(apiErrorText(e, t, t.actionFailed));
@@ -1494,11 +1574,39 @@ export function BrowserDetail({
     try {
       await adapter.update(profileId, patch);
       await load();
+      setRailReloadKey((n) => n + 1);
       await onChanged?.();
     } catch (e) {
       if (snapshot) setDetail(snapshot);
       throw e;
     }
+  };
+
+  const handleStartError = (e: unknown): boolean => {
+    if (!openUpgrade) return false;
+    const reason = errorReason(e);
+    if (reason === "ACTIVE_HOURS_EXCEEDED") {
+      openUpgrade("active-hours");
+      return true;
+    }
+    if (reason === "CONCURRENT_LIMIT_EXCEEDED") {
+      openUpgrade("concurrency");
+      return true;
+    }
+    return false;
+  };
+
+  const handleResidentError = (e: unknown): boolean => {
+    if (!openUpgrade) return false;
+    const reason = errorReason(e);
+    if (
+      reason === "RESIDENT_SLOTS_EXCEEDED" ||
+      reason === "RESIDENT_SLOTS_EXHAUSTED"
+    ) {
+      openUpgrade("resident-slots");
+      return true;
+    }
+    return false;
   };
 
   const startLive = (mode: "watch" | "control") =>
@@ -1600,36 +1708,107 @@ export function BrowserDetail({
     return res.changed ? t.calibratedChanged : t.calibratedUnchanged;
   };
 
+  const railToggleButton = onSelectProfile ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={railOpen ? t.railCollapse : t.railExpand}
+          aria-pressed={railOpen}
+          className="shrink-0"
+          onClick={toggleRail}
+        >
+          <PanelLeft />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {railOpen ? t.railCollapse : t.railExpand}
+      </TooltipContent>
+    </Tooltip>
+  ) : null;
+
+  const desktopRail =
+    onSelectProfile && railOpen ? (
+      <div className="hidden min-h-0 w-[260px] shrink-0 border-r border-border pr-4 lg:flex lg:flex-col">
+        <BrowserRail
+          adapter={adapter}
+          locale={locale}
+          currentId={profileId}
+          reloadKey={railReloadKey}
+          onSelect={(id) => {
+            if (id !== profileId) onSelectProfile(id);
+          }}
+        />
+      </div>
+    ) : null;
+
+  const mobileRailDrawer =
+    onSelectProfile && railOpen && !isDesktop ? (
+      <div className="fixed inset-0 z-40 flex lg:hidden">
+        <div
+          aria-hidden
+          className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+          onClick={closeMobileRail}
+        />
+        <div className="relative z-10 flex h-full w-[260px] max-w-[85vw] flex-col border-r border-border bg-background p-3 shadow-lg">
+          <BrowserRail
+            adapter={adapter}
+            locale={locale}
+            currentId={profileId}
+            reloadKey={railReloadKey}
+            onSelect={(id) => {
+              closeMobileRail();
+              if (id !== profileId) onSelectProfile(id);
+            }}
+            onClose={closeMobileRail}
+          />
+        </div>
+      </div>
+    ) : null;
+
   const skeletonVisible = useDelayedVisible(!detail && !error);
   if (!detail) {
     return (
-      <section aria-busy={!error}>
-        <span className="sr-only" role="status">
-          {error ? "" : t.loading}
-        </span>
-        {error ? (
-          <>
-            <div className="flex items-center py-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label={t.back}
-                onClick={onBack}
-              >
-                <ArrowLeft />
-              </Button>
+      <TooltipProvider>
+        <section
+          aria-busy={!error}
+          className="flex h-full min-h-0 flex-col px-4 sm:px-6"
+        >
+          <span className="sr-only" role="status">
+            {error ? "" : t.loading}
+          </span>
+          <div className="flex items-center gap-2 py-2">
+            {railToggleButton}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t.back}
+              className="shrink-0"
+              onClick={onBack}
+            >
+              <ArrowLeft />
+            </Button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-6 lg:flex-row">
+            {desktopRail}
+            <div className="min-w-0 flex-1">
+              {error ? (
+                <ErrorRetry
+                  message={error}
+                  retryLabel={t.retry}
+                  onRetry={() => void load()}
+                />
+              ) : (
+                <DetailSkeleton visible={skeletonVisible} />
+              )}
             </div>
-            <ErrorRetry
-              message={error}
-              retryLabel={t.retry}
-              onRetry={() => void load()}
-            />
-          </>
-        ) : (
-          <DetailSkeleton visible={skeletonVisible} />
-        )}
-      </section>
+          </div>
+          {mobileRailDrawer}
+        </section>
+      </TooltipProvider>
     );
   }
   const locked = busy || !hydrated;
@@ -1721,14 +1900,54 @@ export function BrowserDetail({
       ].filter(Boolean) as string[]
     : [];
 
+  const runtimeText =
+    running && runtimeSeconds != null
+      ? formatRuntime(t, runtimeSeconds)
+      : null;
+  const metaItems: { key: string; text: string; className?: string }[] = [];
+  if (whoText) metaItems.push({ key: "who", text: whoText });
+  if (runtimeText) {
+    metaItems.push({
+      key: "runtime",
+      text: runtimeText,
+      className: "font-mono tabular-nums",
+    });
+  }
+  if (exitPlace) {
+    metaItems.push({
+      key: "exit",
+      text: exitPlace,
+      className: running ? "max-lg:hidden" : undefined,
+    });
+  }
+  const metaStrip = (
+    <div className="flex shrink-0 items-center gap-x-2 text-xs text-muted-foreground">
+      {metaItems.map((item, index) => (
+        <Fragment key={item.key}>
+          {index > 0 && (
+            <span
+              aria-hidden
+              className={
+                item.key === "exit" && running ? "max-lg:hidden" : undefined
+              }
+            >
+              ·
+            </span>
+          )}
+          <span className={item.className}>{item.text}</span>
+        </Fragment>
+      ))}
+    </div>
+  );
+
   return (
     <TooltipProvider>
       <section
-        key={profileId}
         aria-busy={!hydrated}
         className="flex h-full min-h-0 flex-col px-4 sm:px-6"
       >
-        <div className="flex flex-wrap items-center gap-2 py-2">
+        <div className="flex items-center gap-2 py-2">
+          {railToggleButton}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -1736,6 +1955,7 @@ export function BrowserDetail({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={t.back}
+                className="shrink-0"
                 onClick={onBack}
               >
                 <ArrowLeft />
@@ -1744,6 +1964,7 @@ export function BrowserDetail({
             <TooltipContent>{t.back}</TooltipContent>
           </Tooltip>
           <TopNameInput
+            key={profileId}
             t={t}
             source={detail.displayName}
             disabled={!canOperate || !hydrated}
@@ -1762,67 +1983,108 @@ export function BrowserDetail({
           {!hydrated && !error && (
             <Loader2
               aria-label={t.loading}
-              className="size-3.5 animate-spin text-muted-foreground"
+              className="size-3.5 shrink-0 animate-spin text-muted-foreground"
             />
           )}
-          <span className="flex-1" />
-          {detailUrl && (
+          <span className="min-w-0 flex-1" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {caps.pin && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={detail.pinned ? t.unpin : t.pinToTop}
+                    aria-pressed={Boolean(detail.pinned)}
+                    disabled={!canOperate || locked}
+                    className={
+                      detail.pinned
+                        ? "text-primary hover:text-primary"
+                        : "text-muted-foreground"
+                    }
+                    onClick={() => {
+                      const nextPinned = !detail.pinned;
+                      void updateValue(
+                        { pinned: nextPinned },
+                        (p) => ({ ...p, pinned: nextPinned }),
+                      ).catch((e) => {
+                        setError(apiErrorText(e, t, t.actionFailed));
+                      });
+                    }}
+                  >
+                    <ArrowUpToLine />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {detail.pinned ? t.unpin : t.pinToTop}
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {detailUrl && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    asChild
+                    variant="ghost"
+                    size="icon-sm"
+                    className="hidden sm:inline-flex"
+                  >
+                    <a
+                      href={live ? liveUrl(detailUrl, live.mode) : detailUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={t.openInNewTab}
+                    >
+                      <ExternalLink />
+                    </a>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t.openInNewTab}</TooltipContent>
+              </Tooltip>
+            )}
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button asChild variant="ghost" size="icon-sm">
-                  <a
-                    href={live ? liveUrl(detailUrl, live.mode) : detailUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={t.openInNewTab}
-                  >
-                    <ExternalLink />
-                  </a>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={running ? t.stop : t.start}
+                  disabled={
+                    !canOperate ||
+                    locked ||
+                    (!running && detail.state === "starting")
+                  }
+                  onClick={() => {
+                    if (running) {
+                      void act(
+                        async () => {
+                          setLive(null);
+                          await adapter.stop(profileId);
+                        },
+                        "stop",
+                        { optimistic: (p) => ({ ...p, state: "stopped" }) },
+                      );
+                    } else {
+                      void act(() => adapter.start(profileId), "start", {
+                        optimistic: (p) => ({ ...p, state: "starting" }),
+                        onError: handleStartError,
+                      });
+                    }
+                  }}
+                >
+                  {busy ? (
+                    <Loader2 className="animate-spin" />
+                  ) : running ? (
+                    <Square />
+                  ) : (
+                    <Play />
+                  )}
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>{t.openInNewTab}</TooltipContent>
+              <TooltipContent>{running ? t.stop : t.start}</TooltipContent>
             </Tooltip>
-          )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label={running ? t.stop : t.start}
-                disabled={
-                  !canOperate ||
-                  locked ||
-                  (!running && detail.state === "starting")
-                }
-                onClick={() => {
-                  if (running) {
-                    void act(
-                      async () => {
-                        setLive(null);
-                        await adapter.stop(profileId);
-                      },
-                      "stop",
-                      { optimistic: (p) => ({ ...p, state: "stopped" }) },
-                    );
-                  } else {
-                    void act(() => adapter.start(profileId), "start", {
-                      optimistic: (p) => ({ ...p, state: "starting" }),
-                    });
-                  }
-                }}
-              >
-                {busy ? (
-                  <Loader2 className="animate-spin" />
-                ) : running ? (
-                  <Square />
-                ) : (
-                  <Play />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{running ? t.stop : t.start}</TooltipContent>
-          </Tooltip>
+          </div>
         </div>
 
         {!canOperate && (
@@ -1838,6 +2100,7 @@ export function BrowserDetail({
         )}
 
         <div className="flex min-h-0 flex-1 flex-col gap-6 lg:flex-row">
+          {desktopRail}
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="relative min-h-[280px] flex-1 overflow-hidden rounded-xl border bg-card">
               {running && live ? (
@@ -1852,11 +2115,6 @@ export function BrowserDetail({
                     viewerCount={detail.viewerCount ?? null}
                     heldBySelf={
                       live.mode === "watch" && lease?.heldBySelf === true
-                    }
-                    heldByOther={
-                      live.mode === "watch" &&
-                      lease?.holderType === "human" &&
-                      lease?.heldBySelf !== true
                     }
                     onTakeOverHere={
                       canOperate
@@ -1934,6 +2192,7 @@ export function BrowserDetail({
                         onClick={() =>
                           void act(() => adapter.start(profileId), "start", {
                             optimistic: (p) => ({ ...p, state: "starting" }),
+                            onError: handleStartError,
                           })
                         }
                       >
@@ -1944,8 +2203,8 @@ export function BrowserDetail({
               )}
             </div>
 
-            {running && (
-              <div className="flex min-h-9 flex-wrap items-center gap-3 py-2.5">
+            {running ? (
+              <div className="flex min-h-9 items-center gap-3 py-2">
                 {otherHolds ? (
                   <p className="flex min-w-0 items-center gap-2 text-[13px]">
                     <span className="truncate font-medium">
@@ -1971,94 +2230,79 @@ export function BrowserDetail({
                     )}
                   </p>
                 ) : null}
-                <span className="flex-1" />
-                {otherHolds ? (
-                  canOperate && (
-                    <Button
-                      type="button"
-                      disabled={locked}
-                      onClick={() => setConfirmForce(true)}
-                    >
-                      {t.forceTakeover}
-                    </Button>
-                  )
-                ) : live && live.mode === "watch" ? (
-                  canOperate && (
-                    <Button
-                      type="button"
-                      disabled={locked}
-                      onClick={() => void startLive("control")}
-                    >
-                      {t.takeover}
-                    </Button>
-                  )
-                ) : live && live.mode === "control" ? (
-                  <>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          disabled={locked}
-                          onClick={() =>
-                            void act(async () => {
-                              await adapter.lease(profileId, "acquire");
-                            }, "renew")
-                          }
-                        >
-                          {t.extendLease}
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t.extendLeaseTip}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          disabled={locked}
-                          onClick={() => void returnControl()}
-                        >
-                          {t.returnToAi}
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t.returnToAiTip}</TooltipContent>
-                    </Tooltip>
-                  </>
-                ) : null}
+                <div className="flex shrink-0 items-center gap-2">
+                  {otherHolds ? (
+                    canOperate && (
+                      <Button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => setConfirmForce(true)}
+                      >
+                        {t.forceTakeover}
+                      </Button>
+                    )
+                  ) : live && live.mode === "watch" ? (
+                    canOperate && (
+                      <Button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => void startLive("control")}
+                      >
+                        {t.takeover}
+                      </Button>
+                    )
+                  ) : live && live.mode === "control" ? (
+                    <>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={locked}
+                            onClick={() =>
+                              void act(async () => {
+                                await adapter.lease(profileId, "acquire");
+                              }, "renew")
+                            }
+                          >
+                            {t.extendLease}
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t.extendLeaseTip}</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            disabled={locked}
+                            onClick={() => void returnControl()}
+                          >
+                            {t.returnToAi}
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t.returnToAiTip}</TooltipContent>
+                      </Tooltip>
+                    </>
+                  ) : null}
+                </div>
+                <span className="min-w-0 flex-1" />
+                {metaStrip}
+              </div>
+            ) : (
+              <div className="flex min-h-9 items-center justify-end py-2">
+                {metaStrip}
               </div>
             )}
 
             {notice && (
               <p className="pb-1 text-xs text-muted-foreground">{notice}</p>
             )}
-
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-3 text-xs text-muted-foreground">
-              {[
-                whoText,
-                running && runtimeSeconds != null
-                  ? formatRuntime(t, runtimeSeconds)
-                  : null,
-                exitPlace,
-              ]
-                .filter(Boolean)
-                .map((part, index) => (
-                  <Fragment key={index}>
-                    {index > 0 && <span aria-hidden>·</span>}
-                    <span
-                      className={
-                        index === 1 && running && runtimeSeconds != null
-                          ? "font-mono tabular-nums"
-                          : undefined
-                      }
-                    >
-                      {part}
-                    </span>
-                  </Fragment>
-                ))}
-            </div>
           </div>
 
-          <aside className="min-w-0 shrink-0 pr-2 lg:w-[380px] lg:overflow-y-auto">
+          <aside
+            key={profileId}
+            className="min-w-0 shrink-0 pr-2 lg:w-[380px] lg:overflow-y-auto"
+          >
             <Section title={t.sectionIdentity}>
               <TagsRow
                 t={t}
@@ -2121,6 +2365,7 @@ export function BrowserDetail({
                   label={t.resident}
                   source={Boolean(detail.resident)}
                   disabled={!canOperate || locked}
+                  onError={handleResidentError}
                   onCommit={async (checked) => {
                     await updateValue(
                       { resident: checked },
@@ -2571,13 +2816,7 @@ export function BrowserDetail({
                   size="xs"
                   className="h-auto px-0 text-[13px]"
                   disabled={locked}
-                  onClick={() =>
-                    void act(() => adapter.clone(profileId), "clone").then(
-                      (ok) => {
-                        if (ok) toast?.(t.cloned, "success");
-                      },
-                    )
-                  }
+                  onClick={() => setDialog("clone")}
                 >
                   {t.clone}
                 </Button>
@@ -2726,6 +2965,21 @@ export function BrowserDetail({
             }}
           />
         )}
+        {dialog === "clone" && (
+          <CloneBrowserDialog
+            adapter={adapter}
+            locale={locale}
+            source={detail}
+            open
+            toast={toast}
+            onClose={() => setDialog(null)}
+            onCloned={async () => {
+              setRailReloadKey((n) => n + 1);
+              await onChanged?.();
+            }}
+          />
+        )}
+        {mobileRailDrawer}
       </section>
     </TooltipProvider>
   );

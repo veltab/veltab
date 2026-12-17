@@ -59,6 +59,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BrowserAdapter, RemoteSession } from "./adapter";
 import { CameraCapture, cameraChannelVisible } from "./camera-capture";
 import { messages, type Locale } from "./i18n/index";
+import { useUpgradeGate } from "./upgrade-gate";
 
 import {
   buildKasmEmbedUrl,
@@ -103,7 +104,6 @@ export function RemotePlayer({
   session,
   leaseExpiresAt,
   viewerCount,
-  heldByOther = false,
   heldBySelf = false,
   onTakeOverHere,
   onDisconnect,
@@ -117,8 +117,6 @@ export function RemotePlayer({
   /** Control-lease expiry from the detail poll, when known. */
   leaseExpiresAt?: string | null;
   viewerCount?: number | null;
-  /** Someone else holds the control lease (watch stays read-only). */
-  heldByOther?: boolean;
   /**
    * The current account itself holds the lease (another window
    * or tab of the same user). Distinct copy and a take-over-here
@@ -136,6 +134,7 @@ export function RemotePlayer({
   onLeaseExpired?: () => void;
 }) {
   const t = messages(locale);
+  const openUpgrade = useUpgradeGate();
   const mode = session.mode;
   const entitled = clearEntitled(session);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -349,7 +348,10 @@ export function RemotePlayer({
   }, []);
 
   const changeQuality = (next: PlayerQuality) => {
-    if (next === "clear" && !entitled) return;
+    if (next === "clear" && !entitled) {
+      openUpgrade?.("quality");
+      return;
+    }
     setQuality(next);
     postToFrame(kasmQualityMessage(next));
   };
@@ -461,9 +463,6 @@ export function RemotePlayer({
             )}
           </>
         )}
-        {heldByOther && !heldBySelf && mode === "watch" && (
-          <Badge variant="outline">{t.playerHeldByOther}</Badge>
-        )}
         <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
           <span
             aria-hidden
@@ -484,12 +483,6 @@ export function RemotePlayer({
           </span>
         )}
         <span className="flex-1" />
-        {!entitled && (
-          <span className="flex items-center gap-1 text-[13px] text-muted-foreground">
-            <Lock className="size-3.5" />
-            {t.playerQualityClearLocked}
-          </span>
-        )}
         <Select
           value={quality}
           onValueChange={(value) => changeQuality(value as PlayerQuality)}
@@ -508,9 +501,23 @@ export function RemotePlayer({
           </Tooltip>
           <SelectContent>
             <SelectItem value="smooth">{t.playerQualitySmooth}</SelectItem>
-            <SelectItem value="clear" disabled={!entitled}>
+            <SelectItem value="clear" disabled={!entitled && !openUpgrade}>
               {t.playerQualityClear}
-              {!entitled && <Lock className="size-3.5" />}
+              {!entitled &&
+                (openUpgrade ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="inline-flex">
+                        <Lock className="size-3.5" />
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {t.playerQualityClearLocked}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <Lock className="size-3.5" />
+                ))}
             </SelectItem>
           </SelectContent>
         </Select>

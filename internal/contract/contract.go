@@ -79,6 +79,7 @@ var ProfileFields = []ProfileField{
 	{Canonical: "idleStopMinutes", Type: "integer", OSS: "", Cloud: "idleStopMinutes"},
 	{Canonical: "backend", Type: "string", OSS: "", Cloud: "backend"},
 	{Canonical: "resident", Type: "boolean", OSS: "", Cloud: "resident"},
+	{Canonical: "pinned", Type: "boolean", OSS: "", Cloud: "pinned"},
 	{Canonical: "cameraPassthrough", Type: "boolean", OSS: "cameraPassthrough", Cloud: "cameraPassthrough"},
 	{Canonical: "platform", Type: "string?", OSS: "platform", Cloud: "platform"},
 	{Canonical: "engine", Type: "string?", OSS: "engine", Cloud: "engine"},

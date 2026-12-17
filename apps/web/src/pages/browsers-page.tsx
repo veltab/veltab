@@ -112,6 +112,17 @@ export function BrowsersPage({
             canOperate={canOperate}
             toast={toast}
             onBack={onCloseDetail}
+            onSelectProfile={(id) => {
+              const p = profiles.find((x) => x.id === id);
+              if (p) {
+                onOpen(p);
+              } else {
+                void adapter
+                  .get(id)
+                  .then(onOpen)
+                  .catch(() => {});
+              }
+            }}
             detailUrl={`${location.origin}${location.pathname}#/browsers/${selectedId}`}
           />
         </Suspense>

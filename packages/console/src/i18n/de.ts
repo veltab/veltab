@@ -566,4 +566,14 @@ export const de: Messages = {
   apiErrorServiceUpdating:
     "Der Dienst wird aktualisiert. Versuche es gleich noch einmal.",
   apiErrorBillingNotConfigured: "Abrechnung ist noch nicht eingerichtet.",
+  pinToTop: "Oben anheften",
+  unpin: "Lösen",
+  railExpand: "Browserliste ausklappen",
+  railCollapse: "Browserliste einklappen",
+  railEmpty: "Keine passenden Browser",
+  cloneScopeNote:
+    "Einstellungen und Anmeldedaten werden übernommen; der Fingerprint-Seed wird neu erzeugt.",
+  cloneNameRequired: "Der Name darf nicht leer sein",
+  cloneNameExists:
+    "Ein Browser mit diesem Namen existiert bereits — wähle einen anderen",
 };

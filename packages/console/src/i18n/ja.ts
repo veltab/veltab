@@ -562,4 +562,14 @@ export const ja: Messages = {
   apiErrorServiceUpdating:
     "サービスを更新中です。少し待ってからもう一度お試しください。",
   apiErrorBillingNotConfigured: "課金はまだ設定されていません。",
+  pinToTop: "先頭に固定",
+  unpin: "固定を解除",
+  railExpand: "ブラウザ一覧を展開",
+  railCollapse: "ブラウザ一覧を折りたたむ",
+  railEmpty: "条件に一致するブラウザがありません",
+  cloneScopeNote:
+    "設定とサインインデータはコピーされ、フィンガープリント シードは新しく生成されます。",
+  cloneNameRequired: "名前を入力してください",
+  cloneNameExists:
+    "同じ名前のブラウザがすでにあります。別の名前にしてください",
 };

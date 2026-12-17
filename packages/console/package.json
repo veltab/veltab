@@ -25,7 +25,9 @@
     "./backup-dialog": "./src/backup-dialog.tsx",
     "./browser-detail": "./src/browser-detail.tsx",
     "./browser-list": "./src/browser-list.tsx",
+    "./browser-rail": "./src/browser-rail.tsx",
     "./browser-shared": "./src/browser-shared.tsx",
+    "./clone-browser-dialog": "./src/clone-browser-dialog.tsx",
     "./command-palette": "./src/command-palette.tsx",
     "./confirm-dialog": "./src/confirm-dialog.tsx",
     "./console.css": "./src/console.css",
@@ -41,7 +43,8 @@
     "./platform-banner": "./src/platform-banner.tsx",
     "./remote-player": "./src/remote-player.tsx",
     "./snapshots-dialog": "./src/snapshots-dialog.tsx",
-    "./toast": "./src/toast.tsx"
+    "./toast": "./src/toast.tsx",
+    "./upgrade-gate": "./src/upgrade-gate.tsx"
   },
   "files": [
     "src",

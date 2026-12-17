@@ -558,4 +558,13 @@ export const ru: Messages = {
   apiErrorAccountBanned: "Аккаунт заблокирован.",
   apiErrorServiceUpdating: "Сервис обновляется. Попробуйте через минуту.",
   apiErrorBillingNotConfigured: "Оплата ещё не настроена.",
+  pinToTop: "Закрепить сверху",
+  unpin: "Открепить",
+  railExpand: "Развернуть список браузеров",
+  railCollapse: "Свернуть список браузеров",
+  railEmpty: "Подходящих браузеров нет",
+  cloneScopeNote:
+    "Настройки и данные входа копируются, а сид отпечатка создаётся заново.",
+  cloneNameRequired: "Имя не может быть пустым",
+  cloneNameExists: "Браузер с таким именем уже есть — выберите другое",
 };

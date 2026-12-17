@@ -61,17 +61,22 @@ function defaultText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+export function errorReason(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) return null;
+  const candidate = error as { reason?: unknown };
+  return typeof candidate.reason === "string" && candidate.reason
+    ? candidate.reason
+    : null;
+}
+
 export function apiErrorText(
   error: unknown,
   t: Messages,
   fallback: string,
 ): string {
-  if (typeof error !== "object" || error === null) {
-    return defaultText(error, fallback);
-  }
-  const candidate = error as { reason?: unknown; metadata?: unknown };
-  const reason = typeof candidate.reason === "string" ? candidate.reason : null;
+  const reason = errorReason(error);
   if (!reason) return defaultText(error, fallback);
+  const candidate = error as { metadata?: unknown };
   const metadata = isStringRecord(candidate.metadata)
     ? candidate.metadata
     : {};
