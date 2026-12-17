@@ -417,7 +417,7 @@ export const ja: Messages = {
   backupFailed: "バックアップに失敗しました",
   restoreFailed: "復元に失敗しました",
   cloneFailed: "複製に失敗しました",
-  proxyCheckFailed: "プロキシ確認に失敗しました",
+  proxyCheckFailed: "出口を確認できませんでした。更新ボタンで再試行してください。",
   selectAll: "すべて選択",
   clearSelection: "選択を解除",
   overwriteHint: "同じ名前または ID の既存ブラウザは置き換えられます。",

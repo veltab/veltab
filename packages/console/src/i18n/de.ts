@@ -421,7 +421,7 @@ export const de: Messages = {
   backupFailed: "Sicherung fehlgeschlagen",
   restoreFailed: "Wiederherstellung fehlgeschlagen",
   cloneFailed: "Duplizieren fehlgeschlagen",
-  proxyCheckFailed: "Proxy-Prüfung fehlgeschlagen",
+  proxyCheckFailed: "Ausgang konnte nicht geprüft werden. Bitte aktualisieren und erneut versuchen.",
   selectAll: "Alle auswählen",
   clearSelection: "Auswahl aufheben",
   overwriteHint: "Vorhandene Browser mit gleichem Namen oder gleicher ID werden ersetzt.",

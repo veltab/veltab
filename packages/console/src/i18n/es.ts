@@ -419,7 +419,7 @@ export const es: Messages = {
   backupFailed: "Error al crear el respaldo",
   restoreFailed: "Error al restaurar",
   cloneFailed: "Error al duplicar",
-  proxyCheckFailed: "Error al comprobar el proxy",
+  proxyCheckFailed: "No se pudo comprobar la salida. Pulsa actualizar para intentarlo de nuevo.",
   selectAll: "Seleccionar todo",
   clearSelection: "Borrar selección",
   overwriteHint: "Los navegadores existentes con el mismo nombre o ID se reemplazarán.",

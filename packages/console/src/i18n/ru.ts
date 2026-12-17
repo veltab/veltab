@@ -419,7 +419,7 @@ export const ru: Messages = {
   backupFailed: "Не удалось создать резервную копию",
   restoreFailed: "Не удалось восстановить",
   cloneFailed: "Не удалось дублировать",
-  proxyCheckFailed: "Проверка прокси не удалась",
+  proxyCheckFailed: "Не удалось проверить выход. Нажмите кнопку обновления, чтобы повторить.",
   selectAll: "Выбрать все",
   clearSelection: "Сбросить выбор",
   overwriteHint: "Существующие браузеры с тем же именем или ID будут заменены.",

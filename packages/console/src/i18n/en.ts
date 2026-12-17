@@ -415,7 +415,7 @@ export const en: Messages = {
   backupFailed: "Backup failed",
   restoreFailed: "Restore failed",
   cloneFailed: "Duplicate failed",
-  proxyCheckFailed: "Proxy check failed",
+  proxyCheckFailed: "Exit check failed. Hit refresh to retry.",
   selectAll: "Select all",
   clearSelection: "Clear selection",
   overwriteHint: "Existing browsers with the same name or ID will be replaced.",
