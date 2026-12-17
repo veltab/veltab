@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { BrowserProfile } from "../src/adapter";
 import {
   profileMatchesFilter,
+  profilePill,
   sortProfiles,
   type Filter,
 } from "../src/browser-list";
@@ -144,6 +145,27 @@ describe("nextCloneName", () => {
         new Set(["Shop US", "Shop US 2", "Shop US 3"]),
       ),
     ).toBe("Shop US 4");
+  });
+});
+
+describe("profilePill (TDZ regression, pkg-v0.37.0 list crash)", () => {
+  test("returns the same object when the controller already matches", () => {
+    const p = makeProfile({ controller: "automation" });
+    expect(profilePill(p, "automation")).toBe(p);
+  });
+
+  test("returns a copy with the effective controller otherwise", () => {
+    const p = makeProfile({ controller: "unknown" });
+    const filled = profilePill(p, "human");
+    expect(filled).not.toBe(p);
+    expect(filled.controller).toBe("human");
+    expect(filled.id).toBe(p.id);
+  });
+
+  test("is module-level, not a component-body const declared after use", () => {
+    const list = src("browser-list.tsx");
+    expect(list).toContain("export function profilePill(");
+    expect(list).not.toContain("const profilePill = (");
   });
 });
 
