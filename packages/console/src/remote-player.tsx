@@ -36,6 +36,12 @@ import {
   SelectValue,
 } from "@veltab/ui/components/ui/select";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@veltab/ui/components/ui/tooltip";
+import {
   ClipboardPaste,
   Eye,
   Hand,
@@ -402,10 +408,6 @@ export function RemotePlayer({
       });
   };
 
-  const leaseClock =
-    mode === "control" && leaseExpiresAt
-      ? formatLeaseClock(new Date(leaseExpiresAt).getTime() - leaseNow)
-      : null;
   const statusLabel =
     status === "connecting"
       ? t.playerConnecting
@@ -433,25 +435,17 @@ export function RemotePlayer({
   );
 
   return (
-    <div ref={wrapRef} className="flex h-full flex-col bg-background">
+    <TooltipProvider>
+      <div ref={wrapRef} className="flex h-full flex-col bg-background">
       {/* Toolbar controls carry max-sm:min-h-9: the sm size is
           28px tall, too small a touch target at phone widths;
           desktop density is unchanged. */}
       <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-3 py-2">
-        <Badge
-          variant={mode === "control" ? "default" : "secondary"}
-          className="tabular-nums"
-        >
-          {mode === "control" ? (
-            <>
-              <Hand /> {t.controllingBadge(leaseClock ?? undefined)}
-            </>
-          ) : (
-            <>
-              <Eye /> {t.watchingReadOnly}
-            </>
-          )}
-        </Badge>
+        {mode === "watch" && (
+          <Badge variant="secondary" className="tabular-nums">
+            <Eye /> {t.watchingReadOnly}
+          </Badge>
+        )}
         {heldBySelf && mode === "watch" && (
           <>
             <Badge variant="outline">{t.playerHeldBySelf}</Badge>
@@ -500,13 +494,18 @@ export function RemotePlayer({
           value={quality}
           onValueChange={(value) => changeQuality(value as PlayerQuality)}
         >
-          <SelectTrigger
-            size="sm"
-            aria-label={t.playerQuality}
-            className="w-24 bg-background max-sm:min-h-9"
-          >
-            <SelectValue />
-          </SelectTrigger>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <SelectTrigger
+                size="sm"
+                aria-label={t.playerQuality}
+                className="w-24 bg-background max-sm:min-h-9"
+              >
+                <SelectValue />
+              </SelectTrigger>
+            </TooltipTrigger>
+            <TooltipContent>{t.playerQualityTip}</TooltipContent>
+          </Tooltip>
           <SelectContent>
             <SelectItem value="smooth">{t.playerQualitySmooth}</SelectItem>
             <SelectItem value="clear" disabled={!entitled}>
@@ -519,13 +518,18 @@ export function RemotePlayer({
           value={scale}
           onValueChange={(value) => changeScale(value as PlayerScale)}
         >
-          <SelectTrigger
-            size="sm"
-            aria-label={t.playerScale}
-            className="w-24 bg-background max-sm:min-h-9"
-          >
-            <SelectValue />
-          </SelectTrigger>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <SelectTrigger
+                size="sm"
+                aria-label={t.playerScale}
+                className="w-24 bg-background max-sm:min-h-9"
+              >
+                <SelectValue />
+              </SelectTrigger>
+            </TooltipTrigger>
+            <TooltipContent>{t.playerScaleTip}</TooltipContent>
+          </Tooltip>
           <SelectContent>
             <SelectItem value="fit">{t.playerScaleFit}</SelectItem>
             <SelectItem value="original">{t.playerScaleOriginal}</SelectItem>
@@ -533,62 +537,87 @@ export function RemotePlayer({
           </SelectContent>
         </Select>
         {mode === "control" && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="max-sm:min-h-9"
-            disabled={controlsDisabled}
-            onClick={pasteFromClipboard}
-          >
-            <ClipboardPaste /> {t.playerPaste}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="max-sm:min-h-9"
+                disabled={controlsDisabled}
+                onClick={pasteFromClipboard}
+              >
+                <ClipboardPaste /> {t.playerPaste}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t.playerPasteTip}</TooltipContent>
+          </Tooltip>
         )}
         {cameraChannelVisible(session) && (
-          <Button
-            type="button"
-            size="sm"
-            variant={cameraOn ? "default" : "outline"}
-            className="max-sm:min-h-9"
-            aria-pressed={cameraOn}
-            onClick={toggleCamera}
-          >
-            {cameraOn ? <Video /> : <VideoOff />} {t.playerCamera}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="sm"
+                variant={cameraOn ? "default" : "outline"}
+                className="max-sm:min-h-9"
+                aria-pressed={cameraOn}
+                onClick={toggleCamera}
+              >
+                {cameraOn ? <Video /> : <VideoOff />} {t.playerCamera}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t.playerCameraTip}</TooltipContent>
+          </Tooltip>
         )}
         {cameraError && (
           <span className="text-[13px] text-destructive">{cameraError}</span>
         )}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="max-sm:min-h-9"
-          onClick={toggleFullscreen}
-        >
-          {isFullscreen ? <Minimize /> : <Maximize />} {t.playerFullscreen}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="max-sm:min-h-9"
+              onClick={toggleFullscreen}
+            >
+              {isFullscreen ? <Minimize /> : <Maximize />} {t.playerFullscreen}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t.playerFullscreenTip}</TooltipContent>
+        </Tooltip>
         {(status === "reconnecting" ||
           status === "error" ||
           status === "disconnected") && (
-          <Button
-            type="button"
-            size="sm"
-            className="max-sm:min-h-9"
-            onClick={manualReconnect}
-          >
-            <RefreshCw /> {t.playerReconnect}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="sm"
+                className="max-sm:min-h-9"
+                onClick={manualReconnect}
+              >
+                <RefreshCw /> {t.playerReconnect}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t.playerReconnectTip}</TooltipContent>
+          </Tooltip>
         )}
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="max-sm:min-h-9"
-          onClick={disconnect}
-        >
-          <X /> {t.playerDisconnect}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="max-sm:min-h-9"
+              onClick={disconnect}
+            >
+              <X /> {t.playerDisconnect}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t.playerDisconnectTip}</TooltipContent>
+        </Tooltip>
       </div>
       <div
         className={`relative min-h-0 flex-1 bg-black ${
@@ -603,21 +632,6 @@ export function RemotePlayer({
           className="h-full w-full border-0"
           allow="clipboard-read; clipboard-write; fullscreen"
         />
-        {mode === "watch" &&
-          status === "connected" &&
-          onTakeOverHere &&
-          !heldByOther && (
-            <button
-              type="button"
-              aria-label={t.takeover}
-              onClick={onTakeOverHere}
-              className="group absolute inset-0 flex cursor-pointer items-center justify-center"
-            >
-              <span className="flex items-center gap-1.5 rounded-full bg-background/85 px-3 py-1.5 text-[13px] font-medium opacity-0 shadow-sm backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100">
-                <Hand className="size-4" aria-hidden /> {t.takeover}
-              </span>
-            </button>
-          )}
         {status === "connecting" && (
           // Opaque on purpose: the frame underneath is already
           // loading the Kasm client, whose watermark and native
@@ -659,6 +673,7 @@ export function RemotePlayer({
           </div>
         )}
       </div>
-    </div>
+      </div>
+    </TooltipProvider>
   );
 }

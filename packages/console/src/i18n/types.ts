@@ -294,7 +294,6 @@ export interface Messages {
   readonly switchLanguageLabel: string;
   readonly calibratedChanged: string;
   readonly calibratedUnchanged: string;
-  readonly controllingBadge: (clock?: string) => string;
   readonly watchingReadOnly: string;
   readonly playerConnecting: string;
   readonly playerConnected: string;
@@ -303,18 +302,25 @@ export interface Messages {
   readonly playerConnectFailed: string;
   readonly playerTimeout: string;
   readonly playerReconnect: string;
+  readonly playerReconnectTip: string;
   readonly playerDisconnect: string;
+  readonly playerDisconnectTip: string;
   readonly playerQuality: string;
+  readonly playerQualityTip: string;
   readonly playerQualitySmooth: string;
   readonly playerQualityClear: string;
   readonly playerQualityClearLocked: string;
   readonly playerScale: string;
+  readonly playerScaleTip: string;
   readonly playerScaleFit: string;
   readonly playerScaleOriginal: string;
   readonly playerScaleStretch: string;
   readonly playerFullscreen: string;
+  readonly playerFullscreenTip: string;
   readonly playerPaste: string;
+  readonly playerPasteTip: string;
   readonly playerCamera: string;
+  readonly playerCameraTip: string;
   readonly playerCameraUnavailable: string;
   readonly playerViewers: (count: number) => string;
   readonly playerHeldByOther: string;
@@ -322,7 +328,9 @@ export interface Messages {
   readonly playerTakeOverHere: string;
   readonly playerLeaseExpired: string;
   readonly returnToAi: string;
-  readonly popOut: string;
+  readonly returnToAiTip: string;
+  readonly extendLease: string;
+  readonly extendLeaseTip: string;
   readonly disconnectView: string;
   readonly runningReadyHint: string;
   readonly envSelfcheckTitle: string;
@@ -536,9 +544,6 @@ export interface Messages {
   ) => string;
 
   readonly sectionIdentity: string;
-  readonly watchingBand: string;
-  readonly controlSelfBand: string;
-  readonly renewLease: string;
   readonly migrateExitNote: string;
   readonly addTag: string;
   readonly restricted: string;

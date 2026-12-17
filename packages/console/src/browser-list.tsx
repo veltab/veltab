@@ -373,24 +373,35 @@ function NameEditor({
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
-        <Input
-          ref={inputRef}
-          value={draft}
-          aria-label={t.name}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={submit}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") {
-              e.preventDefault();
-              submit();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              cancel();
-            }
-          }}
-          className="h-7 min-w-0 flex-1 px-2 text-sm"
-        />
+        {/* Content-fit width while editing, same sizer trick as
+            the detail page's name input. */}
+        <span className="inline-grid min-w-16 max-w-full">
+          <span
+            aria-hidden
+            className="invisible col-start-1 row-start-1 min-w-0 overflow-hidden pr-5 pl-2 text-sm whitespace-pre"
+          >
+            {draft || " "}
+          </span>
+          <Input
+            ref={inputRef}
+            size={1}
+            value={draft}
+            aria-label={t.name}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={submit}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") {
+                e.preventDefault();
+                submit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                cancel();
+              }
+            }}
+            className="col-start-1 row-start-1 h-7 min-w-0 px-2 text-sm"
+          />
+        </span>
       </span>
     );
   }
@@ -1420,6 +1431,71 @@ export function BrowserList({
     }
   };
 
+  // Watch / takeover live in the card's bottom action row (left end) and
+  // in the list row's action area — never as an overlay on the picture,
+  // which keeps only the fullscreen icon (top-right).
+  const watchTakeoverActions = (
+    p: BrowserProfile,
+    pending?: PendingState,
+  ) => {
+    if (
+      (p.state !== "running" &&
+        p.state !== "failed" &&
+        p.state !== "unknown") ||
+      pending
+    ) {
+      return null;
+    }
+    const heldByOther =
+      p.lease?.holderType === "human" &&
+      p.lease?.heldBySelf === false &&
+      Boolean(p.lease?.holder);
+    const openTakeover = () => {
+      setLiveIntent(p.id, "control");
+      onOpen(p);
+    };
+    const takeoverButton = (
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        className="shadow-sm"
+        onClick={openTakeover}
+      >
+        <Hand /> {t.takeover}
+      </Button>
+    );
+    return (
+      <span
+        className="flex items-center gap-1.5"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="shadow-sm"
+          onClick={() => onOpen(p)}
+        >
+          <Eye /> {t.watch}
+        </Button>
+        {canOperate &&
+          p.state === "running" &&
+          (heldByOther ? (
+            <Tooltip>
+              <TooltipTrigger asChild>{takeoverButton}</TooltipTrigger>
+              <TooltipContent>
+                {t.humanTakingOver(p.lease!.holder!)}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            takeoverButton
+          ))}
+      </span>
+    );
+  };
+
   const moreMenu = (p: BrowserProfile) => {
     return (
       <span onClick={(e) => e.stopPropagation()}>
@@ -1529,25 +1605,6 @@ export function BrowserList({
     const isSelected = selected.has(p.id);
     const runtimeSeconds = profileRuntime(p);
     const href = detailUrl?.(p);
-    const heldByOther =
-      p.lease?.holderType === "human" &&
-      p.lease?.heldBySelf === false &&
-      Boolean(p.lease?.holder);
-    const openTakeover = () => {
-      setLiveIntent(p.id, "control");
-      onOpen(p);
-    };
-    const takeoverButton = (
-      <Button
-        type="button"
-        size="sm"
-        variant="secondary"
-        className="shadow-sm"
-        onClick={openTakeover}
-      >
-        <Hand /> {t.takeover}
-      </Button>
-    );
     return (
       <div
         key={p.id}
@@ -1617,38 +1674,6 @@ export function BrowserList({
               </Tooltip>
             </span>
           )}
-          {(p.state === "running" ||
-            p.state === "failed" ||
-            p.state === "unknown") &&
-            !pending && (
-            <div
-              className="absolute bottom-2 left-2 z-10 flex gap-1.5"
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-            >
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="shadow-sm"
-                onClick={() => onOpen(p)}
-              >
-                <Eye /> {t.watch}
-              </Button>
-              {canOperate &&
-                p.state === "running" &&
-                (heldByOther ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>{takeoverButton}</TooltipTrigger>
-                    <TooltipContent>
-                      {t.humanTakingOver(p.lease!.holder!)}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  takeoverButton
-                ))}
-            </div>
-          )}
         </div>
         <div className="flex items-center gap-2 px-4 pt-3">
           <NameEditor
@@ -1673,17 +1698,20 @@ export function BrowserList({
             onSaveProxy={(proxyUri) => saveProxy(p, proxyUri)}
           />
         </div>
-        <div className="flex items-center justify-end gap-1 px-4 pt-2 pb-3">
-          {moreMenu(p)}
-          <RowActions
-            t={t}
-            profile={p}
-            pending={pending}
-            busyAction={busy[p.id]}
-            canOperate={canOperate}
-            onStart={() => void startRow(p.id)}
-            onStop={() => void stopRow(p.id)}
-          />
+        <div className="flex items-center justify-between gap-1 px-4 pt-2 pb-3">
+          {watchTakeoverActions(p, pending) ?? <span />}
+          <div className="flex items-center gap-1">
+            {moreMenu(p)}
+            <RowActions
+              t={t}
+              profile={p}
+              pending={pending}
+              busyAction={busy[p.id]}
+              canOperate={canOperate}
+              onStart={() => void startRow(p.id)}
+              onStop={() => void stopRow(p.id)}
+            />
+          </div>
         </div>
       </div>
     );
@@ -1772,6 +1800,7 @@ export function BrowserList({
           className="w-24 justify-start"
         />
         <div className="flex shrink-0 items-center gap-1">
+          {watchTakeoverActions(p, pending)}
           {moreMenu(p)}
           <RowActions
             t={t}
@@ -1812,10 +1841,15 @@ export function BrowserList({
                     <Button
                       type="button"
                       size="icon-sm"
-                      variant={view === value ? "secondary" : "ghost"}
+                      variant="ghost"
                       aria-label={label}
                       aria-pressed={view === value}
-                      className="size-7 rounded-sm"
+                      className={cn(
+                        "size-7 rounded-sm",
+                        view === value
+                          ? "bg-popover text-foreground shadow-sm hover:bg-popover"
+                          : "text-muted-foreground",
+                      )}
                       onClick={() => changeView(value)}
                     >
                       {value === "card" ? <LayoutGrid /> : <ListIcon />}
