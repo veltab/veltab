@@ -513,4 +513,48 @@ export const es: Messages = {
   logsDisk: "Registros y disco",
   deleteBrowser: "Eliminar navegador",
   restartBrowser: "Reiniciar navegador",
+  apiErrorResidentNone:
+    "Tu plan no tiene cupos de residente. Mejora el plan o añade un cupo primero.",
+  apiErrorResidentFull: (total) =>
+    `Los ${total} cupos de residente están ocupados. Desmarca otro navegador o añade un cupo.`,
+  apiErrorConcurrentLimit: (limit) =>
+    `Tu plan ejecuta ${limit} navegadores a la vez. Detén uno o mejora el plan.`,
+  apiErrorActiveHours:
+    "Ya usaste las horas activas incluidas. Mejora el plan para seguir.",
+  apiErrorProfileNotRunning: "Este navegador no está en ejecución.",
+  apiErrorProfileRunning: "Este navegador ya está en ejecución.",
+  apiErrorProfileNameExists: "Ya existe un navegador con este nombre.",
+  apiErrorNodeOffline: "El nodo está desconectado. Inténtalo más tarde.",
+  apiErrorNodeDisabled: "Este nodo está desactivado.",
+  apiErrorNoNodeAvailable:
+    "No hay ningún nodo disponible ahora. Inténtalo más tarde.",
+  apiErrorNodeAtCapacity: "El nodo está lleno. Inténtalo más tarde.",
+  apiErrorNodeEngineUnsupported:
+    "Este nodo no admite el motor de este navegador.",
+  apiErrorNodeNotSelected: "Elige primero un nodo.",
+  apiErrorLeaseHeld: "Alguien está controlando este navegador ahora.",
+  apiErrorSnapshotFailed: "Falló la instantánea. Inténtalo de nuevo.",
+  apiErrorSnapshotDataMissing: "Esta instantánea no tiene datos.",
+  apiErrorSnapshotsNotConfigured: "Las instantáneas no están disponibles.",
+  apiErrorExtensionInstallFailed:
+    "Falló la instalación de la extensión. Revisa el archivo e inténtalo de nuevo.",
+  apiErrorVaultNotConfigured: "La bóveda no está disponible.",
+  apiErrorVaultApprovalRequired:
+    "Esta entrada pide confirmación antes de usarse, así que no se puede mostrar aquí.",
+  apiErrorGeoDetectFailed:
+    "No se pudo detectar la ubicación de salida. Revisa el proxy e inténtalo de nuevo.",
+  apiErrorMaintenance: "Veltab está en mantenimiento. Inténtalo más tarde.",
+  apiErrorRateLimited:
+    "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+  apiErrorBackend:
+    "El backend del navegador devolvió un error. Inténtalo de nuevo.",
+  apiErrorBackendUnsupported: "Este backend aún no admite eso.",
+  apiErrorAlreadyOnBackend: "Este navegador ya está en ese backend.",
+  apiErrorNoProfileData: "Este navegador aún no tiene datos.",
+  apiErrorCameraUnavailable: "El paso de cámara no está disponible ahora.",
+  apiErrorEmailNotVerified: "Verifica primero tu correo.",
+  apiErrorAccountBanned: "Esta cuenta está suspendida.",
+  apiErrorServiceUpdating:
+    "El servicio se está actualizando. Inténtalo en un momento.",
+  apiErrorBillingNotConfigured: "La facturación aún no está configurada.",
 };

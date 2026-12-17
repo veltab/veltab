@@ -19,6 +19,7 @@
   },
   "exports": {
     "./adapter": "./src/adapter.ts",
+    "./api-error": "./src/api-error.ts",
     "./app-shell": "./src/app-shell.tsx",
     "./audit-page": "./src/audit-page.tsx",
     "./backup-dialog": "./src/backup-dialog.tsx",

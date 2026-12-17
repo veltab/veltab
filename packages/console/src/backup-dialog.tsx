@@ -17,6 +17,7 @@ import { Label } from "@veltab/ui/components/ui/label";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import type { BrowserAdapter } from "./adapter";
+import { apiErrorText } from "./api-error";
 import { messages, type Locale } from "./i18n/index";
 import type { ToastFn } from "./toast";
 
@@ -66,11 +67,11 @@ export function BackupDialog({
       onClose();
     } catch (e) {
       toast?.(
-        e instanceof Error
-          ? e.message
-          : mode === "export"
-            ? t.backupFailed
-            : t.restoreFailed,
+        apiErrorText(
+          e,
+          t,
+          mode === "export" ? t.backupFailed : t.restoreFailed,
+        ),
         "error",
       );
     } finally {

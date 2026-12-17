@@ -507,4 +507,46 @@ export const ko: Messages = {
   logsDisk: "로그 및 디스크",
   deleteBrowser: "브라우저 삭제",
   restartBrowser: "브라우저 재시작",
+  apiErrorResidentNone:
+    "현재 플랜에는 상주 슬롯이 없습니다. 먼저 업그레이드하거나 슬롯을 추가하세요.",
+  apiErrorResidentFull: (total) =>
+    `상주 슬롯을 모두 사용했습니다(총 ${total}개). 다른 브라우저의 상주를 해제하거나 슬롯을 추가하세요.`,
+  apiErrorConcurrentLimit: (limit) =>
+    `현재 플랜에서는 최대 ${limit}개 브라우저를 동시에 실행할 수 있습니다. 하나를 중지하거나 업그레이드하세요.`,
+  apiErrorActiveHours:
+    "이번 달 포함 시간을 모두 사용했습니다. 계속 실행하려면 업그레이드하세요.",
+  apiErrorProfileNotRunning: "브라우저가 실행 중이 아닙니다.",
+  apiErrorProfileRunning: "브라우저가 이미 실행 중입니다.",
+  apiErrorProfileNameExists: "같은 이름의 브라우저가 이미 있습니다.",
+  apiErrorNodeOffline: "노드가 오프라인입니다. 잠시 후 다시 시도하세요.",
+  apiErrorNodeDisabled: "이 노드는 사용 중지되었습니다.",
+  apiErrorNoNodeAvailable:
+    "지금 사용할 수 있는 노드가 없습니다. 잠시 후 다시 시도하세요.",
+  apiErrorNodeAtCapacity: "노드가 가득 찼습니다. 잠시 후 다시 시도하세요.",
+  apiErrorNodeEngineUnsupported: "이 노드는 브라우저 엔진을 지원하지 않습니다.",
+  apiErrorNodeNotSelected: "먼저 노드를 선택하세요.",
+  apiErrorLeaseHeld: "지금 이 브라우저를 제어하고 있는 사람이 있습니다.",
+  apiErrorSnapshotFailed: "스냅샷에 실패했습니다. 다시 시도하세요.",
+  apiErrorSnapshotDataMissing: "이 스냅샷에는 데이터가 없습니다.",
+  apiErrorSnapshotsNotConfigured: "스냅샷을 사용할 수 없습니다.",
+  apiErrorExtensionInstallFailed:
+    "확장 프로그램 설치에 실패했습니다. 파일을 확인하고 다시 시도하세요.",
+  apiErrorVaultNotConfigured: "보관함을 사용할 수 없습니다.",
+  apiErrorVaultApprovalRequired:
+    "이 항목은 사용 전에 묻도록 설정되어 있어 여기서 볼 수 없습니다.",
+  apiErrorGeoDetectFailed:
+    "출구 위치를 확인하지 못했습니다. 프록시를 확인하고 다시 시도하세요.",
+  apiErrorMaintenance: "Veltab이 점검 중입니다. 잠시 후 다시 시도하세요.",
+  apiErrorRateLimited:
+    "요청이 너무 많습니다. 잠시 기다렸다가 다시 시도하세요.",
+  apiErrorBackend: "브라우저 백엔드에서 오류가 발생했습니다. 다시 시도하세요.",
+  apiErrorBackendUnsupported: "이 백엔드는 아직 해당 기능을 지원하지 않습니다.",
+  apiErrorAlreadyOnBackend: "브라우저가 이미 해당 백엔드에 있습니다.",
+  apiErrorNoProfileData: "이 브라우저에는 아직 데이터가 없습니다.",
+  apiErrorCameraUnavailable: "카메라 전달을 지금은 사용할 수 없습니다.",
+  apiErrorEmailNotVerified: "먼저 이메일을 인증하세요.",
+  apiErrorAccountBanned: "이 계정은 정지되었습니다.",
+  apiErrorServiceUpdating:
+    "서비스가 업데이트 중입니다. 잠시 후 다시 시도하세요.",
+  apiErrorBillingNotConfigured: "결제가 아직 설정되지 않았습니다.",
 };

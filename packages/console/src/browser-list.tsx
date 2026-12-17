@@ -62,6 +62,7 @@ import type {
   BrowserState,
   UsageSummary,
 } from "./adapter";
+import { apiErrorText } from "./api-error";
 import {
   browserMeta,
   engineLabel,
@@ -476,9 +477,7 @@ function ProxyPopover({
       await onSave(trimmed === "" ? null : trimmed);
       setOpen(false);
     } catch (e) {
-      setError(
-        e instanceof Error && e.message ? e.message : t.actionFailed,
-      );
+      setError(apiErrorText(e, t, t.actionFailed));
     } finally {
       setSaving(false);
     }
@@ -1053,7 +1052,7 @@ export function BrowserList({
         setError("");
       } catch (e) {
         if (seq !== loadSeqRef.current) return;
-        setError(e instanceof Error ? e.message : t.loadFailed);
+        setError(apiErrorText(e, t, t.loadFailed));
         onLoadError?.(e);
       } finally {
         if (seq === loadSeqRef.current) setLoaded(true);
@@ -1123,7 +1122,7 @@ export function BrowserList({
       setTotalSize(result.totalSize ?? totalSize);
       setNextToken(result.nextPageToken ?? null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.loadFailed);
+      setError(apiErrorText(e, t, t.loadFailed));
     } finally {
       setLoadingMore(false);
     }
@@ -1165,7 +1164,7 @@ export function BrowserList({
       await load();
       if (done) toast?.(done, "success");
     } catch (e) {
-      const message = e instanceof Error ? e.message : t.actionFailed;
+      const message = apiErrorText(e, t, t.actionFailed);
       if (toast) toast(message, "error");
       else setError(message);
     } finally {
@@ -1209,8 +1208,7 @@ export function BrowserList({
         delete next[id];
         return next;
       });
-      const message =
-        e instanceof Error && e.message ? e.message : t.rowActionFailed;
+      const message = apiErrorText(e, t, t.rowActionFailed);
       setRowErrors((prev) => ({ ...prev, [id]: message }));
     }
   };
@@ -1233,8 +1231,7 @@ export function BrowserList({
         delete next[id];
         return next;
       });
-      const message =
-        e instanceof Error && e.message ? e.message : t.rowActionFailed;
+      const message = apiErrorText(e, t, t.rowActionFailed);
       setRowErrors((prev) => ({ ...prev, [id]: message }));
     }
   };
@@ -1246,8 +1243,7 @@ export function BrowserList({
       await adapter.update(profile.id, { displayName });
       await mergeSingle(profile.id);
     } catch (e) {
-      const message =
-        e instanceof Error && e.message ? e.message : t.actionFailed;
+      const message = apiErrorText(e, t, t.actionFailed);
       if (toast) toast(message, "error");
       setRowErrors((prev) => ({ ...prev, [profile.id]: message }));
     } finally {
@@ -1294,7 +1290,7 @@ export function BrowserList({
         setBatchFailure({ count: failed.length, details, action });
       }
     } catch (e) {
-      const message = e instanceof Error ? e.message : t.actionFailed;
+      const message = apiErrorText(e, t, t.actionFailed);
       if (toast) toast(message, "error");
       else setError(message);
     } finally {
@@ -1317,7 +1313,7 @@ export function BrowserList({
         else setError(message);
       }
     } catch (e) {
-      const message = e instanceof Error ? e.message : t.actionFailed;
+      const message = apiErrorText(e, t, t.actionFailed);
       if (toast) toast(message, "error");
       else setError(message);
     } finally {

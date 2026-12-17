@@ -512,4 +512,45 @@ export const ru: Messages = {
   logsDisk: "Логи и диск",
   deleteBrowser: "Удалить браузер",
   restartBrowser: "Перезапустить браузер",
+  apiErrorResidentNone:
+    "В вашем тарифе нет постоянных слотов. Сначала улучшите тариф или докупите слот.",
+  apiErrorResidentFull: (total) =>
+    `Все постоянные слоты заняты (${total}). Снимите отметку с другого браузера или докупите слот.`,
+  apiErrorConcurrentLimit: (limit) =>
+    `Ваш тариф позволяет запускать ${limit} браузеров одновременно. Остановите один или улучшите тариф.`,
+  apiErrorActiveHours:
+    "Включённые активные часы закончились. Улучшите тариф, чтобы продолжить работу.",
+  apiErrorProfileNotRunning: "Браузер не запущен.",
+  apiErrorProfileRunning: "Браузер уже запущен.",
+  apiErrorProfileNameExists: "Браузер с таким именем уже есть.",
+  apiErrorNodeOffline: "Узел не в сети. Попробуйте позже.",
+  apiErrorNodeDisabled: "Этот узел отключён.",
+  apiErrorNoNodeAvailable: "Сейчас нет доступных узлов. Попробуйте позже.",
+  apiErrorNodeAtCapacity: "Узел переполнен. Попробуйте позже.",
+  apiErrorNodeEngineUnsupported: "Этот узел не поддерживает движок браузера.",
+  apiErrorNodeNotSelected: "Сначала выберите узел.",
+  apiErrorLeaseHeld: "Сейчас этот браузер контролирует другой пользователь.",
+  apiErrorSnapshotFailed: "Не удалось создать снимок. Попробуйте ещё раз.",
+  apiErrorSnapshotDataMissing: "В этом снимке нет данных.",
+  apiErrorSnapshotsNotConfigured: "Снимки недоступны.",
+  apiErrorExtensionInstallFailed:
+    "Не удалось установить расширение. Проверьте файл и повторите попытку.",
+  apiErrorVaultNotConfigured: "Хранилище недоступно.",
+  apiErrorVaultApprovalRequired:
+    "Для этой записи включён запрос перед использованием, поэтому здесь её не показать.",
+  apiErrorGeoDetectFailed:
+    "Не удалось определить точку выхода. Проверьте прокси и повторите попытку.",
+  apiErrorMaintenance: "Veltab на обслуживании. Попробуйте позже.",
+  apiErrorRateLimited:
+    "Слишком много запросов. Подождите немного и повторите.",
+  apiErrorBackend: "Бэкенд браузера вернул ошибку. Попробуйте ещё раз.",
+  apiErrorBackendUnsupported:
+    "Этот бэкенд пока не поддерживает эту операцию.",
+  apiErrorAlreadyOnBackend: "Браузер уже работает на этом бэкенде.",
+  apiErrorNoProfileData: "У этого браузера пока нет данных.",
+  apiErrorCameraUnavailable: "Доступ к камере сейчас недоступен.",
+  apiErrorEmailNotVerified: "Сначала подтвердите email.",
+  apiErrorAccountBanned: "Аккаунт заблокирован.",
+  apiErrorServiceUpdating: "Сервис обновляется. Попробуйте через минуту.",
+  apiErrorBillingNotConfigured: "Оплата ещё не настроена.",
 };

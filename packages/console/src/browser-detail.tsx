@@ -58,6 +58,7 @@ import type {
   SelfcheckItem,
   UpdateBrowserInput,
 } from "./adapter";
+import { apiErrorText } from "./api-error";
 import {
   ExtensionsDialog,
   LogsDiskDialog,
@@ -278,16 +279,14 @@ function useFieldAction(t: Messages) {
         timerRef.current = setTimeout(() => setSaved(false), 1600);
         return true;
       } catch (e) {
-        setError(
-          e instanceof Error && e.message ? e.message : t.actionFailed,
-        );
+        setError(apiErrorText(e, t, t.actionFailed));
         return false;
       } finally {
         savingRef.current = false;
         setSaving(false);
       }
     },
-    [t.actionFailed],
+    [t],
   );
   return { saving, saved, error, setError, run };
 }
@@ -670,7 +669,7 @@ function TimezoneFieldRow({
       setCalMessage({ text });
     } catch (e) {
       setCalMessage({
-        text: e instanceof Error && e.message ? e.message : t.actionFailed,
+        text: apiErrorText(e, t, t.actionFailed),
         error: true,
       });
     } finally {
@@ -1239,9 +1238,9 @@ export function BrowserDetail({
     } catch (e) {
       if (seq !== loadSeqRef.current) return;
       setError(
-        e instanceof Error && e.message !== "timeout"
-          ? e.message
-          : tRef.current.loadFailed,
+        e instanceof Error && e.message === "timeout"
+          ? tRef.current.loadFailed
+          : apiErrorText(e, tRef.current, tRef.current.loadFailed),
       );
     }
   }, [adapter, profileId]);
@@ -1454,7 +1453,7 @@ export function BrowserDetail({
         setDetail(snapshot);
         setError(tRef.current.optimisticFailed);
       } else {
-        setError(e instanceof Error ? e.message : t.actionFailed);
+        setError(apiErrorText(e, t, t.actionFailed));
       }
       return false;
     } finally {

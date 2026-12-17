@@ -827,7 +827,7 @@ export function DesignSystemGallery({
             >
               info
             </Button>
-            <Toaster theme={theme} position="bottom-right" />
+            <Toaster theme={theme} position="top-right" />
           </Section>
 
           <div className="lg:col-span-2">
