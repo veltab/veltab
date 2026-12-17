@@ -278,6 +278,13 @@ export interface BrowserNode {
    * sorts first in the picker and is the default placement.
    */
   priority?: boolean;
+  /**
+   * Engines the node can run, as reported by the control plane
+   * (cloud ADR-0042). Absent when the host does not report them;
+   * a single entry means every browser placed here runs that
+   * engine (cloud ADR-0048).
+   */
+  supportedEngines?: Array<"clearcote" | "adryfish">;
 }
 
 /** One audit-log row, normalized across editions. */

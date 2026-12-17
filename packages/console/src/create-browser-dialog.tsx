@@ -55,7 +55,11 @@ import {
 } from "./browser-shared";
 import { AdvancedSection, TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
-import { defaultPlacement, usableNodes } from "./node-placement";
+import {
+  defaultPlacement,
+  singleNodeEngine,
+  usableNodes,
+} from "./node-placement";
 import type { ToastFn } from "./toast";
 
 function isValidStartUrl(value: string): boolean {
@@ -167,6 +171,15 @@ export function CreateBrowserDialog({
     setPlacement(value);
   };
   const usable = usableNodes(nodes);
+  // A node that runs a single engine gives every browser placed
+  // on it that engine (the server pins it, cloud ADR-0048); the
+  // picker says so quietly instead of the create failing on an
+  // engine mismatch the user cannot see or choose.
+  const selectedNode =
+    usable.find((node) => `node:${node.id}` === placement) ?? null;
+  const selectedNodeEngine = selectedNode
+    ? singleNodeEngine(selectedNode)
+    : null;
 
   const nameInvalid = nameTouched && !displayName.trim();
   const proxyInvalid =
@@ -443,17 +456,29 @@ export function CreateBrowserDialog({
                       <SelectItem value="containers">
                         {t.backendCloud}
                       </SelectItem>
-                      {usable.map((node) => (
-                        <SelectItem key={node.id} value={`node:${node.id}`}>
-                          {t.backendNode} · {node.displayName} ·{" "}
-                          {t.nodeOnline} · {node.runningProfiles}/
-                          {node.capacityProfiles}
-                          {node.region ? ` · ${node.region}` : ""}
-                          {node.priority ? ` · ${t.nodePriority}` : ""}
-                        </SelectItem>
-                      ))}
+                      {usable.map((node) => {
+                        const engine = singleNodeEngine(node);
+                        return (
+                          <SelectItem
+                            key={node.id}
+                            value={`node:${node.id}`}
+                          >
+                            {t.backendNode} · {node.displayName} ·{" "}
+                            {t.nodeOnline} · {node.runningProfiles}/
+                            {node.capacityProfiles}
+                            {node.region ? ` · ${node.region}` : ""}
+                            {node.priority ? ` · ${t.nodePriority}` : ""}
+                            {engine ? ` · ${engine}` : ""}
+                          </SelectItem>
+                        );
+                      })}
                     </SelectContent>
                   </Select>
+                  {selectedNodeEngine && (
+                    <FieldDescription className="text-xs">
+                      {t.nodeEngineNote(selectedNodeEngine)}
+                    </FieldDescription>
+                  )}
                 </Field>
               )}
             </AdvancedSection>

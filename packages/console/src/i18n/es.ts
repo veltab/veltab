@@ -101,6 +101,7 @@ export const es: Messages = {
   nodeOffline: "sin conexión",
   nodeOnline: "en línea",
   nodePriority: "prioritario",
+  nodeEngineNote: (engine) => `Este nodo usa el motor ${engine}`,
   noNodes: "Aún no hay nodos propios",
   clone: "Duplicar navegador",
   snapshots: "Instantáneas",
