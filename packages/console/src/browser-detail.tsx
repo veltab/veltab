@@ -686,7 +686,6 @@ function TimezoneFieldRow({
   t,
   locale,
   source,
-  auto,
   actual,
   disabled,
   calibrateDisabled,
@@ -696,7 +695,6 @@ function TimezoneFieldRow({
   t: Messages;
   locale: Locale;
   source: string;
-  auto: boolean;
   actual: string;
   disabled: boolean;
   calibrateDisabled: boolean;
@@ -757,17 +755,13 @@ function TimezoneFieldRow({
             locale={locale}
             disabled={disabled || field.saving}
             value={field.draft}
+            autoActual={actual}
             triggerClassName={`h-7 min-w-0 px-2 text-[13px] ${FIELD_CLASS}`}
             onChange={(next) => {
               field.markEdited(next);
               void field.submitValue(next);
             }}
           />
-          {auto && (
-            <span className="min-w-0 truncate text-xs text-muted-foreground">
-              {t.autoFollowExitIp} · {actual}
-            </span>
-          )}
         </div>
         {field.error && (
           <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
@@ -790,7 +784,6 @@ function LanguageFieldRow({
   t,
   locale,
   source,
-  auto,
   actual,
   disabled,
   onCommit,
@@ -798,7 +791,6 @@ function LanguageFieldRow({
   t: Messages;
   locale: Locale;
   source: string;
-  auto: boolean;
   actual: string;
   disabled: boolean;
   onCommit: (value: string) => Promise<void>;
@@ -811,17 +803,13 @@ function LanguageFieldRow({
           locale={locale}
           disabled={disabled || field.saving}
           value={field.draft}
+          autoActual={actual}
           triggerClassName={`h-7 min-w-0 px-2 text-[13px] ${FIELD_CLASS}`}
           onChange={(next) => {
             field.markEdited(next);
             void field.submitValue(next);
           }}
         />
-        {auto && (
-          <span className="min-w-0 truncate text-xs text-muted-foreground">
-            {t.autoFollowExitIp} · {actual}
-          </span>
-        )}
       </div>
       {field.error && (
         <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
@@ -2506,7 +2494,6 @@ export function BrowserDetail({
                 t={t}
                 locale={locale}
                 source={sources.timezone}
-                auto={Boolean(detail.timezoneAuto)}
                 actual={detail.timezone}
                 disabled={running || !canOperate || !hydrated}
                 calibrateDisabled={locked || !canOperate}
@@ -2519,7 +2506,6 @@ export function BrowserDetail({
                 t={t}
                 locale={locale}
                 source={sources.language}
-                auto={Boolean(detail.languageAuto)}
                 actual={detail.language}
                 disabled={running || !canOperate || !hydrated}
                 onCommit={async (language) => {

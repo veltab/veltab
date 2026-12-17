@@ -143,6 +143,7 @@ export function TimezoneSelect({
   onChange,
   locale,
   disabled,
+  autoActual,
 }: {
   id?: string;
   triggerClassName?: string;
@@ -150,11 +151,13 @@ export function TimezoneSelect({
   onChange: (next: string) => void;
   locale: Locale;
   disabled?: boolean;
+  /** The profile's effective timezone, shown next to the auto option. */
+  autoActual?: string;
 }) {
   const t = messages(locale);
   const options = useMemo(
-    () => getTimezoneOptions(t.autoFollowExitIp),
-    [t.autoFollowExitIp],
+    () => getTimezoneOptions(t.autoFollowExitIp, autoActual),
+    [t.autoFollowExitIp, autoActual],
   );
   return (
     <SearchableDropdown
@@ -178,6 +181,7 @@ export function LanguageSelect({
   onChange,
   locale,
   disabled,
+  autoActual,
 }: {
   id?: string;
   triggerClassName?: string;
@@ -185,11 +189,13 @@ export function LanguageSelect({
   onChange: (next: string) => void;
   locale: Locale;
   disabled?: boolean;
+  /** The profile's effective language, shown next to the auto option. */
+  autoActual?: string;
 }) {
   const t = messages(locale);
   const options = useMemo(
-    () => getLanguageOptions(locale, t.autoFollowExitIp),
-    [locale, t.autoFollowExitIp],
+    () => getLanguageOptions(locale, t.autoFollowExitIp, autoActual),
+    [locale, t.autoFollowExitIp, autoActual],
   );
   return (
     <SearchableDropdown

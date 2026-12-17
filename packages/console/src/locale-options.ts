@@ -108,7 +108,10 @@ function formatUtcOffset(timeZone: string, now: Date): string {
   }
 }
 
-export function getTimezoneOptions(autoLabel?: string): SelectOption[] {
+export function getTimezoneOptions(
+  autoLabel?: string,
+  autoActual?: string,
+): SelectOption[] {
   if (!cachedTimezones) {
     let zones: string[];
     try {
@@ -135,14 +138,17 @@ export function getTimezoneOptions(autoLabel?: string): SelectOption[] {
     });
   }
   if (!autoLabel) return cachedTimezones;
-  const detected =
-    Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  // The auto option's meta is the profile's own effective value,
+  // supplied by the caller (ADR-0023). It must never be derived from
+  // the viewer's environment: the person reading the console is
+  // usually not where the profile exits, so the viewer's timezone
+  // reads as a wrong value for the profile.
   return [
     {
       value: "auto",
       label: autoLabel,
-      meta: detected,
-      searchText: `auto ${autoLabel} ${detected}`.toLowerCase(),
+      ...(autoActual ? { meta: autoActual } : {}),
+      searchText: `auto ${autoLabel} ${autoActual ?? ""}`.toLowerCase(),
     },
     ...cachedTimezones,
   ];
@@ -153,6 +159,7 @@ const languageCache = new Map<string, SelectOption[]>();
 export function getLanguageOptions(
   uiLocale: Locale,
   autoLabel?: string,
+  autoActual?: string,
 ): SelectOption[] {
   let base = languageCache.get(uiLocale);
   if (!base) {
@@ -183,16 +190,15 @@ export function getLanguageOptions(
     languageCache.set(uiLocale, base);
   }
   if (!autoLabel) return base;
-  const detected =
-    typeof navigator !== "undefined" && navigator.language
-      ? navigator.language
-      : "en-US";
+  // Same rule as the timezone options (ADR-0023): the auto option
+  // shows the profile's effective language, never the browser
+  // language of whoever is viewing the console.
   return [
     {
       value: "auto",
       label: autoLabel,
-      meta: detected,
-      searchText: `auto ${autoLabel} ${detected}`.toLowerCase(),
+      ...(autoActual ? { meta: autoActual } : {}),
+      searchText: `auto ${autoLabel} ${autoActual ?? ""}`.toLowerCase(),
     },
     ...base,
   ];
