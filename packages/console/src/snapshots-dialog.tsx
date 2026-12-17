@@ -14,6 +14,7 @@ import { Input } from "@veltab/ui/components/ui/input";
 import { Camera, Loader2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { BrowserAdapter, BrowserSnapshot } from "./adapter";
+import { apiErrorText } from "./api-error";
 import { ErrorRetry, formatDate, ListSkeleton } from "./browser-shared";
 import { ConfirmDialog } from "./confirm-dialog";
 import { messages, type Locale } from "./i18n/index";
@@ -55,7 +56,7 @@ export function SnapshotsDialog({
       setError("");
     } catch (e) {
       setSnapshots([]);
-      setError(e instanceof Error ? e.message : t.loadFailed);
+      setError(apiErrorText(e, t, t.loadFailed));
     }
   }, [adapter, profileId, t]);
 
@@ -72,7 +73,7 @@ export function SnapshotsDialog({
       await onChanged?.();
       if (done) toast?.(done, "success");
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.actionFailed);
+      setError(apiErrorText(e, t, t.actionFailed));
     } finally {
       setBusy(false);
     }

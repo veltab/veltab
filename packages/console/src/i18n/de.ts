@@ -515,4 +515,50 @@ export const de: Messages = {
   logsDisk: "Logs & Festplatte",
   deleteBrowser: "Browser löschen",
   restartBrowser: "Browser neu starten",
+  apiErrorResidentNone:
+    "Dein Tarif hat keine Resident-Plätze. Upgrade oder füge zuerst einen Platz hinzu.",
+  apiErrorResidentFull: (total) =>
+    `Alle ${total} Resident-Plätze sind belegt. Hebe die Markierung bei einem anderen Browser auf oder füge einen Platz hinzu.`,
+  apiErrorConcurrentLimit: (limit) =>
+    `Dein Tarif führt ${limit} Browser gleichzeitig aus. Stoppe einen oder upgrade.`,
+  apiErrorActiveHours:
+    "Deine enthaltenen aktiven Stunden sind aufgebraucht. Upgrade, um weiter laufen zu können.",
+  apiErrorProfileNotRunning: "Dieser Browser läuft nicht.",
+  apiErrorProfileRunning: "Dieser Browser läuft bereits.",
+  apiErrorProfileNameExists: "Ein Browser mit diesem Namen existiert bereits.",
+  apiErrorNodeOffline: "Der Node ist offline. Versuche es später erneut.",
+  apiErrorNodeDisabled: "Dieser Node ist deaktiviert.",
+  apiErrorNoNodeAvailable:
+    "Gerade ist kein Node verfügbar. Versuche es später erneut.",
+  apiErrorNodeAtCapacity: "Der Node ist voll. Versuche es später erneut.",
+  apiErrorNodeEngineUnsupported:
+    "Dieser Node unterstützt die Engine des Browsers nicht.",
+  apiErrorNodeNotSelected: "Wähle zuerst einen Node.",
+  apiErrorLeaseHeld: "Jemand steuert diesen Browser gerade.",
+  apiErrorSnapshotFailed: "Snapshot fehlgeschlagen. Versuche es erneut.",
+  apiErrorSnapshotDataMissing: "Dieser Snapshot enthält keine Daten.",
+  apiErrorSnapshotsNotConfigured: "Snapshots sind nicht verfügbar.",
+  apiErrorExtensionInstallFailed:
+    "Erweiterung konnte nicht installiert werden. Prüfe die Datei und versuche es erneut.",
+  apiErrorVaultNotConfigured: "Der Tresor ist nicht verfügbar.",
+  apiErrorVaultApprovalRequired:
+    "Dieser Eintrag fragt vor der Nutzung nach und kann hier daher nicht angezeigt werden.",
+  apiErrorGeoDetectFailed:
+    "Der Ausgangsort konnte nicht ermittelt werden. Prüfe den Proxy und versuche es erneut.",
+  apiErrorMaintenance:
+    "Veltab wird gerade gewartet. Versuche es später erneut.",
+  apiErrorRateLimited:
+    "Zu viele Anfragen. Warte kurz und versuche es erneut.",
+  apiErrorBackend:
+    "Das Browser-Backend hat einen Fehler zurückgegeben. Versuche es erneut.",
+  apiErrorBackendUnsupported: "Dieses Backend unterstützt das noch nicht.",
+  apiErrorAlreadyOnBackend:
+    "Dieser Browser läuft bereits auf diesem Backend.",
+  apiErrorNoProfileData: "Dieser Browser hat noch keine Daten.",
+  apiErrorCameraUnavailable: "Kamera-Durchleitung ist gerade nicht verfügbar.",
+  apiErrorEmailNotVerified: "Bestätige zuerst deine E-Mail.",
+  apiErrorAccountBanned: "Dieses Konto ist gesperrt.",
+  apiErrorServiceUpdating:
+    "Der Dienst wird aktualisiert. Versuche es gleich noch einmal.",
+  apiErrorBillingNotConfigured: "Abrechnung ist noch nicht eingerichtet.",
 };

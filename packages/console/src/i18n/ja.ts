@@ -510,4 +510,51 @@ export const ja: Messages = {
   logsDisk: "ログとディスク",
   deleteBrowser: "ブラウザを削除",
   restartBrowser: "ブラウザを再起動",
+  apiErrorResidentNone:
+    "現在のプランには常駐スロットがありません。先にアップグレードするかスロットを追加してください。",
+  apiErrorResidentFull: (total) =>
+    `常駐スロットがすべて使用中です（全 ${total} 件）。別のブラウザの常駐を解除するか、スロットを追加してください。`,
+  apiErrorConcurrentLimit: (limit) =>
+    `このプランで同時に実行できるブラウザは ${limit} 台です。1 台止めるかアップグレードしてください。`,
+  apiErrorActiveHours:
+    "今月分の利用時間を使い切りました。続けて使うにはアップグレードしてください。",
+  apiErrorProfileNotRunning: "ブラウザは実行されていません。",
+  apiErrorProfileRunning: "ブラウザはすでに実行中です。",
+  apiErrorProfileNameExists: "同じ名前のブラウザがすでにあります。",
+  apiErrorNodeOffline: "ノードがオフラインです。後でもう一度お試しください。",
+  apiErrorNodeDisabled: "このノードは無効になっています。",
+  apiErrorNoNodeAvailable:
+    "現在利用できるノードがありません。後でもう一度お試しください。",
+  apiErrorNodeAtCapacity:
+    "ノードの容量がいっぱいです。後でもう一度お試しください。",
+  apiErrorNodeEngineUnsupported:
+    "このノードはブラウザのエンジンに対応していません。",
+  apiErrorNodeNotSelected: "先にノードを選んでください。",
+  apiErrorLeaseHeld: "このブラウザは現在操作中です。",
+  apiErrorSnapshotFailed: "スナップショットに失敗しました。もう一度お試しください。",
+  apiErrorSnapshotDataMissing: "このスナップショットにはデータがありません。",
+  apiErrorSnapshotsNotConfigured: "スナップショットは利用できません。",
+  apiErrorExtensionInstallFailed:
+    "拡張機能のインストールに失敗しました。ファイルを確認してもう一度お試しください。",
+  apiErrorVaultNotConfigured: "ボルトは利用できません。",
+  apiErrorVaultApprovalRequired:
+    "この項目は「使用前に確認」に設定されているため、ここでは表示できません。",
+  apiErrorGeoDetectFailed:
+    "出口の位置を特定できませんでした。プロキシを確認してもう一度お試しください。",
+  apiErrorMaintenance:
+    "Veltab はメンテナンス中です。後でもう一度お試しください。",
+  apiErrorRateLimited:
+    "リクエストが多すぎます。少し待ってからもう一度お試しください。",
+  apiErrorBackend:
+    "ブラウザバックエンドでエラーが発生しました。もう一度お試しください。",
+  apiErrorBackendUnsupported: "このバックエンドはまだこの操作に対応していません。",
+  apiErrorAlreadyOnBackend:
+    "このブラウザはすでにそのバックエンド上にあります。",
+  apiErrorNoProfileData: "このブラウザにはまだデータがありません。",
+  apiErrorCameraUnavailable: "カメラのパススルーは現在利用できません。",
+  apiErrorEmailNotVerified: "先にメールアドレスを確認してください。",
+  apiErrorAccountBanned: "このアカウントは停止されています。",
+  apiErrorServiceUpdating:
+    "サービスを更新中です。少し待ってからもう一度お試しください。",
+  apiErrorBillingNotConfigured: "課金はまだ設定されていません。",
 };

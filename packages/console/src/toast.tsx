@@ -96,5 +96,5 @@ export function Toast({
     return () => observer.disconnect();
   }, [theme]);
   if (!primary) return null;
-  return <Toaster theme={theme ?? classTheme} position="bottom-right" />;
+  return <Toaster theme={theme ?? classTheme} position="top-right" />;
 }

@@ -47,6 +47,7 @@ import { Tabs, TabsList, TabsTrigger } from "@veltab/ui/components/ui/tabs";
 import { Check, Loader2, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BrowserAdapter, BrowserNode } from "./adapter";
+import { apiErrorText } from "./api-error";
 import {
   isValidProxy,
   SCREEN_OPTIONS,
@@ -250,7 +251,7 @@ export function CreateBrowserDialog({
       onClose();
       await onCreated();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.createFailed);
+      setError(apiErrorText(e, t, t.createFailed));
     } finally {
       setBusy(false);
     }

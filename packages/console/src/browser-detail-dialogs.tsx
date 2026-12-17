@@ -28,6 +28,7 @@ import type {
   SelfcheckItem,
   VaultEntrySummary,
 } from "./adapter";
+import { apiErrorText } from "./api-error";
 import { ConfirmDialog } from "./confirm-dialog";
 import { messages, type Locale, type Messages } from "./i18n/index";
 import type { ToastFn } from "./toast";
@@ -194,7 +195,7 @@ export function ExtensionsCard({
       onCountChange?.(list.length);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.loadFailed);
+      setError(apiErrorText(e, t, t.loadFailed));
     }
   }, [adapter, id, t, onCountChange]);
   useEffect(() => {
@@ -210,7 +211,7 @@ export function ExtensionsCard({
       await load();
       setNotice(t.extensionRestartHint);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.actionFailed);
+      setError(apiErrorText(e, t, t.actionFailed));
     } finally {
       setBusy(false);
     }
@@ -342,7 +343,7 @@ export function LogsDiskCard({
       onDiskChange?.(diskResult);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.loadFailed);
+      setError(apiErrorText(e, t, t.loadFailed));
     } finally {
       setLoaded(true);
     }
@@ -376,7 +377,7 @@ export function LogsDiskCard({
                   toast?.(t.cacheCleaned, "success");
                   await load();
                 } catch (e) {
-                  setError(e instanceof Error ? e.message : t.actionFailed);
+                  setError(apiErrorText(e, t, t.actionFailed));
                 } finally {
                   setCleaning(false);
                 }
