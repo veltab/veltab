@@ -414,7 +414,7 @@ export const ko: Messages = {
   backupFailed: "백업 실패",
   restoreFailed: "복원 실패",
   cloneFailed: "복제 실패",
-  proxyCheckFailed: "프록시 확인 실패",
+  proxyCheckFailed: "출구를 확인하지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.",
   selectAll: "모두 선택",
   clearSelection: "선택 해제",
   overwriteHint: "같은 이름이나 ID의 기존 브라우저가 교체됩니다.",

@@ -410,7 +410,7 @@ export const zhTW: Messages = {
   backupFailed: "備份失敗",
   restoreFailed: "還原失敗",
   cloneFailed: "複製失敗",
-  proxyCheckFailed: "代理檢測失敗",
+  proxyCheckFailed: "出口檢測失敗，點刷新重試",
   selectAll: "全選",
   clearSelection: "清除選取",
   overwriteHint: "同名或同 ID 的現有瀏覽器將被覆蓋。",

@@ -2198,9 +2198,18 @@ export function BrowserDetail({
                         disabled={locked || !canOperate}
                         onClick={() =>
                           void act(async () => {
-                            setProxyResult(
-                              await adapter.proxyCheck(profileId),
-                            );
+                            const result =
+                              await adapter.proxyCheck(profileId);
+                            if (!result.ok && result.error) {
+                              // Raw probe errors are diagnostics for
+                              // the log only; the row renders the
+                              // localized failure copy (ADR-0046).
+                              console.error(
+                                "proxy check failed:",
+                                result.error,
+                              );
+                            }
+                            setProxyResult(result);
                           }, "proxyCheck")
                         }
                       >
@@ -2222,8 +2231,8 @@ export function BrowserDetail({
                       </p>
                     )
                   ) : (
-                    <p className="font-mono text-xs text-destructive">
-                      {proxyResult.error ?? t.proxyCheckFailed}
+                    <p className="text-xs text-destructive">
+                      {t.proxyCheckFailed}
                     </p>
                   )}
                 </div>

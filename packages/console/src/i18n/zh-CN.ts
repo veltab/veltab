@@ -409,7 +409,7 @@ export const zhCN: Messages = {
   backupFailed: "备份失败",
   restoreFailed: "恢复失败",
   cloneFailed: "复制失败",
-  proxyCheckFailed: "代理检测失败",
+  proxyCheckFailed: "出口检测失败，点刷新重试",
   selectAll: "全选",
   clearSelection: "清除选择",
   overwriteHint: "同名或同 ID 的已有浏览器将被覆盖。",
