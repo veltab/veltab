@@ -223,7 +223,12 @@ describe("layout batch wiring & i18n", () => {
     const rail = src("browser-rail.tsx");
     expect(list).toContain("CardCornerToggle");
     expect(list).toContain("House");
-    expect(list).toContain("DropdownMenuCheckboxItem");
+    // The ⋮ menu no longer duplicates the corner toggles: the pin
+    // menu item (the only ArrowUpToLine/ArrowDownToLine user) and
+    // the resident checkbox item are gone from the list source.
+    expect(list).not.toContain("DropdownMenuCheckboxItem");
+    expect(list).not.toContain("ArrowUpToLine");
+    expect(list).not.toContain("ArrowDownToLine");
     expect(rail).toContain("renderCardCorner");
     expect(rail).toContain("House");
     expect(rail).toContain("toggleResident");
