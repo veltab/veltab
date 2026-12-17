@@ -540,4 +540,12 @@ export const zhCN: Messages = {
   apiErrorAccountBanned: "账号已被停用。",
   apiErrorServiceUpdating: "服务正在更新，稍后再试。",
   apiErrorBillingNotConfigured: "计费暂未开通。",
+  pinToTop: "置顶",
+  unpin: "取消置顶",
+  railExpand: "展开浏览器列表",
+  railCollapse: "收起浏览器列表",
+  railEmpty: "没有符合条件的浏览器",
+  cloneScopeNote: "配置与登录数据照搬，指纹种子重新生成。",
+  cloneNameRequired: "名称不能为空",
+  cloneNameExists: "已有同名浏览器，换一个名称",
 };

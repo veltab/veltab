@@ -27,6 +27,8 @@ import {
 } from "@veltab/ui/components/ui/tooltip";
 import { cn } from "@veltab/ui/lib/utils";
 import {
+  ArrowDownToLine,
+  ArrowUpToLine,
   Camera,
   Check,
   Copy,
@@ -62,7 +64,7 @@ import type {
   BrowserState,
   UsageSummary,
 } from "./adapter";
-import { apiErrorText } from "./api-error";
+import { apiErrorText, errorReason } from "./api-error";
 import {
   browserMeta,
   engineLabel,
@@ -74,6 +76,7 @@ import {
   useAccountEvents,
   useVisiblePolling,
 } from "./browser-shared";
+import { CloneBrowserDialog } from "./clone-browser-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { CreateBrowserDialog } from "./create-browser-dialog";
 import { messages, type Locale, type Messages } from "./i18n/index";
@@ -81,8 +84,9 @@ import { PageHeader } from "./page-header";
 import { isValidProxy } from "./proxy-uri";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
+import { useUpgradeGate } from "./upgrade-gate";
 
-type Filter = "all" | "running" | "ai" | "human" | "failed" | "stopped";
+export type Filter = "all" | "running" | "ai" | "human" | "failed" | "stopped";
 type PendingState = "starting" | "stopping";
 type ListView = "card" | "list";
 
@@ -142,7 +146,7 @@ function sameProfile(a: BrowserProfile, b: BrowserProfile): boolean {
   return true;
 }
 
-function mergeProfiles(
+export function mergeProfiles(
   prev: BrowserProfile[],
   next: BrowserProfile[],
 ): BrowserProfile[] {
@@ -157,17 +161,19 @@ function mergeProfiles(
   return same ? prev : merged;
 }
 
-function sortProfiles(profiles: BrowserProfile[]): BrowserProfile[] {
+export function sortProfiles(profiles: BrowserProfile[]): BrowserProfile[] {
   return profiles
     .map((profile, index) => {
       const parsed = profile.createdAt ? Date.parse(profile.createdAt) : NaN;
       return {
         profile,
         index,
+        pinned: Boolean(profile.pinned),
         time: Number.isNaN(parsed) ? null : parsed,
       };
     })
     .sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       if (a.time == null && b.time == null) return a.index - b.index;
       if (a.time == null) return 1;
       if (b.time == null) return -1;
@@ -175,6 +181,21 @@ function sortProfiles(profiles: BrowserProfile[]): BrowserProfile[] {
       return a.index - b.index;
     })
     .map((entry) => entry.profile);
+}
+
+export function profileMatchesFilter(
+  p: BrowserProfile,
+  filter: Filter,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "running") return p.state === "running";
+  if (filter === "ai")
+    return p.state === "running" && p.controller === "automation";
+  if (filter === "human")
+    return p.state === "running" && p.controller === "human";
+  if (filter === "failed")
+    return p.state === "failed" || p.state === "unknown";
+  return p.state === "stopped";
 }
 
 function formatRuntime(t: Messages, seconds: number): string {
@@ -414,6 +435,15 @@ function NameEditor({
       >
         {p.displayName}
       </span>
+      {p.pinned && (
+        <span
+          title={t.pinToTop}
+          aria-label={t.pinToTop}
+          className="inline-flex shrink-0 text-primary"
+        >
+          <ArrowUpToLine className="size-3.5 text-primary" aria-hidden />
+        </span>
+      )}
       {canOperate && (
         <Button
           type="button"
@@ -813,6 +843,7 @@ export function BrowserList({
 }) {
   const t = messages(locale);
   const caps = adapter.capabilities;
+  const openUpgrade = useUpgradeGate();
   const [initial] = useState(() => ({
     list: readListCache(adapter),
     ui: readUiState(adapter),
@@ -836,6 +867,7 @@ export function BrowserList({
   const [snapshotsFor, setSnapshotsFor] = useState<BrowserProfile | null>(
     null,
   );
+  const [cloneSource, setCloneSource] = useState<BrowserProfile | null>(null);
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [batchBusy, setBatchBusy] = useState<string | null>(null);
   const [batchFailure, setBatchFailure] = useState<{
@@ -1175,6 +1207,16 @@ export function BrowserList({
       await load();
       if (done) toast?.(done, "success");
     } catch (e) {
+      const reason = errorReason(e);
+      if (
+        openUpgrade &&
+        action === "resident" &&
+        (reason === "RESIDENT_SLOTS_EXCEEDED" ||
+          reason === "RESIDENT_SLOTS_EXHAUSTED")
+      ) {
+        openUpgrade("resident-slots");
+        return;
+      }
       const message = apiErrorText(e, t, t.actionFailed);
       if (toast) toast(message, "error");
       else setError(message);
@@ -1219,6 +1261,15 @@ export function BrowserList({
         delete next[id];
         return next;
       });
+      const reason = errorReason(e);
+      if (openUpgrade && reason === "ACTIVE_HOURS_EXCEEDED") {
+        openUpgrade("active-hours");
+        return;
+      }
+      if (openUpgrade && reason === "CONCURRENT_LIMIT_EXCEEDED") {
+        openUpgrade("concurrency");
+        return;
+      }
       const message = apiErrorText(e, t, t.rowActionFailed);
       setRowErrors((prev) => ({ ...prev, [id]: message }));
     }
@@ -1350,18 +1401,7 @@ export function BrowserList({
   const needle = query.trim().toLowerCase();
   const shown = sorted.filter((p) => {
     const controller = controllerOf(p);
-    const stateOk =
-      filter === "all" ||
-      (filter === "running"
-        ? p.state === "running"
-        : filter === "ai"
-          ? p.state === "running" && controller === "automation"
-          : filter === "human"
-            ? p.state === "running" && controller === "human"
-            : filter === "failed"
-              ? p.state === "failed" || p.state === "unknown"
-              : p.state === "stopped");
-    if (!stateOk) return false;
+    if (!profileMatchesFilter(profilePill(p, controller), filter)) return false;
     if (!needle || caps.serverSearch) return true;
     const [line1, line2] = browserMeta(t, p);
     return [
@@ -1518,12 +1558,20 @@ export function BrowserList({
             <TooltipContent>{t.more}</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
-            {canOperate && (
+            {canOperate && caps.pin && (
               <DropdownMenuItem
                 onClick={() =>
-                  void act(p, "clone", () => adapter.clone(p.id), t.cloned)
+                  void act(p, "pin", () =>
+                    adapter.update(p.id, { pinned: !p.pinned }),
+                  )
                 }
               >
+                {p.pinned ? <ArrowDownToLine /> : <ArrowUpToLine />}{" "}
+                {p.pinned ? t.unpin : t.pinToTop}
+              </DropdownMenuItem>
+            )}
+            {canOperate && (
+              <DropdownMenuItem onClick={() => setCloneSource(p)}>
                 <Copy /> {t.clone}
               </DropdownMenuItem>
             )}
@@ -2153,6 +2201,21 @@ export function BrowserList({
             toast={toast}
             onClose={() => setSnapshotsFor(null)}
             onChanged={load}
+          />
+        )}
+        {cloneSource && (
+          <CloneBrowserDialog
+            adapter={adapter}
+            locale={locale}
+            source={cloneSource}
+            open={cloneSource !== null}
+            toast={toast}
+            onClose={() => setCloneSource(null)}
+            onCloned={() => {
+              clearBrowserListCache(adapter);
+              cacheUiNow();
+              void load();
+            }}
           />
         )}
       </section>

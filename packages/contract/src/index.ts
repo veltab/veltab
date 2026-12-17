@@ -98,6 +98,8 @@ export interface ProfileResource {
   backend: string;
   /** oss: — · cloud: resident · Cloud only (pricing v3): occupies one resident slot, does not idle-stop, and its active seconds are metered outside the account pool up to the fair-use cap. Open source has no resident slots. */
   resident: boolean;
+  /** oss: — · cloud: pinned · Cloud only: user-pinned profile. Pinned profiles sort first (pinned group first, creation order inside each group) in the console list and the detail rail. Open source does not persist it yet; the console gates pin controls on the adapter capability. */
+  pinned: boolean;
   /** oss: cameraPassthrough · cloud: cameraPassthrough · Camera passthrough (default false): launch-time setting; when true the browser starts with a fake camera device fed by the console player's local-camera capture over the gateway camera channel (one binary JPEG frame per message, 480p max). Changing it on a running profile is FAILED_PRECONDITION, like proxy. The takeover-url response carries cameraPassthrough and, when enabled, cameraWsUrl. */
   cameraPassthrough: boolean;
   /** oss: platform · cloud: platform · Per-profile fingerprint platform (windows | macos | linux), driven by the FINGERPRINT_PLATFORM environment variable the browser entrypoint passes to --fingerprint-platform. Empty/unspecified means windows. The node agent previously never carried this field, so the platform was always windows on nodes; it now stores the field per profile and delivers it via containerEnv (changing it recreates the container, like proxy). */
@@ -219,6 +221,13 @@ export const PROFILE_FIELDS = [
     "canonical": "resident",
     "cloud": "resident",
     "note": "Cloud only (pricing v3): occupies one resident slot, does not idle-stop, and its active seconds are metered outside the account pool up to the fair-use cap. Open source has no resident slots.",
+    "oss": null,
+    "type": "boolean"
+  },
+  {
+    "canonical": "pinned",
+    "cloud": "pinned",
+    "note": "Cloud only: user-pinned profile. Pinned profiles sort first (pinned group first, creation order inside each group) in the console list and the detail rail. Open source does not persist it yet; the console gates pin controls on the adapter capability.",
     "oss": null,
     "type": "boolean"
   },

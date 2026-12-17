@@ -550,4 +550,13 @@ export const en: Messages = {
   apiErrorAccountBanned: "This account is suspended.",
   apiErrorServiceUpdating: "The service is updating. Try again in a moment.",
   apiErrorBillingNotConfigured: "Billing isn't set up yet.",
+  pinToTop: "Pin to top",
+  unpin: "Unpin",
+  railExpand: "Expand browser list",
+  railCollapse: "Collapse browser list",
+  railEmpty: "No browsers match",
+  cloneScopeNote:
+    "Settings and sign-in data are copied; the fingerprint seed is generated fresh.",
+  cloneNameRequired: "Name cannot be empty",
+  cloneNameExists: "A browser with this name already exists — pick another",
 };

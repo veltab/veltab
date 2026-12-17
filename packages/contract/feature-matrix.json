@@ -567,6 +567,18 @@
       }
     },
     {
+      "id": "profile-pin",
+      "name": "Profile pinning (pinned profiles sort first)",
+      "oss": {
+        "status": "planned",
+        "reason": "console gates pin controls on the adapter capability; self-hosted persistence is not implemented yet"
+      },
+      "cloud": {
+        "status": "done",
+        "evidence": "pinned: boolean"
+      }
+    },
+    {
       "id": "camera-passthrough",
       "name": "Camera passthrough (profile setting + console capture to the browser's fake camera device)",
       "oss": {

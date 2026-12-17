@@ -601,4 +601,12 @@ export interface Messages {
   readonly apiErrorAccountBanned: string;
   readonly apiErrorServiceUpdating: string;
   readonly apiErrorBillingNotConfigured: string;
+  readonly pinToTop: string;
+  readonly unpin: string;
+  readonly railExpand: string;
+  readonly railCollapse: string;
+  readonly railEmpty: string;
+  readonly cloneScopeNote: string;
+  readonly cloneNameRequired: string;
+  readonly cloneNameExists: string;
 }

@@ -562,4 +562,13 @@ export const es: Messages = {
   apiErrorServiceUpdating:
     "El servicio se está actualizando. Inténtalo en un momento.",
   apiErrorBillingNotConfigured: "La facturación aún no está configurada.",
+  pinToTop: "Fijar arriba",
+  unpin: "Desfijar",
+  railExpand: "Mostrar lista de navegadores",
+  railCollapse: "Ocultar lista de navegadores",
+  railEmpty: "Ningún navegador coincide",
+  cloneScopeNote:
+    "Se copian los ajustes y los datos de sesión; la semilla de huella se genera de nuevo.",
+  cloneNameRequired: "El nombre no puede estar vacío",
+  cloneNameExists: "Ya existe un navegador con este nombre — elige otro",
 };

@@ -74,6 +74,8 @@ export interface BrowserProfile {
    * Undefined on editions without resident slots.
    */
   resident?: boolean;
+  /** Cloud only: user pin marker (pinned profiles sort first). */
+  pinned?: boolean;
   /**
    * Camera passthrough: when true the browser launches with a
    * fake camera device the player can feed from this device's
@@ -127,6 +129,12 @@ export interface BrowserCapabilities {
    * self-hosted has no plan resident slots).
    */
   resident?: boolean;
+  /**
+   * Adapter supports pinning profiles to the top of the list and
+   * detail rail via update(id, { pinned }) (default false when
+   * omitted: self-hosted does not persist pinned state yet).
+   */
+  pin?: boolean;
   /**
    * Adapter exposes the account credential vault (ADR-0030,
    * Cloud only): the detail page lists entries linked to the
@@ -219,6 +227,8 @@ export interface UpdateBrowserInput {
   autoSnapshotHours?: number | null;
   /** Only sent when the resident capability is on. */
   resident?: boolean;
+  /** Only sent when the pin capability is on. */
+  pinned?: boolean;
   /** Only sent when the cameraPassthrough capability is on. */
   cameraPassthrough?: boolean;
 }

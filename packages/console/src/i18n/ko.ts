@@ -554,4 +554,13 @@ export const ko: Messages = {
   apiErrorServiceUpdating:
     "서비스가 업데이트 중입니다. 잠시 후 다시 시도하세요.",
   apiErrorBillingNotConfigured: "결제가 아직 설정되지 않았습니다.",
+  pinToTop: "상단에 고정",
+  unpin: "고정 해제",
+  railExpand: "브라우저 목록 펼치기",
+  railCollapse: "브라우저 목록 접기",
+  railEmpty: "일치하는 브라우저가 없습니다",
+  cloneScopeNote:
+    "설정과 로그인 데이터는 그대로 복사되며, 핑거프린트 시드는 새로 생성됩니다.",
+  cloneNameRequired: "이름을 비워둘 수 없습니다",
+  cloneNameExists: "같은 이름의 브라우저가 이미 있습니다 — 다른 이름을 사용하세요",
 };

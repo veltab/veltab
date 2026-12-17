@@ -541,4 +541,12 @@ export const zhTW: Messages = {
   apiErrorAccountBanned: "帳號已停用。",
   apiErrorServiceUpdating: "服務正在更新，請稍後再試。",
   apiErrorBillingNotConfigured: "計費尚未開通。",
+  pinToTop: "置頂",
+  unpin: "取消置頂",
+  railExpand: "展開瀏覽器列表",
+  railCollapse: "收起瀏覽器列表",
+  railEmpty: "沒有符合條件的瀏覽器",
+  cloneScopeNote: "設定與登入資料照搬，指紋種子重新產生。",
+  cloneNameRequired: "名稱不能為空",
+  cloneNameExists: "已有同名瀏覽器，請換一個名稱",
 };
