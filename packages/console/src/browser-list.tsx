@@ -2,6 +2,7 @@ import { Button } from "@veltab/ui/components/ui/button";
 import { Checkbox } from "@veltab/ui/components/ui/checkbox";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -34,6 +35,7 @@ import {
   Copy,
   Eye,
   Hand,
+  House,
   LayoutGrid,
   List as ListIcon,
   Loader2,
@@ -41,7 +43,6 @@ import {
   MoreVertical,
   Pencil,
   Pin,
-  PinOff,
   Play,
   Plus,
   Search,
@@ -361,12 +362,16 @@ function NameEditor({
   canOperate,
   busy,
   onRename,
+  hidePinnedMark = false,
 }: {
   t: Messages;
   profile: BrowserProfile;
   canOperate: boolean;
   busy: boolean;
   onRename: (displayName: string) => void | Promise<void>;
+  /** Card view shows the pinned state on the picture corner icon
+   * instead, so the name-row mark is only for list rows. */
+  hidePinnedMark?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(p.displayName);
@@ -449,13 +454,13 @@ function NameEditor({
       >
         {p.displayName}
       </span>
-      {p.pinned && (
+      {p.pinned && !hidePinnedMark && (
         <span
           title={t.pinToTop}
           aria-label={t.pinToTop}
           className="inline-flex shrink-0 text-primary"
         >
-          <ArrowUpToLine className="size-3.5 text-primary" aria-hidden />
+          <Pin className="size-3.5 fill-current text-primary" aria-hidden />
         </span>
       )}
       {canOperate && (
@@ -475,6 +480,83 @@ function NameEditor({
           <Pencil />
         </Button>
       )}
+    </span>
+  );
+}
+
+/**
+ * State toggle in a card picture's top-right corner cluster (pin /
+ * resident), beside the fullscreen corner icon. The active state
+ * stays visible in the brand color with a filled glyph; the
+ * inactive state reveals on hover and stays visible on small
+ * (touch) viewports — the fullscreen icon's reveal rule.
+ */
+function CardCornerToggle({
+  label,
+  pressed,
+  disabled,
+  onToggle,
+  children,
+}: {
+  label: string;
+  pressed: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "transition-opacity duration-200",
+        pressed
+          ? "opacity-100"
+          : "opacity-100 lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100",
+      )}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="secondary"
+            aria-label={label}
+            aria-pressed={pressed}
+            disabled={disabled}
+            className={cn(
+              "shadow-sm",
+              pressed
+                ? "text-primary hover:text-primary"
+                : "text-muted-foreground",
+            )}
+            onClick={onToggle}
+          >
+            {children}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </span>
+  );
+}
+
+/**
+ * Read-only corner marker for editions without the toggle
+ * capability; same footprint as CardCornerToggle.
+ */
+function CardCornerMark({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      title={label}
+      aria-label={label}
+      className="flex size-7 items-center justify-center rounded-lg bg-secondary text-primary shadow-sm"
+    >
+      {children}
     </span>
   );
 }
@@ -1593,16 +1675,16 @@ export function BrowserList({
               <Camera /> {t.snapshots}
             </DropdownMenuItem>
             {canOperate && caps.resident && (
-              <DropdownMenuItem
-                onClick={() =>
+              <DropdownMenuCheckboxItem
+                checked={Boolean(p.resident)}
+                onCheckedChange={() =>
                   void act(p, "resident", () =>
                     adapter.update(p.id, { resident: !p.resident }),
                   )
                 }
               >
-                {p.resident ? <PinOff /> : <Pin />}{" "}
-                {p.resident ? t.unmarkResident : t.markResident}
-              </DropdownMenuItem>
+                <House /> {t.resident}
+              </DropdownMenuCheckboxItem>
             )}
             {canOperate && (
               <>
@@ -1706,30 +1788,74 @@ export function BrowserList({
               />
             </span>
           )}
-          {href && (
-            <span
-              className="absolute top-2 right-2 z-10 opacity-100 transition-opacity duration-200 lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100"
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-            >
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    asChild
-                    size="icon-sm"
-                    variant="secondary"
-                    aria-label={t.playerFullscreen}
-                    className="shadow-sm"
-                  >
-                    <a href={href} target="_blank" rel="noreferrer">
-                      <Maximize />
-                    </a>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t.playerFullscreen}</TooltipContent>
-              </Tooltip>
-            </span>
-          )}
+          <div
+            className="absolute top-2 right-2 z-10 flex items-center gap-1.5"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            {caps.pin &&
+              (canOperate ? (
+                <CardCornerToggle
+                  label={p.pinned ? t.unpin : t.pinToTop}
+                  pressed={Boolean(p.pinned)}
+                  disabled={Boolean(busy[p.id])}
+                  onToggle={() =>
+                    void act(p, "pin", () =>
+                      adapter.update(p.id, { pinned: !p.pinned }),
+                    )
+                  }
+                >
+                  <Pin className={cn(p.pinned && "fill-current")} />
+                </CardCornerToggle>
+              ) : (
+                p.pinned && (
+                  <CardCornerMark label={t.pinToTop}>
+                    <Pin className="size-4 fill-current" aria-hidden />
+                  </CardCornerMark>
+                )
+              ))}
+            {caps.resident &&
+              (canOperate ? (
+                <CardCornerToggle
+                  label={t.resident}
+                  pressed={Boolean(p.resident)}
+                  disabled={Boolean(busy[p.id])}
+                  onToggle={() =>
+                    void act(p, "resident", () =>
+                      adapter.update(p.id, { resident: !p.resident }),
+                    )
+                  }
+                >
+                  <House className={cn(p.resident && "fill-current")} />
+                </CardCornerToggle>
+              ) : (
+                p.resident && (
+                  <CardCornerMark label={t.resident}>
+                    <House className="size-4 fill-current" aria-hidden />
+                  </CardCornerMark>
+                )
+              ))}
+            {href && (
+              <span className="opacity-100 transition-opacity duration-200 lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      asChild
+                      size="icon-sm"
+                      variant="secondary"
+                      aria-label={t.playerFullscreen}
+                      className="shadow-sm"
+                    >
+                      <a href={href} target="_blank" rel="noreferrer">
+                        <Maximize />
+                      </a>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t.playerFullscreen}</TooltipContent>
+                </Tooltip>
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2 px-4 pt-3">
           <NameEditor
@@ -1738,6 +1864,7 @@ export function BrowserList({
             canOperate={canOperate}
             busy={Boolean(busy[p.id])}
             onRename={(name) => renameRow(p, name)}
+            hidePinnedMark
           />
           <StatusPill t={t} profile={pillProfile} pending={pending} />
         </div>

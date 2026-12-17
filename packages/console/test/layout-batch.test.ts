@@ -205,15 +205,29 @@ describe("layout batch wiring & i18n", () => {
     expect(player).toContain("disabled={!entitled && !openUpgrade}");
   });
 
-  test("browser-detail integrates single-row bars, rail, pin, upgrade gate, and clone dialog", () => {
+  test("browser-detail integrates single-row bars, rail, upgrade gate, and clone dialog", () => {
     const detail = src("browser-detail.tsx");
     expect(detail).not.toContain("heldByOther");
     expect(detail).toContain("veltab.detailRail.open");
     expect(detail).toContain("BrowserRail");
     expect(detail).toContain("CloneBrowserDialog");
     expect(detail).toContain("PanelLeft");
-    expect(detail).toContain("ArrowUpToLine");
+    // The top bar no longer carries a pin toggle: pinning lives on
+    // the cards' picture corner (browser-list / browser-rail).
+    expect(detail).not.toContain("pinToTop");
     expect(detail).toContain("hidden sm:inline-flex");
+  });
+
+  test("pin and resident are corner toggles on list and rail cards", () => {
+    const list = src("browser-list.tsx");
+    const rail = src("browser-rail.tsx");
+    expect(list).toContain("CardCornerToggle");
+    expect(list).toContain("House");
+    expect(list).toContain("DropdownMenuCheckboxItem");
+    expect(rail).toContain("renderCardCorner");
+    expect(rail).toContain("House");
+    expect(rail).toContain("toggleResident");
+    expect(rail).not.toContain("ArrowUpToLine");
   });
 
   test("browser-rail persists view and reuses sortProfiles + profileMatchesFilter", () => {
