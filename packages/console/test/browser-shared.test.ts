@@ -61,6 +61,63 @@ describe("openRemoteWindow", () => {
   });
 });
 
+describe("live intent helpers", () => {
+  const origWindow = globalThis.window;
+
+  afterEach(() => {
+    globalThis.window = origWindow;
+  });
+
+  const stubStorage = () => {
+    const store = new Map<string, string>();
+    globalThis.window = {
+      sessionStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    } as unknown as Window & typeof globalThis;
+    return store;
+  };
+
+  test("set then take returns control once", async () => {
+    stubStorage();
+    const { setLiveIntent, takeLiveIntent } = await import(
+      "../src/browser-shared"
+    );
+    setLiveIntent("prof-1", "control");
+    expect(takeLiveIntent("prof-1")).toBe("control");
+    expect(takeLiveIntent("prof-1")).toBeNull();
+  });
+
+  test("take returns null without a stored intent", async () => {
+    stubStorage();
+    const { takeLiveIntent } = await import("../src/browser-shared");
+    expect(takeLiveIntent("prof-1")).toBeNull();
+  });
+
+  test("take ignores stale intents older than 60 seconds", async () => {
+    const store = stubStorage();
+    store.set(
+      "veltab.liveIntent:prof-1",
+      JSON.stringify({ mode: "control", at: Date.now() - 61_000 }),
+    );
+    const { takeLiveIntent } = await import("../src/browser-shared");
+    expect(takeLiveIntent("prof-1")).toBeNull();
+  });
+
+  test("take returns null for malformed JSON", async () => {
+    const store = stubStorage();
+    store.set("veltab.liveIntent:prof-1", "{not json");
+    const { takeLiveIntent } = await import("../src/browser-shared");
+    expect(takeLiveIntent("prof-1")).toBeNull();
+  });
+});
+
 describe("isValidProxy", () => {
   test("accepts the supported schemes with a host", async () => {
     const { isValidProxy } = await import("../src/proxy-uri");

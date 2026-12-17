@@ -349,6 +349,52 @@ export {
   trackRemoteHeartbeat,
 } from "./remote-window";
 
+const LIVE_INTENT_KEY_PREFIX = "veltab.liveIntent:";
+const LIVE_INTENT_TTL_MS = 60_000;
+
+/**
+ * One-shot handoff from the browser list to the detail view: the
+ * list records the live mode the user asked for (today only
+ * "control", from the card takeover button) and the detail
+ * consumes it once on mount. sessionStorage keeps it inside the
+ * tab and out of the URL, which the hosts route differently.
+ * Stale intents (over a minute old) are ignored.
+ */
+export function setLiveIntent(
+  profileId: string,
+  mode: "watch" | "control",
+): void {
+  try {
+    window.sessionStorage.setItem(
+      LIVE_INTENT_KEY_PREFIX + profileId,
+      JSON.stringify({ mode, at: Date.now() }),
+    );
+  } catch {
+    // Storage unavailable: the intent is a convenience only.
+  }
+}
+
+export function takeLiveIntent(
+  profileId: string,
+): "watch" | "control" | null {
+  try {
+    const key = LIVE_INTENT_KEY_PREFIX + profileId;
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(key);
+    const parsed = JSON.parse(raw) as { mode?: unknown; at?: unknown };
+    if (parsed.mode !== "watch" && parsed.mode !== "control") return null;
+    if (
+      typeof parsed.at !== "number" ||
+      Date.now() - parsed.at > LIVE_INTENT_TTL_MS
+    )
+      return null;
+    return parsed.mode;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * One account-level console event (sync contract, owned by the
  * sync layer; list/detail consumers subscribe via

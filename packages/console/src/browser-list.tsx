@@ -30,10 +30,12 @@ import {
   Camera,
   Check,
   Copy,
-  ExternalLink,
+  Eye,
+  Hand,
   LayoutGrid,
   List as ListIcon,
   Loader2,
+  Maximize,
   MoreVertical,
   Pencil,
   Pin,
@@ -65,6 +67,7 @@ import {
   engineLabel,
   ErrorRetry,
   FALLBACK_POLL_INTERVAL_MS,
+  setLiveIntent,
   StatusPill,
   statusLabel,
   useAccountEvents,
@@ -1422,7 +1425,6 @@ export function BrowserList({
   };
 
   const moreMenu = (p: BrowserProfile) => {
-    const href = detailUrl?.(p);
     return (
       <span onClick={(e) => e.stopPropagation()}>
         <DropdownMenu>
@@ -1466,18 +1468,6 @@ export function BrowserList({
               >
                 {p.resident ? <PinOff /> : <Pin />}{" "}
                 {p.resident ? t.unmarkResident : t.markResident}
-              </DropdownMenuItem>
-            )}
-            {href && (
-              <DropdownMenuItem asChild>
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <ExternalLink /> {t.openInNewTab}
-                </a>
               </DropdownMenuItem>
             )}
             {canOperate && (
@@ -1542,6 +1532,26 @@ export function BrowserList({
     const rowError = rowErrors[p.id];
     const isSelected = selected.has(p.id);
     const runtimeSeconds = profileRuntime(p);
+    const href = detailUrl?.(p);
+    const heldByOther =
+      p.lease?.holderType === "human" &&
+      p.lease?.heldBySelf === false &&
+      Boolean(p.lease?.holder);
+    const openTakeover = () => {
+      setLiveIntent(p.id, "control");
+      onOpen(p);
+    };
+    const takeoverButton = (
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        className="shadow-sm"
+        onClick={openTakeover}
+      >
+        <Hand /> {t.takeover}
+      </Button>
+    );
     return (
       <div
         key={p.id}
@@ -1586,6 +1596,58 @@ export function BrowserList({
                 onCheckedChange={() => toggleSelected(p.id)}
               />
             </span>
+          )}
+          {href && (
+            <span
+              className="absolute top-2 right-2 z-10 opacity-100 transition-opacity duration-200 lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    asChild
+                    size="icon-sm"
+                    variant="secondary"
+                    aria-label={t.playerFullscreen}
+                    className="shadow-sm"
+                  >
+                    <a href={href} target="_blank" rel="noreferrer">
+                      <Maximize />
+                    </a>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t.playerFullscreen}</TooltipContent>
+              </Tooltip>
+            </span>
+          )}
+          {p.state === "running" && !pending && (
+            <div
+              className="absolute bottom-2 left-2 z-10 flex gap-1.5"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="shadow-sm"
+                onClick={() => onOpen(p)}
+              >
+                <Eye /> {t.watch}
+              </Button>
+              {canOperate &&
+                (heldByOther ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>{takeoverButton}</TooltipTrigger>
+                    <TooltipContent>
+                      {t.humanTakingOver(p.lease!.holder!)}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  takeoverButton
+                ))}
+            </div>
           )}
         </div>
         <div className="flex items-center gap-2 px-4 pt-3">
