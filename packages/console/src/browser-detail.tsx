@@ -236,7 +236,7 @@ function DetailSkeleton({ visible }: { visible: boolean }) {
           <Skeleton className="h-8 w-full rounded-lg" />
           <Skeleton className="h-4 w-64 max-w-full" />
         </div>
-        <div className="w-full shrink-0 space-y-5 lg:w-[380px]">
+        <div className="w-full shrink-0 space-y-5 pr-2 lg:w-[380px]">
           {Array.from({ length: 4 }, (_, section) => (
             <div key={section} className="space-y-2">
               <Skeleton className="h-4 w-24" />
@@ -394,6 +394,15 @@ function Row({
   );
 }
 
+/**
+ * Editable rail values wear a field look — a one-step fill on top of the
+ * base control's hairline border and brand focus ring — so they read as
+ * editable next to bare read-only text, which stays unboxed. The base
+ * Input/SelectTrigger already carry border-input and the focus ring;
+ * the rail editors used to override both away with transparent classes.
+ */
+const FIELD_CLASS = "bg-muted/40 hover:bg-muted/70 dark:hover:bg-input/50";
+
 function Section({
   title,
   hint,
@@ -443,14 +452,27 @@ function TopNameInput({
     void field.submitValue();
   };
   return (
-    <div className="min-w-0 max-w-80 flex-1">
+    <div className="min-w-0 max-w-80">
       <div className="flex items-center gap-2">
-        <Input
-          value={field.draft}
-          disabled={disabled || field.saving}
-          aria-label={t.name}
-          spellCheck={false}
-          className="h-8 border-transparent bg-transparent px-2 text-lg font-semibold hover:border-input focus-visible:border-ring focus-visible:bg-muted/40"
+        {/* Content-fit width: a hidden sizer in the same grid cell
+            measures the draft in the input's own type; size={1}
+            keeps the input's intrinsic width out of the sizing.
+            The sizer carries the input's padding plus a little
+            breathing room; min/max bounds live on the wrappers. */}
+        <div className="inline-grid min-w-20 max-w-full">
+          <span
+            aria-hidden
+            className="invisible col-start-1 row-start-1 min-w-0 overflow-hidden pr-6 pl-2 text-lg font-semibold whitespace-pre"
+          >
+            {field.draft || " "}
+          </span>
+          <Input
+            size={1}
+            value={field.draft}
+            disabled={disabled || field.saving}
+            aria-label={t.name}
+            spellCheck={false}
+            className="col-start-1 row-start-1 h-8 min-w-0 border-transparent bg-transparent px-2 text-lg font-semibold hover:border-input focus-visible:border-ring focus-visible:bg-muted/40"
           aria-invalid={field.error ? true : undefined}
           onChange={(e) => field.markEdited(e.target.value)}
           onBlur={submit}
@@ -462,8 +484,9 @@ function TopNameInput({
               e.preventDefault();
               field.reset();
             }
-          }}
-        />
+            }}
+          />
+        </div>
         {field.saved && <FieldSaved />}
       </div>
       {field.error && (
@@ -507,9 +530,9 @@ function InputFieldRow({
         aria-label={label}
         spellCheck={mono ? false : undefined}
         placeholder={placeholder}
-        className={`h-7 border-transparent bg-transparent px-2 ${
+        className={`h-7 px-2 ${
           mono ? "font-mono text-xs" : "text-[13px]"
-        }`}
+        } ${FIELD_CLASS}`}
         aria-invalid={field.error ? true : undefined}
         onChange={(e) => field.markEdited(e.target.value)}
         onBlur={() => void field.submitValue()}
@@ -563,7 +586,7 @@ function NumberFieldRow({
           value={field.draft}
           disabled={disabled || field.saving}
           aria-label={label}
-          className="h-7 w-16 border-transparent bg-transparent px-2 font-mono text-xs"
+          className={`h-7 w-16 px-2 font-mono text-xs ${FIELD_CLASS}`}
           aria-invalid={field.error ? true : undefined}
           onChange={(e) => field.markEdited(e.target.value)}
           onBlur={() => void field.submitValue()}
@@ -614,7 +637,7 @@ function SelectFieldRow({
       >
         <SelectTrigger
           aria-label={label}
-          className="h-7 w-full border-transparent bg-transparent px-2 text-[13px]"
+          className={`h-7 w-full px-2 text-[13px] ${FIELD_CLASS}`}
         >
           <SelectValue />
         </SelectTrigger>
@@ -708,7 +731,7 @@ function TimezoneFieldRow({
             locale={locale}
             disabled={disabled || field.saving}
             value={field.draft}
-            triggerClassName="h-7 min-w-0 border-transparent bg-transparent px-2 text-[13px]"
+            triggerClassName={`h-7 min-w-0 px-2 text-[13px] ${FIELD_CLASS}`}
             onChange={(next) => {
               field.markEdited(next);
               void field.submitValue(next);
@@ -762,7 +785,7 @@ function LanguageFieldRow({
           locale={locale}
           disabled={disabled || field.saving}
           value={field.draft}
-          triggerClassName="h-7 min-w-0 border-transparent bg-transparent px-2 text-[13px]"
+          triggerClassName={`h-7 min-w-0 px-2 text-[13px] ${FIELD_CLASS}`}
           onChange={(next) => {
             field.markEdited(next);
             void field.submitValue(next);
@@ -1044,7 +1067,7 @@ function ProxyFields({
         >
           <SelectTrigger
             aria-label={t.protocol}
-            className="h-7 w-full border-transparent bg-transparent px-2 text-[13px]"
+            className={`h-7 w-full px-2 text-[13px] ${FIELD_CLASS}`}
           >
             <SelectValue />
           </SelectTrigger>
@@ -1062,7 +1085,7 @@ function ProxyFields({
           aria-label={t.address}
           spellCheck={false}
           placeholder={t.proxyAddressPlaceholder}
-          className="h-7 border-transparent bg-transparent px-2 font-mono text-xs"
+          className={`h-7 px-2 font-mono text-xs ${FIELD_CLASS}`}
           aria-invalid={action.error ? true : undefined}
           onChange={(e) => {
             dirtyRef.current = true;
@@ -1482,7 +1505,6 @@ export function BrowserDetail({
     act(async () => {
       const session = await adapter.remoteSession(profileId, mode);
       setLive(session);
-      if (session.mode === "control") toast?.(t.controlAcquired, "info");
     });
 
   // Restore the live view after a page refresh (or pop-out): a
@@ -1635,17 +1657,20 @@ export function BrowserDetail({
     live?.mode !== "control" &&
     lease?.holderType === "human" &&
     lease?.heldBySelf !== true;
-  const whoText = running
-    ? detail.controller === "automation"
-      ? t.aiOperating
-      : detail.controller === "human"
-        ? lease?.holder
-          ? t.humanTakingOver(lease.holder)
-          : t.humanTakeover
-        : detail.controller === "idle"
-          ? t.controllerIdle
-          : null
-    : null;
+  const whoText =
+    live?.mode === "control"
+      ? null
+      : running
+        ? detail.controller === "automation"
+          ? t.aiOperating
+          : detail.controller === "human"
+            ? lease?.holder
+              ? t.humanTakingOver(lease.holder)
+              : t.humanTakeover
+            : detail.controller === "idle"
+              ? t.controllerIdle
+              : null
+        : null;
   const runtimeSeconds =
     running && startedAtRef.current != null
       ? Math.max(0, (now - startedAtRef.current) / 1000)
@@ -1696,21 +1721,12 @@ export function BrowserDetail({
       ].filter(Boolean) as string[]
     : [];
 
-  const popOut = () => {
-    if (!live) return;
-    const base =
-      detailUrl ??
-      (typeof window !== "undefined" ? window.location.pathname : "");
-    const popup = window.open(liveUrl(base, live.mode), "_blank");
-    if (popup) setLive(null);
-  };
-
   return (
     <TooltipProvider>
       <section
         key={profileId}
         aria-busy={!hydrated}
-        className="flex h-full min-h-0 flex-col"
+        className="flex h-full min-h-0 flex-col px-4 sm:px-6"
       >
         <div className="flex flex-wrap items-center gap-2 py-2">
           <Tooltip>
@@ -1735,7 +1751,14 @@ export function BrowserDetail({
               await updateValue({ displayName: next });
             }}
           />
-          <StatusPill t={t} profile={detail} />
+          <StatusPill
+            t={t}
+            profile={
+              live?.mode === "control"
+                ? { ...detail, controller: "idle" }
+                : detail
+            }
+          />
           {!hydrated && !error && (
             <Loader2
               aria-label={t.loading}
@@ -1748,7 +1771,7 @@ export function BrowserDetail({
               <TooltipTrigger asChild>
                 <Button asChild variant="ghost" size="icon-sm">
                   <a
-                    href={detailUrl}
+                    href={live ? liveUrl(detailUrl, live.mode) : detailUrl}
                     target="_blank"
                     rel="noreferrer"
                     aria-label={t.openInNewTab}
@@ -1816,25 +1839,7 @@ export function BrowserDetail({
 
         <div className="flex min-h-0 flex-1 flex-col gap-6 lg:flex-row">
           <div className="flex min-w-0 flex-1 flex-col">
-            <div
-              className={`relative min-h-[280px] flex-1 overflow-hidden rounded-xl border bg-card ${
-                running && live?.mode === "watch" && canOperate
-                  ? "cursor-pointer"
-                  : ""
-              }`}
-              onClick={(e) => {
-                if (!(running && live?.mode === "watch" && canOperate)) return;
-                const target = e.target as HTMLElement | null;
-                if (
-                  target?.closest(
-                    "button, a, input, select, textarea, [role='combobox']",
-                  )
-                ) {
-                  return;
-                }
-                void startLive("control");
-              }}
-            >
+            <div className="relative min-h-[280px] flex-1 overflow-hidden rounded-xl border bg-card">
               {running && live ? (
                 <div className="h-full w-full">
                   <RemotePlayer
@@ -1955,18 +1960,9 @@ export function BrowserDetail({
                       />
                     )}
                   </p>
-                ) : live && live.mode === "watch" ? (
-                  <p className="flex min-w-0 items-center gap-2 text-[13px]">
-                    <span className="truncate">{t.watchingBand}</span>
-                    {(detail.viewerCount ?? 0) > 0 && (
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        · {t.playerViewers(detail.viewerCount!)}
-                      </span>
-                    )}
-                  </p>
                 ) : live && live.mode === "control" ? (
                   <p className="flex min-w-0 items-center gap-2 text-[13px]">
-                    <span className="truncate">{t.controlSelfBand}</span>
+                    <span className="truncate">{t.humanTakeover}</span>
                     {leaseExpiresAt && (
                       <LeaseCountdown
                         expiresAt={leaseExpiresAt}
@@ -1998,43 +1994,37 @@ export function BrowserDetail({
                   )
                 ) : live && live.mode === "control" ? (
                   <>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={locked}
-                      onClick={() =>
-                        void act(async () => {
-                          await adapter.lease(profileId, "acquire");
-                        }, "renew")
-                      }
-                    >
-                      {t.renewLease}
-                    </Button>
-                    <Button
-                      type="button"
-                      disabled={locked}
-                      onClick={() => void returnControl()}
-                    >
-                      {t.returnToAi}
-                    </Button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={locked}
+                          onClick={() =>
+                            void act(async () => {
+                              await adapter.lease(profileId, "acquire");
+                            }, "renew")
+                          }
+                        >
+                          {t.extendLease}
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t.extendLeaseTip}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          disabled={locked}
+                          onClick={() => void returnControl()}
+                        >
+                          {t.returnToAi}
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t.returnToAiTip}</TooltipContent>
+                    </Tooltip>
                   </>
                 ) : null}
-                {live && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t.popOut}
-                        onClick={popOut}
-                      >
-                        <ExternalLink />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t.popOut}</TooltipContent>
-                  </Tooltip>
-                )}
               </div>
             )}
 
@@ -2068,7 +2058,7 @@ export function BrowserDetail({
             </div>
           </div>
 
-          <aside className="min-w-0 shrink-0 pr-1 lg:w-[380px] lg:overflow-y-auto">
+          <aside className="min-w-0 shrink-0 pr-2 lg:w-[380px] lg:overflow-y-auto">
             <Section title={t.sectionIdentity}>
               <TagsRow
                 t={t}
@@ -2640,9 +2630,6 @@ export function BrowserDetail({
               await adapter.lease(profileId, "acquire", true);
               const session = await adapter.remoteSession(profileId, "control");
               setLive(session);
-              if (session.mode === "control") {
-                toast?.(t.controlAcquired, "info");
-              }
             }, "takeover");
           }}
         />
