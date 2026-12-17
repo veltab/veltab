@@ -183,6 +183,20 @@ export function sortProfiles(profiles: BrowserProfile[]): BrowserProfile[] {
     .map((entry) => entry.profile);
 }
 
+/**
+ * Return the profile with its effective controller filled in.
+ * Module-level on purpose: the list's render path derives `shown`
+ * from it inline, so it must not be a component-body const declared
+ * after that derivation (a TDZ ReferenceError crashed the list for
+ * every account with profiles in pkg-v0.37.0).
+ */
+export function profilePill(
+  p: BrowserProfile,
+  controller: BrowserController,
+): BrowserProfile {
+  return controller === p.controller ? p : { ...p, controller };
+}
+
 export function profileMatchesFilter(
   p: BrowserProfile,
   filter: Filter,
@@ -1638,12 +1652,6 @@ export function BrowserList({
       : serverStarted;
     return startedAt != null ? Math.max(0, (now - startedAt) / 1000) : null;
   };
-
-  const profilePill = (
-    p: BrowserProfile,
-    controller: BrowserController,
-  ): BrowserProfile =>
-    controller === p.controller ? p : { ...p, controller };
 
   const renderCard = (p: BrowserProfile) => {
     const controller = controllerOf(p);
