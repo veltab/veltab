@@ -105,6 +105,7 @@ export const ru: Messages = {
   nodeOffline: "не в сети",
   nodeOnline: "в сети",
   nodePriority: "приоритет",
+  nodeEngineNote: (engine) => `Этот узел использует движок ${engine}`,
   noNodes: "Своих узлов пока нет",
   clone: "Дублировать браузер",
   snapshots: "Снимки",

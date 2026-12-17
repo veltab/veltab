@@ -3,6 +3,7 @@ import type { BrowserNode } from "../src/adapter";
 import {
   defaultPlacement,
   isUsableNode,
+  singleNodeEngine,
   usableNodes,
 } from "../src/node-placement";
 
@@ -69,5 +70,24 @@ describe("node picker default placement", () => {
   test("without a priority node the default stays on the cloud", () => {
     expect(defaultPlacement([node({ id: "a" })])).toBe("containers");
     expect(defaultPlacement([])).toBe("containers");
+  });
+});
+
+describe("single-engine node note", () => {
+  test("a node running exactly one engine names it", () => {
+    expect(singleNodeEngine(node({ supportedEngines: ["adryfish"] }))).toBe(
+      "adryfish",
+    );
+    expect(singleNodeEngine(node({ supportedEngines: ["clearcote"] }))).toBe(
+      "clearcote",
+    );
+  });
+
+  test("multi-engine and unreported nodes stay quiet", () => {
+    expect(
+      singleNodeEngine(node({ supportedEngines: ["clearcote", "adryfish"] })),
+    ).toBeNull();
+    expect(singleNodeEngine(node({ supportedEngines: [] }))).toBeNull();
+    expect(singleNodeEngine(node({}))).toBeNull();
   });
 });

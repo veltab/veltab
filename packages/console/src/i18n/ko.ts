@@ -101,6 +101,7 @@ export const ko: Messages = {
   nodeOffline: "오프라인",
   nodeOnline: "온라인",
   nodePriority: "우선",
+  nodeEngineNote: (engine) => `이 노드는 ${engine} 엔진을 사용합니다`,
   noNodes: "연결된 자체 노드가 없습니다",
   clone: "브라우저 복제",
   snapshots: "스냅샷",

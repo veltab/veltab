@@ -101,6 +101,7 @@ export const ja: Messages = {
   nodeOffline: "オフライン",
   nodeOnline: "オンライン",
   nodePriority: "優先",
+  nodeEngineNote: (engine) => `このノードは ${engine} エンジンを使用します`,
   noNodes: "セルフホストノードがまだありません",
   clone: "ブラウザを複製",
   snapshots: "スナップショット",

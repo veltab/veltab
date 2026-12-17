@@ -101,6 +101,7 @@ export const zhTW: Messages = {
   nodeOffline: "離線",
   nodeOnline: "在線",
   nodePriority: "優先",
+  nodeEngineNote: (engine) => `該節點使用 ${engine} 引擎`,
   noNodes: "尚未連接自架節點",
   clone: "複製瀏覽器",
   snapshots: "快照",

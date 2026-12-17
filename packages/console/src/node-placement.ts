@@ -34,3 +34,16 @@ export function defaultPlacement(nodes: BrowserNode[]): string {
   const priority = usableNodes(nodes).find((node) => node.priority);
   return priority ? `node:${priority.id}` : "containers";
 }
+
+/**
+ * The one engine a node runs, when it runs exactly one: the
+ * create dialog names it in a quiet note by the placement
+ * picker, because every browser placed on that node gets that
+ * engine (the server pins it, cloud ADR-0048). Null when the
+ * node runs several engines or reports none — nothing to call
+ * out, the platform default applies.
+ */
+export function singleNodeEngine(node: BrowserNode): string | null {
+  const engines = node.supportedEngines;
+  return engines && engines.length === 1 ? (engines[0] ?? null) : null;
+}

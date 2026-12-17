@@ -162,6 +162,7 @@ export interface Messages {
   readonly nodeOffline: string;
   readonly nodeOnline: string;
   readonly nodePriority: string;
+  readonly nodeEngineNote: (engine: string) => string;
   readonly noNodes: string;
   readonly clone: string;
   readonly snapshots: string;
