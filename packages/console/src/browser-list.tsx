@@ -1621,7 +1621,10 @@ export function BrowserList({
               </Tooltip>
             </span>
           )}
-          {p.state === "running" && !pending && (
+          {(p.state === "running" ||
+            p.state === "failed" ||
+            p.state === "unknown") &&
+            !pending && (
             <div
               className="absolute bottom-2 left-2 z-10 flex gap-1.5"
               onClick={(e) => e.stopPropagation()}
@@ -1637,6 +1640,7 @@ export function BrowserList({
                 <Eye /> {t.watch}
               </Button>
               {canOperate &&
+                p.state === "running" &&
                 (heldByOther ? (
                   <Tooltip>
                     <TooltipTrigger asChild>{takeoverButton}</TooltipTrigger>
