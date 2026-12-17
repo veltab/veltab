@@ -2,7 +2,6 @@ import { Button } from "@veltab/ui/components/ui/button";
 import { Checkbox } from "@veltab/ui/components/ui/checkbox";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -28,8 +27,6 @@ import {
 } from "@veltab/ui/components/ui/tooltip";
 import { cn } from "@veltab/ui/lib/utils";
 import {
-  ArrowDownToLine,
-  ArrowUpToLine,
   Camera,
   Check,
   Copy,
@@ -1654,18 +1651,6 @@ export function BrowserList({
             <TooltipContent>{t.more}</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
-            {canOperate && caps.pin && (
-              <DropdownMenuItem
-                onClick={() =>
-                  void act(p, "pin", () =>
-                    adapter.update(p.id, { pinned: !p.pinned }),
-                  )
-                }
-              >
-                {p.pinned ? <ArrowDownToLine /> : <ArrowUpToLine />}{" "}
-                {p.pinned ? t.unpin : t.pinToTop}
-              </DropdownMenuItem>
-            )}
             {canOperate && (
               <DropdownMenuItem onClick={() => setCloneSource(p)}>
                 <Copy /> {t.clone}
@@ -1674,18 +1659,6 @@ export function BrowserList({
             <DropdownMenuItem onClick={() => setSnapshotsFor(p)}>
               <Camera /> {t.snapshots}
             </DropdownMenuItem>
-            {canOperate && caps.resident && (
-              <DropdownMenuCheckboxItem
-                checked={Boolean(p.resident)}
-                onCheckedChange={() =>
-                  void act(p, "resident", () =>
-                    adapter.update(p.id, { resident: !p.resident }),
-                  )
-                }
-              >
-                <House /> {t.resident}
-              </DropdownMenuCheckboxItem>
-            )}
             {canOperate && (
               <>
                 <DropdownMenuSeparator />
