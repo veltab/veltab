@@ -1,4 +1,4 @@
-# 0027 — Browser images: one repository, engine-prefixed tags
+# 0028 — Browser images: one repository, engine-prefixed tags
 
 Status: accepted (2026-12-18).
 
