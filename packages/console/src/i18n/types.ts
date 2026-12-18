@@ -518,6 +518,8 @@ export interface Messages {
   readonly sectionProxy: string;
   readonly sectionPlatform: string;
   readonly engineAdminHint: string;
+  readonly engineNoteCamoucat: string;
+  readonly engineNoteNoGoogle: string;
   readonly sectionDanger: string;
   readonly expandSection: string;
   readonly collapseSection: string;

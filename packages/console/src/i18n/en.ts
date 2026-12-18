@@ -465,6 +465,8 @@ export const en: Messages = {
   upgradeNow: "Upgrade to Pro",
   sectionPlatform: "Platform & fingerprint",
   engineAdminHint: "The engine is switched by an admin.",
+  engineNoteCamoucat: "Signs in to Google and similar sites.",
+  engineNoteNoGoogle: "Google sign-in is rejected on this engine.",
   sectionProxy: "Proxy",
   sectionDanger: "Danger zone",
   expandSection: "Expand",

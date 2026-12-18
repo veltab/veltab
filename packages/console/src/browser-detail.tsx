@@ -76,6 +76,9 @@ import {
   backendLabel,
   chromeVersionLabel,
   engineLabel,
+  engineNote,
+  engineSupportsCamera,
+  engineSupportsCdp,
   ErrorRetry,
   formatDate,
   SCREEN_OPTIONS,
@@ -1804,6 +1807,7 @@ export function BrowserDetail({
     typeof window !== "undefined" ? window.location.origin : "";
   const cdpEndpoint =
     detail.connection?.cdpEndpoint ?? `${origin}/cdp/${detail.id}`;
+  const engineNoteText = engineNote(t, detail.engine);
   const mcpEndpoint = detail.connection?.mcpEndpoint ?? `${origin}/mcp`;
   const mcpConfig = JSON.stringify(
     {
@@ -2268,13 +2272,20 @@ export function BrowserDetail({
                 }}
               />
               <Row label={t.engine}>
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate">
-                    {engineLabel(detail.engine) ?? "—"}
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate">
+                      {engineLabel(detail.engine) ?? "—"}
+                    </span>
+                    {chromeVersionLabel(detail.chromeVersion) && (
+                      <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                        Chrome {chromeVersionLabel(detail.chromeVersion)}
+                      </span>
+                    )}
                   </span>
-                  {chromeVersionLabel(detail.chromeVersion) && (
-                    <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                      Chrome {chromeVersionLabel(detail.chromeVersion)}
+                  {engineNoteText && (
+                    <span className="text-xs text-muted-foreground">
+                      {engineNoteText}
                     </span>
                   )}
                 </span>
@@ -2526,7 +2537,8 @@ export function BrowserDetail({
                   {detail.seed != null ? String(detail.seed) : "—"}
                 </span>
               </Row>
-              {caps.cameraPassthrough && (
+              {caps.cameraPassthrough &&
+                engineSupportsCamera(detail.engine) && (
                 <SwitchFieldRow
                   t={t}
                   label={t.cameraPassthrough}
@@ -2750,10 +2762,12 @@ export function BrowserDetail({
                   {diskSummary == null ? "—" : `${diskSummary.totalMb} MB`}
                 </span>
               </Row>
-              <Row
-                label={t.cdpEndpoint}
-                action={<IconCopyButton t={t} value={cdpEndpoint} />}
-              />
+              {engineSupportsCdp(detail.engine) && (
+                <Row
+                  label={t.cdpEndpoint}
+                  action={<IconCopyButton t={t} value={cdpEndpoint} />}
+                />
+              )}
               <Row
                 label={t.mcpTitle}
                 action={<IconCopyButton t={t} value={mcpConfig} />}

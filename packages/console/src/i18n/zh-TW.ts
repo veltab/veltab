@@ -459,6 +459,8 @@ export const zhTW: Messages = {
   upgradeNow: "升級 Pro",
   sectionPlatform: "平台與指紋",
   engineAdminHint: "引擎由管理員切換。",
+  engineNoteCamoucat: "可登入 Google 等網站。",
+  engineNoteNoGoogle: "此引擎登入 Google 會被拒絕。",
   sectionProxy: "代理",
   sectionDanger: "危險操作",
   expandSection: "展開",

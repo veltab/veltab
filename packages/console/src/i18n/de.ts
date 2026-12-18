@@ -470,6 +470,8 @@ export const de: Messages = {
   upgradeNow: "Auf Pro upgraden",
   sectionPlatform: "Plattform & Fingerprint",
   engineAdminHint: "Die Engine wird von einem Admin gewechselt.",
+  engineNoteCamoucat: "Meldet sich bei Google und ähnlichen Websites an.",
+  engineNoteNoGoogle: "Die Google-Anmeldung wird bei dieser Engine abgelehnt.",
   sectionProxy: "Proxy",
   sectionDanger: "Gefahrenzone",
   expandSection: "Ausklappen",
