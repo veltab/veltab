@@ -7,6 +7,7 @@
 //   POST /launch {...}   ->  {ok, launchMs}
 //   POST /close          ->  {ok}
 //   GET  /health         ->  {ok, launched, browserAlive, tabs, uptimeMs, rssMb}
+//   GET  /blob           ->  <blob JSON> | 404 {error}
 //   PUT  /blob           ->  {ok} | {ok, appliesOnNextLaunch}
 //
 // Ops are serialized because they share one active page. Identity blob access
@@ -595,6 +596,16 @@ const server = createServer(async (req, res) => {
   try {
     if (method === "GET" && pathname === "/health") {
       return send(200, await health());
+    }
+
+    if (method === "GET" && pathname === "/blob") {
+      // Read-only readback of the persisted identity blob (the body is the
+      // blob itself, no envelope). Never launches the browser. Not queued:
+      // blob writes are atomic renames, so a concurrent read sees either the
+      // old or the new complete file.
+      const blob = await loadBlob();
+      if (!blob) return send(404, { error: "blob not found" });
+      return send(200, blob);
     }
 
     if (method === "PUT" && pathname === "/blob") {

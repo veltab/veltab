@@ -116,6 +116,22 @@ callers fall back to the engine name.
 The HTTP status stays 200 while the bridge process is up; `ok` reflects browser
 liveness. `rssMb` is `process.memoryUsage().rss`.
 
+### `GET /blob`
+
+Read-only readback of the persisted identity blob at
+`<dataDir>/camou-config.json`. The response body is the blob JSON itself
+(no envelope), exactly as persisted — callers (e.g. the cloud calibration
+chain) read it, patch individual fields such as timezone/locale/languages,
+and `PUT /blob` the merged result back.
+
+- Blob present: `200 <blob JSON>`
+- No blob persisted yet: `404 {"error":"blob not found"}`
+- Persisted file unreadable or not valid JSON: `500 {"error": ...}`
+
+Never launches the browser and never writes. Not queued behind the mutex:
+blob writes are atomic renames, so a concurrent read sees either the old
+or the new complete file.
+
 ### `PUT /blob`
 
 Body must be a JSON object (the full `generateContextFingerprint` return value,
@@ -128,7 +144,8 @@ or a flat config dict). Written atomically (tmp file + rename) to
 - Non-object or invalid JSON: `400`.
 
 `PUT /blob` takes the same mutex as `/launch` so a blob write never races the
-launch read/generate step. Only `/health` bypasses the mutex.
+launch read/generate step. Only the read-only endpoints (`/health`,
+`GET /blob`) bypass the mutex.
 
 ## Reaching the bridge from outside the container
 
@@ -192,6 +209,7 @@ prints a JSON summary, and exits non-zero on any FAIL:
 4. Kill the browser via `pgrep -f "$CAMOUCAT_EXE"` + `SIGKILL`, poll `/health`
    until `browserAlive:false` (15 s timeout), verify `/op` returns
    `502 browser crashed`, relaunch (recovery path), verify `evaluate` works.
-5. `PUT /blob` with a marker config, then compare the persisted
-   `<BRIDGE_DATA_DIR>/camou-config.json` with the sent payload (skipped when
-   the file is unreadable).
+5. `PUT /blob` with a marker config, verify `GET /blob` reads back exactly
+   the sent payload, then compare the persisted
+   `<BRIDGE_DATA_DIR>/camou-config.json` with the sent payload (file check
+   skipped when the file is unreadable).
