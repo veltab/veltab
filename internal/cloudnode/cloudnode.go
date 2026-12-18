@@ -34,7 +34,7 @@ import (
 // defaultSupportedEngines is the engine list advertised to Cloud
 // at registration and in heartbeats when CLOUD_SUPPORTED_ENGINES is
 // unset. Nodes pull browser images on demand, so a current agent
-// supports both engines; older agents do not send the field and
+// supports all known engines; older agents do not send the field and
 // Cloud treats absence as adryfish-only.
 //
 // CLOUD_SUPPORTED_ENGINES overrides the advertised list per node so
@@ -43,15 +43,15 @@ import (
 // nodes (ADR-0020), so a Rosetta node sets CLOUD_SUPPORTED_ENGINES=adryfish
 // and is never scheduled Clearcote profiles. Cloud treats the
 // reported list as the scheduling contract.
-var defaultSupportedEngines = []string{"adryfish", "clearcote"}
+var defaultSupportedEngines = []string{"adryfish", "clearcote", "camoucat"}
 
 // fallbackSupportedEngines is the conservative list used when an
 // invalid override is configured but validation was skipped.
 var fallbackSupportedEngines = []string{"adryfish"}
 
 // parseSupportedEngines resolves the raw CLOUD_SUPPORTED_ENGINES
-// value: empty means the default both-engine list; otherwise it is a
-// comma-separated list of known engines (adryfish, clearcote), with
+// value: empty means the default all-engine list; otherwise it is a
+// comma-separated list of known engines (adryfish, clearcote, camoucat), with
 // spaces trimmed, empty entries dropped, and duplicates removed while
 // preserving order. Unknown engines or an empty parsed list are
 // errors naming the offending value.
@@ -60,20 +60,20 @@ func parseSupportedEngines(raw string) ([]string, error) {
 		return append([]string(nil), defaultSupportedEngines...), nil
 	}
 	seen := make(map[string]bool)
-	engines := make([]string, 0, 2)
+	engines := make([]string, 0, 3)
 	for _, part := range strings.Split(raw, ",") {
 		name := strings.TrimSpace(part)
 		if name == "" || seen[name] {
 			continue
 		}
-		if name != "adryfish" && name != "clearcote" {
-			return nil, fmt.Errorf("CLOUD_SUPPORTED_ENGINES: unknown engine %q (known: adryfish, clearcote)", name)
+		if name != "adryfish" && name != "clearcote" && name != "camoucat" {
+			return nil, fmt.Errorf("CLOUD_SUPPORTED_ENGINES: unknown engine %q (known: adryfish, clearcote, camoucat)", name)
 		}
 		seen[name] = true
 		engines = append(engines, name)
 	}
 	if len(engines) == 0 {
-		return nil, fmt.Errorf("CLOUD_SUPPORTED_ENGINES %q lists no engines (known: adryfish, clearcote)", raw)
+		return nil, fmt.Errorf("CLOUD_SUPPORTED_ENGINES %q lists no engines (known: adryfish, clearcote, camoucat)", raw)
 	}
 	return engines, nil
 }
@@ -118,7 +118,7 @@ type Config struct {
 	Capacity        int
 	ChromeVersion   string
 	// SupportedEngines is the raw CLOUD_SUPPORTED_ENGINES override
-	// (comma-separated). Empty advertises both engines.
+	// (comma-separated). Empty advertises all known engines.
 	SupportedEngines string
 }
 

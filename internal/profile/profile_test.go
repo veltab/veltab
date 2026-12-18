@@ -200,6 +200,18 @@ func TestContainerEnvEngine(t *testing.T) {
 			t.Fatalf("%s unexpected GPU_RENDERER: %v", tc.name, env)
 		}
 	}
+	{
+		env := envMap(&store.Profile{Seed: 7, Engine: "camoucat"})
+		if env["BROWSER_ENGINE"] != "camoucat" {
+			t.Fatalf("camoucat BROWSER_ENGINE = %q, want camoucat", env["BROWSER_ENGINE"])
+		}
+		if _, ok := env["GPU_VENDOR"]; ok {
+			t.Fatalf("camoucat unexpected GPU_VENDOR: %v", env)
+		}
+		if _, ok := env["GPU_RENDERER"]; ok {
+			t.Fatalf("camoucat unexpected GPU_RENDERER: %v", env)
+		}
+	}
 	backends := []struct {
 		platform string
 		want     string
@@ -263,8 +275,14 @@ func TestEffectiveEngine(t *testing.T) {
 	if got := effectiveEngine("clearcote"); got != "clearcote" {
 		t.Fatalf("effectiveEngine(clearcote) = %q", got)
 	}
+	if got := effectiveEngine("camoucat"); got != "camoucat" {
+		t.Fatalf("effectiveEngine(camoucat) = %q", got)
+	}
 	if got := EffectiveEngine(""); got != "adryfish" {
 		t.Fatalf("EffectiveEngine(\"\") = %q, want adryfish", got)
+	}
+	if got := EffectiveEngine("camoucat"); got != "camoucat" {
+		t.Fatalf("EffectiveEngine(camoucat) = %q", got)
 	}
 }
 
@@ -272,12 +290,16 @@ func TestBrowserImageSelectsByEngine(t *testing.T) {
 	svc := &Service{Cfg: config.Config{
 		BrowserImage:          "adryfish-image",
 		BrowserImageClearcote: "clearcote-image",
+		BrowserImageCamoucat:  "camoucat-image",
 	}}
 	if got := svc.browserImage(&store.Profile{}); got != "adryfish-image" {
 		t.Fatalf("empty engine image = %q, want adryfish-image", got)
 	}
 	if got := svc.browserImage(&store.Profile{Engine: "clearcote"}); got != "clearcote-image" {
 		t.Fatalf("clearcote image = %q, want clearcote-image", got)
+	}
+	if got := svc.browserImage(&store.Profile{Engine: "camoucat"}); got != "camoucat-image" {
+		t.Fatalf("camoucat image = %q, want camoucat-image", got)
 	}
 }
 

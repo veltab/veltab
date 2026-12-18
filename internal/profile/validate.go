@@ -242,13 +242,13 @@ func ValidatePlatform(platform string) error {
 
 // ValidateEngine checks a fingerprint engine value. Empty is
 // allowed and means adryfish (the pre-field behaviour). Non-empty
-// values must be one of clearcote or adryfish.
+// values must be one of clearcote, adryfish, or camoucat.
 func ValidateEngine(engine string) error {
 	switch engine {
-	case "", "clearcote", "adryfish":
+	case "", "clearcote", "adryfish", "camoucat":
 		return nil
 	default:
-		return fmt.Errorf("engine must be one of clearcote, adryfish")
+		return fmt.Errorf("engine must be one of clearcote, adryfish, camoucat")
 	}
 }
 
