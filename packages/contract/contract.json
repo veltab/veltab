@@ -11,6 +11,38 @@
     "takeoverDefaultMode": "watch",
     "waitForMaxTimeoutMs": 60000
   },
+  "engines": [
+    {
+      "id": "camoucat",
+      "name": "Camoucat",
+      "primary": true,
+      "capabilities": {
+        "strictSignIn": true,
+        "cdp": false,
+        "camera": false
+      }
+    },
+    {
+      "id": "clearcote",
+      "name": "Clearcote",
+      "primary": false,
+      "capabilities": {
+        "strictSignIn": false,
+        "cdp": true,
+        "camera": true
+      }
+    },
+    {
+      "id": "adryfish",
+      "name": "Adryfish",
+      "primary": false,
+      "capabilities": {
+        "strictSignIn": false,
+        "cdp": true,
+        "camera": true
+      }
+    }
+  ],
   "errorStatuses": {
     "ABORTED": 409,
     "ALREADY_EXISTS": 409,
@@ -451,7 +483,7 @@
     {
       "canonical": "engine",
       "cloud": "engine",
-      "note": "Per-profile fingerprint engine (camoucat | clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to camoucat, the platform's primary engine; clearcote and adryfish remain available as alternatives an admin can select or switch to). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine.",
+      "note": "Per-profile fingerprint engine (camoucat | clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to camoucat, the platform's primary engine; at creation any user may choose any engine in the engines catalog (ADR-0027), and clearcote and adryfish remain available as alternatives an admin can also switch a stopped profile to). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine.",
       "oss": "engine",
       "type": "string?"
     }

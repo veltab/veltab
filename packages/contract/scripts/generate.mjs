@@ -80,6 +80,28 @@ export const DEFAULTS = ${JSON.stringify(contract.defaults, null, 2)} as const;
 
 export const SEMANTICS = ${JSON.stringify(contract.semantics, null, 2)} as const;
 
+/** Capability facts for one fingerprint engine (ADR-0027). */
+export interface EngineCapabilities {
+  /** Passes strict sign-in gates (e.g. Google); the Chromium engines are rejected. */
+  strictSignIn: boolean;
+  /** Exposes a direct CDP endpoint for external automation. */
+  cdp: boolean;
+  /** Supports fake-camera passthrough. */
+  camera: boolean;
+}
+
+export interface EngineDefinition {
+  id: string;
+  /** Brand name shown in the console; never translated. */
+  name: string;
+  /** The platform primary engine (pre-selected at creation). Exactly one. */
+  primary: boolean;
+  capabilities: EngineCapabilities;
+}
+
+/** The fingerprint engine catalog: creation-time choices and their capability facts. */
+export const ENGINES: EngineDefinition[] = ${JSON.stringify(contract.engines, null, 2)};
+
 /** AIP-193 google.rpc status name -> HTTP code. */
 export const ERROR_STATUS_HTTP = ${JSON.stringify(contract.errorStatuses, null, 2)} as const;
 
@@ -169,6 +191,13 @@ const goFields = contract.profileFields
   )
   .join("\n");
 
+const goEngines = contract.engines
+  .map(
+    (e) =>
+      `\t{ID: ${goString(e.id)}, Name: ${goString(e.name)}, Primary: ${e.primary}, StrictSignIn: ${e.capabilities.strictSignIn}, CDP: ${e.capabilities.cdp}, Camera: ${e.capabilities.camera}},`,
+  )
+  .join("\n");
+
 const go = `// ${header}
 
 // Package contract holds the API/MCP contract shared with Veltab
@@ -224,6 +253,22 @@ type ProfileField struct {
 // ProfileFields is the canonical profile resource shape.
 var ProfileFields = []ProfileField{
 ${goFields}
+}
+
+// Engine is one fingerprint engine in the shared catalog:
+// the creation-time choices and their capability facts (ADR-0027).
+type Engine struct {
+	ID           string
+	Name         string
+	Primary      bool
+	StrictSignIn bool
+	CDP          bool
+	Camera       bool
+}
+
+// Engines is the fingerprint engine catalog, in choice order.
+var Engines = []Engine{
+${goEngines}
 }
 
 // MCPTool is one MCP tool definition served by tools/list.

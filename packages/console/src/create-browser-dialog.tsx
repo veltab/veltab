@@ -1,8 +1,10 @@
 /**
  * Create-browser dialog (@veltab/console): grouped Field layout —
- * basic (name, tag chips), fingerprint (platform segmented, screen;
- * timezone/language are not chosen here — creation always sends
- * "auto" and the server/agent calibrates them to the exit IP),
+ * basic (name, tag chips), fingerprint (engine choice with
+ * capability labels from the contract catalog, platform segmented,
+ * screen; timezone/language are not chosen here — creation always
+ * sends "auto" and the server/agent calibrates them to the exit
+ * IP),
  * collapsed advanced (proxy, start URL, node placement) —
  * plus a start-immediately switch. Full-screen on mobile, fixed
  * header/footer with a scrolling body on desktop.
@@ -46,15 +48,27 @@ import { Switch } from "@veltab/ui/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@veltab/ui/components/ui/tabs";
 import { Check, Loader2, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { BrowserAdapter, BrowserNode } from "./adapter";
+import type {
+  BrowserAdapter,
+  BrowserNode,
+  ProfileEngineId,
+} from "./adapter";
 import { apiErrorText } from "./api-error";
 import {
+  engineCapabilityLabels,
   engineLabel,
   engineSupportsCamera,
   isValidProxy,
   SCREEN_OPTIONS,
   screenLabel,
 } from "./browser-shared";
+import {
+  displayedEngine,
+  ENGINE_IDS,
+  engineToSend,
+  nodeEngineSet,
+  primaryEngine,
+} from "./engine-selection";
 import { AdvancedSection, TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
 import {
@@ -133,6 +147,9 @@ export function CreateBrowserDialog({
   const [placement, setPlacement] = useState("containers");
   const [platform, setPlatform] = useState("windows");
   const [screen, setScreen] = useState<string>("1920x1080");
+  const [engine, setEngine] = useState<ProfileEngineId>(primaryEngine());
+  const [defaultEngine, setDefaultEngine] =
+    useState<ProfileEngineId>(primaryEngine());
   const nameRef = useRef<HTMLInputElement>(null);
   const proxyRef = useRef<HTMLInputElement>(null);
   const startUrlRef = useRef<HTMLInputElement>(null);
@@ -187,6 +204,39 @@ export function CreateBrowserDialog({
   const selectedNodeEngine = selectedNode
     ? singleNodeEngine(selectedNode)
     : null;
+  // Engine choice (ADR-0027): the picker displays the engine the
+  // new profile will actually run — the user's pick when the
+  // placement supports it, otherwise the server's own pick for
+  // that placement (platform default re-pinned to the node).
+  const nodeEngines = selectedNode
+    ? nodeEngineSet(selectedNode.supportedEngines)
+    : null;
+  const shownEngine = displayedEngine(engine, defaultEngine, nodeEngines);
+
+  // Platform default engine: pre-select it once known, unless the
+  // user already picked an engine themselves.
+  const engineTouched = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      engineTouched.current = false;
+      return;
+    }
+    if (!adapter.platformDefaultEngine) return;
+    let cancelled = false;
+    adapter
+      .platformDefaultEngine()
+      .then((value) => {
+        if (cancelled || !ENGINE_IDS.includes(value)) return;
+        setDefaultEngine(value);
+        if (!engineTouched.current) setEngine(value);
+      })
+      .catch(() => {
+        // Keep the catalog primary as the default.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, adapter]);
 
   const nameInvalid = nameTouched && !displayName.trim();
   const proxyInvalid =
@@ -231,9 +281,16 @@ export function CreateBrowserDialog({
     }
     setBusy(true);
     setError("");
+    const sendEngine = engineToSend({
+      displayed: shownEngine,
+      defaultEngine,
+      nodeEngines,
+      serverHasDefault: Boolean(adapter.platformDefaultEngine),
+    });
     try {
       await adapter.create({
         displayName: displayName.trim(),
+        ...(sendEngine ? { engine: sendEngine } : {}),
         timezone: "auto",
         language: "auto",
         ...(proxyUri.trim() ? { proxyUri: proxyUri.trim() } : {}),
@@ -259,6 +316,7 @@ export function CreateBrowserDialog({
         ...(caps.cameraPassthrough ? { cameraPassthrough } : {}),
       });
       setDisplayName("");
+      setEngine(defaultEngine);
       setCameraPassthrough(false);
       setProxyUri("");
       setStartUrl("");
@@ -342,6 +400,44 @@ export function CreateBrowserDialog({
 
             <section className="space-y-3.5">
               <SectionHeading>{t.sectionFingerprint}</SectionHeading>
+              <Field className="gap-1.5">
+                <FieldLabel>{t.engine}</FieldLabel>
+                <Tabs
+                  value={shownEngine}
+                  onValueChange={(value) => {
+                    engineTouched.current = true;
+                    setEngine(value as ProfileEngineId);
+                  }}
+                >
+                  <TabsList className="grid h-9 w-full grid-cols-3">
+                    {ENGINE_IDS.map((id) => (
+                      <TabsTrigger
+                        key={id}
+                        value={id}
+                        disabled={
+                          nodeEngines !== null && !nodeEngines.includes(id)
+                        }
+                      >
+                        {engineLabel(id) ?? id}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+                <FieldDescription className="text-xs">
+                  {[
+                    ...engineCapabilityLabels(t, shownEngine),
+                    ...(shownEngine === defaultEngine
+                      ? [t.engineDefaultBadge]
+                      : []),
+                  ].join(" · ")}
+                </FieldDescription>
+                {nodeEngines !== null &&
+                  nodeEngines.length < ENGINE_IDS.length && (
+                    <FieldDescription className="text-xs">
+                      {t.engineUnsupportedOnNode}
+                    </FieldDescription>
+                  )}
+              </Field>
               {showPlatform && (
                 <div className="grid gap-3.5 sm:grid-cols-[1fr_11rem]">
                   <Field className="gap-1.5">
@@ -510,7 +606,7 @@ export function CreateBrowserDialog({
             </FieldLabel>
 
             {caps.cameraPassthrough &&
-              engineSupportsCamera(selectedNodeEngine) && (
+              engineSupportsCamera(shownEngine) && (
               <FieldLabel
                 htmlFor="create-camera"
                 className="w-full cursor-pointer"

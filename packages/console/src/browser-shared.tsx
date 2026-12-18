@@ -4,6 +4,7 @@
  * remote watch/takeover window with lease heartbeat. Composed only
  * from @veltab/ui shadcn components.
  */
+import { ENGINES, type EngineDefinition } from "@veltab/contract";
 import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
@@ -52,23 +53,28 @@ export function platformLabel(platform?: string | null): string | null {
   );
 }
 
-export function engineLabel(engine?: string | null): string | null {
+/** The catalog entry for an engine id, from @veltab/contract. */
+export function engineDefinition(
+  engine?: string | null,
+): EngineDefinition | null {
   if (!engine) return null;
-  return (
-    { camoucat: "Camoucat", clearcote: "Clearcote", adryfish: "Adryfish" }[
-      engine
-    ] ?? null
-  );
+  return ENGINES.find((entry) => entry.id === engine) ?? null;
+}
+
+export function engineLabel(engine?: string | null): string | null {
+  return engineDefinition(engine)?.name ?? null;
 }
 
 /** Whether the engine exposes a CDP endpoint (automation uses MCP). */
 export function engineSupportsCdp(engine?: string | null): boolean {
-  return engine !== "camoucat";
+  const definition = engineDefinition(engine);
+  return definition ? definition.capabilities.cdp : true;
 }
 
 /** Whether the engine supports fake-camera passthrough. */
 export function engineSupportsCamera(engine?: string | null): boolean {
-  return engine !== "camoucat";
+  const definition = engineDefinition(engine);
+  return definition ? definition.capabilities.camera : true;
 }
 
 /** Short one-line note on the engine's sign-in behavior. */
@@ -76,10 +82,31 @@ export function engineNote(
   t: Messages,
   engine?: string | null,
 ): string | null {
-  if (engine === "camoucat") return t.engineNoteCamoucat;
-  if (engine === "clearcote" || engine === "adryfish")
-    return t.engineNoteNoGoogle;
-  return null;
+  const definition = engineDefinition(engine);
+  if (!definition) return null;
+  return definition.capabilities.strictSignIn
+    ? t.engineNoteCamoucat
+    : t.engineNoteNoGoogle;
+}
+
+/**
+ * Capability label fragments for one engine, composed from the
+ * contract catalog's capability facts (ADR-0027): the wording is
+ * i18n, the facts are the catalog's, so the picker can never drift
+ * from the feature matrix.
+ */
+export function engineCapabilityLabels(
+  t: Messages,
+  engine?: string | null,
+): string[] {
+  const definition = engineDefinition(engine);
+  if (!definition) return [];
+  const labels: string[] = [];
+  if (definition.capabilities.strictSignIn)
+    labels.push(t.engineCapStrictSignIn);
+  if (definition.capabilities.cdp) labels.push(t.engineCapCdp);
+  if (definition.capabilities.camera) labels.push(t.engineCapCamera);
+  return labels;
 }
 
 export function backendLabel(t: Messages, backend?: string | null): string {

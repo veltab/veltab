@@ -26,6 +26,59 @@ export const SEMANTICS = {
   "engine": "A profile's engine is fixed at creation. Changing engine on an existing profile is not supported (recreate the profile); the stored value never changes when the platform default changes."
 } as const;
 
+/** Capability facts for one fingerprint engine (ADR-0027). */
+export interface EngineCapabilities {
+  /** Passes strict sign-in gates (e.g. Google); the Chromium engines are rejected. */
+  strictSignIn: boolean;
+  /** Exposes a direct CDP endpoint for external automation. */
+  cdp: boolean;
+  /** Supports fake-camera passthrough. */
+  camera: boolean;
+}
+
+export interface EngineDefinition {
+  id: string;
+  /** Brand name shown in the console; never translated. */
+  name: string;
+  /** The platform primary engine (pre-selected at creation). Exactly one. */
+  primary: boolean;
+  capabilities: EngineCapabilities;
+}
+
+/** The fingerprint engine catalog: creation-time choices and their capability facts. */
+export const ENGINES: EngineDefinition[] = [
+  {
+    "id": "camoucat",
+    "name": "Camoucat",
+    "primary": true,
+    "capabilities": {
+      "strictSignIn": true,
+      "cdp": false,
+      "camera": false
+    }
+  },
+  {
+    "id": "clearcote",
+    "name": "Clearcote",
+    "primary": false,
+    "capabilities": {
+      "strictSignIn": false,
+      "cdp": true,
+      "camera": true
+    }
+  },
+  {
+    "id": "adryfish",
+    "name": "Adryfish",
+    "primary": false,
+    "capabilities": {
+      "strictSignIn": false,
+      "cdp": true,
+      "camera": true
+    }
+  }
+];
+
 /** AIP-193 google.rpc status name -> HTTP code. */
 export const ERROR_STATUS_HTTP = {
   "ABORTED": 409,
@@ -104,7 +157,7 @@ export interface ProfileResource {
   cameraPassthrough: boolean;
   /** oss: platform · cloud: platform · Per-profile fingerprint platform (windows | macos | linux), driven by the FINGERPRINT_PLATFORM environment variable the browser entrypoint passes to --fingerprint-platform. Empty/unspecified means windows. The node agent previously never carried this field, so the platform was always windows on nodes; it now stores the field per profile and delivers it via containerEnv (changing it recreates the container, like proxy). */
   platform: string | null;
-  /** oss: engine · cloud: engine · Per-profile fingerprint engine (camoucat | clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to camoucat, the platform's primary engine; clearcote and adryfish remain available as alternatives an admin can select or switch to). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine. */
+  /** oss: engine · cloud: engine · Per-profile fingerprint engine (camoucat | clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to camoucat, the platform's primary engine; at creation any user may choose any engine in the engines catalog (ADR-0027), and clearcote and adryfish remain available as alternatives an admin can also switch a stopped profile to). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine. */
   engine: string | null;
 }
 
@@ -248,7 +301,7 @@ export const PROFILE_FIELDS = [
   {
     "canonical": "engine",
     "cloud": "engine",
-    "note": "Per-profile fingerprint engine (camoucat | clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to camoucat, the platform's primary engine; clearcote and adryfish remain available as alternatives an admin can select or switch to). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine.",
+    "note": "Per-profile fingerprint engine (camoucat | clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to camoucat, the platform's primary engine; at creation any user may choose any engine in the engines catalog (ADR-0027), and clearcote and adryfish remain available as alternatives an admin can also switch a stopped profile to). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine.",
     "oss": "engine",
     "type": "string?"
   }

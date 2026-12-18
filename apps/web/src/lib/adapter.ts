@@ -99,6 +99,10 @@ export const browserAdapter: BrowserAdapter = {
       startUrl: input.startUrl ?? "",
       start: input.startImmediately,
       ...(input.platform ? { platform: input.platform } : {}),
+      // The dialog always resolves an engine for this edition
+      // (ADR-0027): the agent stores what it is given, and an
+      // omitted field would fall back to its legacy default.
+      ...(input.engine ? { engine: input.engine } : {}),
     }),
   update: (id, input) => {
     const body: Record<string, unknown> = {};

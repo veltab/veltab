@@ -85,6 +85,24 @@ var ProfileFields = []ProfileField{
 	{Canonical: "engine", Type: "string?", OSS: "engine", Cloud: "engine"},
 }
 
+// Engine is one fingerprint engine in the shared catalog:
+// the creation-time choices and their capability facts (ADR-0027).
+type Engine struct {
+	ID           string
+	Name         string
+	Primary      bool
+	StrictSignIn bool
+	CDP          bool
+	Camera       bool
+}
+
+// Engines is the fingerprint engine catalog, in choice order.
+var Engines = []Engine{
+	{ID: "camoucat", Name: "Camoucat", Primary: true, StrictSignIn: true, CDP: false, Camera: false},
+	{ID: "clearcote", Name: "Clearcote", Primary: false, StrictSignIn: false, CDP: true, Camera: true},
+	{ID: "adryfish", Name: "Adryfish", Primary: false, StrictSignIn: false, CDP: true, Camera: true},
+}
+
 // MCPTool is one MCP tool definition served by tools/list.
 type MCPTool struct {
 	Name        string         `json:"name"`
