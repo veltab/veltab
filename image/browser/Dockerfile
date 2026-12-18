@@ -41,8 +41,14 @@ ARG CLEARCOTE_VERSION=0.1.0-pre.26
 ARG CLEARCOTE_CHROMIUM=151.0.7922.108
 ARG CLEARCOTE_SHA256=6c06f95783410d09799828b93f7bb26ac8174354b87f580827c8bcf1f2226b7e
 
+# Camoucat digests are the official GitHub release-asset metadata
+# digests for v159.0-beta.49.
+ARG CAMOUCAT_VERSION=159.0-beta.49
+ARG CAMOUCAT_SHA256_AMD64=ea9c23558b425ef4cd23f46c26f54edd39740366bb54080bdd27d01492725e90
+ARG CAMOUCAT_SHA256_ARM64=d0ad4789ec19a7ad7d73d213eca96148112340c33698363049f6999492aaed7c
+
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      ca-certificates curl xz-utils gosu python3-minimal \
+      ca-certificates curl unzip xz-utils gosu python3-minimal \
       openbox \
       fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-cjk fonts-noto-color-emoji \
       libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 \
@@ -58,14 +64,27 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 # ~/.vnc/kasmvnc.yaml (see docs/adr/0007-kasmvnc-player.md).
 ARG KASMVNC_VERSION=1.4.0
 ARG KASMVNC_SHA256=a059b9db8d93a7d8bb753e9cf2b119b132c8cf0d832b549a1287b81be68e956a
-RUN curl -fsSL -o /tmp/kasmvnc.deb \
-      "https://github.com/kasmtech/KasmVNC/releases/download/v${KASMVNC_VERSION}/kasmvncserver_bookworm_${KASMVNC_VERSION}_amd64.deb" \
-    && echo "${KASMVNC_SHA256}  /tmp/kasmvnc.deb" | sha256sum -c - \
-    && apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/kasmvnc.deb \
-    && rm /tmp/kasmvnc.deb \
-    && rm -rf /var/lib/apt/lists/* \
-    && make-ssl-cert generate-default-snakeoil --force-overwrite
+# Upstream v1.4.0 publishes an arm64 bookworm deb; digest from the
+# GitHub release-asset metadata (the amd64 digest above comes from
+# the same source and matches the existing pin).
+ARG KASMVNC_SHA256_ARM64=8e2e7abdde000587fc1d07437db2c71339134b351a166bbeaf12aab59f910dae
+# Buildx automatic platform arg; empty on the legacy builder, which
+# still produces amd64 and keeps the historical filename/digest.
+ARG TARGETARCH
+RUN set -eu; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) kasmvnc_arch=amd64; kasmvnc_sha="${KASMVNC_SHA256}" ;; \
+      arm64) kasmvnc_arch=arm64; kasmvnc_sha="${KASMVNC_SHA256_ARM64}" ;; \
+      *) echo "unsupported TARGETARCH: ${TARGETARCH} (expected amd64 or arm64)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/kasmvnc.deb \
+      "https://github.com/kasmtech/KasmVNC/releases/download/v${KASMVNC_VERSION}/kasmvncserver_bookworm_${KASMVNC_VERSION}_${kasmvnc_arch}.deb"; \
+    echo "${kasmvnc_sha}  /tmp/kasmvnc.deb" | sha256sum -c -; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/kasmvnc.deb; \
+    rm /tmp/kasmvnc.deb; \
+    rm -rf /var/lib/apt/lists/*; \
+    make-ssl-cert generate-default-snakeoil --force-overwrite
 
 # Replace the .deb's stock web client with our fork's build.
 RUN rm -rf /usr/share/kasmvnc/www
@@ -89,25 +108,67 @@ RUN curl -fsSL -o /tmp/gost.tar.gz \
 # fork, --fingerprint=<seed> engine-level spoofing) or Clearcote open
 # edition, selected by BROWSER_VARIANT.
 RUN set -eu; \
-    mkdir -p /opt/chromium; \
+    if [ "${BROWSER_VARIANT}" != "camoucat" ]; then \
+      mkdir -p /opt/chromium; \
+      case "${BROWSER_VARIANT}" in \
+        adryfish) \
+          curl -fsSL -o /tmp/fp.tar.xz \
+            "https://github.com/adryfish/fingerprint-chromium/releases/download/${FP_VERSION}/ungoogled-chromium-${FP_VERSION}-1-x86_64_linux.tar.xz" \
+          && echo "${FP_SHA256}  /tmp/fp.tar.xz" | sha256sum -c - \
+          && tar -xJf /tmp/fp.tar.xz -C /opt/chromium --strip-components=1 \
+          && rm /tmp/fp.tar.xz ;; \
+        clearcote) \
+          curl -fsSL -o /tmp/clearcote.tar.xz \
+            "https://github.com/clearcotelabs/clearcote-browser/releases/download/v${CLEARCOTE_VERSION}/clearcote-${CLEARCOTE_CHROMIUM}-linux-x64.tar.xz" \
+          && echo "${CLEARCOTE_SHA256}  /tmp/clearcote.tar.xz" | sha256sum -c - \
+          && tar -xJf /tmp/clearcote.tar.xz -C /opt/chromium --strip-components=1 \
+          && rm /tmp/clearcote.tar.xz ;; \
+        *) \
+          echo "unknown BROWSER_VARIANT: ${BROWSER_VARIANT} (expected adryfish or clearcote)" >&2; \
+          exit 1 ;; \
+      esac; \
+      ln -s /opt/chromium/chrome /usr/local/bin/chrome; \
+    fi
+
+# Camoucat: Firefox-based identity engine with its own launcher binary
+# (/opt/camoucat/camoucat); no /usr/local/bin/chrome symlink. Digests
+# come from GitHub's release-asset metadata (amd64 + arm64).
+RUN set -eu; \
     case "${BROWSER_VARIANT}" in \
-      adryfish) \
-        curl -fsSL -o /tmp/fp.tar.xz \
-          "https://github.com/adryfish/fingerprint-chromium/releases/download/${FP_VERSION}/ungoogled-chromium-${FP_VERSION}-1-x86_64_linux.tar.xz" \
-        && echo "${FP_SHA256}  /tmp/fp.tar.xz" | sha256sum -c - \
-        && tar -xJf /tmp/fp.tar.xz -C /opt/chromium --strip-components=1 \
-        && rm /tmp/fp.tar.xz ;; \
-      clearcote) \
-        curl -fsSL -o /tmp/clearcote.tar.xz \
-          "https://github.com/clearcotelabs/clearcote-browser/releases/download/v${CLEARCOTE_VERSION}/clearcote-${CLEARCOTE_CHROMIUM}-linux-x64.tar.xz" \
-        && echo "${CLEARCOTE_SHA256}  /tmp/clearcote.tar.xz" | sha256sum -c - \
-        && tar -xJf /tmp/clearcote.tar.xz -C /opt/chromium --strip-components=1 \
-        && rm /tmp/clearcote.tar.xz ;; \
-      *) \
-        echo "unknown BROWSER_VARIANT: ${BROWSER_VARIANT} (expected adryfish or clearcote)" >&2; \
-        exit 1 ;; \
+      adryfish|clearcote) exit 0 ;; \
+      camoucat) ;; \
+      *) echo "unknown BROWSER_VARIANT: ${BROWSER_VARIANT} (expected adryfish, clearcote or camoucat)" >&2; exit 1 ;; \
     esac; \
-    ln -s /opt/chromium/chrome /usr/local/bin/chrome
+    case "${TARGETARCH:-amd64}" in \
+      amd64) camoucat_asset="camoucat-${CAMOUCAT_VERSION}-lin.x86_64.zip"; camoucat_sha="${CAMOUCAT_SHA256_AMD64}" ;; \
+      arm64) camoucat_asset="camoucat-${CAMOUCAT_VERSION}-lin.arm64.zip"; camoucat_sha="${CAMOUCAT_SHA256_ARM64}" ;; \
+      *) echo "unsupported TARGETARCH for camoucat: ${TARGETARCH} (expected amd64 or arm64)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/camoucat.zip \
+      "https://github.com/daijro/camoucat/releases/download/v${CAMOUCAT_VERSION}/${camoucat_asset}"; \
+    echo "${camoucat_sha}  /tmp/camoucat.zip" | sha256sum -c -; \
+    mkdir -p /opt/camoucat; \
+    unzip -q /tmp/camoucat.zip -d /opt/camoucat; \
+    rm /tmp/camoucat.zip; \
+    if [ ! -f /opt/camoucat/camoucat ]; then \
+      set -- /opt/camoucat/*; \
+      if [ "$#" -eq 1 ] && [ -d "$1" ]; then \
+        cp -a "$1"/. /opt/camoucat/; \
+        rm -rf "$1"; \
+      fi; \
+    fi; \
+    chmod +x /opt/camoucat/camoucat
+
+# Firefox 159 runtime libraries for camoucat. These Debian bookworm
+# package names are arch-independent, so the same list works for
+# amd64 and arm64. Kept in its own guarded layer so other variants'
+# images do not grow.
+RUN set -eu; \
+    if [ "${BROWSER_VARIANT}" != "camoucat" ]; then exit 0; fi; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      libgtk-3-0 libdbus-glib-1-2 libxt6; \
+    rm -rf /var/lib/apt/lists/*
 
 # KasmVNC validates the (default) snakeoil TLS paths even with
 # require_ssl off, and the key is group-readable only: chrome
@@ -123,14 +184,49 @@ RUN chmod +x /entrypoint.sh
 COPY image/browser/persona-shim /opt/persona-shim
 COPY --from=camera-build /veltab-camera /usr/local/bin/veltab-camera
 
-# 9222 = CDP (automation), 6901 = KasmVNC web/WebSocket (human
-# takeover), 6902 = camera ingestion WebSocket (only listening
-# when the profile enables cameraPassthrough). Never publish
-# these on a public interface; compose binds them to 127.0.0.1
-# only. The KasmVNC probe expects 401 (Basic Auth) or 200, so no
-# -f there: connection success is enough.
-EXPOSE 9222 6901 6902
+# Camoucat bridge source. COPY cannot be conditional; the tree is a
+# few KB and inert in other variants (nothing starts it unless
+# BROWSER_ENGINE=camoucat). The Node/npm install below is guarded.
+COPY image/browser/bridge/ /opt/bridge/
+
+# Node 24 LTS runtime for the camoucat bridge: the final stage is
+# debian-slim without Node, and the kasm-client stage's Node is not
+# a standalone artifact. Checksum-of-checksums: fetch SHASUMS256.txt
+# from nodejs.org, select the tarball's line, then sha256sum -c it,
+# so no hand-invented per-file digest is pinned.
+ARG NODE_VERSION=24.11.1
+RUN set -eu; \
+    if [ "${BROWSER_VARIANT}" != "camoucat" ]; then exit 0; fi; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) node_arch=x64 ;; \
+      arm64) node_arch=arm64 ;; \
+      *) echo "unsupported TARGETARCH for Node: ${TARGETARCH} (expected amd64 or arm64)" >&2; exit 1 ;; \
+    esac; \
+    node_tarball="node-v${NODE_VERSION}-linux-${node_arch}.tar.xz"; \
+    curl -fsSL -o "/tmp/${node_tarball}" \
+      "https://nodejs.org/dist/v${NODE_VERSION}/${node_tarball}"; \
+    curl -fsSL -o /tmp/SHASUMS256.txt \
+      "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"; \
+    awk -v f="${node_tarball}" '$2 == f' /tmp/SHASUMS256.txt > /tmp/node.sha256; \
+    test -s /tmp/node.sha256; \
+    (cd /tmp && sha256sum -c /tmp/node.sha256); \
+    mkdir -p /opt/node; \
+    tar -xJf "/tmp/${node_tarball}" -C /opt/node --strip-components=1; \
+    rm -f "/tmp/${node_tarball}" /tmp/SHASUMS256.txt /tmp/node.sha256; \
+    ln -sf /opt/node/bin/node /usr/local/bin/node; \
+    ln -sf /opt/node/bin/npm /usr/local/bin/npm; \
+    ln -sf /opt/node/bin/npx /usr/local/bin/npx; \
+    cd /opt/bridge && npm install --omit=dev --no-audit --no-fund
+
+# 9222 = CDP (automation), 9333 = camoucat bridge HTTP API, 6901 =
+# KasmVNC web/WebSocket (human takeover), 6902 = camera ingestion
+# WebSocket (only listening when the profile enables
+# cameraPassthrough). Never publish these on a public interface;
+# compose binds them to 127.0.0.1 only. The KasmVNC probe expects
+# 401 (Basic Auth) or 200, so no -f there: connection success is
+# enough.
+EXPOSE 9222 6901 6902 9333
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD curl -fs http://127.0.0.1:9222/json/version >/dev/null && curl -s http://127.0.0.1:6901/ >/dev/null || exit 1
+  CMD if [ "$BROWSER_ENGINE" = "camoucat" ]; then curl -fs http://127.0.0.1:9333/health >/dev/null; else curl -fs http://127.0.0.1:9222/json/version >/dev/null; fi && curl -s http://127.0.0.1:6901/ >/dev/null || exit 1
 VOLUME ["/data"]
 ENTRYPOINT ["/entrypoint.sh"]

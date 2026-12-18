@@ -7,8 +7,10 @@ if [ "$(id -u)" = "0" ]; then
   exec gosu chrome "$0" "$@"
 fi
 
-: "${FINGERPRINT_SEED:?set FINGERPRINT_SEED to a fixed 32-bit integer per profile}"
 BROWSER_ENGINE="${BROWSER_ENGINE:-adryfish}"
+if [ "$BROWSER_ENGINE" != "camoucat" ]; then
+  : "${FINGERPRINT_SEED:?set FINGERPRINT_SEED to a fixed 32-bit integer per profile}"
+fi
 SCREEN="${SCREEN:-1920x1080x24}"
 TIMEZONE="${TIMEZONE:-America/New_York}"
 LANG_CODE="${LANG_CODE:-en-US}"
@@ -25,7 +27,9 @@ export TZ="$TIMEZONE" LANG="C.UTF-8" DISPLAY=:99
 # prefs at /data/Downloads, never prompt, and open PDFs
 # externally so they download instead of rendering in a viewer.
 # (Same fix as the Cloud browser image.)
-mkdir -p /data/Downloads /data/Default
+mkdir -p /data/Downloads
+if [ "$BROWSER_ENGINE" != "camoucat" ]; then
+mkdir -p /data/Default
 python3 - <<'PYEOF'
 import json, os
 path = "/data/Default/Preferences"
@@ -56,6 +60,7 @@ with open(tmp, "w") as handle:
     json.dump(prefs, handle)
 os.replace(tmp, path)
 PYEOF
+fi
 # Belt and braces: anything still resolving ~/Downloads (other
 # tools, a prefs reset) lands in the same persisted directory.
 if [ -d "$HOME/Downloads" ] && [ ! -L "$HOME/Downloads" ]; then
@@ -197,6 +202,100 @@ for _ in $(seq 1 75); do
   [ -S /tmp/.X11-unix/X99 ] && curl -s http://127.0.0.1:6901/ >/dev/null 2>&1 && break
   sleep 0.2
 done
+
+if [ "$BROWSER_ENGINE" = "camoucat" ]; then
+  # Camoucat (Firefox/Juggler) runs through the standalone Node bridge;
+  # nothing below the Chromium ARGS section applies to it. The
+  # bridge owns the identity blob, proxy auth (camoucore/Firefox do
+  # it natively, so no gost shim) and the browser lifecycle.
+  if [ -n "${FONTCONFIG_FILE:-}" ]; then
+    # Stage-2 bench red line: camoucore generates its own per-launch
+    # FONTCONFIG_FILE; a caller-preset one is passed through by the
+    # launcher and silently zeroes the measurable font surface.
+    # Never inherit one. The bridge also enforces this.
+    unset FONTCONFIG_FILE
+    echo "entrypoint: FONTCONFIG_FILE was set in env; unsetting (font red line)" >&2
+  fi
+  export CAMOUCAT_TELEMETRY=0
+  export BRIDGE_DATA_DIR="${BRIDGE_DATA_DIR:-/data}"
+  export CAMOUCAT_EXE="${CAMOUCAT_EXE:-/opt/camoucat/camoucat}"
+  # The bridge reads TIMEZONE/LANG_CODE when it must generate a blob.
+  export TIMEZONE LANG_CODE
+  if [ "$CAMERA_PASSTHROUGH" = "1" ]; then
+    echo "entrypoint: CAMERA_PASSTHROUGH=1 is ignored for camoucat (camera passthrough not supported yet)" >&2
+  fi
+
+  node /opt/bridge/bridge.mjs &
+  BRIDGE_PID=$!
+  trap 'kill -TERM "$BRIDGE_PID" 2>/dev/null || true' TERM INT
+
+  BRIDGE_READY=0
+  for _ in $(seq 1 150); do
+    if curl -fs http://127.0.0.1:9333/health >/dev/null 2>&1; then
+      BRIDGE_READY=1
+      break
+    fi
+    kill -0 "$BRIDGE_PID" 2>/dev/null || break
+    sleep 0.2
+  done
+  if [ "$BRIDGE_READY" != "1" ]; then
+    echo "entrypoint: camoucat bridge did not become healthy" >&2
+    kill -TERM "$BRIDGE_PID" 2>/dev/null || true
+    wait "$BRIDGE_PID" 2>/dev/null || true
+    exit 1
+  fi
+
+  # Build the /launch body with python3 reading the environment, so
+  # proxy credentials never pass through shell string interpolation.
+  PAYLOAD="$(mktemp)"
+  chmod 600 "$PAYLOAD"
+  START_URL="$START_URL" PROXY_SERVER="$PROXY_SERVER" \
+    FINGERPRINT_PLATFORM="${FINGERPRINT_PLATFORM:-}" \
+    python3 - "$PAYLOAD" <<'PYEOF'
+import json, os, sys
+body = {}
+os_name = os.environ.get("FINGERPRINT_PLATFORM", "").strip()
+if os_name:
+    body["os"] = os_name
+proxy = os.environ.get("PROXY_SERVER", "").strip()
+if proxy:
+    body["proxy"] = proxy
+start_url = os.environ.get("START_URL", "").strip()
+if start_url:
+    body["startUrl"] = start_url
+with open(sys.argv[1], "w") as handle:
+    json.dump(body, handle)
+PYEOF
+
+  LAUNCHED=0
+  for _ in $(seq 1 10); do
+    kill -0 "$BRIDGE_PID" 2>/dev/null || break
+    HTTP_CODE="$(curl -s -o /tmp/camoucat-launch.json -w '%{http_code}' \
+      -X POST -H 'Content-Type: application/json' \
+      --data-binary @"$PAYLOAD" http://127.0.0.1:9333/launch || true)"
+    if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "409" ]; then
+      LAUNCHED=1
+      break
+    fi
+    sleep 1
+  done
+  rm -f "$PAYLOAD" /tmp/camoucat-launch.json
+  if [ "$LAUNCHED" != "1" ]; then
+    echo "entrypoint: camoucat bridge /launch failed" >&2
+    kill -TERM "$BRIDGE_PID" 2>/dev/null || true
+    wait "$BRIDGE_PID" 2>/dev/null || true
+    exit 1
+  fi
+
+  BRIDGE_STATUS=0
+  wait "$BRIDGE_PID" || BRIDGE_STATUS=$?
+  if [ "$BRIDGE_STATUS" -gt 128 ] && kill -0 "$BRIDGE_PID" 2>/dev/null; then
+    # TERM/INT interrupted wait after the trap signalled the bridge;
+    # reap it and exit with the bridge's own status.
+    wait "$BRIDGE_PID" || BRIDGE_STATUS=$?
+  fi
+  exit "$BRIDGE_STATUS"
+fi
 
 ARGS=(
   --no-sandbox

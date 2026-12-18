@@ -64,3 +64,7 @@ jobs:
           docker build --platform linux/amd64 --build-arg BROWSER_VARIANT=clearcote -f image/browser/Dockerfile -t $image:${GITHUB_REF_NAME} -t $image:latest .
           docker push $image:${GITHUB_REF_NAME}
           docker push $image:latest
+      - name: Build and push Camoucat browser image (multi-arch)
+        run: |
+          image=ghcr.io/veltab/veltab-browser-camoucat
+          docker buildx build --platform linux/amd64,linux/arm64 --build-arg BROWSER_VARIANT=camoucat -f image/browser/Dockerfile --push -t $image:${GITHUB_REF_NAME} -t $image:latest .
