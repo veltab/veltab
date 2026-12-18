@@ -53,7 +53,7 @@ jobs:
             ghcr.io/veltab/veltab:${{ github.ref_name }}
             ghcr.io/veltab/veltab:latest
       # All browser engines publish to the single veltab-browser
-      # repository with engine-prefixed tags (ADR-0027):
+      # repository with engine-prefixed tags (ADR-0028):
       # <engine>-<version> and the moving <engine>-latest.
       - name: Build and push browser image (adryfish)
         run: |
