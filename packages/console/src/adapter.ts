@@ -192,6 +192,9 @@ export interface BrowserListResult {
   notModified?: boolean;
 }
 
+/** Fingerprint engine ids, mirroring the @veltab/contract catalog. */
+export type ProfileEngineId = "camoucat" | "clearcote" | "adryfish";
+
 export interface CreateBrowserInput {
   displayName: string;
   timezone: string;
@@ -207,6 +210,13 @@ export interface CreateBrowserInput {
   nodeId?: string;
   /** Only sent when the cameraPassthrough capability is on. */
   cameraPassthrough?: boolean;
+  /**
+   * Engine chosen at creation (ADR-0027). Only sent when the
+   * user's pick differs from what the server would choose on its
+   * own (platform default, re-pinned to the node's engines); an
+   * omitted field keeps the server-side default/re-pin behavior.
+   */
+  engine?: ProfileEngineId;
 }
 
 /**
@@ -415,6 +425,14 @@ export interface BrowserAdapter {
     nextPageToken?: string;
   }>;
   listNodes?(): Promise<BrowserNode[]>;
+  /**
+   * The platform's current default engine (ADR-0027): the create
+   * dialog pre-selects it and treats an unchanged pick as "no
+   * explicit engine". Editions without a platform-settings concept
+   * omit this; the dialog then falls back to the contract
+   * catalog's primary engine.
+   */
+  platformDefaultEngine?(): Promise<ProfileEngineId>;
   /** Vault entries linked to one browser (capability: vault). */
   listVaultEntries?(profileId: string): Promise<VaultEntrySummary[]>;
   /**

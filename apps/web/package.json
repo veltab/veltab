@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@veltab/console": "file:../../packages/console",
+    "@veltab/contract": "file:../../packages/contract",
     "@veltab/ui": "file:../../packages/ui",
     "lucide-react": "^1.91.0",
     "react": "^19.2.0",

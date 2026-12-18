@@ -520,6 +520,11 @@ export interface Messages {
   readonly engineAdminHint: string;
   readonly engineNoteCamoucat: string;
   readonly engineNoteNoGoogle: string;
+  readonly engineCapStrictSignIn: string;
+  readonly engineCapCdp: string;
+  readonly engineCapCamera: string;
+  readonly engineDefaultBadge: string;
+  readonly engineUnsupportedOnNode: string;
   readonly sectionDanger: string;
   readonly expandSection: string;
   readonly collapseSection: string;
