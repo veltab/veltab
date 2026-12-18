@@ -124,6 +124,40 @@ for (const feature of matrix.features) {
 }
 if (!failures.length) ok(`feature matrix (${matrix.features.length} features)`);
 
+// 2b. Engine catalog ↔ the feature matrix's per-engine capability
+// facts: a feature that marks an engine "na" must match a false
+// capability flag in the catalog, and vice versa.
+const catalog = contract.engines ?? [];
+if (catalog.filter((e) => e.primary).length !== 1) {
+  fail("engines: catalog must mark exactly one primary engine");
+}
+if (new Set(catalog.map((e) => e.id)).size !== catalog.length) {
+  fail("engines: duplicate engine id in catalog");
+}
+const capabilityByFeature = {
+  "cdp-endpoint": "cdp",
+  "camera-passthrough": "camera",
+};
+for (const feature of matrix.features) {
+  const capability = capabilityByFeature[feature.id];
+  if (!capability || !feature.engines) continue;
+  for (const [engineId, side] of Object.entries(feature.engines)) {
+    const entry = catalog.find((e) => e.id === engineId);
+    if (!entry) {
+      fail(
+        `engines: feature ${feature.id} references unknown engine ${engineId}`,
+      );
+      continue;
+    }
+    if ((side.status === "na") === entry.capabilities[capability]) {
+      fail(
+        `engines: ${engineId}.${capability}=${entry.capabilities[capability]} contradicts feature ${feature.id} status ${side.status}`,
+      );
+    }
+  }
+}
+if (!failures.length) ok(`engine catalog (${catalog.length} engines)`);
+
 // 3. MCP surface.
 const contractTools = contract.mcpTools.map((t) => t.name).sort();
 if (contractTools.length !== 24) {

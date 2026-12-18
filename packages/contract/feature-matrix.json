@@ -616,14 +616,14 @@
     },
     {
       "id": "profile-engine",
-      "name": "Per-profile fingerprint engine (camoucat | clearcote | adryfish, pinned at creation; camoucat is the platform default primary engine, clearcote and adryfish are admin-selectable alternatives)",
+      "name": "Per-profile fingerprint engine (camoucat | clearcote | adryfish, pinned at creation; camoucat is the platform default primary engine; any user chooses the engine at creation per ADR-0027, clearcote and adryfish are the alternatives)",
       "oss": {
         "status": "done",
         "evidence": "BROWSER_ENGINE"
       },
       "cloud": {
-        "status": "planned",
-        "reason": "Cloud stores the field and defaults new profiles to camoucat; scheduling by node engine set follows the agent capability report."
+        "status": "done",
+        "evidence": "engineExplicit"
       }
     },
     {
