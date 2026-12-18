@@ -55,8 +55,31 @@ export function platformLabel(platform?: string | null): string | null {
 export function engineLabel(engine?: string | null): string | null {
   if (!engine) return null;
   return (
-    { clearcote: "Clearcote", adryfish: "Adryfish" }[engine] ?? null
+    { camoucat: "Camoucat", clearcote: "Clearcote", adryfish: "Adryfish" }[
+      engine
+    ] ?? null
   );
+}
+
+/** Whether the engine exposes a CDP endpoint (automation uses MCP). */
+export function engineSupportsCdp(engine?: string | null): boolean {
+  return engine !== "camoucat";
+}
+
+/** Whether the engine supports fake-camera passthrough. */
+export function engineSupportsCamera(engine?: string | null): boolean {
+  return engine !== "camoucat";
+}
+
+/** Short one-line note on the engine's sign-in behavior. */
+export function engineNote(
+  t: Messages,
+  engine?: string | null,
+): string | null {
+  if (engine === "camoucat") return t.engineNoteCamoucat;
+  if (engine === "clearcote" || engine === "adryfish")
+    return t.engineNoteNoGoogle;
+  return null;
 }
 
 export function backendLabel(t: Messages, backend?: string | null): string {

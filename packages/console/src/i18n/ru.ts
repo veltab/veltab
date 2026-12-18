@@ -468,6 +468,8 @@ export const ru: Messages = {
   upgradeNow: "Перейти на Pro",
   sectionPlatform: "Платформа и отпечаток",
   engineAdminHint: "Движок переключает администратор.",
+  engineNoteCamoucat: "Входит в Google и подобные сайты.",
+  engineNoteNoGoogle: "Вход в Google на этом движке отклоняется.",
   sectionProxy: "Прокси",
   sectionDanger: "Опасная зона",
   expandSection: "Развернуть",

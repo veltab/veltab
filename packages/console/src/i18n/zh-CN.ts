@@ -458,6 +458,8 @@ export const zhCN: Messages = {
   upgradeNow: "升级 Pro",
   sectionPlatform: "平台与指纹",
   engineAdminHint: "引擎由管理员切换。",
+  engineNoteCamoucat: "可登录 Google 等站点。",
+  engineNoteNoGoogle: "此引擎登录 Google 会被拒绝。",
   sectionProxy: "代理",
   sectionDanger: "危险操作",
   expandSection: "展开",

@@ -466,6 +466,8 @@ export const ja: Messages = {
   upgradeNow: "Pro にアップグレード",
   sectionPlatform: "プラットフォームとフィンガープリント",
   engineAdminHint: "エンジンの切り替えは管理者が行います。",
+  engineNoteCamoucat: "Google などのサイトにログインできます。",
+  engineNoteNoGoogle: "このエンジンでは Google ログインが拒否されます。",
   sectionProxy: "プロキシ",
   sectionDanger: "危険な操作",
   expandSection: "展開する",

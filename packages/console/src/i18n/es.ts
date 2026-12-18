@@ -468,6 +468,8 @@ export const es: Messages = {
   upgradeNow: "Mejorar a Pro",
   sectionPlatform: "Plataforma y huella",
   engineAdminHint: "El motor lo cambia un administrador.",
+  engineNoteCamoucat: "Inicia sesión en Google y sitios similares.",
+  engineNoteNoGoogle: "El inicio de sesión de Google se rechaza en este motor.",
   sectionProxy: "Proxy",
   sectionDanger: "Zona de peligro",
   expandSection: "Expandir",

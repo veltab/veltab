@@ -463,6 +463,8 @@ export const ko: Messages = {
   upgradeNow: "Pro로 업그레이드",
   sectionPlatform: "플랫폼 및 핑거프린트",
   engineAdminHint: "엔진은 관리자가 전환합니다.",
+  engineNoteCamoucat: "Google 등 사이트에 로그인할 수 있습니다.",
+  engineNoteNoGoogle: "이 엔진에서는 Google 로그인이 거부됩니다.",
   sectionProxy: "프록시",
   sectionDanger: "위험 구역",
   expandSection: "펼치기",

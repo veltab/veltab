@@ -49,6 +49,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BrowserAdapter, BrowserNode } from "./adapter";
 import { apiErrorText } from "./api-error";
 import {
+  engineLabel,
+  engineSupportsCamera,
   isValidProxy,
   SCREEN_OPTIONS,
   screenLabel,
@@ -83,6 +85,11 @@ function proxySummary(value: string): string {
   } catch {
     return "";
   }
+}
+
+/** Display name for a node's single engine: branded for camoucat only. */
+function nodeEngineName(engine: string): string {
+  return engine === "camoucat" ? (engineLabel(engine) ?? engine) : engine;
 }
 
 function SectionHeading({ children }: { children: ReactNode }) {
@@ -468,7 +475,7 @@ export function CreateBrowserDialog({
                             {node.capacityProfiles}
                             {node.region ? ` · ${node.region}` : ""}
                             {node.priority ? ` · ${t.nodePriority}` : ""}
-                            {engine ? ` · ${engine}` : ""}
+                            {engine ? ` · ${nodeEngineName(engine)}` : ""}
                           </SelectItem>
                         );
                       })}
@@ -476,7 +483,7 @@ export function CreateBrowserDialog({
                   </Select>
                   {selectedNodeEngine && (
                     <FieldDescription className="text-xs">
-                      {t.nodeEngineNote(selectedNodeEngine)}
+                      {t.nodeEngineNote(nodeEngineName(selectedNodeEngine))}
                     </FieldDescription>
                   )}
                 </Field>
@@ -502,7 +509,8 @@ export function CreateBrowserDialog({
               </Field>
             </FieldLabel>
 
-            {caps.cameraPassthrough && (
+            {caps.cameraPassthrough &&
+              engineSupportsCamera(selectedNodeEngine) && (
               <FieldLabel
                 htmlFor="create-camera"
                 className="w-full cursor-pointer"

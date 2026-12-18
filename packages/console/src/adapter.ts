@@ -61,7 +61,7 @@ export interface BrowserProfile {
   screen?: string | null;
   chromeVersion?: string | null;
   /** Engine brand for read-only display on the detail page. */
-  engine?: "clearcote" | "adryfish" | null;
+  engine?: "camoucat" | "clearcote" | "adryfish" | null;
   region?: string | null;
   backend?: string | null;
   nodeId?: string | null;
@@ -284,7 +284,7 @@ export interface BrowserNode {
    * a single entry means every browser placed here runs that
    * engine (cloud ADR-0048).
    */
-  supportedEngines?: Array<"clearcote" | "adryfish">;
+  supportedEngines?: Array<"camoucat" | "clearcote" | "adryfish">;
 }
 
 /** One audit-log row, normalized across editions. */
