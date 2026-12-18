@@ -149,6 +149,12 @@
     {
       "id": "cdp-endpoint",
       "name": "CDP endpoint for Playwright",
+      "engines": {
+        "camoucat": {
+          "status": "na",
+          "reason": "The camoucat engine does not expose direct CDP access; automation uses the MCP tools instead. A Playwright/Juggler channel for this engine is in stage 3 scope (see playwright-juggler-endpoint)."
+        }
+      },
       "oss": {
         "status": "done",
         "evidence": "\"cdp\""
@@ -581,6 +587,12 @@
     {
       "id": "camera-passthrough",
       "name": "Camera passthrough (profile setting + console capture to the browser's fake camera device)",
+      "engines": {
+        "camoucat": {
+          "status": "na",
+          "reason": "Camera passthrough is currently available only on the Chromium-based engines (clearcote, adryfish); the camoucat engine has no fake-camera ingest path."
+        }
+      },
       "oss": {
         "status": "planned",
         "reason": "Shared console UI and contract field land first; the agent/image ingest endpoint follows with the camera device work in the open-source image."
@@ -604,14 +616,38 @@
     },
     {
       "id": "profile-engine",
-      "name": "Per-profile fingerprint engine (clearcote | adryfish, pinned at creation)",
+      "name": "Per-profile fingerprint engine (camoucat | clearcote | adryfish, pinned at creation; camoucat is the platform default primary engine, clearcote and adryfish are admin-selectable alternatives)",
       "oss": {
         "status": "done",
         "evidence": "BROWSER_ENGINE"
       },
       "cloud": {
         "status": "planned",
-        "reason": "Cloud stores the field and defaults new profiles to clearcote; scheduling by node engine set follows the agent capability report."
+        "reason": "Cloud stores the field and defaults new profiles to camoucat; scheduling by node engine set follows the agent capability report."
+      }
+    },
+    {
+      "id": "playwright-juggler-endpoint",
+      "name": "Playwright/Juggler automation endpoint for the camoucat engine",
+      "oss": {
+        "status": "planned",
+        "reason": "In stage 3 scope: the camoucat engine exposes no CDP endpoint, so external automation connects over its Playwright/Juggler channel instead; a security design (gateway auth, watch/control lease interlock, operation audit, upload/download containment) precedes implementation."
+      },
+      "cloud": {
+        "status": "planned",
+        "reason": "In stage 3 scope: the camoucat engine exposes no CDP endpoint, so external automation connects over its Playwright/Juggler channel instead; a security design (gateway auth, watch/control lease interlock, operation audit, upload/download containment) precedes implementation."
+      }
+    },
+    {
+      "id": "google-sign-in",
+      "name": "Google sign-in compatibility (camoucat passes; the Chromium-based engines are rejected)",
+      "oss": {
+        "status": "planned",
+        "reason": "Only the camoucat engine passes Google's sign-in checks (stage 1 spike: three personas passed, zero rejected); the Chromium-based engines (clearcote, adryfish) are rejected by Google sign-in and are not supported for it. Lands with the camoucat engine integration in stage 3."
+      },
+      "cloud": {
+        "status": "planned",
+        "reason": "Only the camoucat engine passes Google's sign-in checks (stage 1 spike: three personas passed, zero rejected); the Chromium-based engines (clearcote, adryfish) are rejected by Google sign-in and are not supported for it. Lands with the camoucat engine integration in stage 3."
       }
     }
   ]

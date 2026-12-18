@@ -104,7 +104,7 @@ export interface ProfileResource {
   cameraPassthrough: boolean;
   /** oss: platform · cloud: platform · Per-profile fingerprint platform (windows | macos | linux), driven by the FINGERPRINT_PLATFORM environment variable the browser entrypoint passes to --fingerprint-platform. Empty/unspecified means windows. The node agent previously never carried this field, so the platform was always windows on nodes; it now stores the field per profile and delivers it via containerEnv (changing it recreates the container, like proxy). */
   platform: string | null;
-  /** oss: engine · cloud: engine · Per-profile fingerprint engine (clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to clearcote). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine. */
+  /** oss: engine · cloud: engine · Per-profile fingerprint engine (camoucat | clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to camoucat, the platform's primary engine; clearcote and adryfish remain available as alternatives an admin can select or switch to). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine. */
   engine: string | null;
 }
 
@@ -248,7 +248,7 @@ export const PROFILE_FIELDS = [
   {
     "canonical": "engine",
     "cloud": "engine",
-    "note": "Per-profile fingerprint engine (clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to clearcote). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine.",
+    "note": "Per-profile fingerprint engine (camoucat | clearcote | adryfish), chosen at creation and pinned for the profile's life: it never follows later platform-default changes. Empty/unspecified on the agent means adryfish, which is also how profiles created before this field existed behave (Cloud backfills stored profiles to adryfish; new Cloud profiles default to camoucat, the platform's primary engine; clearcote and adryfish remain available as alternatives an admin can select or switch to). Delivered to the container as BROWSER_ENGINE; the agent selects the browser image and the entrypoint flag set by engine.",
     "oss": "engine",
     "type": "string?"
   }
@@ -276,7 +276,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     "name": "veltab_create_profile",
-    "description": "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31). engine 'clearcote' (default on Cloud) or 'adryfish' pins the fingerprint engine at creation.",
+    "description": "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31). engine 'camoucat' (default on Cloud) or 'clearcote' or 'adryfish' pins the fingerprint engine at creation.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -417,7 +417,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     "name": "veltab_cdp_url",
-    "description": "CDP endpoint for Playwright connectOverCDP.",
+    "description": "CDP endpoint for Playwright connectOverCDP. Not available for camoucat profiles: that engine exposes no CDP endpoint, use the MCP page tools for automation instead.",
     "inputSchema": {
       "type": "object",
       "properties": {
