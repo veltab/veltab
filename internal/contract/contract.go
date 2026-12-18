@@ -104,7 +104,7 @@ var MCPTools = []MCPTool{
 	},
 	{
 		Name:        "veltab_create_profile",
-		Description: "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31). engine 'clearcote' (default on Cloud) or 'adryfish' pins the fingerprint engine at creation.",
+		Description: "Create a profile (not started unless start=true, matching REST). timezone/lang 'auto' detects from exit IP (through proxy if set). seed must be in [1, 2^31). engine 'camoucat' (default on Cloud) or 'clearcote' or 'adryfish' pins the fingerprint engine at creation.",
 		InputSchema: map[string]any{
 			"type":     "object",
 			"required": []string{"name"},
@@ -192,7 +192,7 @@ var MCPTools = []MCPTool{
 	},
 	{
 		Name:        "veltab_cdp_url",
-		Description: "CDP endpoint for Playwright connectOverCDP.",
+		Description: "CDP endpoint for Playwright connectOverCDP. Not available for camoucat profiles: that engine exposes no CDP endpoint, use the MCP page tools for automation instead.",
 		InputSchema: map[string]any{
 			"type":     "object",
 			"required": []string{"id"},
