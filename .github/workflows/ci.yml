@@ -84,7 +84,11 @@ jobs:
   images:
     needs: fast
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 40 (was 15): the camoucat step builds two architectures, each
+    # downloading a ~1.3 GB browser zip, and its arm64 layers run
+    # under QEMU — the three pre-existing builds plus it do not fit
+    # in 15 minutes.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
