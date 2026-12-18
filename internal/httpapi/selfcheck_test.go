@@ -557,3 +557,165 @@ func TestBuildSelfChecksProbeFailureWarns(t *testing.T) {
 		t.Errorf("tz-vs-exit = %q, want pass", got)
 	}
 }
+
+func camouProfile(platform string) *store.Profile {
+	p := selfCheckProfile()
+	p.Engine = "camoucat"
+	p.Platform = platform
+	return p
+}
+
+func camouInfo(platform string) map[string]any {
+	info := healthyInfo()
+	info["webgl"] = "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11)"
+	info["webglVendor"] = "Google Inc."
+	info["screen"] = "1920x1080"
+	info["ua"] = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
+	info["hasUAData"] = false
+	info["canvasHash"] = "123:abcd"
+	info["canvasHash2"] = "123:abcd"
+	info["canvasReadMs"] = float64(5)
+	info["audioSampleRate"] = float64(48000)
+	switch platform {
+	case "macos":
+		info["platform"] = "MacIntel"
+	case "linux":
+		info["platform"] = "Linux x86_64"
+	default:
+		info["platform"] = "Win32"
+	}
+	return info
+}
+
+func fontsAny(fonts []string) []any {
+	list := make([]any, len(fonts))
+	for i, f := range fonts {
+		list[i] = f
+	}
+	return list
+}
+
+func TestBuildSelfChecksCamoucatFontsWindows(t *testing.T) {
+	fonts := []string{
+		"Segoe UI", "Calibri", "Cambria", "Consolas", "Tahoma",
+		"Microsoft YaHei", "Arial", "Verdana", "Georgia", "Trebuchet MS",
+		"Times New Roman", "Courier New",
+	}
+	p := camouProfile("windows")
+	info := camouInfo("windows")
+	info["fontsPresent"] = fontsAny(fonts)
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	if got := statusOf(buildSelfChecks(info, p, detected, nil, nil), "fonts"); got != "pass" {
+		t.Errorf("fonts windows all present = %q, want pass", got)
+	}
+	info["fontsPresent"] = fontsAny(fonts[:11])
+	if got := statusOf(buildSelfChecks(info, p, detected, nil, nil), "fonts"); got != "fail" {
+		t.Errorf("fonts windows one missing = %q, want fail", got)
+	}
+}
+
+func TestBuildSelfChecksCamoucatFontsMacOS(t *testing.T) {
+	fonts := []string{
+		"Helvetica Neue", "Menlo", "Monaco", "SF Pro Text", "Avenir",
+		"Avenir Next", "Futura", "Gill Sans", "Optima", "Palatino",
+		"American Typewriter", "Lucida Grande", "Geneva", "PingFang SC",
+		"Hiragino Sans",
+	}
+	p := camouProfile("macos")
+	info := camouInfo("macos")
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	info["fontsPresent"] = fontsAny(fonts[:13])
+	if got := statusOf(buildSelfChecks(info, p, detected, nil, nil), "fonts"); got != "pass" {
+		t.Errorf("fonts macos 13/15 = %q, want pass", got)
+	}
+	info["fontsPresent"] = fontsAny(fonts[:12])
+	if got := statusOf(buildSelfChecks(info, p, detected, nil, nil), "fonts"); got != "fail" {
+		t.Errorf("fonts macos 12/15 = %q, want fail", got)
+	}
+}
+
+func TestBuildSelfChecksCamoucatFontsLinux(t *testing.T) {
+	fonts := []string{
+		"Palatino", "DejaVu Sans", "DejaVu Sans Mono", "Liberation Sans",
+		"Liberation Mono", "Ubuntu", "Noto Sans", "Arial", "Times New Roman",
+		"Courier New",
+	}
+	p := camouProfile("linux")
+	info := camouInfo("linux")
+	info["fontsPresent"] = fontsAny(fonts)
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	if got := statusOf(buildSelfChecks(info, p, detected, nil, nil), "fonts"); got != "pass" {
+		t.Errorf("fonts linux all 10 = %q, want pass", got)
+	}
+}
+
+func TestBuildSelfChecksCamoucatCanvasRandomized(t *testing.T) {
+	p := camouProfile("macos")
+	info := camouInfo("macos")
+	info["canvasHash"] = "123:aaaa"
+	info["canvasHash2"] = "123:bbbb"
+	info["canvasReadMs"] = float64(5)
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	checks := buildSelfChecks(info, p, detected, nil, nil)
+	if got := statusOf(checks, "canvas"); got != "pass" {
+		t.Errorf("camoucat macos canvas differing hashes = %q, want pass", got)
+	}
+	if c, _ := checkOf(checks, "canvas"); !strings.Contains(c.Detail, "cross-OS persona") {
+		t.Errorf("camoucat macos canvas detail = %q", c.Detail)
+	}
+}
+
+func TestBuildSelfChecksCamoucatPluginsWarn(t *testing.T) {
+	p := camouProfile("windows")
+	info := camouInfo("windows")
+	info["plugins"] = float64(0)
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	if got := statusOf(buildSelfChecks(info, p, detected, nil, nil), "plugins"); got != "warn" {
+		t.Errorf("camoucat plugins = %q, want warn", got)
+	}
+}
+
+func TestBuildSelfChecksCamoucatUAPlatform(t *testing.T) {
+	p := camouProfile("windows")
+	info := camouInfo("windows")
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	info["ua"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+	info["hasUAData"] = false
+	if got := statusOf(buildSelfChecks(info, p, detected, nil, nil), "ua-platform"); got != "pass" {
+		t.Errorf("Firefox UA without UA-CH = %q, want pass", got)
+	}
+	info["ua"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+	if got := statusOf(buildSelfChecks(info, p, detected, nil, nil), "ua-platform"); got != "fail" {
+		t.Errorf("Chrome UA = %q, want fail", got)
+	}
+}
+
+func TestBuildSelfChecksCamoucatWebGLllvmpipe(t *testing.T) {
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	info := camouInfo("windows")
+	info["webgl"] = "ANGLE (Mesa, llvmpipe (LLVM 15.0.7, 256 bits))"
+	win := camouProfile("windows")
+	if got := statusOf(buildSelfChecks(info, win, detected, nil, nil), "webgl"); got != "fail" {
+		t.Errorf("windows llvmpipe webgl = %q, want fail", got)
+	}
+	info = camouInfo("linux")
+	info["webgl"] = "ANGLE (Mesa, llvmpipe (LLVM 15.0.7, 256 bits))"
+	lin := camouProfile("linux")
+	if got := statusOf(buildSelfChecks(info, lin, detected, nil, nil), "webgl"); got != "pass" {
+		t.Errorf("linux llvmpipe webgl = %q, want pass", got)
+	}
+}
+
+func TestBuildSelfChecksCamoucatScreenIgnoresSeed(t *testing.T) {
+	p := camouProfile("windows")
+	p.Seed = 1
+	if profile.ScreenSizeForSeed(p.Seed) == "1920x1080" {
+		t.Fatal("seed 1 unexpectedly maps to 1920x1080")
+	}
+	info := camouInfo("windows")
+	info["screen"] = "1920x1080"
+	detected := &geo.Result{IP: "1.2.3.4", Timezone: "America/Vancouver"}
+	if got := statusOf(buildSelfChecks(info, p, detected, nil, nil), "screen"); got != "pass" {
+		t.Errorf("camoucat screen = %q, want pass independent of seed table", got)
+	}
+}

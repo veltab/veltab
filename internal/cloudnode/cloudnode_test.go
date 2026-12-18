@@ -131,7 +131,7 @@ func TestHeartbeatReportsCapacity(t *testing.T) {
 
 func assertEngines(t *testing.T, payload map[string]any) {
 	t.Helper()
-	assertEngineList(t, payload, []string{"adryfish", "clearcote"})
+	assertEngineList(t, payload, []string{"adryfish", "clearcote", "camoucat"})
 }
 
 func assertEngineList(t *testing.T, payload map[string]any, want []string) {
@@ -156,7 +156,7 @@ func TestSupportedEnginesOverridePayloads(t *testing.T) {
 		raw  string
 		want []string
 	}{
-		{name: "unset defaults to both", raw: "", want: []string{"adryfish", "clearcote"}},
+		{name: "unset defaults to all", raw: "", want: []string{"adryfish", "clearcote", "camoucat"}},
 		{name: "single adryfish", raw: "adryfish", want: []string{"adryfish"}},
 		{name: "both with spaces preserves order", raw: "clearcote, adryfish", want: []string{"clearcote", "adryfish"}},
 		{name: "invalid falls back to adryfish", raw: "bogus", want: []string{"adryfish"}},
@@ -220,7 +220,7 @@ func TestParseSupportedEngines(t *testing.T) {
 		want    []string
 		wantErr bool
 	}{
-		{name: "empty", raw: "", want: []string{"adryfish", "clearcote"}},
+		{name: "empty", raw: "", want: []string{"adryfish", "clearcote", "camoucat"}},
 		{name: "single", raw: "adryfish", want: []string{"adryfish"}},
 		{name: "trim and order", raw: " clearcote , adryfish ", want: []string{"clearcote", "adryfish"}},
 		{name: "dedupe preserves order", raw: "clearcote,adryfish,clearcote", want: []string{"clearcote", "adryfish"}},

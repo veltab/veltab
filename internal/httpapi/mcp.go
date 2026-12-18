@@ -263,6 +263,15 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 	}
 	tabID := argString(args, "tab_id")
 
+	if profile.EffectiveEngine(p.Engine) == "camoucat" {
+		switch name {
+		case "veltab_snapshot", "veltab_click", "veltab_type", "veltab_scroll",
+			"veltab_wait_for", "veltab_navigate", "veltab_evaluate",
+			"veltab_page_text", "veltab_tabs", "veltab_upload":
+			return s.mcpBridgeCall(ctx, p, name, args)
+		}
+	}
+
 	rejectIfHumanLease := func() error {
 		if holder := s.Lease.HumanLease(p.ID); holder != "" {
 			return fmt.Errorf("human (%s) holds the control lease; wait for release", holder)

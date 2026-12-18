@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"math/big"
 	"net/http"
 	"os"
@@ -27,6 +28,7 @@ import (
 
 	"github.com/veltab/veltab/internal/audit"
 	"github.com/veltab/veltab/internal/auth"
+	"github.com/veltab/veltab/internal/bridge"
 	"github.com/veltab/veltab/internal/config"
 	"github.com/veltab/veltab/internal/contract"
 	"github.com/veltab/veltab/internal/dockerapi"
@@ -305,7 +307,7 @@ func effectiveEngine(engine string) string {
 }
 
 // EffectiveEngine resolves a stored Engine to its effective value
-// ("clearcote" or "adryfish"; empty means adryfish).
+// ("clearcote", "adryfish", or "camoucat"; empty means adryfish).
 func EffectiveEngine(engine string) string {
 	if engine != "" {
 		return engine
@@ -315,8 +317,11 @@ func EffectiveEngine(engine string) string {
 
 // browserImage selects the browser image for the profile's engine.
 func (s *Service) browserImage(p *store.Profile) string {
-	if effectiveEngine(p.Engine) == "clearcote" {
+	switch effectiveEngine(p.Engine) {
+	case "clearcote":
 		return s.Cfg.BrowserImageClearcote
+	case "camoucat":
+		return s.Cfg.BrowserImageCamoucat
 	}
 	return s.Cfg.BrowserImage
 }
@@ -383,6 +388,15 @@ func (s *Service) Start(ctx context.Context, p *store.Profile) error {
 
 // Stop stops the profile container; login state stays in the volume.
 func (s *Service) Stop(ctx context.Context, p *store.Profile) error {
+	if effectiveEngine(p.Engine) == "camoucat" {
+		if ip := s.RunningIP(ctx, p); ip != "" {
+			closeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			if err := bridge.New(ip).Close(closeCtx); err != nil {
+				log.Printf("profile %s: bridge close: %v", p.ID, err)
+			}
+			cancel()
+		}
+	}
 	return s.Docker.Stop(ctx, containerName(p.ID))
 }
 
@@ -425,6 +439,7 @@ func (s *Service) Statuses(ctx context.Context, list []*store.Profile) []Status 
 	type probeTarget struct {
 		idx int
 		ip  string
+		p   *store.Profile
 	}
 	var probes []probeTarget
 	for i, p := range list {
@@ -435,7 +450,7 @@ func (s *Service) Statuses(ctx context.Context, list []*store.Profile) []Status 
 			if st.Running {
 				st.StartedAt = info.State.StartedAt
 				if ip := info.IP(s.Cfg.DockerNetwork); ip != "" {
-					probes = append(probes, probeTarget{idx: i, ip: ip})
+					probes = append(probes, probeTarget{idx: i, ip: ip, p: p})
 				}
 			}
 		}
@@ -450,7 +465,7 @@ func (s *Service) Statuses(ctx context.Context, list []*store.Profile) []Status 
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				if version := cdpVersion(ctx, t.ip); version != "" {
+				if version, ok := s.controlReady(ctx, t.p, t.ip); ok {
 					out[t.idx].CDPReady = true
 					out[t.idx].BrowserVersion = version
 				}
@@ -494,13 +509,34 @@ func (s *Service) Status(ctx context.Context, p *store.Profile) Status {
 	if st.Running {
 		st.StartedAt = info.State.StartedAt
 		if ip := info.IP(s.Cfg.DockerNetwork); ip != "" {
-			if version := cdpVersion(ctx, ip); version != "" {
+			if version, ok := s.controlReady(ctx, p, ip); ok {
 				st.CDPReady = true
 				st.BrowserVersion = version
 			}
 		}
 	}
 	return st
+}
+
+// controlReady probes the browser control channel for the profile's
+// engine and returns its reported version when ready.
+func (s *Service) controlReady(ctx context.Context, p *store.Profile, ip string) (string, bool) {
+	if effectiveEngine(p.Engine) != "camoucat" {
+		version := cdpVersion(ctx, ip)
+		return version, version != ""
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	health, err := bridge.New(ip).Health(probeCtx)
+	if err != nil {
+		return "", false
+	}
+	for _, key := range []string{"browserVersion", "version"} {
+		if version, ok := health[key].(string); ok && version != "" {
+			return version, true
+		}
+	}
+	return "camoucat", true
 }
 
 func cdpVersion(ctx context.Context, ip string) string {

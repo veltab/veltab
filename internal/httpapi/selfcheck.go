@@ -15,6 +15,112 @@ import (
 
 const defaultProbeURL = "https://example.com/"
 
+// selfCheckProbeExpr reads the page values buildSelfChecks inspects.
+const selfCheckProbeExpr = `(() => {
+		const canvas = document.createElement('canvas');
+		const gl = canvas.getContext('webgl');
+		const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+		const hashString = (s) => {
+			let h = 2166136261;
+			for (let i = 0; i < s.length; i++) {
+				h ^= s.charCodeAt(i);
+				h = Math.imul(h, 16777619) >>> 0;
+			}
+			return s.length + ':' + h.toString(16);
+		};
+		const contentCanvasHash = () => {
+			const c = document.createElement('canvas');
+			c.width = 256; c.height = 128;
+			const ctx = c.getContext('2d');
+			const grad = ctx.createLinearGradient(0, 0, 256, 128);
+			grad.addColorStop(0, '#f00');
+			grad.addColorStop(1, '#00f');
+			ctx.fillStyle = grad;
+			ctx.fillRect(0, 0, 256, 128);
+			ctx.fillStyle = '#fff';
+			ctx.font = '24px sans-serif';
+			ctx.fillText('veltab-canvas', 12, 64);
+			return hashString(c.toDataURL());
+		};
+		let canvasHash = null, canvasHash2 = null, canvasReadMs = null, audioSampleRate = null;
+		try { canvasHash = contentCanvasHash(); } catch (e) { canvasHash = null; }
+		try { canvasHash2 = contentCanvasHash(); } catch (e) { canvasHash2 = null; }
+		try {
+			const solid = document.createElement('canvas');
+			solid.width = 64; solid.height = 64;
+			const sctx = solid.getContext('2d');
+			sctx.fillStyle = '#123456';
+			sctx.fillRect(0, 0, 64, 64);
+			const gradCanvas = document.createElement('canvas');
+			gradCanvas.width = 256; gradCanvas.height = 256;
+			const gctx = gradCanvas.getContext('2d');
+			const grad = gctx.createLinearGradient(0, 0, 256, 256);
+			grad.addColorStop(0, '#ffffff');
+			grad.addColorStop(1, '#000000');
+			gctx.fillStyle = grad;
+			gctx.fillRect(0, 0, 256, 256);
+			const t0 = performance.now();
+			sctx.getImageData(0, 0, 64, 64);
+			gctx.getImageData(0, 0, 256, 256);
+			canvasReadMs = performance.now() - t0;
+		} catch (e) { canvasReadMs = null; }
+		try {
+			const AC = window.AudioContext || window.webkitAudioContext;
+			audioSampleRate = new AC().sampleRate;
+		} catch (e) { audioSampleRate = null; }
+		const fontsPresent = (() => {
+			try {
+				const testString = 'mmmmmmmmmmlliWwQq0123456789';
+				const generics = ['monospace', 'sans-serif', 'serif'];
+				const probeCanvas = document.createElement('canvas');
+				const pctx = probeCanvas.getContext('2d');
+				const base = {};
+				for (const g of generics) {
+					pctx.font = '72px ' + g;
+					base[g] = pctx.measureText(testString).width;
+				}
+				const candidates = [
+					'Helvetica Neue', 'Menlo', 'Monaco', 'SF Pro Text', 'Avenir',
+					'Avenir Next', 'Futura', 'Gill Sans', 'Optima', 'Palatino',
+					'American Typewriter', 'Lucida Grande', 'Geneva', 'PingFang SC',
+					'Hiragino Sans', 'Segoe UI', 'Calibri', 'Cambria', 'Consolas',
+					'Tahoma', 'Microsoft YaHei', 'DejaVu Sans', 'DejaVu Sans Mono',
+					'Liberation Sans', 'Liberation Mono', 'Ubuntu', 'Noto Sans',
+					'Arial', 'Verdana', 'Georgia', 'Trebuchet MS', 'Times New Roman',
+					'Courier New'
+				];
+				const present = [];
+				for (const font of candidates) {
+					for (const g of generics) {
+						pctx.font = '72px "' + font + '", ' + g;
+						if (pctx.measureText(testString).width !== base[g]) {
+							present.push(font);
+							break;
+						}
+					}
+				}
+				return present;
+			} catch (e) { return null; }
+		})();
+		return {
+			tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+			lang: navigator.language, langs: navigator.languages,
+			webdriver: navigator.webdriver, platform: navigator.platform,
+			cores: navigator.hardwareConcurrency,
+			screen: screen.width + 'x' + screen.height,
+			webgl: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null,
+			webglVendor: dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : null,
+			ua: navigator.userAgent,
+			hasUAData: !!navigator.userAgentData,
+			fontsPresent: fontsPresent,
+			plugins: navigator.plugins.length,
+			canvasHash: canvasHash,
+			canvasHash2: canvasHash2,
+			canvasReadMs: canvasReadMs,
+			audioSampleRate: audioSampleRate,
+		};
+	})()`
+
 // probeURLFor returns the URL for a temporary self-check probe page:
 // the profile's start URL when it is a real http(s) URL, else the default.
 func probeURLFor(p *store.Profile) string {
@@ -200,6 +306,27 @@ func prepareProbePage(ctx context.Context, ops probePageOps, targetURL string, w
 	return fmt.Errorf("probe page did not finish loading within %s", window)
 }
 
+// selfCheckFontSet extracts the fontsPresent probe result into a set.
+// The second return is false when the probe returned no usable list.
+func selfCheckFontSet(raw any) (map[string]bool, bool) {
+	set := map[string]bool{}
+	switch list := raw.(type) {
+	case []any:
+		for _, item := range list {
+			if name, ok := item.(string); ok {
+				set[name] = true
+			}
+		}
+		return set, true
+	case []string:
+		for _, name := range list {
+			set[name] = true
+		}
+		return set, true
+	}
+	return nil, false
+}
+
 // selfCheckItem is one row of the fingerprint selfcheck report.
 // Status is "pass", "fail", or "warn" (the check itself could not
 // be performed, e.g. the exit-IP probe was unreachable).
@@ -248,6 +375,23 @@ type selfCheckItem struct {
 //     host-identical and never a uniqueness criterion.
 //     Missing/zero warns, any other value fails.
 //   - exit-ip:   the exit-IP probe returned an address.
+//
+// Camoucat (Firefox) differences:
+//   - webgl:      non-empty, not SwiftShader, and llvmpipe only for a
+//     linux persona (the honest host form there).
+//   - webgl-config (added): both the WebGL vendor and renderer are
+//     non-empty.
+//   - screen:     parsed width >= 800 and height >= 600; the value
+//     comes from the persona config, not the seed table.
+//   - plugins:    always warns: Firefox exposes no persona plugin list.
+//   - canvas:     hashes present and readback < 1000 ms; hash equality
+//     is not required (linux persona is self-consistent, other
+//     personas use per-read randomized readback).
+//   - fonts (added, hard assertion): the persona's required font
+//     subset is measurable (windows all 12, macos >= 13/15, linux
+//     all 10); missing probe data fails.
+//   - ua-platform (added): UA contains Firefox/, navigator.platform
+//     matches the persona token, and navigator.userAgentData is absent.
 //   - tz-vs-exit: the exit IP's IANA timezone equals the profile
 //     timezone. Only present when the probe succeeded; a failed
 //     probe degrades exit-ip to warn instead of failing the run.
@@ -279,6 +423,11 @@ func buildSelfChecks(info map[string]any, p *store.Profile, detected *geo.Result
 		v, _ := info[key].(string)
 		return v
 	}
+	camou := profile.EffectiveEngine(p.Engine) == "camoucat"
+	personaPlatform := p.Platform
+	if personaPlatform == "" {
+		personaPlatform = "windows"
+	}
 	addPage("timezone", boolPtr(str("tz") == p.Timezone),
 		fmt.Sprintf("browser %s / profile %s", str("tz"), p.Timezone))
 	addPage("language", boolPtr(str("lang") == p.Language),
@@ -298,36 +447,132 @@ func buildSelfChecks(info map[string]any, p *store.Profile, detected *geo.Result
 	if webglDetail == "" {
 		webglDetail = "no WebGL renderer reported (WebGL unavailable or debug info blocked)"
 	}
-	addPage("webgl", boolPtr(webgl != "" && !strings.Contains(webgl, "SwiftShader")), webglDetail)
-	expectedScreen := profile.ScreenSizeForSeed(p.Seed)
-	addPage("screen", boolPtr(str("screen") == expectedScreen),
-		fmt.Sprintf("browser %s / expected %s", str("screen"), expectedScreen))
+	if camou {
+		webglOK := webgl != "" && !strings.Contains(webgl, "SwiftShader") &&
+			!((personaPlatform == "windows" || personaPlatform == "macos") &&
+				strings.Contains(webgl, "llvmpipe"))
+		if webglDetail != "" && webgl != "" {
+			webglDetail += "; Firefox software rendering (llvmpipe) is the honest host form only for a linux persona"
+		}
+		addPage("webgl", boolPtr(webglOK), webglDetail)
+		vendor := str("webglVendor")
+		addPage("webgl-config", boolPtr(vendor != "" && webgl != ""),
+			fmt.Sprintf("%s / %s", vendor, webgl))
+	} else {
+		addPage("webgl", boolPtr(webgl != "" && !strings.Contains(webgl, "SwiftShader")), webglDetail)
+	}
+	if camou {
+		screen := str("screen")
+		var w, h int
+		_, _ = fmt.Sscanf(screen, "%dx%d", &w, &h)
+		addPage("screen", boolPtr(w >= 800 && h >= 600),
+			fmt.Sprintf("browser %s / persona-configured screen (camoucat screens come from the persona config, not the seed table)", screen))
+	} else {
+		expectedScreen := profile.ScreenSizeForSeed(p.Seed)
+		addPage("screen", boolPtr(str("screen") == expectedScreen),
+			fmt.Sprintf("browser %s / expected %s", str("screen"), expectedScreen))
+	}
 	cores, _ := info["cores"].(float64)
 	addPage("cores", boolPtr(cores >= 2), fmt.Sprint(info["cores"]))
-	plugins, _ := info["plugins"].(float64)
-	addPage("plugins", boolPtr(plugins > 0), fmt.Sprint(info["plugins"]))
+	if camou {
+		addPage("plugins", nil,
+			"Firefox exposes no persona plugin list; plugin count is not a fingerprint signal on this engine")
+	} else {
+		plugins, _ := info["plugins"].(float64)
+		addPage("plugins", boolPtr(plugins > 0), fmt.Sprint(info["plugins"]))
+	}
 
 	hash1, hasHash1 := info["canvasHash"].(string)
 	hash2, hasHash2 := info["canvasHash2"].(string)
 	readMs, hasReadMs := info["canvasReadMs"].(float64)
 	var canvasOK *bool
-	switch {
-	case hasReadMs && readMs >= 1000:
-		canvasOK = boolPtr(false)
-	case hasHash1 && hasHash2 && hash1 != "" && hash2 != "":
-		canvasOK = boolPtr(hash1 == hash2)
-	default:
-		canvasOK = nil
-	}
-	canvasForm := "canvas noise disabled (known form, ADR-0019); readback fast and hash stable"
-	if profile.EffectiveEngine(p.Engine) == "clearcote" {
-		canvasForm = "content canvas is seed-noised and stable across loads (clearcote)"
-	}
 	readDetail := "readback n/a"
 	if hasReadMs {
 		readDetail = fmt.Sprintf("readback %.1f ms", readMs)
 	}
-	addPage("canvas", canvasOK, canvasForm+"; "+readDetail)
+	if camou {
+		hashesOK := hasHash1 && hasHash2 && hash1 != "" && hash2 != ""
+		switch {
+		case hasReadMs && readMs >= 1000:
+			canvasOK = boolPtr(false)
+		case hashesOK && hasReadMs:
+			canvasOK = boolPtr(true)
+		default:
+			canvasOK = nil
+		}
+		canvasForm := "cross-OS persona: per-read randomized readback (RFP form) is the designed behaviour; stability across reads is not expected"
+		if p.Platform == "linux" {
+			canvasForm = "host-OS persona: canvas readback is self-consistent (same-OS form)"
+		}
+		addPage("canvas", canvasOK, canvasForm+"; "+readDetail)
+	} else {
+		switch {
+		case hasReadMs && readMs >= 1000:
+			canvasOK = boolPtr(false)
+		case hasHash1 && hasHash2 && hash1 != "" && hash2 != "":
+			canvasOK = boolPtr(hash1 == hash2)
+		default:
+			canvasOK = nil
+		}
+		canvasForm := "canvas noise disabled (known form, ADR-0019); readback fast and hash stable"
+		if profile.EffectiveEngine(p.Engine) == "clearcote" {
+			canvasForm = "content canvas is seed-noised and stable across loads (clearcote)"
+		}
+		addPage("canvas", canvasOK, canvasForm+"; "+readDetail)
+	}
+
+	if camou {
+		fontSet, hasFonts := selfCheckFontSet(info["fontsPresent"])
+		if !hasFonts {
+			addPage("fonts", boolPtr(false),
+				"font probe returned no data (a bridge/entrypoint FONTCONFIG_FILE override silently zeroes the font surface)")
+		} else {
+			var required []string
+			minRequired := 0
+			switch personaPlatform {
+			case "macos":
+				required = []string{
+					"Helvetica Neue", "Menlo", "Monaco", "SF Pro Text", "Avenir",
+					"Avenir Next", "Futura", "Gill Sans", "Optima", "Palatino",
+					"American Typewriter", "Lucida Grande", "Geneva", "PingFang SC",
+					"Hiragino Sans",
+				}
+				minRequired = 13
+			case "linux":
+				required = []string{
+					"Palatino", "DejaVu Sans", "DejaVu Sans Mono", "Liberation Sans",
+					"Liberation Mono", "Ubuntu", "Noto Sans", "Arial", "Times New Roman",
+					"Courier New",
+				}
+				minRequired = len(required)
+			default:
+				required = []string{
+					"Segoe UI", "Calibri", "Cambria", "Consolas", "Tahoma",
+					"Microsoft YaHei", "Arial", "Verdana", "Georgia", "Trebuchet MS",
+					"Times New Roman", "Courier New",
+				}
+				minRequired = len(required)
+			}
+			missing := []string{}
+			present := 0
+			for _, font := range required {
+				if fontSet[font] {
+					present++
+				} else {
+					missing = append(missing, font)
+				}
+			}
+			addPage("fonts", boolPtr(present >= minRequired),
+				fmt.Sprintf("%d/%d persona fonts measurable; missing: %s",
+					present, len(required), strings.Join(missing, ", ")))
+		}
+		ua := str("ua")
+		browserPlatform := str("platform")
+		hasUAData, _ := info["hasUAData"].(bool)
+		uaOK := strings.Contains(ua, "Firefox/") &&
+			strings.Contains(browserPlatform, platformWant) && !hasUAData
+		addPage("ua-platform", boolPtr(uaOK), ua)
+	}
 
 	sampleRate, hasSampleRate := info["audioSampleRate"].(float64)
 	var audioOK *bool

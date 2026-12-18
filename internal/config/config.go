@@ -21,6 +21,7 @@ type Config struct {
 	APIKey                string
 	BrowserImage          string
 	BrowserImageClearcote string
+	BrowserImageCamoucat  string
 	BrowserPlatform       string
 	// QualityTier caps the KasmVNC server encoding for every
 	// profile container this agent starts: "smooth" (server-side
@@ -67,6 +68,7 @@ func FromEnv() (Config, error) {
 		APIKey:                 os.Getenv("API_KEY"),
 		BrowserImage:           envOr("BROWSER_IMAGE", "ghcr.io/veltab/veltab-browser:latest"),
 		BrowserImageClearcote:  envOr("BROWSER_IMAGE_CLEARCOTE", "ghcr.io/veltab/veltab-browser-clearcote:latest"),
+		BrowserImageCamoucat:   envOr("BROWSER_IMAGE_CAMOUCAT", "ghcr.io/veltab/veltab-browser-camoucat:latest"),
 		BrowserPlatform:        envOr("BROWSER_PLATFORM", "linux/amd64"),
 		QualityTier:            envOr("QUALITY_TIER", "clear"),
 		DockerNetwork:          envOr("DOCKER_NETWORK", "fp-net"),

@@ -35,7 +35,7 @@ func TestValidatePlatform(t *testing.T) {
 }
 
 func TestValidateEngine(t *testing.T) {
-	for _, in := range []string{"", "clearcote", "adryfish"} {
+	for _, in := range []string{"", "clearcote", "adryfish", "camoucat"} {
 		if err := ValidateEngine(in); err != nil {
 			t.Errorf("ValidateEngine(%q) rejected: %v", in, err)
 		}
