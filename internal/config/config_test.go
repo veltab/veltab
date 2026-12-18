@@ -37,13 +37,13 @@ func TestCloudModeGeneratesAdminPassword(t *testing.T) {
 	if len(cfg.AdminPassword) < 12 {
 		t.Fatalf("generated admin password too short: %d", len(cfg.AdminPassword))
 	}
-	if cfg.BrowserImage != "ghcr.io/veltab/veltab-browser:latest" {
+	if cfg.BrowserImage != "ghcr.io/veltab/veltab-browser:adryfish-latest" {
 		t.Fatalf("BrowserImage = %q", cfg.BrowserImage)
 	}
-	if cfg.BrowserImageClearcote != "ghcr.io/veltab/veltab-browser-clearcote:latest" {
+	if cfg.BrowserImageClearcote != "ghcr.io/veltab/veltab-browser:clearcote-latest" {
 		t.Fatalf("BrowserImageClearcote = %q", cfg.BrowserImageClearcote)
 	}
-	if cfg.BrowserImageCamoucat != "ghcr.io/veltab/veltab-browser-camoucat:latest" {
+	if cfg.BrowserImageCamoucat != "ghcr.io/veltab/veltab-browser:camoucat-latest" {
 		t.Fatalf("BrowserImageCamoucat = %q", cfg.BrowserImageCamoucat)
 	}
 	info, err := os.Stat(filepath.Join(dir, adminPasswordFile))

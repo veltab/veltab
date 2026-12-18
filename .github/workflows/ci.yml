@@ -109,7 +109,7 @@ jobs:
           context: .
           file: image/browser/Dockerfile
           platforms: linux/amd64
-          tags: veltab-browser:ci
+          tags: veltab-browser:adryfish-ci
           cache-from: type=gha,scope=browser
           cache-to: type=gha,scope=browser,mode=max
       - uses: docker/build-push-action@v6
@@ -117,7 +117,7 @@ jobs:
           context: .
           file: image/browser/Dockerfile
           platforms: linux/amd64
-          tags: veltab-browser-clearcote:ci
+          tags: veltab-browser:clearcote-ci
           build-args: BROWSER_VARIANT=clearcote
           cache-from: type=gha,scope=browser-clearcote
           cache-to: type=gha,scope=browser-clearcote,mode=max
@@ -126,7 +126,7 @@ jobs:
           context: .
           file: image/browser/Dockerfile
           platforms: linux/amd64,linux/arm64
-          tags: veltab-browser-camoucat:ci
+          tags: veltab-browser:camoucat-ci
           build-args: BROWSER_VARIANT=camoucat
           cache-from: type=gha,scope=browser-camoucat
           cache-to: type=gha,scope=browser-camoucat,mode=max

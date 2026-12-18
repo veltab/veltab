@@ -9,7 +9,7 @@ if [ ! -f .env ]; then
     echo "ADMIN_PASSWORD=$(openssl rand -base64 24)"
     echo "API_KEY=$(openssl rand -base64 32)"
     echo "VELTAB_BIND=127.0.0.1"
-    echo "BROWSER_IMAGE=veltab-browser:latest"
+    echo "BROWSER_IMAGE=veltab-browser:adryfish-latest"
   } > .env
   echo "Generated .env with random credentials (keep it secret)."
 fi
