@@ -88,6 +88,8 @@ export interface EngineCapabilities {
   cdp: boolean;
   /** Supports fake-camera passthrough. */
   camera: boolean;
+  /** Exposes a Playwright (Juggler) endpoint for external automation (cloud gateway). */
+  playwright: boolean;
 }
 
 export interface EngineDefinition {
@@ -194,7 +196,7 @@ const goFields = contract.profileFields
 const goEngines = contract.engines
   .map(
     (e) =>
-      `\t{ID: ${goString(e.id)}, Name: ${goString(e.name)}, Primary: ${e.primary}, StrictSignIn: ${e.capabilities.strictSignIn}, CDP: ${e.capabilities.cdp}, Camera: ${e.capabilities.camera}},`,
+      `\t{ID: ${goString(e.id)}, Name: ${goString(e.name)}, Primary: ${e.primary}, StrictSignIn: ${e.capabilities.strictSignIn}, CDP: ${e.capabilities.cdp}, Camera: ${e.capabilities.camera}, Playwright: ${e.capabilities.playwright}},`,
   )
   .join("\n");
 
@@ -264,6 +266,7 @@ type Engine struct {
 	StrictSignIn bool
 	CDP          bool
 	Camera       bool
+	Playwright   bool
 }
 
 // Engines is the fingerprint engine catalog, in choice order.

@@ -216,6 +216,9 @@ export interface Messages {
   readonly leaseStillHeld: string;
   readonly connection: string;
   readonly cdpEndpoint: string;
+  readonly playwrightEndpoint: string;
+  readonly playwrightClientNote: string;
+  readonly playwrightSecurityNote: string;
   readonly mcpEndpoint: string;
   readonly browserSettings: string;
   readonly stopFirstHint: string;
@@ -522,6 +525,7 @@ export interface Messages {
   readonly engineNoteNoGoogle: string;
   readonly engineCapStrictSignIn: string;
   readonly engineCapCdp: string;
+  readonly engineCapPlaywright: string;
   readonly engineCapCamera: string;
   readonly engineDefaultBadge: string;
   readonly engineUnsupportedOnNode: string;

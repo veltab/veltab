@@ -34,6 +34,8 @@ export interface EngineCapabilities {
   cdp: boolean;
   /** Supports fake-camera passthrough. */
   camera: boolean;
+  /** Exposes a Playwright (Juggler) endpoint for external automation (cloud gateway). */
+  playwright: boolean;
 }
 
 export interface EngineDefinition {
@@ -54,7 +56,8 @@ export const ENGINES: EngineDefinition[] = [
     "capabilities": {
       "strictSignIn": true,
       "cdp": false,
-      "camera": false
+      "camera": false,
+      "playwright": true
     }
   },
   {
@@ -64,7 +67,8 @@ export const ENGINES: EngineDefinition[] = [
     "capabilities": {
       "strictSignIn": false,
       "cdp": true,
-      "camera": true
+      "camera": true,
+      "playwright": false
     }
   },
   {
@@ -74,7 +78,8 @@ export const ENGINES: EngineDefinition[] = [
     "capabilities": {
       "strictSignIn": false,
       "cdp": true,
-      "camera": true
+      "camera": true,
+      "playwright": false
     }
   }
 ];
@@ -470,7 +475,22 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     "name": "veltab_cdp_url",
-    "description": "CDP endpoint for Playwright connectOverCDP. Not available for camoucat profiles: that engine exposes no CDP endpoint, use the MCP page tools for automation instead.",
+    "description": "CDP endpoint for Playwright connectOverCDP. Not available for camoucat profiles: that engine exposes no CDP endpoint, use veltab_playwright_url (cloud) or the MCP page tools for automation instead.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "veltab_playwright_url",
+    "description": "Playwright (Juggler) endpoint for camoucat profiles (Veltab Cloud only). Patched Playwright (< 1.63) only: firefox.connect(url) with an Authorization: Bearer <API key> header. Not available for Chromium-engine profiles (use veltab_cdp_url) or in the self-hosted edition.",
     "inputSchema": {
       "type": "object",
       "properties": {

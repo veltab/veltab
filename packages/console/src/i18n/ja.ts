@@ -158,6 +158,9 @@ export const ja: Messages = {
   leaseStillHeld: "現在も操作中です。期限が切れると自動的に解放されます。",
   connection: "接続情報",
   cdpEndpoint: "CDP エンドポイント",
+  playwrightEndpoint: "Playwright エンドポイント",
+  playwrightClientNote: "対応するパッチ版 Playwright（<1.63）専用。同時接続は 1 クライアントのみ。ブラウザの実行中に接続できます。",
+  playwrightSecurityNote: "この URL と API キーを持つ人は、このブラウザを完全に操作し、ログイン状態を書き出せます。漏れたら直ちにキーを失効してください。",
   mcpEndpoint: "MCP エンドポイント",
   browserSettings: "ブラウザ設定",
   stopFirstHint:
@@ -470,6 +473,7 @@ export const ja: Messages = {
   engineNoteNoGoogle: "このエンジンでは Google ログインが拒否されます。",
   engineCapStrictSignIn: "Google などの厳格なサイトにログインできます",
   engineCapCdp: "CDP 直接接続",
+  engineCapPlaywright: "Playwright 直接接続",
   engineCapCamera: "カメラ",
   engineDefaultBadge: "デフォルト",
   engineUnsupportedOnNode: "一部のエンジンはこのノードでは使えません。",

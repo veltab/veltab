@@ -19,7 +19,8 @@
       "capabilities": {
         "strictSignIn": true,
         "cdp": false,
-        "camera": false
+        "camera": false,
+        "playwright": true
       }
     },
     {
@@ -29,7 +30,8 @@
       "capabilities": {
         "strictSignIn": false,
         "cdp": true,
-        "camera": true
+        "camera": true,
+        "playwright": false
       }
     },
     {
@@ -39,7 +41,8 @@
       "capabilities": {
         "strictSignIn": false,
         "cdp": true,
-        "camera": true
+        "camera": true,
+        "playwright": false
       }
     }
   ],
@@ -143,8 +146,18 @@
       ]
     },
     {
-      "description": "CDP endpoint for Playwright connectOverCDP. Not available for camoucat profiles: that engine exposes no CDP endpoint, use the MCP page tools for automation instead.",
+      "description": "CDP endpoint for Playwright connectOverCDP. Not available for camoucat profiles: that engine exposes no CDP endpoint, use veltab_playwright_url (cloud) or the MCP page tools for automation instead.",
       "name": "veltab_cdp_url",
+      "properties": {
+        "id": "string"
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "description": "Playwright (Juggler) endpoint for camoucat profiles (Veltab Cloud only). Patched Playwright (< 1.63) only: firefox.connect(url) with an Authorization: Bearer <API key> header. Not available for Chromium-engine profiles (use veltab_cdp_url) or in the self-hosted edition.",
+      "name": "veltab_playwright_url",
       "properties": {
         "id": "string"
       },

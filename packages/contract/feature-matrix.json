@@ -152,7 +152,7 @@
       "engines": {
         "camoucat": {
           "status": "na",
-          "reason": "The camoucat engine does not expose direct CDP access; automation uses the MCP tools instead. A Playwright/Juggler channel for this engine is in stage 3 scope (see playwright-juggler-endpoint)."
+          "reason": "The camoucat engine does not expose direct CDP access; external automation uses its Playwright/Juggler channel instead (see playwright-juggler-endpoint), or the MCP page tools."
         }
       },
       "oss": {
@@ -166,7 +166,7 @@
     },
     {
       "id": "mcp-tools",
-      "name": "MCP 24 tools",
+      "name": "MCP 25 tools",
       "oss": {
         "status": "done",
         "evidence": "veltab_list_profiles"
@@ -629,13 +629,23 @@
     {
       "id": "playwright-juggler-endpoint",
       "name": "Playwright/Juggler automation endpoint for the camoucat engine",
+      "engines": {
+        "clearcote": {
+          "status": "na",
+          "reason": "Chromium engines expose a CDP endpoint instead (see cdp-endpoint); they have no Playwright/Juggler channel."
+        },
+        "adryfish": {
+          "status": "na",
+          "reason": "Chromium engines expose a CDP endpoint instead (see cdp-endpoint); they have no Playwright/Juggler channel."
+        }
+      },
       "oss": {
-        "status": "planned",
-        "reason": "In stage 3 scope: the camoucat engine exposes no CDP endpoint, so external automation connects over its Playwright/Juggler channel instead; a security design (gateway auth, watch/control lease interlock, operation audit, upload/download containment) precedes implementation."
+        "status": "na",
+        "reason": "Cloud-only channel: the audited gateway lives in the hosted API (Spec 0002 / ADR-0053); the self-hosted agent exposes no Playwright listener. A node-backend equivalent is a later phase."
       },
       "cloud": {
-        "status": "planned",
-        "reason": "In stage 3 scope: the camoucat engine exposes no CDP endpoint, so external automation connects over its Playwright/Juggler channel instead; a security design (gateway auth, watch/control lease interlock, operation audit, upload/download containment) precedes implementation."
+        "status": "done",
+        "evidence": "veltab_playwright_url"
       }
     },
     {

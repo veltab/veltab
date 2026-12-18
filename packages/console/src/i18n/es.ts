@@ -159,6 +159,9 @@ export const es: Messages = {
     "Sigue bajo control manual. Se liberará automáticamente al expirar.",
   connection: "Conexión",
   cdpEndpoint: "Endpoint CDP",
+  playwrightEndpoint: "Endpoint de Playwright",
+  playwrightClientNote: "Solo Playwright parcheado (< 1.63), un solo cliente a la vez. Conecta mientras el navegador está en ejecución.",
+  playwrightSecurityNote: "Quien tenga esta URL y tu clave API controla por completo este navegador y puede exportar sus sesiones. Revoca la clave de inmediato si se filtra.",
   mcpEndpoint: "Endpoint MCP",
   browserSettings: "Ajustes del navegador",
   stopFirstHint:
@@ -472,6 +475,7 @@ export const es: Messages = {
   engineNoteNoGoogle: "El inicio de sesión de Google se rechaza en este motor.",
   engineCapStrictSignIn: "Inicia sesión en Google y otros sitios estrictos",
   engineCapCdp: "Conexión directa por CDP",
+  engineCapPlaywright: "Conexión directa por Playwright",
   engineCapCamera: "Cámara",
   engineDefaultBadge: "Predeterminado",
   engineUnsupportedOnNode: "Algunos motores no están disponibles en este nodo.",

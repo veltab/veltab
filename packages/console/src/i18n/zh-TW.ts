@@ -156,6 +156,9 @@ export const zhTW: Messages = {
   leaseStillHeld: "目前仍處於接管狀態，到期後將自動釋放。",
   connection: "連線資訊",
   cdpEndpoint: "CDP 端點",
+  playwrightEndpoint: "Playwright 位址",
+  playwrightClientNote: "僅支援配套修補版 Playwright（<1.63），同時只允許一個用戶端連線；瀏覽器執行中可連線。",
+  playwrightSecurityNote: "持有此網址與 API key 即可完全控制該瀏覽器並匯出登入狀態；key 外洩請立即撤銷。",
   mcpEndpoint: "MCP 端點",
   browserSettings: "瀏覽器設定",
   stopFirstHint:
@@ -463,6 +466,7 @@ export const zhTW: Messages = {
   engineNoteNoGoogle: "此引擎登入 Google 會被拒絕。",
   engineCapStrictSignIn: "能登入 Google 等嚴格網站",
   engineCapCdp: "CDP 直連",
+  engineCapPlaywright: "Playwright 直連",
   engineCapCamera: "攝影機",
   engineDefaultBadge: "預設",
   engineUnsupportedOnNode: "部分引擎在此節點不可用。",

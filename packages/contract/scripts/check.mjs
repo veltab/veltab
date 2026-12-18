@@ -160,8 +160,8 @@ if (!failures.length) ok(`engine catalog (${catalog.length} engines)`);
 
 // 3. MCP surface.
 const contractTools = contract.mcpTools.map((t) => t.name).sort();
-if (contractTools.length !== 24) {
-  fail(`contract: expected 24 MCP tools, got ${contractTools.length}`);
+if (contractTools.length !== 25) {
+  fail(`contract: expected 25 MCP tools, got ${contractTools.length}`);
 }
 if (!cloudOnly) {
   const goGenerated = readFileSync(
@@ -199,7 +199,7 @@ if (cloudRoot) {
   }
 }
 if (!failures.length)
-  ok(`mcp tool surface (24 tools${cloudOnly ? ", cloud" : ", both editions"})`);
+  ok(`mcp tool surface (25 tools${cloudOnly ? ", cloud" : ", both editions"})`);
 
 // 4. i18n key alignment across shared console locales (OSS tree only;
 // Cloud pins the same console package version this contract shipped with).

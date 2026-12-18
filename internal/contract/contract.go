@@ -94,13 +94,14 @@ type Engine struct {
 	StrictSignIn bool
 	CDP          bool
 	Camera       bool
+	Playwright   bool
 }
 
 // Engines is the fingerprint engine catalog, in choice order.
 var Engines = []Engine{
-	{ID: "camoucat", Name: "Camoucat", Primary: true, StrictSignIn: true, CDP: false, Camera: false},
-	{ID: "clearcote", Name: "Clearcote", Primary: false, StrictSignIn: false, CDP: true, Camera: true},
-	{ID: "adryfish", Name: "Adryfish", Primary: false, StrictSignIn: false, CDP: true, Camera: true},
+	{ID: "camoucat", Name: "Camoucat", Primary: true, StrictSignIn: true, CDP: false, Camera: false, Playwright: true},
+	{ID: "clearcote", Name: "Clearcote", Primary: false, StrictSignIn: false, CDP: true, Camera: true, Playwright: false},
+	{ID: "adryfish", Name: "Adryfish", Primary: false, StrictSignIn: false, CDP: true, Camera: true, Playwright: false},
 }
 
 // MCPTool is one MCP tool definition served by tools/list.
@@ -210,7 +211,18 @@ var MCPTools = []MCPTool{
 	},
 	{
 		Name:        "veltab_cdp_url",
-		Description: "CDP endpoint for Playwright connectOverCDP. Not available for camoucat profiles: that engine exposes no CDP endpoint, use the MCP page tools for automation instead.",
+		Description: "CDP endpoint for Playwright connectOverCDP. Not available for camoucat profiles: that engine exposes no CDP endpoint, use veltab_playwright_url (cloud) or the MCP page tools for automation instead.",
+		InputSchema: map[string]any{
+			"type":     "object",
+			"required": []string{"id"},
+			"properties": map[string]any{
+				"id": map[string]any{"type": "string"},
+			},
+		},
+	},
+	{
+		Name:        "veltab_playwright_url",
+		Description: "Playwright (Juggler) endpoint for camoucat profiles (Veltab Cloud only). Patched Playwright (< 1.63) only: firefox.connect(url) with an Authorization: Bearer <API key> header. Not available for Chromium-engine profiles (use veltab_cdp_url) or in the self-hosted edition.",
 		InputSchema: map[string]any{
 			"type":     "object",
 			"required": []string{"id"},
