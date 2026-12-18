@@ -1,4 +1,4 @@
-# 0026 — Engine and version management: creation-time engine choice, platform-managed versions
+# 0027 — Engine and version management: creation-time engine choice, platform-managed versions
 
 Status: accepted (2026-12-18).
 
