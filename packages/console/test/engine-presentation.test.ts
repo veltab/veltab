@@ -47,6 +47,7 @@ describe("engine presentation helpers", () => {
     const en = messages("en");
     expect(engineCapabilityLabels(en, "camoucat")).toEqual([
       en.engineCapStrictSignIn,
+      en.engineCapPlaywright,
     ]);
     expect(engineCapabilityLabels(en, "clearcote")).toEqual([
       en.engineCapCdp,
