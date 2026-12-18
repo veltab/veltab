@@ -31,6 +31,10 @@ if ("FONTCONFIG_FILE" in process.env) {
 const { Camoucat, generateContextFingerprint } = await import(
   "camoucore/camoucat"
 );
+// Ordering matters: importing camoucore repoints fpgen's model directory to
+// ~/.cache/camoucat/fpgen (setModelDir side effect in camoucore's launcher
+// paths module). fpgen-js must be imported and used only after camoucore.
+const { ensureModel } = await import("fpgen-js");
 
 const DATA_DIR = process.env.BRIDGE_DATA_DIR ?? "/data";
 const PROFILE_DIR = path.join(DATA_DIR, "firefox-profile");
@@ -447,6 +451,11 @@ async function launch(opts = {}) {
     const genOpts = { os };
     if (process.env.TIMEZONE) genOpts.timezone = process.env.TIMEZONE;
     if (process.env.LANG_CODE) genOpts.locale = process.env.LANG_CODE;
+    // generateContextFingerprint requires the fpgen model to be installed.
+    // Camoucat() ensures it internally, but this pre-generation path runs
+    // first, so a fresh HOME fails every first launch with ModelNotInstalled
+    // unless the model is ensured here.
+    await ensureModel();
     blob = await generateContextFingerprint(genOpts);
     await writeBlobAtomic(blob);
     log(`blob generated and persisted to ${BLOB_PATH}`);

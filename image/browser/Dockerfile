@@ -195,6 +195,11 @@ COPY image/browser/bridge/ /opt/bridge/
 # from nodejs.org, select the tarball's line, then sha256sum -c it,
 # so no hand-invented per-file digest is pinned.
 ARG NODE_VERSION=24.11.1
+# The final npm-install step also bakes the fpgen model into the chrome user's
+# cache so first launch needs no network. Without this bake, every container
+# start on a fresh HOME either downloads ~200MB at launch or fails outright
+# when the model was never installed (the generateContextFingerprint path does
+# not ensure it); the bridge also ensures it lazily as a fallback.
 RUN set -eu; \
     if [ "${BROWSER_VARIANT}" != "camoucat" ]; then exit 0; fi; \
     case "${TARGETARCH:-amd64}" in \
@@ -216,7 +221,9 @@ RUN set -eu; \
     ln -sf /opt/node/bin/node /usr/local/bin/node; \
     ln -sf /opt/node/bin/npm /usr/local/bin/npm; \
     ln -sf /opt/node/bin/npx /usr/local/bin/npx; \
-    cd /opt/bridge && npm install --omit=dev --no-audit --no-fund
+    cd /opt/bridge && npm install --omit=dev --no-audit --no-fund && \
+    gosu chrome env HOME=/home/chrome node --input-type=module -e \
+      'await import("camoucore/camoucat"); const { ensureModel } = await import("fpgen-js"); await ensureModel();'
 
 # 9222 = CDP (automation), 9333 = camoucat bridge HTTP API, 6901 =
 # KasmVNC web/WebSocket (human takeover), 6902 = camera ingestion
