@@ -231,6 +231,15 @@ await runCase("5-blob-roundtrip", async () => {
     res.status === 200 && res.body?.ok === true,
     `PUT /blob failed: HTTP ${res.status} ${JSON.stringify(res.body)}`,
   );
+  const got = await call("GET", "/blob");
+  assert(
+    got.status === 200,
+    `GET /blob failed: HTTP ${got.status} ${JSON.stringify(got.body)}`,
+  );
+  assert(
+    JSON.stringify(got.body) === JSON.stringify(payload),
+    `GET /blob readback mismatch: ${JSON.stringify(got.body).slice(0, 200)}`,
+  );
   const blobPath = path.join(BRIDGE_DATA_DIR, "camou-config.json");
   let fileCheck;
   try {
@@ -249,7 +258,7 @@ await runCase("5-blob-roundtrip", async () => {
     }
   }
   const applies = res.body?.appliesOnNextLaunch === true;
-  return `fileCheck=${fileCheck} appliesOnNextLaunch=${applies}`;
+  return `fileCheck=${fileCheck} getReadback=ok appliesOnNextLaunch=${applies}`;
 });
 
 const summary = {
