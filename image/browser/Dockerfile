@@ -132,7 +132,10 @@ RUN set -eu; \
 
 # Camoucat: Firefox-based identity engine with its own launcher binary
 # (/opt/camoucat/camoucat); no /usr/local/bin/chrome symlink. Digests
-# come from GitHub's release-asset metadata (amd64 + arm64).
+# come from GitHub's release-asset metadata (amd64 + arm64). Timestamps
+# under /opt/camoucat are normalized at the end of the install RUN so
+# the engine layer digest is stable across builds and registries can
+# reuse the already-pushed blob.
 RUN set -eu; \
     case "${BROWSER_VARIANT}" in \
       adryfish|clearcote) exit 0 ;; \
@@ -157,7 +160,8 @@ RUN set -eu; \
         rm -rf "$1"; \
       fi; \
     fi; \
-    chmod +x /opt/camoucat/camoucat
+    chmod +x /opt/camoucat/camoucat; \
+    find /opt/camoucat -exec touch -h -d '2026-01-01T00:00:00Z' {} +
 
 # Firefox 159 runtime libraries for camoucat. These Debian bookworm
 # package names are arch-independent, so the same list works for
