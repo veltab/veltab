@@ -259,7 +259,22 @@ async function runPageOp(op, args = {}) {
           : typeof args.ref === "number"
             ? `[data-fp-ref="${Math.trunc(args.ref)}"]`
             : 'input[type="file"]';
-      const staged = `${UPLOADS_DIR}/${filename}`;
+      // The agent stages files into the container and passes the full
+      // staged path; the bridge reads THAT file (the bench bridge's
+      // uploads-root + basename resolution is superseded). Containment:
+      // the path must resolve inside UPLOADS_DIR — the bridge never
+      // reads arbitrary container paths on a caller's say-so. Without
+      // args.path, fall back to UPLOADS_DIR/<basename(filename)>.
+      let staged;
+      if (typeof args.path === "string" && args.path !== "") {
+        const root = path.resolve(UPLOADS_DIR);
+        const resolved = path.resolve(args.path);
+        if (resolved !== root && !resolved.startsWith(root + path.sep))
+          throw new Error(`upload path outside uploads root: ${args.path}`);
+        staged = resolved;
+      } else {
+        staged = path.join(UPLOADS_DIR, filename);
+      }
       const loc = page.locator(selector);
       if ((await loc.count()) === 0)
         throw new Error(`file input not found: ${selector}`);
@@ -495,9 +510,30 @@ async function launch(opts = {}) {
   return { ok: true, launchMs };
 }
 
-function health() {
+// Browser version for /health, read once from the application.ini
+// beside the executable (Firefox layout: `Version=` under [App]).
+// Optional by contract: when unreadable the field is simply absent
+// and callers fall back to the engine name.
+let browserVersionCache;
+async function browserVersion() {
+  if (browserVersionCache !== undefined) return browserVersionCache;
+  try {
+    const ini = await readFile(
+      path.join(path.dirname(EXECUTABLE_PATH), "application.ini"),
+      "utf8",
+    );
+    const m = ini.match(/^Version\s*=\s*(.+)$/m);
+    browserVersionCache = m ? m[1].trim() : null;
+  } catch {
+    browserVersionCache = null;
+  }
+  return browserVersionCache;
+}
+
+async function health() {
   const launched = state.status !== "idle";
   const browserAlive = state.status === "launched" && state.browserAlive;
+  const version = await browserVersion();
   return {
     ok: !launched || browserAlive,
     launched,
@@ -505,6 +541,7 @@ function health() {
     tabs: state.pages.size,
     uptimeMs: Date.now() - STARTED_AT,
     rssMb: Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10,
+    ...(version ? { browserVersion: version } : {}),
   };
 }
 
@@ -557,7 +594,7 @@ const server = createServer(async (req, res) => {
 
   try {
     if (method === "GET" && pathname === "/health") {
-      return send(200, health());
+      return send(200, await health());
     }
 
     if (method === "PUT" && pathname === "/blob") {

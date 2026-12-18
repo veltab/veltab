@@ -57,11 +57,15 @@ Ops (identical semantics to the bench bridge):
 | `type` | `ref` \| `selector`, `text`, `clear?`, `submit?` | `{ok:true, url}` |
 | `scroll` | `ref` \| `selector` \| `dy?` (default 600) | `{ok:true, scrollY}` |
 | `wait_for` | `selector` \| `text`, `timeout_ms?` (default 15 s, max 60 s) | `{ok, found, timeout_ms?}` |
-| `upload` | `filename`, `selector?` \| `ref?`, `size?` | `{ok:true, filename, size?}` |
+| `upload` | `filename`, `path?`, `selector?` \| `ref?`, `size?` | `{ok:true, filename, size?}` |
 | `tabs` | `action`: `list` \| `new` (`url?`) \| `close` (`tab_id`) \| `activate` (`tab_id`) | `{tabs:[{tab_id, title, url}]}` |
 
-`upload` stages files under `BRIDGE_UPLOADS` (default `<dataDir>/uploads`) and
-uses only the basename of `args.filename`.
+`upload` reads the staged file by `args.path` when given: the caller (agent
+StageUpload) stages into the container at `/data/uploads/<name>` and passes
+`{filename, path, size}`; the bridge validates that `path` resolves inside
+`BRIDGE_UPLOADS` (default `<dataDir>/uploads`) and reads exactly that file.
+`filename` is the page-side presentation name (basename only). Without
+`args.path`, it falls back to `BRIDGE_UPLOADS/<basename(filename)>`.
 
 ### `POST /launch`
 
@@ -98,8 +102,12 @@ Response: `200 {"ok":true}`. Serialized through the same mutex.
 Read-only and never queued behind ops or launch.
 
 ```json
-{"ok":true,"launched":true,"browserAlive":true,"tabs":1,"uptimeMs":123,"rssMb":98.4}
+{"ok":true,"launched":true,"browserAlive":true,"tabs":1,"uptimeMs":123,"rssMb":98.4,"browserVersion":"159.0"}
 ```
+
+`browserVersion` is read once from the `application.ini` beside the
+executable; it is optional — when unreadable the field is absent and
+callers fall back to the engine name.
 
 - Idle: `200`, `ok:true`, `launched:false`, `browserAlive:false`.
 - Launched and healthy: `200`, `ok:true`, `launched:true`, `browserAlive:true`.
