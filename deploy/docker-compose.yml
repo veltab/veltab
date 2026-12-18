@@ -11,7 +11,7 @@ services:
     environment:
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
       API_KEY: "${API_KEY:-}"
-      BROWSER_IMAGE: "${BROWSER_IMAGE:-ghcr.io/veltab/veltab-browser:latest}"
+      BROWSER_IMAGE: "${BROWSER_IMAGE:-ghcr.io/veltab/veltab-browser:adryfish-latest}"
       DOCKER_NETWORK: "fp-net"
       DATA_DIR: "/data"
       IDLE_STOP_MINUTES: "${IDLE_STOP_MINUTES:-30}"
@@ -48,7 +48,7 @@ services:
     profiles: ["build-only"]
     build:
       context: ../image/browser
-    image: veltab-browser:latest
+    image: veltab-browser:adryfish-latest
     platform: linux/amd64
 
 networks:

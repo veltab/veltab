@@ -12,7 +12,7 @@ import (
 
 func TestSplitImageTag(t *testing.T) {
 	cases := []struct{ image, name, tag string }{
-		{"ghcr.io/veltab/veltab-browser:latest", "ghcr.io/veltab/veltab-browser", "latest"},
+		{"ghcr.io/veltab/veltab-browser:adryfish-latest", "ghcr.io/veltab/veltab-browser", "adryfish-latest"},
 		{"veltab-browser", "veltab-browser", ""},
 		{"localhost:5000/browser:v1", "localhost:5000/browser", "v1"},
 		{"ghcr.io/veltab/veltab-browser@sha256:abc", "ghcr.io/veltab/veltab-browser@sha256:abc", ""},
@@ -51,13 +51,13 @@ func TestPullImage(t *testing.T) {
 		_, _ = w.Write([]byte("{\"status\":\"Pulling\"}\n{\"status\":\"Done\"}\n"))
 	}))
 	err := client.PullImage(context.Background(),
-		"ghcr.io/veltab/veltab-browser:latest", "linux/amd64")
+		"ghcr.io/veltab/veltab-browser:adryfish-latest", "linux/amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
 		"fromImage=ghcr.io%2Fveltab%2Fveltab-browser",
-		"tag=latest",
+		"tag=adryfish-latest",
 		"platform=linux%2Famd64",
 	} {
 		if !strings.Contains(gotQuery, want) {

@@ -41,6 +41,6 @@ In cloud mode `ADMIN_PASSWORD` is optional: when unset, a
 random password is generated once and persisted in
 `DATA_DIR/admin-password` (0600) for session stability; set it
 to enable local console login with a chosen password. The
-browser image defaults to `ghcr.io/veltab/veltab-browser:latest`
+browser image defaults to `ghcr.io/veltab/veltab-browser:adryfish-latest`
 and is pulled automatically when missing (`BROWSER_IMAGE`
 overrides).

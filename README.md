@@ -32,7 +32,7 @@ docker run -d --name veltab --restart unless-stopped \
 # UI on http://127.0.0.1:8080 — sign in as admin
 ```
 
-The browser image (`ghcr.io/veltab/veltab-browser:latest`) is pulled
+The browser image (`ghcr.io/veltab/veltab-browser:adryfish-latest`) is pulled
 automatically on first use. `API_KEY` defaults to the admin password;
 set it explicitly to separate MCP/API access from console login.
 

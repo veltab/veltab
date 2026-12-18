@@ -52,19 +52,25 @@ jobs:
           tags: |
             ghcr.io/veltab/veltab:${{ github.ref_name }}
             ghcr.io/veltab/veltab:latest
-      - name: Build and push browser image
+      # All browser engines publish to the single veltab-browser
+      # repository with engine-prefixed tags (ADR-0027):
+      # <engine>-<version> and the moving <engine>-latest.
+      - name: Build and push browser image (adryfish)
         run: |
           image=ghcr.io/veltab/veltab-browser
-          docker build --platform linux/amd64 -f image/browser/Dockerfile -t $image:${GITHUB_REF_NAME} -t $image:latest .
-          docker push $image:${GITHUB_REF_NAME}
-          docker push $image:latest
+          version=${GITHUB_REF_NAME#v}
+          docker build --platform linux/amd64 -f image/browser/Dockerfile -t $image:adryfish-$version -t $image:adryfish-latest .
+          docker push $image:adryfish-$version
+          docker push $image:adryfish-latest
       - name: Build and push Clearcote browser image
         run: |
-          image=ghcr.io/veltab/veltab-browser-clearcote
-          docker build --platform linux/amd64 --build-arg BROWSER_VARIANT=clearcote -f image/browser/Dockerfile -t $image:${GITHUB_REF_NAME} -t $image:latest .
-          docker push $image:${GITHUB_REF_NAME}
-          docker push $image:latest
+          image=ghcr.io/veltab/veltab-browser
+          version=${GITHUB_REF_NAME#v}
+          docker build --platform linux/amd64 --build-arg BROWSER_VARIANT=clearcote -f image/browser/Dockerfile -t $image:clearcote-$version -t $image:clearcote-latest .
+          docker push $image:clearcote-$version
+          docker push $image:clearcote-latest
       - name: Build and push Camoucat browser image (multi-arch)
         run: |
-          image=ghcr.io/veltab/veltab-browser-camoucat
-          docker buildx build --platform linux/amd64,linux/arm64 --build-arg BROWSER_VARIANT=camoucat -f image/browser/Dockerfile --push -t $image:${GITHUB_REF_NAME} -t $image:latest .
+          image=ghcr.io/veltab/veltab-browser
+          version=${GITHUB_REF_NAME#v}
+          docker buildx build --platform linux/amd64,linux/arm64 --build-arg BROWSER_VARIANT=camoucat -f image/browser/Dockerfile --push -t $image:camoucat-$version -t $image:camoucat-latest .
