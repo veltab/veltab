@@ -10,6 +10,7 @@ persistence, and crash state.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `BRIDGE_PORT` | `9333` | Listen port (binds `0.0.0.0`). |
+| `BRIDGE_WS_PORT` | `9334` | Playwright server port, loopback (127.0.0.1) only, inside the container. |
 | `BRIDGE_DATA_DIR` | `/data` | Profile data root. Firefox profile is `<dataDir>/firefox-profile`; blobs and downloads live under `<dataDir>`. |
 | `BRIDGE_UPLOADS` | `<dataDir>/uploads` | Staged-file root for the `upload` op (basename only). |
 | `CAMOUCAT_EXE` | `/opt/camoucat/camoucat` | Camoucat executable passed to camoucore. |
@@ -102,12 +103,15 @@ Response: `200 {"ok":true}`. Serialized through the same mutex.
 Read-only and never queued behind ops or launch.
 
 ```json
-{"ok":true,"launched":true,"browserAlive":true,"tabs":1,"uptimeMs":123,"rssMb":98.4,"browserVersion":"159.0"}
+{"ok":true,"launched":true,"browserAlive":true,"tabs":1,"uptimeMs":123,"rssMb":98.4,"playwright":{"listening":true},"browserVersion":"159.0"}
 ```
 
 `browserVersion` is read once from the `application.ini` beside the
 executable; it is optional — when unreadable the field is absent and
 callers fall back to the engine name.
+
+`playwright.listening` reports whether the WS server is up (false when
+idle).
 
 - Idle: `200`, `ok:true`, `launched:false`, `browserAlive:false`.
 - Launched and healthy: `200`, `ok:true`, `launched:true`, `browserAlive:true`.
@@ -147,6 +151,19 @@ or a flat config dict). Written atomically (tmp file + rename) to
 launch read/generate step. Only the read-only endpoints (`/health`,
 `GET /blob`) bypass the mutex.
 
+## Playwright server (Juggler channel)
+
+On `/launch` the bridge launches the persistent context through
+playwright-core's in-process server API (`createPlaywright` +
+`launchPersistentContext`), and serves it with `PlaywrightServer` mode
+`launchServerShared` (`maxConnections` 3, path `/`) bound to
+`127.0.0.1:BRIDGE_WS_PORT` only — never `0.0.0.0`, never published. The
+bridge's own `/op` path connects back as a loopback Playwright client
+(`firefox.connect`) and uses `contexts()[0]`, so `/op` and external
+clients share one context. External reachability is only via the cloud
+gateway relay (Spec 0002). `/close` disconnects the loopback client then
+closes the server (which closes the browser).
+
 ## Reaching the bridge from outside the container
 
 The bridge binds `0.0.0.0:9333` inside the browser container and the
@@ -159,6 +176,9 @@ same rule as 9222/6901: never publish it on a public interface; compose
 binds container ports to 127.0.0.1 on the host, and the agent/gateway is
 the only intended caller. The bridge has no auth of its own — the
 container network boundary is the trust boundary, exactly as with CDP.
+
+Port `BRIDGE_WS_PORT` (9334 default) is loopback-only inside the container
+and must never be published; only the gateway relay may reach it.
 
 ## Identity blob lifecycle
 
@@ -178,14 +198,16 @@ container network boundary is the trust boundary, exactly as with CDP.
 ## Crash detection, recovery, and shutdown
 
 - Liveness is tracked by context `disconnected`/`close` events, browser
-  `disconnected`, and page `crash` events. If the browser/context dies while
+  `disconnected`, and page `crash` events. A server-side context close also
+  marks crashed. If the browser/context dies while
   launched, state becomes `crashed` (`browserAlive:false`, pages cleared, one
   crash log line).
 - While `crashed`, `/op` returns `502 {"error":"browser crashed"}`. The bridge
   never silently relaunches: identity/session semantics belong to the caller.
 - `/launch` from `crashed` is the recovery path: it closes/discards the dead
   context, removes stale profile lock files, and launches fresh from the same
-  `user_data_dir` and identity blob. `/launch` from `idle` is a normal launch.
+  `user_data_dir` and identity blob. Recovery tears down the old
+  PlaywrightServer before starting a new one. `/launch` from `idle` is a normal launch.
 - `/close` works from any state and returns to `idle`.
 - `SIGTERM`/`SIGINT` close the context gracefully (including removing stale
   locks) and exit 0. Process supervision/restart policy lives in the container
@@ -198,8 +220,8 @@ close, crash, blob write/generate, and op errors.
 
 `fault-injection.mjs` assumes the bridge is running (`BRIDGE_URL`, default
 `http://127.0.0.1:9333`), `BRIDGE_DATA_DIR` (default `/data`), and
-`CAMOUCAT_EXE` (default `/opt/camoucat/camoucat`). It uses only Node builtins
-and `fetch`, runs five cases in order, prints PASS/FAIL per case with timings,
+`CAMOUCAT_EXE` (default `/opt/camoucat/camoucat`). It uses Node builtins
+and `fetch` (plus `playwright-core` for case 6), runs six cases in order, prints PASS/FAIL per case with timings,
 prints a JSON summary, and exits non-zero on any FAIL:
 
 1. Launch and verify `/health` shows `launched` and `browserAlive`.
@@ -213,3 +235,5 @@ prints a JSON summary, and exits non-zero on any FAIL:
    the sent payload, then compare the persisted
    `<BRIDGE_DATA_DIR>/camou-config.json` with the sent payload (file check
    skipped when the file is unreadable).
+6. An external Playwright client connects to `BRIDGE_WS_PORT` and drives the
+   same page in parallel with `/op`; each sees the other's URL.

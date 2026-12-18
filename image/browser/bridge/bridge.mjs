@@ -28,7 +28,11 @@ if ("FONTCONFIG_FILE" in process.env) {
   );
 }
 
-const { Camoucat, generateContextFingerprint } = await import(
+const { createRequire } = await import("node:module");
+const coreBundle = createRequire(import.meta.url)("playwright-core/lib/coreBundle");
+const { server: pwServer, remote: pwRemote } = coreBundle;
+const { firefox: pwFirefox } = await import("playwright-core");
+const { launchOptions, generateContextFingerprint } = await import(
   "camoucore/camoucat"
 );
 // Ordering matters: importing camoucore repoints fpgen's model directory to
@@ -42,6 +46,7 @@ const BLOB_PATH = path.join(DATA_DIR, "camou-config.json");
 const UPLOADS_DIR = process.env.BRIDGE_UPLOADS ?? path.join(DATA_DIR, "uploads");
 const EXECUTABLE_PATH = process.env.CAMOUCAT_EXE ?? "/opt/camoucat/camoucat";
 const PORT = Number(process.env.BRIDGE_PORT ?? 9333);
+const WS_PORT = Number(process.env.BRIDGE_WS_PORT ?? 9334);
 const BODY_LIMIT = 8 * 1024 * 1024;
 const STARTED_AT = Date.now();
 
@@ -99,12 +104,16 @@ function targetSelector(args) {
 }
 
 const state = {
-  context: null, // BrowserContext (persistent)
+  context: null, // BrowserContext (persistent, client via loopback connect)
   pages: new Map(), // tab_id -> Page
   tabSeq: 0,
   activeTab: null,
   status: "idle", // idle | launched | crashed
   browserAlive: false,
+  pwServer: null, // PlaywrightServer instance
+  pwListening: false,
+  loopbackBrowser: null, // client Browser from firefox.connect
+  serverContext: null, // server-side context
 };
 
 function markCrashed(reason) {
@@ -379,6 +388,17 @@ const DOWNLOAD_PREFS = {
   "pdfjs.disabled": true,
 };
 
+function toServerLaunchOptions(raw) {
+  const opts = { ...raw };
+  delete opts.persistent_context;
+  delete opts.user_data_dir;
+  delete opts.userDataDir;
+  if (opts.env && !Array.isArray(opts.env)) {
+    opts.env = Object.entries(opts.env).map(([name, value]) => ({ name, value: String(value) }));
+  }
+  return opts;
+}
+
 function attachCrashHandlers(context) {
   const onGone = (reason) => {
     if (state.context === context) markCrashed(reason);
@@ -405,19 +425,21 @@ function attachCrashHandlers(context) {
 }
 
 async function closeContext() {
-  const ctx = state.context;
   state.context = null;
   state.status = "idle";
   state.browserAlive = false;
   state.pages.clear();
   state.activeTab = null;
-  if (ctx) {
-    try {
-      await ctx.close();
-    } catch {
-      // already gone (crashed) or closed by the browser
-    }
+  if (state.loopbackBrowser) {
+    try { await state.loopbackBrowser.close(); } catch {}
+    state.loopbackBrowser = null;
   }
+  if (state.pwServer) {
+    try { await state.pwServer.close(); } catch {}
+    state.pwServer = null;
+  }
+  state.pwListening = false;
+  state.serverContext = null;
   // A killed browser can leave stale Firefox singleton lock files behind;
   // remove them so the next launch from the same profile succeeds.
   for (const name of ["lock", ".parentlock", "parent.lock"]) {
@@ -482,7 +504,29 @@ async function launch(opts = {}) {
   const proxy = parseProxy(opts.proxy);
   if (proxy) launchOpts.proxy = proxy;
 
-  const context = await Camoucat(launchOpts);
+  const rawOpts = await launchOptions(launchOpts);
+  const userDataDir = rawOpts.user_data_dir ?? rawOpts.userDataDir ?? PROFILE_DIR;
+  const serverOpts = toServerLaunchOptions(rawOpts);
+  const pw = pwServer.createPlaywright({ sdkLanguage: "javascript" });
+  const serverContext = await pw.firefox.launchPersistentContext(pwServer.nullProgress, userDataDir, serverOpts);
+  const serverBrowser = serverContext._browser;
+  if (!serverBrowser) throw new Error("playwright server launch returned no browser");
+  const srv = new pwRemote.PlaywrightServer({ mode: "launchServerShared", preLaunchedBrowser: serverBrowser, path: "/", maxConnections: 3 });
+  let loopbackBrowser;
+  let context;
+  try {
+    const wsEndpoint = await srv.listen(WS_PORT, "127.0.0.1");
+    loopbackBrowser = await pwFirefox.connect(wsEndpoint);
+    context = loopbackBrowser.contexts()[0];
+    if (!context) throw new Error("loopback connect returned no context");
+  } catch (err) {
+    await srv.close().catch(() => {});
+    throw err;
+  }
+  state.pwServer = srv;
+  state.loopbackBrowser = loopbackBrowser;
+  state.serverContext = serverContext;
+  state.pwListening = true;
   state.context = context;
   state.status = "launched";
   state.browserAlive = true;
@@ -490,6 +534,7 @@ async function launch(opts = {}) {
   state.tabSeq = 0;
   state.activeTab = null;
   attachCrashHandlers(context);
+  try { serverContext.on?.("close", () => { if (state.serverContext === serverContext) markCrashed("server context closed"); }); } catch {}
 
   const pages = context.pages();
   if (pages.length) {
@@ -517,6 +562,7 @@ async function launch(opts = {}) {
 
   const launchMs = Date.now() - t0;
   log(`launched in ${launchMs}ms (os=${os}, pages=${state.pages.size})`);
+  log(`playwright server listening on 127.0.0.1:${WS_PORT}`);
   return { ok: true, launchMs };
 }
 
@@ -551,6 +597,7 @@ async function health() {
     tabs: state.pages.size,
     uptimeMs: Date.now() - STARTED_AT,
     rssMb: Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10,
+    playwright: { listening: state.pwListening },
     ...(version ? { browserVersion: version } : {}),
   };
 }

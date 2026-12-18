@@ -1,6 +1,6 @@
 // Fault-injection harness for the Camoucat bridge.
 //
-// Standalone, dependency-free (node builtins + fetch). Assumes a bridge is
+// Standalone (node builtins + fetch + playwright-core for case 6). Assumes a bridge is
 // already running at BRIDGE_URL (default http://127.0.0.1:9333) and that its
 // Camoucat executable is available to the same host. Prints PASS/FAIL per
 // case with timings, then a JSON summary; exits non-zero on any FAIL.
@@ -94,6 +94,7 @@ await runCase("1-launch-health", async () => {
     h.body?.browserAlive === true,
     `health browserAlive=false: ${JSON.stringify(h.body)}`,
   );
+  assert(h.body?.playwright?.listening === true, `health playwright.listening=false: ${JSON.stringify(h.body)}`);
   return `launchMs=${launched.body.launchMs} tabs=${h.body.tabs}`;
 });
 
@@ -259,6 +260,31 @@ await runCase("5-blob-roundtrip", async () => {
   }
   const applies = res.body?.appliesOnNextLaunch === true;
   return `fileCheck=${fileCheck} getReadback=ok appliesOnNextLaunch=${applies}`;
+});
+
+await runCase("6-external-playwright-client", async () => {
+  const wsPort = Number(process.env.BRIDGE_WS_PORT ?? 9334);
+  const wsEndpoint = `ws://127.0.0.1:${wsPort}/`;
+  const { firefox } = await import("playwright-core");
+  const external = await firefox.connect(wsEndpoint);
+  try {
+    const contexts = external.contexts();
+    assert(contexts.length === 1, `expected exactly 1 context, got ${contexts.length}`);
+    const ctx = contexts[0];
+    const page = ctx.pages()[0] ?? (await ctx.newPage());
+    const markerA = `data:text/html,<title>ext-a</title><p>external A</p>`;
+    await page.goto(markerA);
+    // /op must see the same page/URL the external client drove
+    const seen = await op("evaluate", { expression: "location.href" });
+    assert(seen?.result === markerA, `/op sees ${JSON.stringify(seen?.result)}, external drove ${markerA}`);
+    // and the external client must see what /op drives
+    const markerB = `data:text/html,<title>ext-b</title><p>external B</p>`;
+    await op("navigate", { url: markerB });
+    assert(page.url() === markerB, `external sees ${page.url()}, /op drove ${markerB}`);
+    return `contexts=1 sharedUrl=ok endpoint=${wsEndpoint}`;
+  } finally {
+    await external.close().catch(() => {});
+  }
 });
 
 const summary = {
