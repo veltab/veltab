@@ -159,6 +159,9 @@ export const en: Messages = {
     "Still taken over, possibly by someone else. It releases at expiry.",
   connection: "Connection",
   cdpEndpoint: "CDP endpoint",
+  playwrightEndpoint: "Playwright endpoint",
+  playwrightClientNote: "Patched Playwright (< 1.63) only, one client at a time. Connects while the browser is running.",
+  playwrightSecurityNote: "Anyone with this URL and your API key fully controls this browser and can export its sign-ins. Revoke the key at once if it leaks.",
   mcpEndpoint: "MCP endpoint",
   browserSettings: "Browser settings",
   stopFirstHint:
@@ -469,6 +472,7 @@ export const en: Messages = {
   engineNoteNoGoogle: "Google sign-in is rejected on this engine.",
   engineCapStrictSignIn: "Signs in to Google and other strict sites",
   engineCapCdp: "CDP direct connect",
+  engineCapPlaywright: "Playwright direct connect",
   engineCapCamera: "Camera",
   engineDefaultBadge: "Default",
   engineUnsupportedOnNode: "Some engines aren't available on this node.",

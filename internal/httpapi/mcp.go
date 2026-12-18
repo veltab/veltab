@@ -352,6 +352,12 @@ func (s *Server) mcpCall(ctx context.Context, name string, args map[string]any) 
 			"cdp_path": "/cdp/" + p.ID,
 			"note":     "chromium.connectOverCDP(gatewayOrigin + cdp_path, { headers: { Authorization: 'Bearer <API_KEY>' } })",
 		}), nil
+	case "veltab_playwright_url":
+		// The Playwright (Juggler) gateway is a Veltab Cloud channel
+		// (Spec 0002 / ADR-0053); the self-hosted agent exposes no
+		// Playwright listener, so the tool reports unavailable here
+		// instead of inventing an endpoint.
+		return textResult("The Playwright channel is only available in Veltab Cloud for camoucat profiles; this edition exposes no Playwright endpoint."), nil
 	case "veltab_lease":
 		if action := argString(args, "action"); action != "" && action != "release" && action != "check" {
 			return nil, fmt.Errorf("lease action must be check or release")

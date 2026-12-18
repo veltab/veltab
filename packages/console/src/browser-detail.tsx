@@ -79,6 +79,7 @@ import {
   engineNote,
   engineSupportsCamera,
   engineSupportsCdp,
+  engineSupportsPlaywright,
   ErrorRetry,
   formatDate,
   SCREEN_OPTIONS,
@@ -1807,6 +1808,7 @@ export function BrowserDetail({
     typeof window !== "undefined" ? window.location.origin : "";
   const cdpEndpoint =
     detail.connection?.cdpEndpoint ?? `${origin}/cdp/${detail.id}`;
+  const playwrightEndpoint = detail.connection?.playwrightEndpoint ?? null;
   const engineNoteText = engineNote(t, detail.engine);
   const mcpEndpoint = detail.connection?.mcpEndpoint ?? `${origin}/mcp`;
   const mcpConfig = JSON.stringify(
@@ -2768,6 +2770,27 @@ export function BrowserDetail({
                   action={<IconCopyButton t={t} value={cdpEndpoint} />}
                 />
               )}
+              {engineSupportsPlaywright(detail.engine) &&
+                playwrightEndpoint && (
+                  <Row
+                    label={t.playwrightEndpoint}
+                    action={
+                      <IconCopyButton t={t} value={playwrightEndpoint} />
+                    }
+                  >
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="block truncate font-mono text-xs">
+                        {playwrightEndpoint}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {t.playwrightClientNote}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {t.playwrightSecurityNote}
+                      </span>
+                    </span>
+                  </Row>
+                )}
               <Row
                 label={t.mcpTitle}
                 action={<IconCopyButton t={t} value={mcpConfig} />}

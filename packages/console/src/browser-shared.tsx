@@ -71,6 +71,12 @@ export function engineSupportsCdp(engine?: string | null): boolean {
   return definition ? definition.capabilities.cdp : true;
 }
 
+/** Whether the engine exposes a Playwright (Juggler) endpoint instead of CDP. */
+export function engineSupportsPlaywright(engine?: string | null): boolean {
+  const definition = engineDefinition(engine);
+  return definition ? definition.capabilities.playwright : false;
+}
+
 /** Whether the engine supports fake-camera passthrough. */
 export function engineSupportsCamera(engine?: string | null): boolean {
   const definition = engineDefinition(engine);
@@ -105,6 +111,7 @@ export function engineCapabilityLabels(
   if (definition.capabilities.strictSignIn)
     labels.push(t.engineCapStrictSignIn);
   if (definition.capabilities.cdp) labels.push(t.engineCapCdp);
+  if (definition.capabilities.playwright) labels.push(t.engineCapPlaywright);
   if (definition.capabilities.camera) labels.push(t.engineCapCamera);
   return labels;
 }

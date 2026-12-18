@@ -157,6 +157,9 @@ export const ko: Messages = {
   leaseStillHeld: "아직 제어 중입니다. 만료 시 자동으로 해제됩니다.",
   connection: "연결 정보",
   cdpEndpoint: "CDP 엔드포인트",
+  playwrightEndpoint: "Playwright 엔드포인트",
+  playwrightClientNote: "전용 패치 Playwright(<1.63)만 지원합니다. 동시 연결은 클라이언트 1개만 가능하며, 브라우저가 실행 중일 때 연결됩니다.",
+  playwrightSecurityNote: "이 URL과 API 키를 가진 사람은 이 브라우저를 완전히 제어하고 로그인 상태를 내보낼 수 있습니다. 유출되면 즉시 키를 폐지하세요.",
   mcpEndpoint: "MCP 엔드포인트",
   browserSettings: "브라우저 설정",
   stopFirstHint:
@@ -467,6 +470,7 @@ export const ko: Messages = {
   engineNoteNoGoogle: "이 엔진에서는 Google 로그인이 거부됩니다.",
   engineCapStrictSignIn: "Google 등 엄격한 사이트에 로그인할 수 있습니다",
   engineCapCdp: "CDP 직접 연결",
+  engineCapPlaywright: "Playwright 직접 연결",
   engineCapCamera: "카메라",
   engineDefaultBadge: "기본값",
   engineUnsupportedOnNode: "일부 엔진은 이 노드에서 사용할 수 없습니다.",

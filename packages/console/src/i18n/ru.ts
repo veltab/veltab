@@ -162,6 +162,9 @@ export const ru: Messages = {
     "Управление всё ещё занято. Освободится автоматически по истечении срока.",
   connection: "Подключение",
   cdpEndpoint: "Адрес CDP",
+  playwrightEndpoint: "Адрес Playwright",
+  playwrightClientNote: "Только пропатченный Playwright (< 1.63), одновременно — один клиент. Подключение доступно при запущенном браузере.",
+  playwrightSecurityNote: "Владелец этого URL и API-ключа полностью управляет этим браузером и может экспортировать его сессии. При утечке немедленно отзовите ключ.",
   mcpEndpoint: "Адрес MCP",
   browserSettings: "Настройки браузера",
   stopFirstHint:
@@ -472,6 +475,7 @@ export const ru: Messages = {
   engineNoteNoGoogle: "Вход в Google на этом движке отклоняется.",
   engineCapStrictSignIn: "Входит в Google и другие строгие сайты",
   engineCapCdp: "Прямое подключение по CDP",
+  engineCapPlaywright: "Прямое подключение по Playwright",
   engineCapCamera: "Камера",
   engineDefaultBadge: "По умолчанию",
   engineUnsupportedOnNode: "Некоторые движки недоступны на этом узле.",

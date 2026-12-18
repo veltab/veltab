@@ -33,6 +33,8 @@ export interface BrowserLease {
 
 export interface BrowserConnection {
   cdpEndpoint?: string | null;
+  /** Playwright (Juggler) endpoint; cloud supplies it for camoucat profiles only. */
+  playwrightEndpoint?: string | null;
   mcpEndpoint?: string | null;
 }
 

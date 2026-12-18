@@ -164,6 +164,9 @@ export const de: Messages = {
   leaseStillHeld: "Noch übernommen. Wird nach Ablauf automatisch freigegeben.",
   connection: "Verbindung",
   cdpEndpoint: "CDP-Endpunkt",
+  playwrightEndpoint: "Playwright-Endpunkt",
+  playwrightClientNote: "Nur gepatchtes Playwright (< 1.63), nur ein Client gleichzeitig. Verbindung nur bei laufendem Browser.",
+  playwrightSecurityNote: "Wer diese URL und Ihren API-Key besitzt, kontrolliert diesen Browser vollständig und kann seine Anmeldedaten exportieren. Widerrufen Sie den Key bei einem Leck sofort.",
   mcpEndpoint: "MCP-Endpunkt",
   browserSettings: "Browser-Einstellungen",
   stopFirstHint:
@@ -474,6 +477,7 @@ export const de: Messages = {
   engineNoteNoGoogle: "Die Google-Anmeldung wird bei dieser Engine abgelehnt.",
   engineCapStrictSignIn: "Meldet sich bei Google und anderen strengen Websites an",
   engineCapCdp: "CDP-Direktverbindung",
+  engineCapPlaywright: "Playwright-Direktverbindung",
   engineCapCamera: "Kamera",
   engineDefaultBadge: "Standard",
   engineUnsupportedOnNode: "Einige Engines sind auf diesem Node nicht verfügbar.",
