@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <clipPath id="vt-silhouette">
+      <path d="M 92 92 L 206 92 L 250 135 L 420 135 C 442 135 460 153 460 175 L 460 380 C 460 402 442 420 420 420 L 92 420 C 70 420 52 402 52 380 L 52 132 C 52 110 70 92 92 92 Z"/>
+    </clipPath>
+    <linearGradient id="vt-left" x1="52" y1="92" x2="322" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6C7BFF"/>
+      <stop offset="55%" stop-color="#5E6AD2"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+    <linearGradient id="vt-right" x1="250" y1="135" x2="460" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22B8F0"/>
+      <stop offset="60%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="vt-fold" x1="190" y1="110" x2="322" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDE3FF" stop-opacity="0.96"/>
+      <stop offset="45%" stop-color="#B7BFFB" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0.8"/>
+    </linearGradient>
+    <linearGradient id="vt-arm" x1="322" y1="288" x2="460" y2="160" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#BAE6FD" stop-opacity="0.85"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#vt-silhouette)">
+    <rect x="240" y="92" width="220" height="328" fill="url(#vt-right)"/>
+    <path d="M 52 92 L 206 92 C 196 128 182 164 172 196 C 168 210 172 222 180 234 L 322 420 L 52 420 Z" fill="url(#vt-left)"/>
+    <path d="M 250 135 L 322 288 L 322 420 L 180 234 C 172 222 168 210 172 196 C 182 164 196 128 206 92 L 250 135 Z" fill="url(#vt-fold)"/>
+    <path d="M 322 288 L 408 135 L 460 135 L 460 196 L 322 420 Z" fill="url(#vt-arm)"/>
+    <path d="M 206 92 C 196 128 182 164 172 196 C 168 210 172 222 180 234 L 322 420" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2.5" fill="none"/>
+    <path d="M 322 288 L 322 420" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="1.5"/>
+  </g>
+</svg>
