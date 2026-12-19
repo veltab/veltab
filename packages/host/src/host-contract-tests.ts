@@ -150,7 +150,7 @@ export function hostContractTests(driver: TestDriver, makeHost: () => BrowserHos
       throw new Error("blob roundtrip failed");
     }
     const listed = await host.blobs.list("profiles/p1/snapshots/");
-    if (listed.length !== 1 || listed[0]!.metadata?.label !== "first") {
+    if (listed.length !== 1 || listed[0]!.metadata?.["label"] !== "first") {
       throw new Error("blob listing wrong");
     }
     await host.blobs.delete(key);

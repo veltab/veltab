@@ -1,8 +1,8 @@
-// Fault-injection harness for the Camoucat bridge.
+// Fault-injection harness for the Firefox bridge.
 //
 // Standalone (node builtins + fetch + playwright-core for case 6). Assumes a bridge is
 // already running at BRIDGE_URL (default http://127.0.0.1:9333) and that its
-// Camoucat executable is available to the same host. Prints PASS/FAIL per
+// Firefox identity-browser executable is available to the same host. Prints PASS/FAIL per
 // case with timings, then a JSON summary; exits non-zero on any FAIL.
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";

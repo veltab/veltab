@@ -66,13 +66,13 @@ function rewriteCdpTarget(
 ): unknown {
   if (typeof entry !== "object" || entry === null) return entry;
   const target = { ...(entry as Record<string, unknown>) };
-  const wsUrl = target.webSocketDebuggerUrl;
+  const wsUrl = target["webSocketDebuggerUrl"];
   if (typeof wsUrl === "string" && wsUrl !== "") {
     const pageId = wsUrl.split("/devtools/page/")[1]?.split("?")[0];
     if (pageId) {
-      target.webSocketDebuggerUrl = `${options.cdpBase}/ws/${pageId}?token=${options.token}`;
+      target["webSocketDebuggerUrl"] = `${options.cdpBase}/ws/${pageId}?token=${options.token}`;
     } else {
-      delete target.webSocketDebuggerUrl;
+      delete target["webSocketDebuggerUrl"];
     }
   }
   return target;

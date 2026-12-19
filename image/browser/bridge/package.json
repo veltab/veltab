@@ -1,5 +1,5 @@
 {
-  "name": "veltab-camoucat-bridge",
+  "name": "veltab-firefox-bridge",
   "private": true,
   "type": "module",
   "dependencies": {

@@ -353,7 +353,7 @@ export class DefaultBrowserService implements BrowserService {
     if (!persists) {
       // The entrypoint holds browser launch until the sidecar
       // restore completes (see the guest contract).
-      env.RESTORE_HOLD = "1";
+      env["RESTORE_HOLD"] = "1";
     }
     const image = descriptor.image();
     await this.host.runtime.start({
@@ -691,7 +691,7 @@ export class DefaultBrowserService implements BrowserService {
       .map((blob) => ({
         name: blob.key.slice(BLOB_KEYS.snapshotsPrefix(id).length),
         sizeBytes: blob.sizeBytes ?? 0,
-        createdAt: blob.metadata?.createdAt ?? "",
+        createdAt: blob.metadata?.["createdAt"] ?? "",
       }))
       .sort((a, b) => (a.name < b.name ? -1 : 1));
   }

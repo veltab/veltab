@@ -153,18 +153,18 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     requireOperate(identity);
     const body = await readJson(context.req.raw);
     const record = await deps.service.create({
-      displayName: String(body.displayName ?? body.name ?? ""),
-      timezone: String(body.timezone ?? "auto"),
-      language: String(body.language ?? "auto"),
-      proxyUri: typeof body.proxyUri === "string" ? body.proxyUri : undefined,
-      engine: typeof body.engine === "string" ? body.engine : undefined,
-      platform: typeof body.platform === "string" ? body.platform : undefined,
-      screen: typeof body.screen === "string" ? body.screen : undefined,
-      tags: Array.isArray(body.tags) ? (body.tags as string[]) : [],
-      startUrl: typeof body.startUrl === "string" ? body.startUrl : undefined,
-      cameraPassthrough: Boolean(body.cameraPassthrough),
-      seed: typeof body.fingerprintSeed === "number" ? body.fingerprintSeed : undefined,
-      start: Boolean(body.start),
+      displayName: String(body["displayName"] ?? body["name"] ?? ""),
+      timezone: String(body["timezone"] ?? "auto"),
+      language: String(body["language"] ?? "auto"),
+      proxyUri: typeof body["proxyUri"] === "string" ? body["proxyUri"] : undefined,
+      engine: typeof body["engine"] === "string" ? body["engine"] : undefined,
+      platform: typeof body["platform"] === "string" ? body["platform"] : undefined,
+      screen: typeof body["screen"] === "string" ? body["screen"] : undefined,
+      tags: Array.isArray(body["tags"]) ? (body["tags"] as string[]) : [],
+      startUrl: typeof body["startUrl"] === "string" ? body["startUrl"] : undefined,
+      cameraPassthrough: Boolean(body["cameraPassthrough"]),
+      seed: typeof body["fingerprintSeed"] === "number" ? body["fingerprintSeed"] : undefined,
+      start: Boolean(body["start"]),
     });
     return context.json({ profile: deps.toResource(record) }, 201);
   });
@@ -184,29 +184,29 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     await requireRecord(id);
     const body = await readJson(context.req.raw);
     const record = await deps.service.update(id, {
-      ...(body.displayName !== undefined ? { displayName: String(body.displayName) } : {}),
-      ...(body.timezone !== undefined ? { timezone: String(body.timezone) } : {}),
-      ...(body.language !== undefined ? { language: String(body.language) } : {}),
-      ...(body.proxyUri !== undefined
-        ? { proxyUri: body.proxyUri === null ? null : String(body.proxyUri) }
+      ...(body["displayName"] !== undefined ? { displayName: String(body["displayName"]) } : {}),
+      ...(body["timezone"] !== undefined ? { timezone: String(body["timezone"]) } : {}),
+      ...(body["language"] !== undefined ? { language: String(body["language"]) } : {}),
+      ...(body["proxyUri"] !== undefined
+        ? { proxyUri: body["proxyUri"] === null ? null : String(body["proxyUri"]) }
         : {}),
-      ...(body.tags !== undefined && Array.isArray(body.tags) ? { tags: body.tags as string[] } : {}),
-      ...(body.startUrl !== undefined
-        ? { startUrl: body.startUrl === null ? null : String(body.startUrl) }
+      ...(body["tags"] !== undefined && Array.isArray(body["tags"]) ? { tags: body["tags"] as string[] } : {}),
+      ...(body["startUrl"] !== undefined
+        ? { startUrl: body["startUrl"] === null ? null : String(body["startUrl"]) }
         : {}),
-      ...(body.platform !== undefined ? { platform: String(body.platform) } : {}),
-      ...(body.screen !== undefined ? { screenOverride: String(body.screen) } : {}),
-      ...(body.cameraPassthrough !== undefined
-        ? { cameraPassthrough: Boolean(body.cameraPassthrough) }
+      ...(body["platform"] !== undefined ? { platform: String(body["platform"]) } : {}),
+      ...(body["screen"] !== undefined ? { screenOverride: String(body["screen"]) } : {}),
+      ...(body["cameraPassthrough"] !== undefined
+        ? { cameraPassthrough: Boolean(body["cameraPassthrough"]) }
         : {}),
-      ...(body.idleStopMinutes !== undefined
-        ? { idleStopMinutes: body.idleStopMinutes === null ? null : Number(body.idleStopMinutes) }
+      ...(body["idleStopMinutes"] !== undefined
+        ? { idleStopMinutes: body["idleStopMinutes"] === null ? null : Number(body["idleStopMinutes"]) }
         : {}),
-      ...(body.autoSnapshotHours !== undefined
-        ? { autoSnapshotHours: body.autoSnapshotHours === null ? null : Number(body.autoSnapshotHours) }
+      ...(body["autoSnapshotHours"] !== undefined
+        ? { autoSnapshotHours: body["autoSnapshotHours"] === null ? null : Number(body["autoSnapshotHours"]) }
         : {}),
-      ...(body.resident !== undefined ? { resident: Boolean(body.resident) } : {}),
-      ...(body.pinned !== undefined ? { pinned: Boolean(body.pinned) } : {}),
+      ...(body["resident"] !== undefined ? { resident: Boolean(body["resident"]) } : {}),
+      ...(body["pinned"] !== undefined ? { pinned: Boolean(body["pinned"]) } : {}),
     });
     return context.json({ profile: deps.toResource(record) });
   });
@@ -242,11 +242,11 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const identity = await deps.identify(context.req.raw);
     requireOperate(identity);
     const body = await readJson(context.req.raw);
-    const action = String(body.action ?? "");
+    const action = String(body["action"] ?? "");
     if (action !== "start" && action !== "stop" && action !== "delete") {
       throw new ApiError("INVALID_ARGUMENT", "action must be start, stop, or delete");
     }
-    const ids = Array.isArray(body.ids) ? (body.ids as string[]).map(String) : [];
+    const ids = Array.isArray(body["ids"]) ? (body["ids"] as string[]).map(String) : [];
     const results: { id: string; ok: boolean; error?: string }[] = [];
     for (const id of ids.length ? ids : (await deps.service.list()).map((record) => record.id)) {
       try {
@@ -369,7 +369,7 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const identity = await deps.identify(context.req.raw);
     requireOperate(identity);
     const body = await readJson(context.req.raw);
-    const password = typeof body.password === "string" ? body.password : "";
+    const password = typeof body["password"] === "string" ? body["password"] : "";
     const archive = await deps.service.backup();
     const bytes =
       password && deps.backupCodec
@@ -429,8 +429,8 @@ async function dispatchVerb(
   switch (verb) {
     case "start": {
       requireOperate(identity);
-      if (typeof body.startUrl === "string" && body.startUrl) {
-        await deps.service.update(id, { startUrl: String(body.startUrl) });
+      if (typeof body["startUrl"] === "string" && body["startUrl"]) {
+        await deps.service.update(id, { startUrl: String(body["startUrl"]) });
       }
       await deps.service.start(id);
       return context.json({});
@@ -442,7 +442,7 @@ async function dispatchVerb(
     }
     case "clone": {
       requireOperate(identity);
-      const clone = await deps.service.clone(id, String(body.name ?? ""));
+      const clone = await deps.service.clone(id, String(body["name"] ?? ""));
       return context.json({ profile: deps.toResource(clone) }, 201);
     }
     case "calibrate": {
@@ -462,16 +462,16 @@ async function dispatchVerb(
       return context.json(await deps.service.cleanCache(id));
     }
     case "takeoverUrl": {
-      const mode = body.mode === "control" ? "control" : "watch";
+      const mode = body["mode"] === "control" ? "control" : "watch";
       const session = await deps.takeoverUrl(record, identity, mode);
       return context.json(session);
     }
     case "lease": {
-      const action = String(body.action ?? "");
+      const action = String(body["action"] ?? "");
       const holder = identity.actor;
       if (action === "acquire" || action === "control") {
         requireOperate(identity);
-        const result = deps.service.lease.acquire(id, holder, Boolean(body.force));
+        const result = deps.service.lease.acquire(id, holder, Boolean(body["force"]));
         if (!result.acquired) {
           throw new ApiError(
             "FAILED_PRECONDITION",
@@ -486,23 +486,23 @@ async function dispatchVerb(
         return context.json(deps.service.lease.snapshot(id));
       }
       if (action === "release") {
-        deps.service.lease.release(id, holder, Boolean(body.force));
+        deps.service.lease.release(id, holder, Boolean(body["force"]));
         return context.json(deps.service.lease.snapshot(id));
       }
       if (action === "watch") {
-        deps.service.lease.watch(id, String(body.watcherId ?? holder));
+        deps.service.lease.watch(id, String(body["watcherId"] ?? holder));
         return context.json(deps.service.lease.snapshot(id));
       }
       return context.json(deps.service.lease.snapshot(id));
     }
     case "snapshot": {
       requireOperate(identity);
-      const name = await deps.service.createSnapshot(id, String(body.label ?? "manual"));
+      const name = await deps.service.createSnapshot(id, String(body["label"] ?? "manual"));
       return context.json({ name });
     }
     case "restore": {
       requireOperate(identity);
-      await deps.service.restoreSnapshot(id, String(body.snapshotId ?? body.name ?? ""));
+      await deps.service.restoreSnapshot(id, String(body["snapshotId"] ?? body["name"] ?? ""));
       return context.json({});
     }
     default:

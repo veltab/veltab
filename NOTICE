@@ -3,13 +3,11 @@ license is available for organizations that cannot comply with
 AGPL terms; contact the maintainers.
 
 Bundled / downloaded components and their licenses:
-- fingerprint-chromium (adryfish): BSD-3-Clause
+- Chromium fingerprint browser build: BSD-3-Clause
 - Chromium / ungoogled-chromium: BSD-style, see upstream
 - noVNC: MPL-2.0
 - websockify: LGPL-3.0 (run as a separate process)
 - gost: MIT
-- Go dependencies: github.com/coder/websocket (ISC),
-  github.com/bradfitz/latlong (Apache-2.0), golang.org/x/crypto
-  (BSD-3-Clause)
-- Web UI: React (MIT), Material UI (MIT), Emotion (MIT),
-  Roboto font (Apache-2.0)
+- TypeScript dependencies: MIT / BSD-3-Clause / Apache-2.0
+- Web UI: React (MIT), Radix UI (MIT), Tailwind CSS (MIT),
+  Geist and JetBrains Mono fonts (SIL OFL-1.1 / Apache-2.0)

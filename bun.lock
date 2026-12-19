@@ -47,21 +47,23 @@
     },
     "packages/browser": {
       "name": "@veltab/browser",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
-        "@veltab/contract": "workspace:*",
-        "@veltab/host": "workspace:*",
+        "@veltab/contract": "^0.2.0",
+        "@veltab/host": "^0.2.0",
         "fflate": "^0.8.2",
       },
     },
     "packages/console": {
       "name": "@veltab/console",
-      "version": "0.1.0",
+      "version": "0.2.0",
+      "dependencies": {
+        "@veltab/contract": "^0.2.0",
+        "@veltab/ui": "^0.2.0",
+      },
       "devDependencies": {
         "@types/react": "^19.2.0",
         "@types/react-dom": "^19.2.0",
-        "@veltab/contract": "workspace:*",
-        "@veltab/ui": "workspace:*",
         "class-variance-authority": "^0.7.1",
         "cmdk": "^1.1.1",
         "cn": "^0.5.2",
@@ -76,8 +78,6 @@
         "typescript": "^5.9.0",
       },
       "peerDependencies": {
-        "@veltab/contract": "*",
-        "@veltab/ui": "*",
         "lucide-react": "^1.91.0",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
@@ -88,28 +88,28 @@
     },
     "packages/contract": {
       "name": "@veltab/contract",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
     "packages/gateway": {
       "name": "@veltab/gateway",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
-        "@veltab/browser": "workspace:*",
-        "@veltab/contract": "workspace:*",
-        "@veltab/host": "workspace:*",
+        "@veltab/browser": "^0.2.0",
+        "@veltab/contract": "^0.2.0",
+        "@veltab/host": "^0.2.0",
         "hono": "^4.10.0",
       },
     },
     "packages/host": {
       "name": "@veltab/host",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
-        "@veltab/contract": "workspace:*",
+        "@veltab/contract": "^0.2.0",
       },
     },
     "packages/ui": {
       "name": "@veltab/ui",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@fontsource-variable/geist": "^5.3.1",
         "class-variance-authority": "^0.7.1",
@@ -1137,7 +1137,7 @@
 
     "style-to-object": ["style-to-object@2.0.2", "", { "dependencies": { "inline-style-parser": "0.2.9" } }, "sha512-QmbXPUylqU80HAgTOJeEOdbA40W9KtxmjMhQy+tq+b8F2aoh3aQLuy82hh2jm2qsC9hR9eI0+eQidTMydKcqRA=="],
 
-    "systeminformation": ["systeminformation@5.33.35", "", { "os": "!aix", "bin": { "systeminformation": "lib/cli.js" } }, "sha512-O8ZCyBTYNU0gQQjkndqKaRQJFxRhGVIeUv5eyXNpE70JrKVrg8vSGnjhVUcg3mZeyOqo7nB01B6keRL7qOWlsg=="],
+    "systeminformation": ["systeminformation@5.33.36", "", { "os": "!aix", "bin": { "systeminformation": "lib/cli.js" } }, "sha512-cPmTxg3ARqxnNK2daZpBxj/cFvihOHHWi2XE+1tW+tAByXw/CCkm4G3iF3NWyIPlvahRlRW8U0QT1EfnkZZezg=="],
 
     "tailwindcss": ["tailwindcss@4.3.5", "", {}, "sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ=="],
 

@@ -136,6 +136,10 @@ describe("proxy uri split/compose", () => {
       scheme: "socks5",
       address: "proxy.example:1080",
     });
+    expect(parseProxyUri("socks4://user@proxy.example:1080")).toEqual({
+      scheme: "socks4",
+      address: "user@proxy.example:1080",
+    });
   });
 
   test("rejects empty, maskless and unsupported input", () => {
@@ -150,6 +154,9 @@ describe("proxy uri split/compose", () => {
     expect(uri).toBe("https://user:pass@proxy.example:8443");
     expect(isValidProxy(uri)).toBe(true);
     expect(isValidProxy(composeProxyUri("socks5", "proxy.example:1080"))).toBe(
+      true,
+    );
+    expect(isValidProxy(composeProxyUri("socks4", "user@proxy.example:1080"))).toBe(
       true,
     );
   });

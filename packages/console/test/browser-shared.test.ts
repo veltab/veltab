@@ -121,6 +121,7 @@ describe("live intent helpers", () => {
 describe("isValidProxy", () => {
   test("accepts the supported schemes with a host", async () => {
     const { isValidProxy } = await import("../src/proxy-uri");
+    expect(isValidProxy("socks4://user@proxy.example.com:1080")).toBe(true);
     expect(isValidProxy("socks5://user:pass@proxy.example.com:1080")).toBe(true);
     expect(isValidProxy("socks5h://proxy.example.com:1080")).toBe(true);
     expect(isValidProxy("http://proxy.example.com:8080")).toBe(true);

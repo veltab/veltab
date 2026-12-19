@@ -40,7 +40,7 @@ export function fnv1a32(input: string): number {
 
 /** Deterministic GPU persona for a seed and platform. */
 export function gpuPersonaFor(seed: number, platform: string): GpuPersona {
-  const pool = GPU_POOLS[platform]?.length ? GPU_POOLS[platform]! : GPU_POOLS.windows!;
+  const pool = GPU_POOLS[platform]?.length ? GPU_POOLS[platform]! : GPU_POOLS["windows"]!;
   const index = fnv1a32(String(seed)) % pool.length;
   return pool[index]!;
 }

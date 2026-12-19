@@ -105,8 +105,9 @@ function normalizeSnapshot(row: {
   kind?: string | null;
   sizeBytes?: number | null;
   createdAt?: string | null;
+  createTime?: string | null;
 }): BrowserSnapshot {
-  return row;
+  return { ...row, createdAt: row.createdAt ?? row.createTime ?? null };
 }
 
 /** Backup import with a multipart body (export keeps JSON + blob). */
@@ -122,7 +123,17 @@ export async function importBackup(
   form.append("overwrite", overwrite ? "true" : "false");
   const response = await doFetch("/v1/backup:import", { method: "POST", body: form });
   if (!response.ok) throw new HttpApiError(response.status, "backup import failed");
-  return (await response.json()) as BackupResult;
+  const body = (await response.json()) as {
+    restored?: number | unknown[];
+    skipped?: number | unknown[];
+  };
+  if (body.restored !== undefined || body.skipped !== undefined) {
+    return {
+      restored: Array.isArray(body.restored) ? body.restored.length : (body.restored ?? 0),
+      skipped: Array.isArray(body.skipped) ? body.skipped.length : (body.skipped ?? 0),
+    };
+  }
+  return body as BackupResult;
 }
 
 export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
@@ -180,6 +191,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       const body = await json<{
         profiles?: ProfileResource[];
         nextPageToken?: string | null;
+        totalSize?: number;
         version?: string;
         notModified?: boolean;
       }>(`/v1/profiles${suffix}`);
@@ -191,24 +203,29 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       );
       return {
         profiles,
+        totalSize: body.totalSize ?? profiles.length,
         nextPageToken: body.nextPageToken ?? null,
         version: body.version,
       };
     },
 
     get: async (id: string): Promise<BrowserProfile> => {
-      const body = await json<{ profile?: ProfileResource }>(
+      const body = await json<ProfileResource | { profile?: ProfileResource }>(
         `/v1/profiles/${encodeURIComponent(id)}`,
       );
-      if (!body.profile) throw new HttpApiError(404, "profile not found");
-      return rememberCdpReady(normalizeProfile(body.profile));
+      const resource =
+        "profile" in body && body.profile ? body.profile : (body as ProfileResource);
+      if (!resource || !resource.id) {
+        throw new HttpApiError(404, "profile not found");
+      }
+      return rememberCdpReady(normalizeProfile(resource));
     },
 
     create: async (input: CreateBrowserInput): Promise<unknown> => {
       const body: CreateProfileRequest = {
         displayName: input.displayName,
-        timezone: "auto",
-        language: "auto",
+        timezone: input.timezone || "auto",
+        language: input.language || "auto",
         ...(input.proxyUri ? { proxyUri: input.proxyUri } : {}),
         ...(input.startUrl ? { startUrl: input.startUrl } : {}),
         ...(input.platform ? { platform: input.platform } : {}),
@@ -254,11 +271,17 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       return { url: body.url };
     },
 
-    remoteSession: async (id, mode): Promise<RemoteSession> =>
-      post<RemoteSession>(
-        `/v1/profiles/${encodeURIComponent(id)}:takeoverUrl`,
-        { mode },
-      ),
+    remoteSession: async (id, mode): Promise<RemoteSession> => {
+      const body = await post<
+        Partial<RemoteSession> & { url?: string; mode?: string }
+      >(`/v1/profiles/${encodeURIComponent(id)}:takeoverUrl`, { mode });
+      return {
+        ...body,
+        wsUrl: body.wsUrl ?? "",
+        pageUrl: body.pageUrl ?? body.url ?? "",
+        mode: body.mode === "control" ? "control" : "watch",
+      } as RemoteSession;
+    },
 
     lease: (id, action, force, watcherId) =>
       post(`/v1/profiles/${encodeURIComponent(id)}:lease`, {
@@ -317,8 +340,19 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
         { method: "DELETE" },
       ),
 
-    logs: (id) =>
-      request(`/v1/profiles/${encodeURIComponent(id)}/logs`).then((r) => r.text()),
+    logs: async (id) => {
+      const response = await request(`/v1/profiles/${encodeURIComponent(id)}/logs`);
+      const text = await response.text();
+      if ((response.headers.get("content-type") ?? "").includes("application/json")) {
+        try {
+          const body = JSON.parse(text) as { logs?: unknown };
+          if (typeof body.logs === "string") return body.logs;
+        } catch {
+          // fall through to raw text
+        }
+      }
+      return text;
+    },
 
     disk: (id) =>
       json<{ totalMb: number; cacheMb: number }>(
@@ -330,10 +364,19 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
 
     listAudit: async (pageToken?: string) => {
       const suffix = pageToken ? `?page_token=${encodeURIComponent(pageToken)}` : "";
-      const body = await json<{ entries?: AuditEntry[]; nextPageToken?: string }>(
-        `/v1/audit${suffix}`,
-      );
-      return { entries: body.entries ?? [], nextPageToken: body.nextPageToken };
+      const body = await json<{
+        entries?: (AuditEntry & { profileId?: string | null })[];
+        nextPageToken?: string;
+      }>(`/v1/audit${suffix}`);
+      return {
+        entries: (body.entries ?? []).map((entry) => ({
+          ...entry,
+          detail:
+            entry.detail ??
+            (typeof entry.profileId === "string" ? entry.profileId : null),
+        })),
+        nextPageToken: body.nextPageToken,
+      };
     },
 
     platformDefaultEngine: () =>
@@ -342,9 +385,9 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       ),
 
     listVaultEntries: (profileId) =>
-      json<{ entries?: VaultEntrySummary[] }>(
+      json<{ entries?: VaultEntrySummary[]; vaultEntries?: VaultEntrySummary[] }>(
         `/v1/vaultEntries?profileId=${encodeURIComponent(profileId)}`,
-      ).then((body) => body.entries ?? []),
+      ).then((body) => body.entries ?? body.vaultEntries ?? []),
 
     revealVaultPassword: (entryId) =>
       post<{ password: string }>(

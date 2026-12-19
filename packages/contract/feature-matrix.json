@@ -341,7 +341,7 @@
       },
       "cloud": {
         "status": "done",
-        "evidence": "screenshotUrl"
+        "evidence": "/screenshot"
       }
     },
     {
@@ -353,7 +353,7 @@
       },
       "cloud": {
         "status": "done",
-        "evidence": "DEFAULT_IDLE_STOP_MINUTES"
+        "evidence": "idleStopMinutes"
       }
     },
     {
@@ -545,7 +545,7 @@
       },
       "cloud": {
         "status": "done",
-        "evidence": "resident: boolean"
+        "evidence": "RESIDENT_SLOTS_EXHAUSTED"
       }
     },
     {
@@ -557,7 +557,7 @@
       },
       "cloud": {
         "status": "done",
-        "evidence": "pinned: boolean"
+        "evidence": "pinned"
       }
     },
     {
@@ -599,7 +599,7 @@
       },
       "cloud": {
         "status": "done",
-        "evidence": "engineExplicit"
+        "evidence": "engine must be"
       }
     },
     {

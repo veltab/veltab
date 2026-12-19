@@ -16,6 +16,7 @@ interface ParsedProxy {
   host: string;
   port: number;
   authorization?: string;
+  userId?: string;
 }
 
 function parseProxy(proxyUri: string | null): ParsedProxy | null {
@@ -25,11 +26,20 @@ function parseProxy(proxyUri: string | null): ParsedProxy | null {
     url.username || url.password
       ? `Basic ${Buffer.from(`${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`).toString("base64")}`
       : undefined;
+  const protocol = url.protocol.replace(":", "").toLowerCase();
   return {
-    protocol: url.protocol.replace(":", "").toLowerCase(),
+    protocol,
     host: url.hostname,
-    port: Number(url.port) || (url.protocol.startsWith("https") ? 443 : 8080),
-    authorization,
+    port:
+      Number(url.port) ||
+      (url.protocol.startsWith("https")
+        ? 443
+        : protocol.startsWith("socks")
+          ? 1080
+          : 8080),
+    // SOCKS4 carries a user id, not a Basic credential.
+    authorization: protocol === "socks4" ? undefined : authorization,
+    userId: protocol === "socks4" ? decodeURIComponent(url.username) : undefined,
   };
 }
 
@@ -100,6 +110,10 @@ export class LocalGeoProbe implements GeoProbe {
       socket.once("error", rejectPromise);
     });
     socket.setTimeout(this.timeoutMs);
+    if (proxy.protocol === "socks4") {
+      await socks4Handshake(socket, proxy, host, port);
+      return socket;
+    }
     if (proxy.protocol.startsWith("socks5")) {
       await socks5Handshake(socket, proxy, host, port);
       return socket;
@@ -162,6 +176,30 @@ async function socks5Handshake(
     await readExact(socket, length + 2);
   } else if (reply[3] === 4) await readExact(socket, 18);
   else throw new Error(`socks5: unexpected address type ${reply[3]}`);
+}
+
+/** SOCKS4a CONNECT: DSTIP 0.0.0.1 asks the proxy to resolve the hostname. */
+async function socks4Handshake(
+  socket: Socket,
+  proxy: ParsedProxy,
+  host: string,
+  port: number,
+): Promise<void> {
+  const userId = Buffer.from(proxy.userId ?? "", "utf8");
+  const hostBytes = Buffer.from(host, "utf8");
+  socket.write(
+    Buffer.concat([
+      Buffer.from([4, 1, (port >> 8) & 0xff, port & 0xff, 0, 0, 0, 1]),
+      userId,
+      Buffer.from([0]),
+      hostBytes,
+      Buffer.from([0]),
+    ]),
+  );
+  const reply = await readExact(socket, 8);
+  if (reply[0] !== 0 || reply[1] !== 0x5a) {
+    throw new Error("socks4 connect failed");
+  }
 }
 
 async function readHeader(socket: Socket): Promise<string> {

@@ -11,7 +11,7 @@ export interface ProxyProtocol {
   /** URI scheme (lowercase). */
   scheme: string;
   /** How the in-image forwarder reaches upstream with this scheme. */
-  upstream: "http-connect" | "socks5";
+  upstream: "http-connect" | "socks4" | "socks5";
   /** Carries inline user:pass credentials. */
   credentials: boolean;
 }
@@ -20,6 +20,7 @@ export interface ProxyProtocol {
 export const PROXY_PROTOCOLS: ProxyProtocol[] = [
   { scheme: "http", upstream: "http-connect", credentials: true },
   { scheme: "https", upstream: "http-connect", credentials: true },
+  { scheme: "socks4", upstream: "socks4", credentials: false },
   { scheme: "socks5", upstream: "socks5", credentials: true },
   { scheme: "socks5h", upstream: "socks5", credentials: true },
 ];

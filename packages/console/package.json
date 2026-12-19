@@ -3,8 +3,6 @@
   "devDependencies": {
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@veltab/contract": "workspace:*",
-    "@veltab/ui": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "cn": "^0.5.2",
@@ -58,8 +56,6 @@
   "license": "AGPL-3.0-only",
   "name": "@veltab/console",
   "peerDependencies": {
-    "@veltab/contract": "*",
-    "@veltab/ui": "*",
     "lucide-react": "^1.91.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -82,6 +78,9 @@
     "**/*.css"
   ],
   "type": "module",
-  "version": "0.1.0",
-  "dependencies": {}
+  "version": "0.2.0",
+  "dependencies": {
+    "@veltab/contract": "^0.2.0",
+    "@veltab/ui": "^0.2.0"
+  }
 }

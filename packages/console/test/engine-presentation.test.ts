@@ -12,9 +12,9 @@ describe("engine presentation helpers", () => {
   test("engineLabel maps known engines and hides unknown ones", () => {
     expect(engineLabel("chromium")).toBe("Chromium");
     expect(engineLabel("firefox")).toBe("Firefox");
-    expect(engineLabel("camoucat")).toBeNull();
-    expect(engineLabel("clearcote")).toBeNull();
-    expect(engineLabel("adryfish")).toBeNull();
+    expect(engineLabel("safari")).toBeNull();
+    expect(engineLabel("webkit")).toBeNull();
+    expect(engineLabel("firefox-esr")).toBeNull();
     expect(engineLabel("unknown")).toBeNull();
     expect(engineLabel(null)).toBeNull();
     expect(engineLabel(undefined)).toBeNull();

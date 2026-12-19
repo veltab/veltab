@@ -1093,6 +1093,7 @@ function ProxyFields({
           <SelectContent>
             <SelectItem value="http">HTTP</SelectItem>
             <SelectItem value="https">HTTPS</SelectItem>
+            <SelectItem value="socks4">SOCKS4</SelectItem>
             <SelectItem value="socks5">SOCKS5</SelectItem>
           </SelectContent>
         </Select>

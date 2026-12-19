@@ -154,7 +154,7 @@ async function callTool(
   holder: string,
 ): Promise<ReturnType<typeof textResult>> {
   const { service } = deps;
-  const id = String(args.id ?? "");
+  const id = String(args["id"] ?? "");
   const str = (key: string): string => String(args[key] ?? "");
   const num = (key: string): number | undefined =>
     args[key] === undefined ? undefined : Number(args[key]);
@@ -196,7 +196,7 @@ async function callTool(
         "firefox profiles expose no CDP endpoint; use veltab_playwright_url (cloud) or the bridge-driven page tools",
       );
     }
-    const session = await cdpDialPage(channel, args.tab_id !== undefined ? str("tab_id") : "");
+    const session = await cdpDialPage(channel, args["tab_id"] !== undefined ? str("tab_id") : "");
     try {
       return await fn(session, channel);
     } finally {
@@ -223,18 +223,18 @@ async function callTool(
         displayName: str("name"),
         timezone: str("timezone") || "auto",
         language: str("language") || str("lang") || "auto",
-        proxyUri: args.proxy !== undefined ? str("proxy") : undefined,
-        engine: args.engine !== undefined ? str("engine") : undefined,
-        tags: Array.isArray(args.tags) ? (args.tags as string[]).map(String) : [],
-        startUrl: args.startUrl !== undefined ? str("startUrl") : undefined,
-        seed: args.seed !== undefined ? num("seed") : undefined,
-        start: Boolean(args.start),
+        proxyUri: args["proxy"] !== undefined ? str("proxy") : undefined,
+        engine: args["engine"] !== undefined ? str("engine") : undefined,
+        tags: Array.isArray(args["tags"]) ? (args["tags"] as string[]).map(String) : [],
+        startUrl: args["startUrl"] !== undefined ? str("startUrl") : undefined,
+        seed: args["seed"] !== undefined ? num("seed") : undefined,
+        start: Boolean(args["start"]),
       });
       return textResult({ id: record.id, name: record.displayName, seed: record.seed });
     }
     case "veltab_start_profile": {
       await requireProfile();
-      if (args.startUrl !== undefined && str("startUrl")) {
+      if (args["startUrl"] !== undefined && str("startUrl")) {
         await service.update(id, { startUrl: str("startUrl") });
       }
       await service.start(id);
@@ -246,7 +246,7 @@ async function callTool(
       return textResult({ stopped: true });
     }
     case "veltab_delete_profile": {
-      const deleteData = args.delete_data === undefined ? true : Boolean(args.delete_data);
+      const deleteData = args["delete_data"] === undefined ? true : Boolean(args["delete_data"]);
       await requireProfile();
       await service.remove(id, { deleteData });
       return textResult({ deleted: true });
@@ -263,7 +263,7 @@ async function callTool(
         );
       }
       return textResult({
-        geo: await deps.geoDetect(args.proxy !== undefined ? str("proxy") : null),
+        geo: await deps.geoDetect(args["proxy"] !== undefined ? str("proxy") : null),
       });
     }
     case "veltab_takeover_url": {
@@ -300,15 +300,15 @@ async function callTool(
     }
     case "veltab_click": {
       return withCdp(async (session) => {
-        if (args.ref !== undefined) {
-          await actOnRef(session, Number(args.ref), (x, y) => clickAtScript(x, y));
+        if (args["ref"] !== undefined) {
+          await actOnRef(session, Number(args["ref"]), (x, y) => clickAtScript(x, y));
           return textResult({ clicked: true });
         }
-        if (args.selector !== undefined && str("selector")) {
+        if (args["selector"] !== undefined && str("selector")) {
           await session.evaluate(clickSelectorScript(str("selector")));
           return textResult({ clicked: true });
         }
-        if (args.x !== undefined && args.y !== undefined) {
+        if (args["x"] !== undefined && args["y"] !== undefined) {
           await session.evaluate(clickAtScript(num("x")!, num("y")!));
           return textResult({ clicked: true });
         }
@@ -317,13 +317,13 @@ async function callTool(
     }
     case "veltab_type": {
       return withCdp(async (session) => {
-        const submit = Boolean(args.submit);
-        if (args.ref !== undefined) {
-          await actOnRef(session, Number(args.ref), (x, y) => typeAtScript(x, y, str("text"), submit));
+        const submit = Boolean(args["submit"]);
+        if (args["ref"] !== undefined) {
+          await actOnRef(session, Number(args["ref"]), (x, y) => typeAtScript(x, y, str("text"), submit));
           return textResult({ typed: true });
         }
-        if (args.selector !== undefined && str("selector")) {
-          await session.evaluate(typeSelectorScript(str("selector"), str("text"), args.clear, submit));
+        if (args["selector"] !== undefined && str("selector")) {
+          await session.evaluate(typeSelectorScript(str("selector"), str("text"), args["clear"], submit));
           return textResult({ typed: true });
         }
         throw new Error("type needs ref or selector");
@@ -388,7 +388,7 @@ async function callTool(
     case "veltab_list_vault_entries": {
       if (!deps.vault) return textResult("the vault is cloud-only", true);
       return textResult({
-        entries: await deps.vault.listEntries(args.q !== undefined ? str("q") : undefined),
+        entries: await deps.vault.listEntries(args["q"] !== undefined ? str("q") : undefined),
       });
     }
     case "veltab_reveal_vault_entry": {
