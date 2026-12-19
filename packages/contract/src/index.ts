@@ -38,6 +38,13 @@ export const CONTRACT_VERSION = 2;
 export const DEFAULTS = {
   idleStopMinutes: 30,
   leaseMinutes: 10,
+  /**
+   * How long a profile may sit in `starting` before the start is
+   * considered wedged (the start handler died between the state
+   * claim and its write-back); the reconciliation pass promotes
+   * or resets it after this bound.
+   */
+  startingStaleMs: 300000,
   maxSnapshotsPerProfile: 10,
   mcpMaxBodyBytes: 33554432,
   screenshotQuality: 55,
