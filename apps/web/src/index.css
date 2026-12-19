@@ -1,8 +1,0 @@
-/*
- * Veiled Tab tokens + shadcn components come from @veltab/ui;
- * shared console components register their Tailwind source via
- * @veltab/console/console.css. No local tokens or hand-written
- * component classes (see AGENTS.md UI rules).
- */
-@import "@veltab/ui/globals.css";
-@import "@veltab/console/console.css";

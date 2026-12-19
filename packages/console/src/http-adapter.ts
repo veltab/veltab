@@ -1,0 +1,388 @@
+/**
+ * The one BrowserAdapter implementation both editions mount: typed
+ * calls over the shared /v1 wire contract (@veltab/contract). Hosts
+ * compose it with their capability flags and (optionally) an event
+ * stream; no edition keeps a hand-written adapter anymore.
+ *
+ * Error contract: failures throw HttpApiError, which carries the
+ * AIP-193 status plus the machine-readable reason/metadata the
+ * console's apiErrorText understands.
+ */
+import type {
+  CreateProfileRequest,
+  ProfileResource,
+  UpdateProfileRequest,
+} from "@veltab/contract";
+import type {
+  AuditEntry,
+  BackupResult,
+  BatchResult,
+  BrowserAdapter,
+  BrowserCapabilities,
+  BrowserListParams,
+  BrowserListResult,
+  BrowserProfile,
+  BrowserSnapshot,
+  CreateBrowserInput,
+  ProfileEngineId,
+  ProxyCheckResult,
+  RemoteSession,
+  SelfcheckItem,
+  UpdateBrowserInput,
+  UsageSummary,
+  VaultEntrySummary,
+} from "./adapter";
+import type { ConsoleEvent } from "./browser-shared";
+
+/** An HTTP failure with the AIP-193 body fields attached. */
+export class HttpApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly reason?: string,
+    readonly metadata?: Record<string, string>,
+  ) {
+    super(message);
+    this.name = "HttpApiError";
+  }
+}
+
+export interface HttpAdapterOptions {
+  /** Capability flags the host declares for this edition. */
+  capabilities: BrowserCapabilities;
+  /**
+   * Fetch implementation; defaults to same-origin fetch with
+   * credentials included. Hosts with a separate API origin or an
+   * auth wrapper pass their own.
+   */
+  fetch?: typeof fetch;
+  /** WebSocket factory for the event stream; default is global WebSocket. */
+  WebSocket?: typeof WebSocket;
+}
+
+function normalizeProfile(resource: ProfileResource): BrowserProfile {
+  return {
+    id: resource.id,
+    displayName: resource.displayName,
+    state: resource.state,
+    controller: resource.controller ?? "unknown",
+    seed: resource.fingerprintSeed,
+    timezone: resource.timezone,
+    language: resource.language,
+    proxyHost: resource.proxyHost ?? null,
+    hasProxy: Boolean(resource.proxyUri),
+    proxyUriMasked: resource.proxyUri ?? null,
+    tags: resource.tags,
+    startUrl: resource.startUrl ?? null,
+    platform: resource.platform,
+    screen: resource.screenSize ?? null,
+    chromeVersion: resource.chromeVersion ?? null,
+    engine: resource.engine,
+    region: resource.region ?? null,
+    idleStopMinutes: resource.idleStopMinutes ?? null,
+    autoSnapshotHours: resource.autoSnapshotHours ?? null,
+    resident: resource.resident,
+    pinned: resource.pinned,
+    cameraPassthrough: resource.cameraPassthrough,
+    createdAt: resource.createTime,
+    startedAt: resource.startedAt ?? null,
+    viewerCount: resource.viewerCount ?? null,
+    lease: resource.lease ?? null,
+    connection: resource.connection
+      ? {
+          cdpEndpoint: resource.connection.cdpPath ?? null,
+          playwrightEndpoint: resource.connection.playwrightPath ?? null,
+          mcpEndpoint: resource.connection.mcpPath ?? null,
+        }
+      : null,
+    cdpReady: resource.cdpReady,
+  };
+}
+
+function normalizeSnapshot(row: {
+  id: string;
+  label?: string | null;
+  kind?: string | null;
+  sizeBytes?: number | null;
+  createdAt?: string | null;
+}): BrowserSnapshot {
+  return row;
+}
+
+/** Backup import with a multipart body (export keeps JSON + blob). */
+export async function importBackup(
+  file: File,
+  password: string,
+  overwrite: boolean,
+  doFetch: typeof fetch,
+): Promise<BackupResult> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("password", password);
+  form.append("overwrite", overwrite ? "true" : "false");
+  const response = await doFetch("/v1/backup:import", { method: "POST", body: form });
+  if (!response.ok) throw new HttpApiError(response.status, "backup import failed");
+  return (await response.json()) as BackupResult;
+}
+
+export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
+  const doFetch = options.fetch ?? ((input, init) => fetch(input, { credentials: "include", ...init }));
+
+  const request = async (path: string, init?: RequestInit): Promise<Response> => {
+    const response = await doFetch(path, init);
+    if (response.ok) return response;
+    let message = `${response.status}`;
+    let reason: string | undefined;
+    let metadata: Record<string, string> | undefined;
+    try {
+      const body = (await response.json()) as {
+        error?: { message?: string; details?: { reason?: string; metadata?: Record<string, string> }[] };
+      };
+      message = body.error?.message ?? message;
+      const info = body.error?.details?.find((detail) => detail.reason);
+      reason = info?.reason;
+      metadata = info?.metadata;
+    } catch {
+      // Non-JSON error body: keep the status text.
+    }
+    throw new HttpApiError(response.status, message, reason, metadata);
+  };
+
+  const json = async <T>(path: string, init?: RequestInit): Promise<T> =>
+    (await request(path, init)).json() as Promise<T>;
+
+  const post = async <T>(path: string, body?: unknown): Promise<T> =>
+    json<T>(path, {
+      method: "POST",
+      headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+
+  /** CDP readiness seen on the last list/get, for screenshotUrl. */
+  const cdpReadyById = new Map<string, boolean>();
+
+  const rememberCdpReady = (profile: BrowserProfile): BrowserProfile => {
+    cdpReadyById.set(profile.id, Boolean(profile.cdpReady));
+    return profile;
+  };
+
+  return {
+    capabilities: options.capabilities,
+
+    list: async (params?: BrowserListParams): Promise<BrowserListResult> => {
+      const query = new URLSearchParams();
+      if (params?.query) query.set("q", params.query);
+      if (params?.state) query.set("state", params.state);
+      if (params?.pageToken) query.set("page_token", params.pageToken);
+      if (params?.pageSize) query.set("page_size", String(params.pageSize));
+      if (params?.knownVersion) query.set("known_version", params.knownVersion);
+      const suffix = query.size ? `?${query.toString()}` : "";
+      const body = await json<{
+        profiles?: ProfileResource[];
+        nextPageToken?: string | null;
+        version?: string;
+        notModified?: boolean;
+      }>(`/v1/profiles${suffix}`);
+      if (body.notModified) {
+        return { profiles: [], notModified: true, version: body.version };
+      }
+      const profiles = (body.profiles ?? []).map((row) =>
+        rememberCdpReady(normalizeProfile(row)),
+      );
+      return {
+        profiles,
+        nextPageToken: body.nextPageToken ?? null,
+        version: body.version,
+      };
+    },
+
+    get: async (id: string): Promise<BrowserProfile> => {
+      const body = await json<{ profile?: ProfileResource }>(
+        `/v1/profiles/${encodeURIComponent(id)}`,
+      );
+      if (!body.profile) throw new HttpApiError(404, "profile not found");
+      return rememberCdpReady(normalizeProfile(body.profile));
+    },
+
+    create: async (input: CreateBrowserInput): Promise<unknown> => {
+      const body: CreateProfileRequest = {
+        displayName: input.displayName,
+        timezone: "auto",
+        language: "auto",
+        ...(input.proxyUri ? { proxyUri: input.proxyUri } : {}),
+        ...(input.startUrl ? { startUrl: input.startUrl } : {}),
+        ...(input.platform ? { platform: input.platform } : {}),
+        ...(input.screen ? { screen: input.screen } : {}),
+        ...(input.engine ? { engine: input.engine } : {}),
+        ...(input.cameraPassthrough ? { cameraPassthrough: true } : {}),
+        tags: input.tags,
+        start: input.startImmediately,
+      };
+      return post("/v1/profiles", body);
+    },
+
+    update: async (id: string, input: UpdateBrowserInput): Promise<unknown> => {
+      const body: UpdateProfileRequest = { ...input };
+      return request(`/v1/profiles/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    },
+
+    start: (id: string) => post(`/v1/profiles/${encodeURIComponent(id)}:start`),
+    stop: (id: string) => post(`/v1/profiles/${encodeURIComponent(id)}:stop`),
+    remove: (id: string) =>
+      request(`/v1/profiles/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+    batch: async (action, ids): Promise<BatchResult> =>
+      post<BatchResult>("/v1/profiles:batch", { action, ids }),
+
+    clone: (id: string, name?: string) =>
+      post(`/v1/profiles/${encodeURIComponent(id)}:clone`, name ? { name } : {}),
+
+    screenshotUrl: (id: string, tick: number): string | null => {
+      if (!cdpReadyById.get(id)) return null;
+      return `/v1/profiles/${encodeURIComponent(id)}/screenshot?t=${tick}`;
+    },
+
+    remoteUrl: async (id, mode) => {
+      const body = await post<{ url: string }>(
+        `/v1/profiles/${encodeURIComponent(id)}:takeoverUrl`,
+        { mode },
+      );
+      return { url: body.url };
+    },
+
+    remoteSession: async (id, mode): Promise<RemoteSession> =>
+      post<RemoteSession>(
+        `/v1/profiles/${encodeURIComponent(id)}:takeoverUrl`,
+        { mode },
+      ),
+
+    lease: (id, action, force, watcherId) =>
+      post(`/v1/profiles/${encodeURIComponent(id)}:lease`, {
+        action,
+        ...(force ? { force: true } : {}),
+        ...(watcherId ? { watcherId } : {}),
+      }),
+
+    proxyCheck: (id) =>
+      post<ProxyCheckResult>(`/v1/profiles/${encodeURIComponent(id)}:proxyCheck`),
+
+    calibrate: (id) =>
+      post<{ changed: boolean; geo?: ProxyCheckResult["geo"] }>(
+        `/v1/profiles/${encodeURIComponent(id)}:calibrate`,
+      ),
+
+    selfcheck: (id) =>
+      post<{ checks: SelfcheckItem[] }>(
+        `/v1/profiles/${encodeURIComponent(id)}:selfcheck`,
+      ),
+
+    listSnapshots: (id) =>
+      json<{ snapshots?: BrowserSnapshot[] }>(
+        `/v1/profiles/${encodeURIComponent(id)}/snapshots`,
+      ).then((body) => (body.snapshots ?? []).map(normalizeSnapshot)),
+
+    createSnapshot: (id, label) =>
+      post(`/v1/profiles/${encodeURIComponent(id)}:snapshot`, { label }),
+
+    restoreSnapshot: (id, snapshotId) =>
+      post(`/v1/profiles/${encodeURIComponent(id)}:restore`, { snapshotId }),
+
+    deleteSnapshot: (id, snapshotId) =>
+      request(
+        `/v1/profiles/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshotId)}`,
+        { method: "DELETE" },
+      ),
+
+    listExtensions: (id) =>
+      json<{ extensions?: string[] }>(
+        `/v1/profiles/${encodeURIComponent(id)}/extensions`,
+      ).then((body) => body.extensions ?? []),
+
+    installExtension: (id, file) => {
+      const form = new FormData();
+      form.append("file", file);
+      return request(`/v1/profiles/${encodeURIComponent(id)}/extensions`, {
+        method: "POST",
+        body: form,
+      });
+    },
+
+    removeExtension: (id, name) =>
+      request(
+        `/v1/profiles/${encodeURIComponent(id)}/extensions/${encodeURIComponent(name)}`,
+        { method: "DELETE" },
+      ),
+
+    logs: (id) =>
+      request(`/v1/profiles/${encodeURIComponent(id)}/logs`).then((r) => r.text()),
+
+    disk: (id) =>
+      json<{ totalMb: number; cacheMb: number }>(
+        `/v1/profiles/${encodeURIComponent(id)}/disk`,
+      ),
+
+    cleanCache: (id) =>
+      post(`/v1/profiles/${encodeURIComponent(id)}:cleanCache`),
+
+    listAudit: async (pageToken?: string) => {
+      const suffix = pageToken ? `?page_token=${encodeURIComponent(pageToken)}` : "";
+      const body = await json<{ entries?: AuditEntry[]; nextPageToken?: string }>(
+        `/v1/audit${suffix}`,
+      );
+      return { entries: body.entries ?? [], nextPageToken: body.nextPageToken };
+    },
+
+    platformDefaultEngine: () =>
+      json<{ defaultEngine?: ProfileEngineId }>("/v1/platform").then(
+        (body) => body.defaultEngine ?? "chromium",
+      ),
+
+    listVaultEntries: (profileId) =>
+      json<{ entries?: VaultEntrySummary[] }>(
+        `/v1/vaultEntries?profileId=${encodeURIComponent(profileId)}`,
+      ).then((body) => body.entries ?? []),
+
+    revealVaultPassword: (entryId) =>
+      post<{ password: string }>(
+        `/v1/vaultEntries/${encodeURIComponent(entryId)}:reveal`,
+      ).then((body) => body.password),
+
+    usage: () => json<UsageSummary>("/v1/usage"),
+
+    backup: {
+      export: async (password: string) => {
+        const response = await request("/v1/backup:export", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ password }),
+        });
+        return response.blob();
+      },
+      import: (file: File, password: string, overwrite: boolean) =>
+        importBackup(file, password, overwrite, doFetch),
+    },
+
+    subscribeEvents: options.WebSocket
+      ? (cb: (e: ConsoleEvent) => void) => {
+          const url = new URL("/v1/account/events", window.location.href);
+          url.protocol = url.protocol.replace("http", "ws");
+          const socket = new options.WebSocket!(url.toString());
+          socket.onmessage = (event) => {
+            try {
+              const parsed = JSON.parse(String(event.data)) as ConsoleEvent;
+              if (parsed.type === "profile-upsert" || parsed.type === "profile-removed") {
+                cb(parsed);
+              }
+            } catch {
+              // Malformed frame: skip it; the fallback poll recovers.
+            }
+          };
+          return () => socket.close();
+        }
+      : undefined,
+  };
+}

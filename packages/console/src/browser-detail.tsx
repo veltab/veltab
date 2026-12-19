@@ -73,7 +73,6 @@ import {
 } from "./browser-detail-workbench";
 import { BrowserRail } from "./browser-rail";
 import {
-  backendLabel,
   chromeVersionLabel,
   engineLabel,
   engineNote,
@@ -1234,7 +1233,6 @@ export function BrowserDetail({
   const [isDesktop, setIsDesktop] = useState(true);
   const [railReloadKey, setRailReloadKey] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [confirmMigrate, setConfirmMigrate] = useState(false);
   const [confirmForce, setConfirmForce] = useState(false);
   const [live, setLive] = useState<RemoteSession | null>(null);
   const [selfcheck, setSelfcheck] = useState<SelfcheckItem[] | null>(null);
@@ -1347,7 +1345,6 @@ export function BrowserDetail({
     setProxyNeedsRestart(false);
     setDialog(null);
     setConfirmDelete(false);
-    setConfirmMigrate(false);
     setConfirmForce(false);
     liveRestoredRef.current = false;
     liveIntentRef.current = false;
@@ -1847,14 +1844,7 @@ export function BrowserDetail({
     running && startedAtRef.current != null
       ? Math.max(0, (now - startedAtRef.current) / 1000)
       : null;
-  const exitPlace =
-    detail.state === "unknown"
-      ? `${detail.nodeId ?? t.node} · ${t.nodeOffline}`
-      : detail.region || detail.proxyHost || t.direct;
-  const migrateTarget =
-    detail.backend === "cloudflare-containers" || detail.backend === "containers"
-      ? "node"
-      : "containers";
+  const exitPlace = detail.region || detail.proxyHost || t.direct;
   const selfcheckIssues = (selfcheck ?? []).filter(
     (item) => item.status !== "pass",
   ).length;
@@ -2137,7 +2127,7 @@ export function BrowserDetail({
                     {detail.state === "failed"
                       ? t.failed
                       : detail.state === "unknown"
-                        ? t.stateNodeOffline
+                        ? t.stateUnknown
                         : detail.state === "starting"
                           ? t.starting
                           : t.stopped}
@@ -2295,35 +2285,6 @@ export function BrowserDetail({
               <Row label={t.createdAt}>
                 <span className="block truncate font-mono text-xs text-muted-foreground">
                   {formatDate(detail.createdAt)}
-                </span>
-              </Row>
-              <Row
-                label={t.backend}
-                action={
-                  caps.migrate &&
-                  adapter.migrate && (
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="xs"
-                      className="h-auto px-0 text-xs"
-                      disabled={locked || !canOperate || running}
-                      onClick={() => setConfirmMigrate(true)}
-                    >
-                      {t.migrate}
-                    </Button>
-                  )
-                }
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate">
-                    {backendLabel(t, detail.backend)}
-                  </span>
-                  {!canOperate && (
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {t.restricted}
-                    </span>
-                  )}
                 </span>
               </Row>
               {caps.resident && (
@@ -2826,24 +2787,6 @@ export function BrowserDetail({
           </aside>
         </div>
 
-        <ConfirmDialog
-          open={confirmMigrate}
-          title={
-            migrateTarget === "node"
-              ? t.migrateConfirmNode
-              : t.migrateConfirmCloud
-          }
-          description={!detail.proxyHost ? t.migrateExitNote : undefined}
-          confirmLabel={t.migrate}
-          cancelLabel={t.cancel}
-          destructive={false}
-          busy={busy}
-          onClose={() => setConfirmMigrate(false)}
-          onConfirm={() => {
-            setConfirmMigrate(false);
-            void act(() => adapter.migrate!(profileId, migrateTarget));
-          }}
-        />
         <ConfirmDialog
           open={confirmForce}
           title={t.forceTakeover}

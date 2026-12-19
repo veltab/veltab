@@ -27,7 +27,6 @@ import {
   type Filter,
 } from "./browser-list";
 import {
-  backendLabel,
   FALLBACK_POLL_INTERVAL_MS,
   StatusPill,
   statusLabel,
@@ -81,7 +80,6 @@ function railMetaText(
   let exitOrBackend: string | null = null;
   if (p.region) exitOrBackend = p.region;
   else if (p.proxyHost) exitOrBackend = p.proxyHost;
-  else if (p.backend) exitOrBackend = backendLabel(t, p.backend);
   else if (p.hasProxy === false) exitOrBackend = t.direct;
 
   let runtimeText: string | null = null;

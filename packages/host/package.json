@@ -1,0 +1,33 @@
+{
+  "name": "@veltab/host",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ports": "./src/ports.ts",
+    "./sidecar-data": "./src/sidecar-data.ts",
+    "./fake": "./src/fake-host.ts",
+    "./host-contract-tests": "./src/host-contract-tests.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.tsbuildinfo"
+  },
+  "dependencies": {
+    "@veltab/contract": "workspace:*"
+  },
+  "description": "Veltab container-capability abstraction: Runtime, Channel, ProfileData ports, the shared profile-data sidecar client, FakeHost, and the host contract test suite.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/veltab/veltab.git",
+    "directory": "packages/host"
+  },
+  "homepage": "https://veltab.app",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

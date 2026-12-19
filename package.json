@@ -2,19 +2,24 @@
   "name": "veltab-monorepo",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "setup": "bun scripts/setup.ts",
-    "dev": "bun scripts/dev.ts",
-    "dev:api": "bun scripts/dev.ts api",
-    "dev:web": "bun scripts/dev.ts web",
-    "fmt": "gofmt -w ./cmd ./internal",
-    "test": "go test -race -count=1 ./...",
     "check": "bun scripts/check.ts",
-    "prepare": "lefthook install || true",
-    "build:web": "bun scripts/build-web.ts",
-    "check:fast": "bun scripts/check.ts --fast"
+    "check:fast": "bun scripts/check.ts --fast",
+    "test": "bun test packages",
+    "typecheck": "bun scripts/check.ts --typecheck-only",
+    "prepare": "lefthook install || true"
   },
   "devDependencies": {
-    "lefthook": "^2.3.2"
+    "@changesets/cli": "^2.29.0",
+    "@types/node": "^24.0.0",
+    "lefthook": "^2.3.2",
+    "typescript": "^5.9.0"
+  },
+  "engines": {
+    "bun": ">=1.2"
   }
 }

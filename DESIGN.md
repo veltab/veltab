@@ -6,40 +6,47 @@
 ## Components
 
 ```
-veltab (Go binary, this repo)
-  cmd/veltab          entrypoint: serve | version
-  internal/config      environment configuration
-  internal/store       profile/user registry (atomic JSON, interface
-                       boundary for a future SQLite/Postgres store)
-  internal/dockerapi   Docker Engine API client over unix socket
-  internal/profile     profile lifecycle service
-  internal/lease       watch/control lease + presence
-  internal/geo         exit-IP geo detection (direct or via proxy)
-  internal/auth        sessions, API keys, roles
-  internal/audit       append-only audit log
-  internal/httpapi     REST API (AIP-style), takeover/CDP proxy,
-                       embedded web UI
-  internal/httpapi/mcp.go  MCP server (Streamable HTTP)
-apps/web/              management UI source (Vite + React + shadcn)
-packages/ui/           @veltab/ui: shadcn CLI-generated components +
-                       Veiled Tab tokens (globals.css, single source)
-packages/console/      @veltab/console: shared console UI for both
-                       editions (shell, browser list/detail, ⌘K,
-                       design-system gallery, i18n x8) over the
-                       BrowserAdapter contract
-internal/webui/        built UI assets, embedded via go:embed
-image/browser/         fingerprint-chromium profile image
-deploy/                compose + install assets
+veltab (TypeScript monorepo, this repo)
+  apps/veltab         self-hosted server (Node 24): DockerHost
+                      adapter + local auth/store/audit/geo
+  apps/web            console host (Vite + React SPA)
+  packages/contract   wire contract: profile resource, engines,
+                      guest (image) contract, MCP tools
+  packages/host       host ports (Runtime/Channel/ProfileData),
+                      sidecar client, FakeHost, contract tests
+  packages/browser    domain: profile model, engine + proxy
+                      registries, session policies, BrowserService
+  packages/gateway    Hono /v1 routes, MCP endpoint, proxies
+  packages/console    shared console UI (shell, list, detail)
+  packages/ui         @veltab/ui: shadcn CLI-generated components
+                      + Veiled Tab tokens (globals.css, single source)
+  image/browser       the one browser image line (chromium/firefox
+                      + profile-data sidecar)
+  kasm-client/        forked KasmVNC web client (MPL-2.0)
+  deploy/             compose + install assets
 ```
+
+Shared packages publish to npm under `@veltab/*`, one version for
+the set (ADR-0034). Veltab Cloud depends on them and is the
+superset: same `BrowserService` and `/v1` routes, plus platform
+modules (accounts, audit, metering, quotas, vault) and its
+Cloudflare Containers adapter.
 
 ## Invariants
 
 - Profile containers publish no host ports; all access is proxied
-  through the agent with authentication.
-- The agent is the only component holding Docker socket access.
+  through the server with authentication.
+- The server process is the only component holding Docker socket
+  access (self-hosted); the cloud runtime never touches Docker.
+- The guest contract (`packages/contract/guest.ts`: env vars,
+  ports, sidecar routes) is the single interface between control
+  planes and the image; every runtime passes `hostContractTests`.
 - Snapshot tar format is the contract with Veltab Cloud.
 - Watch mode is server-enforced view-only VNC; control mode holds
   a lease that drops CDP and pauses MCP page operations.
+- Engines are `chromium` | `firefox` everywhere users can see
+  (ADR-0031); upstream project names live only in build scripts
+  and ADRs.
 
 ## Visual design (shadcn, shared layer)
 
@@ -53,14 +60,15 @@ detail (embedded remote view, self-check, settings, snapshots,
 extensions, logs/disk, lease/connection/status rail), create
 dialog, ⌘K command palette, and a design-system gallery
 (`#/design-system` in the open-source console). Edition
-differences (nodes, migrate, platform/screen, idle/auto-snapshot,
-roles, backup, quota, server search, pagination) are
-`BrowserAdapter` capabilities, never UI forks. Copy is concise
-with direct verbs (观看 / 接管 / 启动 / 停止) in 8 locales;
-locale follows the browser on first visit, then local storage.
-View mode (grid/list) and theme also persist locally. No raw
-color values or bare controls outside `packages/ui` — enforced
-by `scripts/check-ui.mjs`.
+differences (resident, pin, vault, quota, roles, backup,
+server search, pagination) are `BrowserAdapter` capabilities,
+never UI forks; the shared `http-adapter` is the only adapter
+implementation. Copy is concise with direct verbs
+(观看 / 接管 / 启动 / 停止) in 8 locales; locale follows the
+browser on first visit, then local storage. View mode
+(grid/list) and theme also persist locally. No raw color values
+or bare controls outside `packages/ui` — enforced by
+`scripts/check-ui.mjs`.
 
 ## Design system (2026-12-19, dark-first, WCAG AA floor)
 

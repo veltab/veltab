@@ -5,12 +5,6 @@
 pre-commit:
   parallel: true
   commands:
-    gofmt:
-      glob: "*.go"
-      run: bun scripts/check-gofmt.ts {staged_files}
-    govet:
-      glob: "*.go"
-      run: go vet ./...
     ui-rules:
-      glob: "{apps/web,packages/console,packages/ui}/**/*.{ts,tsx,css}"
+      glob: "{apps,packages}/**/*.{ts,tsx,css}"
       run: bun scripts/check-ui.mjs

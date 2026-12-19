@@ -1,0 +1,36 @@
+{
+  "name": "@veltab/browser",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./model": "./src/model.ts",
+    "./proxy": "./src/proxy.ts",
+    "./engines": "./src/engines.ts",
+    "./gpu-persona": "./src/gpu-persona.ts",
+    "./session-policy": "./src/session-policy.ts",
+    "./ports": "./src/ports.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.tsbuildinfo"
+  },
+  "dependencies": {
+    "@veltab/contract": "workspace:*",
+    "@veltab/host": "workspace:*"
+  },
+  "description": "Veltab browser domain: profile model, engine and proxy protocol registries, guest spec derivation, session policies, and the runtime-blind BrowserService.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/veltab/veltab.git",
+    "directory": "packages/browser"
+  },
+  "homepage": "https://veltab.app",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

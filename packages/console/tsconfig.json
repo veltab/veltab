@@ -1,50 +1,8 @@
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "strict": true,
-    "skipLibCheck": true,
-    "noEmit": true,
-    "baseUrl": ".",
-    "paths": {
-      "@veltab/ui/*": [
-        "../ui/src/*"
-      ],
-      "react": [
-        "./node_modules/@types/react"
-      ],
-      "react/jsx-runtime": [
-        "./node_modules/@types/react/jsx-runtime"
-      ],
-      "react-dom": [
-        "./node_modules/@types/react-dom"
-      ],
-      "class-variance-authority": [
-        "./node_modules/class-variance-authority"
-      ],
-      "cmdk": [
-        "./node_modules/cmdk"
-      ],
-      "cn": [
-        "./node_modules/cn"
-      ],
-      "lucide-react": [
-        "./node_modules/lucide-react"
-      ],
-      "next-themes": [
-        "./node_modules/next-themes"
-      ],
-      "radix-ui": [
-        "./node_modules/radix-ui"
-      ],
-      "sonner": [
-        "./node_modules/sonner"
-      ]
-    }
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
-  "include": [
-    "src"
-  ]
+  "include": ["src"]
 }

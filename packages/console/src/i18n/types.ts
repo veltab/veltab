@@ -157,12 +157,6 @@ export interface Messages {
   readonly verifySent: string;
   readonly botCheck: string;
   readonly backend: string;
-  readonly backendCloud: string;
-  readonly backendNode: string;
-  readonly nodeOffline: string;
-  readonly nodeOnline: string;
-  readonly nodePriority: string;
-  readonly nodeEngineNote: (engine: string) => string;
   readonly noNodes: string;
   readonly clone: string;
   readonly snapshots: string;
@@ -487,18 +481,13 @@ export interface Messages {
   readonly totalLabel: string;
   readonly humanHolder: (holder: string) => string;
   readonly confirmDeleteExtension: (name: string) => string;
-  // Shared console pilot (command palette, migrate, banner, gallery)
+  // Shared console pilot (command palette, banner, gallery)
   readonly commandPlaceholder: string;
   readonly commandPaletteTitle: string;
   readonly commandPages: string;
   readonly commandBrowsers: string;
   readonly commandActions: string;
   readonly resetFilters: string;
-  readonly migrate: string;
-  readonly migrateToNode: string;
-  readonly migrateToCloud: string;
-  readonly migrateConfirmNode: string;
-  readonly migrateConfirmCloud: string;
   readonly maintenanceMode: string;
   readonly maintenanceTitle: string;
   readonly maintenanceHint: string;
@@ -528,20 +517,19 @@ export interface Messages {
   readonly sectionProxy: string;
   readonly sectionPlatform: string;
   readonly engineAdminHint: string;
-  readonly engineNoteCamoucat: string;
-  readonly engineNoteNoGoogle: string;
+  readonly engineNoteStrictSignIn: string;
+  readonly engineNoteNoStrictSignIn: string;
   readonly engineCapStrictSignIn: string;
   readonly engineCapCdp: string;
   readonly engineCapPlaywright: string;
   readonly engineCapCamera: string;
   readonly engineDefaultBadge: string;
-  readonly engineUnsupportedOnNode: string;
   readonly sectionDanger: string;
   readonly expandSection: string;
   readonly collapseSection: string;
   readonly optimisticFailed: string;
   readonly nodeRestricted: string;
-  readonly stateNodeOffline: string;
+  readonly stateUnknown: string;
   readonly stateStopping: string;
   readonly rowActionFailed: string;
   readonly viewOnlyNotice: string;
@@ -563,7 +551,6 @@ export interface Messages {
   ) => string;
 
   readonly sectionIdentity: string;
-  readonly migrateExitNote: string;
   readonly addTag: string;
   readonly restricted: string;
   readonly protocol: string;

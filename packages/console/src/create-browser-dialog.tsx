@@ -3,10 +3,9 @@
  * basic (name, tag chips), fingerprint (engine choice with
  * capability labels from the contract catalog, platform segmented,
  * screen; timezone/language are not chosen here — creation always
- * sends "auto" and the server/agent calibrates them to the exit
- * IP),
- * collapsed advanced (proxy, start URL, node placement) —
- * plus a start-immediately switch. Full-screen on mobile, fixed
+ * sends "auto" and the server calibrates them to the exit IP),
+ * collapsed advanced (proxy, start URL) — plus a
+ * start-immediately switch. Full-screen on mobile, fixed
  * header/footer with a scrolling body on desktop.
  *
  * Proxy testing is not wired here: BrowserAdapter.proxyCheck takes
@@ -48,11 +47,7 @@ import { Switch } from "@veltab/ui/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@veltab/ui/components/ui/tabs";
 import { Check, Loader2, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type {
-  BrowserAdapter,
-  BrowserNode,
-  ProfileEngineId,
-} from "./adapter";
+import type { BrowserAdapter, ProfileEngineId } from "./adapter";
 import { apiErrorText } from "./api-error";
 import {
   engineCapabilityLabels,
@@ -63,19 +58,12 @@ import {
   screenLabel,
 } from "./browser-shared";
 import {
-  displayedEngine,
   ENGINE_IDS,
   engineToSend,
-  nodeEngineSet,
-  primaryEngine,
+  fallbackEngine,
 } from "./engine-selection";
 import { AdvancedSection, TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
-import {
-  defaultPlacement,
-  singleNodeEngine,
-  usableNodes,
-} from "./node-placement";
 import type { ToastFn } from "./toast";
 
 function isValidStartUrl(value: string): boolean {
@@ -99,11 +87,6 @@ function proxySummary(value: string): string {
   } catch {
     return "";
   }
-}
-
-/** Display name for a node's single engine: branded for camoucat only. */
-function nodeEngineName(engine: string): string {
-  return engine === "camoucat" ? (engineLabel(engine) ?? engine) : engine;
 }
 
 function SectionHeading({ children }: { children: ReactNode }) {
@@ -143,75 +126,19 @@ export function CreateBrowserDialog({
   const [startNow, setStartNow] = useState(true);
   const [cameraPassthrough, setCameraPassthrough] = useState(false);
   const [error, setError] = useState("");
-  const [nodes, setNodes] = useState<BrowserNode[]>([]);
-  const [placement, setPlacement] = useState("containers");
   const [platform, setPlatform] = useState("windows");
   const [screen, setScreen] = useState<string>("1920x1080");
-  const [engine, setEngine] = useState<ProfileEngineId>(primaryEngine());
+  const [engine, setEngine] = useState<ProfileEngineId>(fallbackEngine());
   const [defaultEngine, setDefaultEngine] =
-    useState<ProfileEngineId>(primaryEngine());
+    useState<ProfileEngineId>(fallbackEngine());
   const nameRef = useRef<HTMLInputElement>(null);
   const proxyRef = useRef<HTMLInputElement>(null);
   const startUrlRef = useRef<HTMLInputElement>(null);
 
-  // Placement preselection: until the user picks a backend
-  // themselves, the picker defaults to their priority node (or
-  // the cloud). A manual pick survives reloads of the node list,
-  // unless the picked node stops being usable.
-  const placementTouched = useRef(false);
-  useEffect(() => {
-    if (!open) {
-      placementTouched.current = false;
-      return;
-    }
-    if (!caps.nodes || !adapter.listNodes) return;
-    let cancelled = false;
-    adapter
-      .listNodes()
-      .then((list) => {
-        if (cancelled) return;
-        setNodes(list);
-        if (!placementTouched.current) {
-          setPlacement(defaultPlacement(list));
-          return;
-        }
-        setPlacement((current) =>
-          current.startsWith("node:") &&
-          !usableNodes(list).some((node) => `node:${node.id}` === current)
-            ? defaultPlacement(list)
-            : current,
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setNodes([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, caps.nodes, adapter]);
-
-  const onPlacementChange = (value: string) => {
-    placementTouched.current = true;
-    setPlacement(value);
-  };
-  const usable = usableNodes(nodes);
-  // A node that runs a single engine gives every browser placed
-  // on it that engine (the server pins it, cloud ADR-0048); the
-  // picker says so quietly instead of the create failing on an
-  // engine mismatch the user cannot see or choose.
-  const selectedNode =
-    usable.find((node) => `node:${node.id}` === placement) ?? null;
-  const selectedNodeEngine = selectedNode
-    ? singleNodeEngine(selectedNode)
-    : null;
-  // Engine choice (ADR-0027): the picker displays the engine the
-  // new profile will actually run — the user's pick when the
-  // placement supports it, otherwise the server's own pick for
-  // that placement (platform default re-pinned to the node).
-  const nodeEngines = selectedNode
-    ? nodeEngineSet(selectedNode.supportedEngines)
-    : null;
-  const shownEngine = displayedEngine(engine, defaultEngine, nodeEngines);
+  // Engine choice: the picker displays the engine the new profile
+  // will run — the user's pick, pre-filled with the edition
+  // default once the adapter reports it.
+  const shownEngine = engine;
 
   // Platform default engine: pre-select it once known, unless the
   // user already picked an engine themselves.
@@ -231,7 +158,7 @@ export function CreateBrowserDialog({
         if (!engineTouched.current) setEngine(value);
       })
       .catch(() => {
-        // Keep the catalog primary as the default.
+        // Keep the catalog edition default.
       });
     return () => {
       cancelled = true;
@@ -245,7 +172,6 @@ export function CreateBrowserDialog({
     startUrlTouched &&
     startUrl.trim() !== "" &&
     !isValidStartUrl(startUrl.trim());
-  const onNode = caps.nodes === true && placement !== "containers";
   const showPlatform = Boolean(caps.platformScreen || caps.platform);
   const showScreen = Boolean(caps.platformScreen);
 
@@ -255,10 +181,6 @@ export function CreateBrowserDialog({
       : "",
     startUrl.trim() && isValidStartUrl(startUrl.trim())
       ? startUrl.trim()
-      : "",
-    onNode
-      ? (nodes.find((node) => `node:${node.id}` === placement)
-          ?.displayName ?? t.backendNode)
       : "",
   ]
     .filter(Boolean)
@@ -283,9 +205,7 @@ export function CreateBrowserDialog({
     setError("");
     const sendEngine = engineToSend({
       displayed: shownEngine,
-      defaultEngine,
-      nodeEngines,
-      serverHasDefault: Boolean(adapter.platformDefaultEngine),
+      defaultEngine: adapter.platformDefaultEngine ? defaultEngine : null,
     });
     try {
       await adapter.create({
@@ -295,22 +215,8 @@ export function CreateBrowserDialog({
         language: "auto",
         ...(proxyUri.trim() ? { proxyUri: proxyUri.trim() } : {}),
         ...(startUrl.trim() ? { startUrl: startUrl.trim() } : {}),
-        ...(caps.nodes
-          ? placement.startsWith("node:")
-            ? {
-                backend: "node",
-                nodeId: placement.slice(5),
-                ...(showPlatform ? { platform } : {}),
-              }
-            : {
-                backend: "containers",
-                ...(showPlatform ? { platform } : {}),
-                ...(showScreen ? { screen } : {}),
-              }
-          : {
-              ...(showPlatform ? { platform } : {}),
-              ...(showScreen ? { screen } : {}),
-            }),
+        ...(showPlatform ? { platform } : {}),
+        ...(showScreen ? { screen } : {}),
         tags,
         startImmediately: startNow,
         ...(caps.cameraPassthrough ? { cameraPassthrough } : {}),
@@ -409,15 +315,9 @@ export function CreateBrowserDialog({
                     setEngine(value as ProfileEngineId);
                   }}
                 >
-                  <TabsList className="grid h-9 w-full grid-cols-3">
+                  <TabsList className="grid h-9 w-full grid-cols-2">
                     {ENGINE_IDS.map((id) => (
-                      <TabsTrigger
-                        key={id}
-                        value={id}
-                        disabled={
-                          nodeEngines !== null && !nodeEngines.includes(id)
-                        }
-                      >
+                      <TabsTrigger key={id} value={id}>
                         {engineLabel(id) ?? id}
                       </TabsTrigger>
                     ))}
@@ -431,12 +331,6 @@ export function CreateBrowserDialog({
                       : []),
                   ].join(" · ")}
                 </FieldDescription>
-                {nodeEngines !== null &&
-                  nodeEngines.length < ENGINE_IDS.length && (
-                    <FieldDescription className="text-xs">
-                      {t.engineUnsupportedOnNode}
-                    </FieldDescription>
-                  )}
               </Field>
               {showPlatform && (
                 <div className="grid gap-3.5 sm:grid-cols-[1fr_11rem]">
@@ -461,11 +355,10 @@ export function CreateBrowserDialog({
                   {showScreen && (
                     <Field className="gap-1.5">
                       <FieldLabel>{t.screenLabel}</FieldLabel>
-                      <Select
-                        value={screen}
-                        disabled={onNode}
-                        onValueChange={setScreen}
-                      >
+                    <Select
+                      value={screen}
+                      onValueChange={setScreen}
+                    >
                         <SelectTrigger className="h-9 w-full">
                           <SelectValue />
                         </SelectTrigger>
@@ -548,42 +441,6 @@ export function CreateBrowserDialog({
                   </FieldError>
                 )}
               </Field>
-              {caps.nodes && (
-                <Field className="gap-1.5">
-                  <FieldLabel>{t.backend}</FieldLabel>
-                  <Select value={placement} onValueChange={onPlacementChange}>
-                    <SelectTrigger className="h-9 w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="containers">
-                        {t.backendCloud}
-                      </SelectItem>
-                      {usable.map((node) => {
-                        const engine = singleNodeEngine(node);
-                        return (
-                          <SelectItem
-                            key={node.id}
-                            value={`node:${node.id}`}
-                          >
-                            {t.backendNode} · {node.displayName} ·{" "}
-                            {t.nodeOnline} · {node.runningProfiles}/
-                            {node.capacityProfiles}
-                            {node.region ? ` · ${node.region}` : ""}
-                            {node.priority ? ` · ${t.nodePriority}` : ""}
-                            {engine ? ` · ${nodeEngineName(engine)}` : ""}
-                          </SelectItem>
-                        );
-                      })}
-                    </SelectContent>
-                  </Select>
-                  {selectedNodeEngine && (
-                    <FieldDescription className="text-xs">
-                      {t.nodeEngineNote(nodeEngineName(selectedNodeEngine))}
-                    </FieldDescription>
-                  )}
-                </Field>
-              )}
             </AdvancedSection>
 
             <FieldLabel

@@ -91,8 +91,8 @@ export function engineNote(
   const definition = engineDefinition(engine);
   if (!definition) return null;
   return definition.capabilities.strictSignIn
-    ? t.engineNoteCamoucat
-    : t.engineNoteNoGoogle;
+    ? t.engineNoteStrictSignIn
+    : t.engineNoteNoStrictSignIn;
 }
 
 /**
@@ -116,12 +116,6 @@ export function engineCapabilityLabels(
   return labels;
 }
 
-export function backendLabel(t: Messages, backend?: string | null): string {
-  return backend && backend !== "cloudflare-containers" && backend !== "containers"
-    ? t.backendNode
-    : t.backendCloud;
-}
-
 export function controllerLabel(t: Messages, controller: string): string {
   if (controller === "human") return t.controllerHuman;
   if (controller === "automation") return t.controllerAutomation;
@@ -136,7 +130,7 @@ export function statusLabel(
   pending?: "starting" | "stopping",
 ): string {
   if (profile.state === "failed") return t.failed;
-  if (profile.state === "unknown") return t.stateNodeOffline;
+  if (profile.state === "unknown") return t.stateUnknown;
   if (pending === "stopping") return t.stateStopping;
   if (profile.state === "starting" || pending === "starting") return t.starting;
   if (profile.state !== "running") return t.stopped;

@@ -293,7 +293,7 @@ function ProfileThumb({
     message = rowError || t.failed;
     error = true;
   } else if (p.state === "unknown") {
-    message = t.stateNodeOffline;
+    message = t.stateUnknown;
   } else if (stopping) {
     message = t.stopping;
   } else if (starting) {
@@ -577,10 +577,7 @@ function ProxyPopover({
   const [saving, setSaving] = useState(false);
   const initialRef = useRef("");
 
-  const exitLabel =
-    p.state === "unknown"
-      ? `${p.nodeId ?? t.node} · ${t.nodeOffline}`
-      : p.region || p.proxyHost || t.direct;
+  const exitLabel = p.region || p.proxyHost || t.direct;
 
   if (!canEdit) return <span>{exitLabel}</span>;
 
