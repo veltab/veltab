@@ -1,0 +1,305 @@
+import { describe, expect, test } from "bun:test";
+import { zipSync, strToU8 } from "fflate";
+import type {
+  AuditLog,
+  BrowserServiceDeps,
+  Clock,
+  GeoProbe,
+  ProfileRepo,
+} from "../src/ports";
+import { DefaultBrowserService } from "../src/service";
+import { createFakeHost } from "@veltab/host";
+import type { ProfileRecord } from "../src/model";
+
+// ----------------------------------------------------------------
+// Test ports
+
+class MemRepo implements ProfileRepo {
+  readonly records = new Map<string, ProfileRecord>();
+  async add(profile: ProfileRecord) {
+    this.records.set(profile.id, profile);
+  }
+  async get(id: string) {
+    return this.records.get(id) ?? null;
+  }
+  async list() {
+    return [...this.records.values()];
+  }
+  async update(profile: ProfileRecord) {
+    this.records.set(profile.id, profile);
+  }
+  async remove(id: string) {
+    this.records.delete(id);
+  }
+  async byName(name: string) {
+    return (
+      [...this.records.values()].find((record) => record.displayName === name) ??
+      null
+    );
+  }
+}
+
+const fakeGeo: GeoProbe = {
+  async detect() {
+    return { ip: "203.0.113.9", timezone: "Europe/Paris", language: "fr-FR" };
+  },
+  async assertProxyAllowed(proxyUri: string, allowPrivate: boolean) {
+    const host = new URL(proxyUri).hostname;
+    if (
+      !allowPrivate &&
+      (host === "localhost" ||
+        host === "127.0.0.1" ||
+        host === "10.0.0.1" ||
+        host.endsWith(".internal"))
+    ) {
+      throw new Error(`private proxy host ${host} is not allowed`);
+    }
+  },
+};
+
+function makeClock(): Clock {
+  let counter = 0;
+  return {
+    now: () => Date.now(),
+    iso: () => new Date().toISOString(),
+    randomId: () => `id${(++counter).toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+    randomToken: (bytes: number) => "t".repeat(bytes),
+  };
+}
+
+function makeAudit() {
+  const entries: { actor: string; action: string; detail?: string | null }[] = [];
+  const log: AuditLog = {
+    async record(entry) {
+      entries.push(entry);
+    },
+    async recent(limit: number) {
+      return entries.slice(-limit);
+    },
+  };
+  return { log, entries };
+}
+
+function makeService(caps: { dataPersistsWhenStopped?: boolean } = {}) {
+  const host = createFakeHost(caps);
+  const repo = new MemRepo();
+  const { log, entries } = makeAudit();
+  const service = new DefaultBrowserService({
+    host,
+    repo,
+    geo: fakeGeo,
+    audit: log,
+    clock: makeClock(),
+    defaultEngine: "chromium",
+    defaultIdleStopMinutes: 30,
+  });
+  return { service, repo, host, auditEntries: entries };
+}
+
+async function createStarted(
+  service: DefaultBrowserService,
+  overrides: Partial<Parameters<DefaultBrowserService["create"]>[0]> = {},
+): Promise<ProfileRecord> {
+  const record = await service.create({
+    displayName: "shop-01",
+    timezone: "auto",
+    language: "auto",
+    ...overrides,
+  });
+  await service.start(record.id);
+  return record;
+}
+
+// ----------------------------------------------------------------
+
+describe("BrowserService lifecycle", () => {
+  test("create validates, calibrates locale from exit IP, persists", async () => {
+    const { service, repo } = makeService();
+    const record = await service.create({
+      displayName: "shop-01",
+      timezone: "auto",
+      language: "auto",
+    });
+    expect(record.timezone).toBe("Europe/Paris");
+    expect(record.language).toBe("fr-FR");
+    expect(record.seed).toBeGreaterThan(0);
+    expect(record.engine).toBe("");
+    expect(await repo.byName("shop-01")).not.toBeNull();
+  });
+
+  test("create rejects duplicate names, bad seeds, private proxies", async () => {
+    const { service } = makeService();
+    await service.create({ displayName: "dup", timezone: "UTC", language: "en" });
+    await expect(
+      service.create({ displayName: "dup", timezone: "UTC", language: "en" }),
+    ).rejects.toThrow("profile name already exists");
+    await expect(
+      service.create({ displayName: "bad-seed", timezone: "UTC", language: "en", seed: 0 }),
+    ).rejects.toThrow("seed must be in");
+    await expect(
+      service.create({
+        displayName: "private",
+        timezone: "UTC",
+        language: "en",
+        proxyUri: "socks5://127.0.0.1:1080",
+      }),
+    ).rejects.toThrow("not allowed");
+    await expect(
+      service.create({
+        displayName: "masked",
+        timezone: "UTC",
+        language: "en",
+        proxyUri: "socks5://***@proxy:1080",
+      }),
+    ).rejects.toThrow("masked");
+  });
+
+  test("start brings the instance up ready; stop snapshots ephemeral data", async () => {
+    const { service, host } = makeService({ dataPersistsWhenStopped: false });
+    const record = await createStarted(service);
+    const instance = await host.runtime.inspect(`fp-${record.id}`);
+    expect(instance?.running).toBe(true);
+    const status = await service.status(record.id);
+    expect(status.ready).toBe(true);
+    expect(status.lease.controller).toBe("idle");
+    await service.stop(record.id);
+    const stopped = await host.runtime.inspect(`fp-${record.id}`);
+    expect(stopped?.running).toBe(false);
+    // Ephemeral stop snapshots /data into the blob store.
+    const blob = await host.blobs.get(`profiles/${record.id}/data.tar.gz`);
+    expect(blob).not.toBeNull();
+    expect(blob!.byteLength).toBeGreaterThan(0);
+  });
+
+  test("status rejects unknown profiles", async () => {
+    const { service } = makeService();
+    await expect(service.status("missing")).rejects.toThrow("profile not found");
+  });
+
+  test("update blocks launch-time fields while running", async () => {
+    const { service } = makeService();
+    const record = await createStarted(service);
+    await expect(
+      service.update(record.id, { proxyUri: "socks5://proxy.example.com:1080" }),
+    ).rejects.toThrow("stop the profile");
+    await service.update(record.id, { displayName: "renamed" });
+    expect((await service.get(record.id))?.displayName).toBe("renamed");
+  });
+
+  test("remove tears down instance and blobs", async () => {
+    const { service, host } = makeService({ dataPersistsWhenStopped: false });
+    const record = await createStarted(service);
+    await service.createSnapshot(record.id, "before");
+    await service.remove(record.id, { deleteData: true });
+    expect(await host.runtime.inspect(`fp-${record.id}`)).toBeNull();
+    expect(await service.get(record.id)).toBeNull();
+    expect((await service.listSnapshots(record.id)).length).toBe(0);
+  });
+
+  test("tick stops idle profiles and reaps orphans", async () => {
+    const { service, host } = makeService();
+    const record = await createStarted(service, { displayName: "idle-me" });
+    // Force idle: push lastActivityAt far into the past.
+    service.leases.entries.set(record.id, {
+      ...(service.leases.entries.get(record.id) ?? {
+        holder: "", expiresAt: 0, viewers: 0, cdpConns: 0, watchers: {}, lastAutomationAt: 0,
+      }),
+      lastActivityAt: Date.now() - 61 * 60_000,
+    });
+    await service.tick();
+    const instance = await host.runtime.inspect(`fp-${record.id}`);
+    expect(instance?.running).toBe(false);
+  });
+});
+
+describe("snapshots", () => {
+  test("create lists restore deletes, cap prunes oldest with audit", async () => {
+    const { service, auditEntries } = makeService();
+    const record = await createStarted(service);
+    for (let i = 0; i < 11; i++) {
+      await service.createSnapshot(record.id, `snap-${String(i).padStart(2, "0")}`);
+    }
+    const snapshots = await service.listSnapshots(record.id);
+    expect(snapshots.length).toBe(10);
+    // snap-00 was pruned as the oldest; snap-01..snap-10 remain.
+    expect(snapshots[0]!.name).toContain("snap-01-");
+    expect(snapshots[9]!.name).toContain("snap-10");
+    const prunes = auditEntries.filter((entry) => entry.action === "snapshot_prune");
+    expect(prunes.length).toBe(1);
+    // Restore rolls data back (stop/start cycle on the fake host).
+    await service.restoreSnapshot(record.id, snapshots[0]!.name);
+    await service.deleteSnapshot(record.id, snapshots[0]!.name);
+    expect((await service.listSnapshots(record.id)).length).toBe(9);
+  });
+});
+
+describe("clone and backup", () => {
+  test("clone copies data and regenerates the seed", async () => {
+    const { service } = makeService();
+    const source = await createStarted(service);
+    const clone = await service.clone(source.id, "shop-02");
+    expect(clone.seed).not.toBe(source.seed);
+    expect(clone.displayName).toBe("shop-02");
+    expect(clone.id).not.toBe(source.id);
+  });
+
+  test("backup/restore round-trips profiles and data", async () => {
+    const { service } = makeService();
+    await createStarted(service, { displayName: "a" });
+    await createStarted(service, { displayName: "b" });
+    const archive = await service.backup();
+    const { service: service2 } = makeService();
+    const result = await service2.restore(archive, { overwrite: false });
+    expect(result.restored.sort()).toEqual(["a", "b"]);
+    expect((await service2.list()).length).toBe(2);
+    // Restore again without overwrite skips both.
+    const second = await service2.restore(archive, { overwrite: false });
+    expect(second.skipped.sort()).toEqual(["a", "b"]);
+  });
+});
+
+describe("extensions", () => {
+  test("install derives the name from the manifest and stages the zip", async () => {
+    const { service, host } = makeService();
+    const record = await createStarted(service);
+    const zip = zipSync({
+      "manifest.json": strToU8(JSON.stringify({ name: "My Ext!" })),
+      "ext/icon.png": new Uint8Array([1, 2, 3]),
+    });
+    const name = await service.installExtension(record.id, zip);
+    expect(name).toBe("my-ext");
+    expect(await service.listExtensions(record.id)).toEqual(["my-ext"]);
+    const staged = await host.blobs.get(`profiles/${record.id}/extensions/my-ext.zip`);
+    expect(staged).not.toBeNull();
+    await service.removeExtension(record.id, name);
+    expect(await service.listExtensions(record.id)).toEqual([]);
+  });
+
+  test("rejects zips without a manifest", async () => {
+    const { service } = makeService();
+    const record = await createStarted(service);
+    const zip = zipSync({ "readme.txt": strToU8("no manifest here") });
+    await expect(service.installExtension(record.id, zip)).rejects.toThrow(
+      "manifest.json",
+    );
+  });
+});
+
+describe("lease ops", () => {
+  test("acquire/heartbeat/release with holder rules", async () => {
+    const { service } = makeService();
+    const record = await createStarted(service);
+    const first = service.lease.acquire(record.id, "user-a", false);
+    expect(first.acquired).toBe(true);
+    const refused = service.lease.acquire(record.id, "user-b", false);
+    expect(refused.acquired).toBe(false);
+    expect(refused.holder).toBe("user-a");
+    const forced = service.lease.acquire(record.id, "user-b", true);
+    expect(forced.acquired).toBe(true);
+    const snap = service.lease.snapshot(record.id);
+    expect(snap.controller).toBe("human");
+    expect(snap.holder).toBe("user-b");
+    service.lease.release(record.id, "user-b", false);
+    expect(service.lease.snapshot(record.id).controller).toBe("idle");
+  });
+});

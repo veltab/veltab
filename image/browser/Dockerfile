@@ -1,6 +1,15 @@
-# Remote fingerprint browser: one container = one profile.
-# Headful fingerprint-chromium on KasmVNC (its own X server);
-# CDP for automation, the KasmVNC web client for human takeover.
+# The one browser image line (ADR-0032): one container = one
+# profile. Headful fingerprint browser on KasmVNC (its own X
+# server); CDP for automation (chromium), the in-image Node bridge
+# for automation (firefox), the KasmVNC web client for human
+# takeover, and the Node profile-data sidecar for /data in/out.
+#
+# Variants (public engine names only, ADR-0031):
+#   --build-arg BROWSER_VARIANT=chromium
+#   --build-arg BROWSER_VARIANT=firefox
+# Upstream project names appear only in the pinned download URLs
+# below. Image tags carry the engine name:
+#   ghcr.io/veltab/veltab-browser:{chromium,firefox}-<version>
 
 # KasmVNC web client: we ship our fork (kasm-client/ in this repo,
 # MPL-2.0 — see kasm-client/UPSTREAM.md) instead of the client's
@@ -13,30 +22,21 @@ COPY kasm-client/ ./
 RUN npm ci --legacy-peer-deps --no-audit --no-fund
 RUN npm run build && node verify.mjs --dist
 
-# veltab-camera: the camera-passthrough receiver (JPEG WebSocket
-# ingestion -> Y4M slot writer). Same Go implementation ships in
-# every browser image, so Cloud containers and self-hosted nodes
-# behave identically (docs/adr/0013).
-FROM golang:1.25-alpine AS camera-build
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY cmd/veltab-camera ./cmd/veltab-camera
-COPY internal/camera ./internal/camera
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /veltab-camera ./cmd/veltab-camera
+# Profile-data sidecar dependencies: ws (camera ingest server) and
+# jpeg-js (frame decode). Installed once, copied into every
+# variant.
+FROM node:24-bookworm-slim AS sidecar-deps
+WORKDIR /opt/sidecar
+COPY image/browser/sidecar-package.json ./package.json
+RUN npm install --omit=dev --no-audit --no-fund
 
 FROM debian:bookworm-slim
 LABEL org.opencontainers.image.source="https://github.com/veltab/veltab"
 
-# Browser fingerprint engine variant: adryfish (fingerprint-chromium)
-# or clearcote (Clearcote open edition). Container env BROWSER_ENGINE
-# defaults to the variant built here for manual runs; the agent
-# passes BROWSER_ENGINE per profile. See docs/adr/0020.
-ARG BROWSER_VARIANT=adryfish
+# Public engine variant built into this image.
+ARG BROWSER_VARIANT=chromium
 ENV BROWSER_ENGINE=${BROWSER_VARIANT}
 
-ARG FP_VERSION=150.0.7871.186
-ARG FP_SHA256=48eff860053efd9ad498d51370f0a1f59f983df39c02a72ad2a8682cdead4055
 ARG CLEARCOTE_VERSION=0.1.0-pre.26
 ARG CLEARCOTE_CHROMIUM=151.0.7922.108
 ARG CLEARCOTE_SHA256=6c06f95783410d09799828b93f7bb26ac8174354b87f580827c8bcf1f2226b7e
@@ -53,20 +53,16 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-cjk fonts-noto-color-emoji \
       libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 \
       libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 \
-      libpango-1.0-0 libcairo2 libxshmfence1 libx11-xcb1 libxcb-dri3-0 \
+      libpango1.0-0 libcairo2 libxshmfence1 libx11-xcb1 libxcb-dri3-0 \
     && rm -rf /var/lib/apt/lists/*
 
 # KasmVNC server: replaces Xvfb + x11vnc + websockify/noVNC. It is
 # its own X server (Xkasmvnc) and serves its web client + WebSocket
-# on one port (6901, loopback only inside the container). Pinned to
-# the official bookworm .deb from the KasmVNC GitHub releases;
-# parameters are configured per quality tier in entrypoint.sh via
-# ~/.vnc/kasmvnc.yaml (see docs/adr/0007-kasmvnc-player.md).
+# on one port (6901). Pinned to the official bookworm .deb from the
+# KasmVNC GitHub releases; parameters are configured per quality
+# tier in entrypoint.sh via ~/.vnc/kasmvnc.yaml (see ADR-0007).
 ARG KASMVNC_VERSION=1.4.0
 ARG KASMVNC_SHA256=a059b9db8d93a7d8bb753e9cf2b119b132c8cf0d832b549a1287b81be68e956a
-# Upstream v1.4.0 publishes an arm64 bookworm deb; digest from the
-# GitHub release-asset metadata (the amd64 digest above comes from
-# the same source and matches the existing pin).
 ARG KASMVNC_SHA256_ARM64=8e2e7abdde000587fc1d07437db2c71339134b351a166bbeaf12aab59f910dae
 # Buildx automatic platform arg; empty on the legacy builder, which
 # still produces amd64 and keeps the historical filename/digest.
@@ -100,52 +96,31 @@ RUN curl -fsSL -o /tmp/gost.tar.gz \
     && tar -xzf /tmp/gost.tar.gz -C /usr/local/bin gost \
     && rm /tmp/gost.tar.gz
 
-# Clearcote pin verified at pin time by SHA-256 against the official
-# .sha256/SHA256SUMS and GPG signature with the Clearcote release key
-# (fingerprint CA96 F185 … B7A8 6B0F) — see docs/adr/0020; the build
-# itself checks SHA-256 like every other pinned artifact in this file.
-# Browser binary: adryfish fingerprint-chromium (ungoogled-chromium
-# fork, --fingerprint=<seed> engine-level spoofing) or Clearcote open
-# edition, selected by BROWSER_VARIANT.
-RUN set -eu; \
-    if [ "${BROWSER_VARIANT}" != "camoucat" ]; then \
-      mkdir -p /opt/chromium; \
-      case "${BROWSER_VARIANT}" in \
-        adryfish) \
-          curl -fsSL -o /tmp/fp.tar.xz \
-            "https://github.com/adryfish/fingerprint-chromium/releases/download/${FP_VERSION}/ungoogled-chromium-${FP_VERSION}-1-x86_64_linux.tar.xz" \
-          && echo "${FP_SHA256}  /tmp/fp.tar.xz" | sha256sum -c - \
-          && tar -xJf /tmp/fp.tar.xz -C /opt/chromium --strip-components=1 \
-          && rm /tmp/fp.tar.xz ;; \
-        clearcote) \
-          curl -fsSL -o /tmp/clearcote.tar.xz \
-            "https://github.com/clearcotelabs/clearcote-browser/releases/download/v${CLEARCOTE_VERSION}/clearcote-${CLEARCOTE_CHROMIUM}-linux-x64.tar.xz" \
-          && echo "${CLEARCOTE_SHA256}  /tmp/clearcote.tar.xz" | sha256sum -c - \
-          && tar -xJf /tmp/clearcote.tar.xz -C /opt/chromium --strip-components=1 \
-          && rm /tmp/clearcote.tar.xz ;; \
-        *) \
-          echo "unknown BROWSER_VARIANT: ${BROWSER_VARIANT} (expected adryfish or clearcote)" >&2; \
-          exit 1 ;; \
-      esac; \
-      ln -s /opt/chromium/chrome /usr/local/bin/chrome; \
-    fi
+# Profile user (before any engine work that runs as chrome, e.g.
+# the fpgen model bake below).
+RUN useradd -m -u 1000 chrome && usermod -a -G ssl-cert chrome && mkdir -p /data && chown chrome:chrome /data
 
-# Camoucat: Firefox-based identity engine with its own launcher binary
-# (/opt/camoucat/camoucat); no /usr/local/bin/chrome symlink. Digests
-# come from GitHub's release-asset metadata (amd64 + arm64). Timestamps
-# under /opt/camoucat are normalized at the end of the install RUN so
-# the engine layer digest is stable across builds and registries can
-# reuse the already-pushed blob.
+# Chromium engine (upstream: the clearcote fingerprint fork, whose
+# release key is verified at pin time — see ADR-0020 in docs/adr).
 RUN set -eu; \
-    case "${BROWSER_VARIANT}" in \
-      adryfish|clearcote) exit 0 ;; \
-      camoucat) ;; \
-      *) echo "unknown BROWSER_VARIANT: ${BROWSER_VARIANT} (expected adryfish, clearcote or camoucat)" >&2; exit 1 ;; \
-    esac; \
+    if [ "${BROWSER_VARIANT}" != "chromium" ]; then exit 0; fi; \
+    mkdir -p /opt/chromium; \
+    curl -fsSL -o /tmp/clearcote.tar.xz \
+      "https://github.com/clearcotelabs/clearcote-browser/releases/download/v${CLEARCOTE_VERSION}/clearcote-${CLEARCOTE_CHROMIUM}-linux-x64.tar.xz" \
+    && echo "${CLEARCOTE_SHA256}  /tmp/clearcote.tar.xz" | sha256sum -c - \
+    && tar -xJf /tmp/clearcote.tar.xz -C /opt/chromium --strip-components=1 \
+    && rm /tmp/clearcote.tar.xz \
+    && ln -s /opt/chromium/chrome /usr/local/bin/chrome
+
+# Firefox engine (upstream: the camoucat identity browser) with its
+# own launcher binary (/opt/camoucat/camoucat); no chrome symlink.
+# Digests come from GitHub's release-asset metadata (amd64 + arm64).
+RUN set -eu; \
+    if [ "${BROWSER_VARIANT}" != "firefox" ]; then exit 0; fi; \
     case "${TARGETARCH:-amd64}" in \
       amd64) camoucat_asset="camoucat-${CAMOUCAT_VERSION}-lin.x86_64.zip"; camoucat_sha="${CAMOUCAT_SHA256_AMD64}" ;; \
       arm64) camoucat_asset="camoucat-${CAMOUCAT_VERSION}-lin.arm64.zip"; camoucat_sha="${CAMOUCAT_SHA256_ARM64}" ;; \
-      *) echo "unsupported TARGETARCH for camoucat: ${TARGETARCH} (expected amd64 or arm64)" >&2; exit 1 ;; \
+      *) echo "unsupported TARGETARCH for firefox: ${TARGETARCH} (expected amd64 or arm64)" >&2; exit 1 ;; \
     esac; \
     curl -fsSL -o /tmp/camoucat.zip \
       "https://github.com/daijro/camoucat/releases/download/v${CAMOUCAT_VERSION}/${camoucat_asset}"; \
@@ -163,49 +138,21 @@ RUN set -eu; \
     chmod +x /opt/camoucat/camoucat; \
     find /opt/camoucat -exec touch -h -d '2026-01-01T00:00:00Z' {} +
 
-# Firefox 159 runtime libraries for camoucat. These Debian bookworm
-# package names are arch-independent, so the same list works for
-# amd64 and arm64. Kept in its own guarded layer so other variants'
-# images do not grow.
+# Firefox runtime libraries (Debian bookworm names are
+# arch-independent). Guarded so the chromium variant stays slim.
 RUN set -eu; \
-    if [ "${BROWSER_VARIANT}" != "camoucat" ]; then exit 0; fi; \
+    if [ "${BROWSER_VARIANT}" != "firefox" ]; then exit 0; fi; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       libgtk-3-0 libdbus-glib-1-2 libxt6; \
     rm -rf /var/lib/apt/lists/*
 
-# KasmVNC validates the (default) snakeoil TLS paths even with
-# require_ssl off, and the key is group-readable only: chrome
-# must be in ssl-cert to start the server.
-RUN useradd -m -u 1000 chrome && usermod -a -G ssl-cert chrome && mkdir -p /data && chown chrome:chrome /data
-
-COPY image/browser/entrypoint.sh image/browser/forward.py /
-RUN chmod +x /entrypoint.sh
-# Persona shim extension: restores the standard PDF plugin set on
-# hosts where the internal PDF viewer never registers (Rosetta).
-# Always loaded by the entrypoint; inert when the native plugin
-# list is non-empty. See persona-shim/shim.js and docs/adr/0015.
-COPY image/browser/persona-shim /opt/persona-shim
-COPY --from=camera-build /veltab-camera /usr/local/bin/veltab-camera
-
-# Camoucat bridge source. COPY cannot be conditional; the tree is a
-# few KB and inert in other variants (nothing starts it unless
-# BROWSER_ENGINE=camoucat). The Node/npm install below is guarded.
-COPY image/browser/bridge/ /opt/bridge/
-
-# Node 24 LTS runtime for the camoucat bridge: the final stage is
-# debian-slim without Node, and the kasm-client stage's Node is not
-# a standalone artifact. Checksum-of-checksums: fetch SHASUMS256.txt
-# from nodejs.org, select the tarball's line, then sha256sum -c it,
-# so no hand-invented per-file digest is pinned.
+# Node 24 LTS runtime: the profile-data sidecar (every variant) and
+# the firefox automation bridge (firefox variant). The final stage
+# is debian-slim without Node; checksum-of-checksums against
+# nodejs.org SHASUMS256.txt, no hand-invented digest.
 ARG NODE_VERSION=24.11.1
-# The final npm-install step also bakes the fpgen model into the chrome user's
-# cache so first launch needs no network. Without this bake, every container
-# start on a fresh HOME either downloads ~200MB at launch or fails outright
-# when the model was never installed (the generateContextFingerprint path does
-# not ensure it); the bridge also ensures it lazily as a fallback.
 RUN set -eu; \
-    if [ "${BROWSER_VARIANT}" != "camoucat" ]; then exit 0; fi; \
     case "${TARGETARCH:-amd64}" in \
       amd64) node_arch=x64 ;; \
       arm64) node_arch=arm64 ;; \
@@ -224,20 +171,43 @@ RUN set -eu; \
     rm -f "/tmp/${node_tarball}" /tmp/SHASUMS256.txt /tmp/node.sha256; \
     ln -sf /opt/node/bin/node /usr/local/bin/node; \
     ln -sf /opt/node/bin/npm /usr/local/bin/npm; \
-    ln -sf /opt/node/bin/npx /usr/local/bin/npx; \
+    ln -sf /opt/node/bin/npx /usr/local/bin/npx
+
+# Firefox bridge: playwright-core drives the engine. Installed for
+# the firefox variant only (the tree is inert elsewhere), together
+# with the fpgen model bake: without it every start on a fresh HOME
+# downloads ~200MB at launch or fails when the model was never
+# installed (the bridge also ensures it lazily).
+COPY image/browser/bridge/ /opt/bridge/
+RUN set -eu; \
+    if [ "${BROWSER_VARIANT}" != "firefox" ]; then exit 0; fi; \
     cd /opt/bridge && npm install --omit=dev --no-audit --no-fund && \
     gosu chrome env HOME=/home/chrome node --input-type=module -e \
       'await import("camoucore/camoucat"); const { ensureModel } = await import("fpgen-js"); await ensureModel();'
 
-# 9222 = CDP (automation), 9333 = camoucat bridge HTTP API, 6901 =
-# KasmVNC web/WebSocket (human takeover), 6902 = camera ingestion
-# WebSocket (only listening when the profile enables
-# cameraPassthrough). Never publish these on a public interface;
-# compose binds them to 127.0.0.1 only. The KasmVNC probe expects
-# 401 (Basic Auth) or 200, so no -f there: connection success is
-# enough.
-EXPOSE 9222 6901 6902 9333
+# Sidecar: profile-data plane + CDP relay + camera ingest, one
+# process, shared guest contract (packages/contract guest.ts).
+COPY --from=sidecar-deps /opt/sidecar/node_modules /opt/sidecar/node_modules
+COPY image/browser/sidecar.mjs /opt/sidecar/sidecar.mjs
+
+# KasmVNC validates the (default) snakeoil TLS paths even with
+# require_ssl off, and the key is group-readable only: chrome
+# must be in ssl-cert to start the server (already a member).
+COPY image/browser/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+# Persona shim extension: restores the standard PDF plugin set on
+# hosts where the internal PDF viewer never registers. Always
+# loaded by the entrypoint; inert when the native plugin list is
+# non-empty. See persona-shim/shim.js and docs/adr/0015.
+COPY image/browser/persona-shim /opt/persona-shim
+
+# 9222 = CDP relay (automation), 9333 = firefox bridge HTTP API,
+# 6901 = KasmVNC web/WebSocket (human takeover), 6902 = camera
+# ingest WebSocket (only when cameraPassthrough is on), 9777 =
+# profile-data sidecar. Never publish these on a public interface;
+# compose binds them to 127.0.0.1 only.
+EXPOSE 9222 6901 6902 9333 9777
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD if [ "$BROWSER_ENGINE" = "camoucat" ]; then curl -fs http://127.0.0.1:9333/health >/dev/null; else curl -fs http://127.0.0.1:9222/json/version >/dev/null; fi && curl -s http://127.0.0.1:6901/ >/dev/null || exit 1
+  CMD if [ "$BROWSER_ENGINE" = "firefox" ]; then curl -fs http://127.0.0.1:9333/health >/dev/null; else curl -fs http://127.0.0.1:9222/json/version >/dev/null; fi && curl -s http://127.0.0.1:6901/ >/dev/null && curl -fs http://127.0.0.1:9777/health >/dev/null || exit 1
 VOLUME ["/data"]
 ENTRYPOINT ["/entrypoint.sh"]

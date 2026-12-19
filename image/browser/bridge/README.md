@@ -1,6 +1,6 @@
-# Camoucat bridge
+# Firefox bridge
 
-Standalone Node process that hosts one Camoucat (Firefox/Juggler) persistent
+Standalone Node process that hosts one Firefox/Juggler persistent
 context and exposes the Veltab page-op surface. The container entrypoint
 supervises the process; the bridge itself owns browser lifecycle, identity blob
 persistence, and crash state.
@@ -13,14 +13,14 @@ persistence, and crash state.
 | `BRIDGE_WS_PORT` | `9334` | Playwright server port, loopback (127.0.0.1) only, inside the container. |
 | `BRIDGE_DATA_DIR` | `/data` | Profile data root. Firefox profile is `<dataDir>/firefox-profile`; blobs and downloads live under `<dataDir>`. |
 | `BRIDGE_UPLOADS` | `<dataDir>/uploads` | Staged-file root for the `upload` op (basename only). |
-| `CAMOUCAT_EXE` | `/opt/camoucat/camoucat` | Camoucat executable passed to camoucore. |
+| `CAMOUCAT_EXE` | `/opt/camoucat/camoucat` | Upstream Firefox identity-browser executable passed to the engine library. |
 | `FINGERPRINT_PLATFORM` | `windows` | Default OS (`windows`, `macos`/`mac`, `linux`); `/launch` body `os` overrides it. |
 | `TIMEZONE` / `LANG_CODE` | (unset) | Passed to `generateContextFingerprint` when a blob must be generated. |
 | `START_URL` | (unset) | Navigated after launch when not `about:blank`; `/launch` body `startUrl` overrides it. |
 
 Hard-coded behaviour:
 
-- `CAMOUCAT_TELEMETRY="0"` is set before camoucore is imported.
+- `CAMOUCAT_TELEMETRY="0"` is set before the engine library is imported.
 - `FONTCONFIG_FILE` is removed from `process.env` at startup; if it was present
   the bridge logs
   `bridge: FONTCONFIG_FILE was set in env; unsetting (font red line)`.
@@ -79,7 +79,7 @@ returns `409 {"error":"already launched"}`.
 - `proxy`: URL string such as `socks5://user:pass@host:1080` or
   `http://user:pass@host:8080`, converted to
   `{server:"<proto>//<host:port>", username?, password?}` with URL-decoded
-  credentials. Omitted when absent/empty. camoucore/Firefox handle proxy auth
+  credentials. Omitted when absent/empty. the engine and Firefox handle proxy auth
   natively (including SOCKS5); there is no local shim.
 - `firefoxUserPrefs`: merged after the bridge download prefs, so caller prefs
   win. Download prefs point `browser.download.dir` at `<dataDir>/Downloads`,
@@ -183,7 +183,7 @@ and must never be published; only the gateway relay may reach it.
 ## Identity blob lifecycle
 
 1. On `/launch`, if `<dataDir>/camou-config.json` exists, load it. If it has a
-   `config` object, pass that object as camoucore's `config`. If it has no
+   `config` object, pass that object as the engine library's `config`. If it has no
    `config` field but is itself a flat config dict (keys containing `.` or
    `:`), pass the blob itself. Always `geoip: false`; timezone/locale come only
    from the blob.

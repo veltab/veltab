@@ -5,7 +5,7 @@ import { clearBrowserListCache } from "@veltab/console/browser-list";
 import { messages, type Locale } from "@veltab/console/i18n";
 
 /**
- * Session gate: loads /api/me on mount. `user` is undefined while
+ * Session gate: loads /v1/me on mount. `user` is undefined while
  * the check is in flight, null when signed out. Only a real 401
  * means signed out — network/timeout keeps the shell frame with a
  * retry (meError) instead of flashing the login page.
@@ -28,9 +28,6 @@ export function useSession(locale: Locale, onLoaded: () => void): {
     const seq = ++meSeqRef.current;
     setMeError("");
     try {
-      // A hung /api/me must not pin the first screen on the skeleton
-      // forever; 10s lands on the retry state. (The request layer
-      // itself has no timeout yet — see api.ts.)
       const res = await Promise.race([
         api.me(),
         new Promise<never>((_, reject) =>

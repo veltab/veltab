@@ -8,10 +8,10 @@ import {
 import { Download, Upload } from "lucide-react";
 import { lazy, Suspense, type RefObject } from "react";
 import { LazyFallback } from "@/components/first-paint";
-import type { BrowserAdapter, BrowserProfile } from "@veltab/console/adapter";
+import { useConsoleApp } from "@veltab/console/console-app";
+import type { BrowserProfile } from "@veltab/console/adapter";
 import { BrowserList } from "@veltab/console/browser-list";
-import { messages, type Locale } from "@veltab/console/i18n";
-import type { ToastFn } from "@veltab/console/toast";
+import { messages } from "@veltab/console/i18n";
 
 // Route-level code splits: detail and the backup dialog are not on
 // the first-paint path, so they load on demand.
@@ -25,11 +25,6 @@ const BackupDialog = lazy(() =>
     default: m.BackupDialog,
   })),
 );
-const CreateBrowserDialog = lazy(() =>
-  import("@veltab/console/create-browser-dialog").then((m) => ({
-    default: m.CreateBrowserDialog,
-  })),
-);
 
 export type BackupDialogState =
   | { mode: "export" }
@@ -37,52 +32,31 @@ export type BackupDialogState =
   | null;
 
 /**
- * Browsers page: shared list, detail (replaces the list while a
- * browser is open) and the create / backup dialogs. Selection and
- * reload state stay with the host so the command palette and the
- * shell navigation can drive them.
+ * Browsers page: the shared list, the detail (replaces the list
+ * while a browser is open) and the OSS backup dialog. Adapter,
+ * locale, toast, live profiles and reload state come from the
+ * ConsoleApp context — the host keeps only selection and the
+ * backup dialog.
  */
 export function BrowsersPage({
-  adapter,
-  locale,
-  canOperate,
-  toast,
-  reloadKey,
   selectedId,
-  profiles,
-  creating,
   backupDialog,
   active = true,
-  onCreate,
-  onCloseCreate,
-  onCreated,
   onOpen,
   onCloseDetail,
-  onProfilesChange,
   onLoadError,
   onCloseBackup,
-  onImported,
 }: {
-  adapter: BrowserAdapter;
-  locale: Locale;
-  canOperate: boolean;
-  toast: ToastFn;
-  reloadKey: number;
   selectedId: string | null;
-  profiles: BrowserProfile[];
-  creating: boolean;
   backupDialog: BackupDialogState;
   active?: boolean;
-  onCreate?: () => void;
-  onCloseCreate: () => void;
-  onCreated: () => void;
   onOpen: (profile: BrowserProfile) => void;
   onCloseDetail: () => void;
-  onProfilesChange: (profiles: BrowserProfile[]) => void;
   onLoadError: (error: unknown) => void;
   onCloseBackup: () => void;
-  onImported: () => void;
 }) {
+  const { adapter, locale, canOperate, toast, reloadKey, profiles, onProfilesChange, bumpReload } =
+    useConsoleApp();
   return (
     <>
       <div className={selectedId ? "hidden" : undefined}>
@@ -93,7 +67,6 @@ export function BrowsersPage({
           toast={toast}
           reloadKey={reloadKey}
           active={active}
-          onCreate={onCreate}
           onOpen={onOpen}
           onProfilesChange={onProfilesChange}
           onLoadError={onLoadError}
@@ -127,18 +100,6 @@ export function BrowsersPage({
           />
         </Suspense>
       )}
-      {creating && (
-        <Suspense fallback={null}>
-          <CreateBrowserDialog
-            adapter={adapter}
-            locale={locale}
-            open={creating}
-            toast={toast}
-            onClose={onCloseCreate}
-            onCreated={onCreated}
-          />
-        </Suspense>
-      )}
       {backupDialog && (
         <Suspense fallback={null}>
           <BackupDialog
@@ -148,7 +109,7 @@ export function BrowsersPage({
             file={backupDialog.mode === "import" ? backupDialog.file : undefined}
             toast={toast}
             onClose={onCloseBackup}
-            onImported={onImported}
+            onImported={bumpReload}
           />
         </Suspense>
       )}
@@ -163,7 +124,7 @@ export function BackupSidebarExtra({
   onExport,
   onImportFile,
 }: {
-  locale: Locale;
+  locale: import("@veltab/console/i18n").Locale;
   restoreRef: RefObject<HTMLInputElement | null>;
   onExport: () => void;
   onImportFile: (file: File) => void;
@@ -203,3 +164,4 @@ export function BackupSidebarExtra({
     </SidebarGroup>
   );
 }
+

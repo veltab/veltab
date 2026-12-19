@@ -27,7 +27,6 @@ import {
   type Filter,
 } from "./browser-list";
 import {
-  backendLabel,
   FALLBACK_POLL_INTERVAL_MS,
   StatusPill,
   statusLabel,
@@ -81,7 +80,6 @@ function railMetaText(
   let exitOrBackend: string | null = null;
   if (p.region) exitOrBackend = p.region;
   else if (p.proxyHost) exitOrBackend = p.proxyHost;
-  else if (p.backend) exitOrBackend = backendLabel(t, p.backend);
   else if (p.hasProxy === false) exitOrBackend = t.direct;
 
   let runtimeText: string | null = null;
@@ -314,7 +312,7 @@ export function BrowserRail({
               className={cn(
                 "shrink-0",
                 p.pinned
-                  ? "text-primary hover:text-primary"
+                  ? "text-link hover:text-link"
                   : "text-muted-foreground opacity-100 transition-opacity lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100",
               )}
               onClick={(e) => {
@@ -334,9 +332,9 @@ export function BrowserRail({
         <span
           title={t.pinToTop}
           aria-label={t.pinToTop}
-          className="inline-flex shrink-0 text-primary"
+          className="inline-flex shrink-0 text-link"
         >
-          <Pin className="size-3.5 fill-current text-primary" aria-hidden />
+          <Pin className="size-3.5 fill-current text-link" aria-hidden />
         </span>
       );
     }
@@ -363,7 +361,7 @@ export function BrowserRail({
             className={cn(
               "shadow-sm transition-opacity duration-200",
               p.pinned
-                ? "text-primary opacity-100 hover:text-primary"
+                ? "text-link opacity-100 hover:text-link"
                 : "text-muted-foreground opacity-100 lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100",
             )}
             onClick={(e) => {
@@ -380,7 +378,7 @@ export function BrowserRail({
       <span
         title={t.pinToTop}
         aria-label={t.pinToTop}
-        className="flex size-6 items-center justify-center rounded-md bg-secondary text-primary shadow-sm"
+        className="flex size-6 items-center justify-center rounded-md bg-secondary text-link shadow-sm"
       >
         <Pin className="size-3.5 fill-current" aria-hidden />
       </span>
@@ -398,7 +396,7 @@ export function BrowserRail({
             className={cn(
               "shadow-sm transition-opacity duration-200",
               p.resident
-                ? "text-primary opacity-100 hover:text-primary"
+                ? "text-link opacity-100 hover:text-link"
                 : "text-muted-foreground opacity-100 lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100",
             )}
             onClick={(e) => {
@@ -415,7 +413,7 @@ export function BrowserRail({
       <span
         title={t.resident}
         aria-label={t.resident}
-        className="flex size-6 items-center justify-center rounded-md bg-secondary text-primary shadow-sm"
+        className="flex size-6 items-center justify-center rounded-md bg-secondary text-link shadow-sm"
       >
         <House className="size-3.5 fill-current" aria-hidden />
       </span>

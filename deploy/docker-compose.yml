@@ -1,55 +1,31 @@
+# Self-hosted veltab: the server (this image) talks to the local
+# Docker daemon and runs browser containers on the internal
+# profile network. No published container ports anywhere.
 services:
   veltab:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-    image: veltab:latest
+    image: ghcr.io/veltab/veltab:latest
+    container_name: veltab
     restart: unless-stopped
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-    environment:
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
-      API_KEY: "${API_KEY:-}"
-      BROWSER_IMAGE: "${BROWSER_IMAGE:-ghcr.io/veltab/veltab-browser:adryfish-latest}"
-      DOCKER_NETWORK: "fp-net"
-      DATA_DIR: "/data"
-      IDLE_STOP_MINUTES: "${IDLE_STOP_MINUTES:-30}"
-      BACKUP_INTERVAL_HOURS: "${BACKUP_INTERVAL_HOURS:-24}"
-      BACKUP_PASSWORD: "${BACKUP_PASSWORD:-}"
-      NOTIFY_WEBHOOK: "${NOTIFY_WEBHOOK:-}"
-      ALLOW_PRIVATE_PROXY: "${ALLOW_PRIVATE_PROXY:-false}"
-      TRUST_PROXY_HEADERS: "${TRUST_PROXY_HEADERS:-false}"
-      CONTAINER_MEMORY_MB: "${CONTAINER_MEMORY_MB:-2048}"
-      CONTAINER_CPUS: "${CONTAINER_CPUS:-2}"
-      CONTAINER_PIDS_LIMIT: "${CONTAINER_PIDS_LIMIT:-512}"
-      # Cloud mode (optional): set only CLOUD_REGISTRATION_TOKEN
-      # to join Veltab Cloud — Cloud assigns the tunnel hostname
-      # (n-<node-id>.veltab.app) and the agent runs the bundled
-      # cloudflared itself. Name/hostname below are optional
-      # (hostname = legacy manual-tunnel mode).
-      CLOUD_API_URL: "${CLOUD_API_URL:-https://veltab.app/api}"
-      CLOUD_REGISTRATION_TOKEN: "${CLOUD_REGISTRATION_TOKEN:-}"
-      CLOUD_NODE_NAME: "${CLOUD_NODE_NAME:-}"
-      CLOUD_TUNNEL_HOSTNAME: "${CLOUD_TUNNEL_HOSTNAME:-}"
-      CLOUD_REGION: "${CLOUD_REGION:-}"
-      CLOUD_CAPACITY_PROFILES: "${CLOUD_CAPACITY_PROFILES:-8}"
-      CLOUD_SUPPORTED_ENGINES: "${CLOUD_SUPPORTED_ENGINES:-}"
     ports:
-      # Loopback only: front with Cloudflare Tunnel / Tailscale /
-      # SSH tunnel. The agent holds Docker socket access.
-      - "${VELTAB_BIND:-127.0.0.1}:8080:8080"
+      - "127.0.0.1:8080:8080"
+    environment:
+      LISTEN_ADDR: 0.0.0.0:8080
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD (>= 12 chars) in .env}
+      API_KEY: ${API_KEY:-}
+      DATA_DIR: /data
+      DOCKER_SOCKET: /var/run/docker.sock
+      DOCKER_NETWORK: fp-net
+      QUALITY_TIER: ${QUALITY_TIER:-clear}
+      IDLE_STOP_MINUTES: ${IDLE_STOP_MINUTES:-30}
+      BROWSER_IMAGE_CHROMIUM: ${BROWSER_IMAGE_CHROMIUM:-ghcr.io/veltab/veltab-browser:chromium-latest}
+      BROWSER_IMAGE_FIREFOX: ${BROWSER_IMAGE_FIREFOX:-ghcr.io/veltab/veltab-browser:firefox-latest}
+      GEO_DETECT_URL: ${GEO_DETECT_URL:-https://ip.hydrz.cn/}
+      ALLOW_PRIVATE_PROXY: ${ALLOW_PRIVATE_PROXY:-0}
     volumes:
       - veltab-data:/data
       - /var/run/docker.sock:/var/run/docker.sock
-    networks: [fp-net]
-
-  browser:
-    profiles: ["build-only"]
-    build:
-      context: ../image/browser
-    image: veltab-browser:adryfish-latest
-    platform: linux/amd64
+    networks:
+      - fp-net
 
 networks:
   fp-net:

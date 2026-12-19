@@ -1,15 +1,19 @@
 /**
  * Browser data adapter (@veltab/console): the single contract the
  * shared browser list / detail / create components run against.
- * Each edition implements it over its own API (open-source /api/*,
- * Cloud /api/v1/*) and declares what it supports via capabilities;
- * the UI gates on capabilities, never on edition checks.
+ * Each edition implements it over its own API (open-source local
+ * server, Cloud /v1) and declares what it supports via
+ * capabilities; the UI gates on capabilities, never on edition
+ * checks.
  */
+
+import type { EngineId } from "@veltab/contract";
 
 export type BrowserState =
   | "running"
   | "starting"
   | "stopped"
+  | "stopping"
   | "failed"
   | "unknown";
 
@@ -33,7 +37,7 @@ export interface BrowserLease {
 
 export interface BrowserConnection {
   cdpEndpoint?: string | null;
-  /** Playwright (Juggler) endpoint; cloud supplies it for camoucat profiles only. */
+  /** Playwright (Juggler) endpoint; cloud supplies it for firefox profiles only. */
   playwrightEndpoint?: string | null;
   mcpEndpoint?: string | null;
 }
@@ -63,10 +67,8 @@ export interface BrowserProfile {
   screen?: string | null;
   chromeVersion?: string | null;
   /** Engine brand for read-only display on the detail page. */
-  engine?: "camoucat" | "clearcote" | "adryfish" | null;
+  engine?: EngineId | null;
   region?: string | null;
-  backend?: string | null;
-  nodeId?: string | null;
   idleStopMinutes?: number | null;
   autoSnapshotHours?: number | null;
   /**
@@ -99,10 +101,6 @@ export interface BrowserProfile {
 }
 
 export interface BrowserCapabilities {
-  /** Placement on self-hosted nodes (create dialog node picker). */
-  nodes?: boolean;
-  /** Move a browser between cloud and node backends. */
-  migrate?: boolean;
   /** Platform (Windows/macOS/Linux) + screen size fields. */
   platformScreen?: boolean;
   /** Platform selection only, without screen size (screen stays gated on platformScreen). */
@@ -138,10 +136,10 @@ export interface BrowserCapabilities {
    */
   pin?: boolean;
   /**
-   * Adapter exposes the account credential vault (ADR-0030,
-   * Cloud only): the detail page lists entries linked to the
-   * browser and can copy a password via a reveal call. Default
-   * false when omitted: self-hosted has no vault.
+   * Adapter exposes the account credential vault: the detail page
+   * lists entries linked to the browser and can copy a password
+   * via a reveal call. Default false when omitted: self-hosted
+   * has no vault.
    */
   vault?: boolean;
   /**
@@ -194,8 +192,8 @@ export interface BrowserListResult {
   notModified?: boolean;
 }
 
-/** Fingerprint engine ids, mirroring the @veltab/contract catalog. */
-export type ProfileEngineId = "camoucat" | "clearcote" | "adryfish";
+/** Engine ids, mirroring the @veltab/contract catalog. */
+export type ProfileEngineId = EngineId;
 
 export interface CreateBrowserInput {
   displayName: string;
@@ -207,16 +205,13 @@ export interface CreateBrowserInput {
   startImmediately: boolean;
   platform?: string;
   screen?: string;
-  /** "containers" for cloud placement, "node" with nodeId. */
-  backend?: string;
-  nodeId?: string;
   /** Only sent when the cameraPassthrough capability is on. */
   cameraPassthrough?: boolean;
   /**
-   * Engine chosen at creation (ADR-0027). Only sent when the
-   * user's pick differs from what the server would choose on its
-   * own (platform default, re-pinned to the node's engines); an
-   * omitted field keeps the server-side default/re-pin behavior.
+   * Engine chosen at creation. Only sent when the user's pick
+   * differs from what the server would choose on its own (the
+   * edition default); an omitted field keeps the server-side
+   * default behavior.
    */
   engine?: ProfileEngineId;
 }
@@ -274,29 +269,6 @@ export interface SelfcheckItem {
   name: string;
   status: string;
   detail: string;
-}
-
-export interface BrowserNode {
-  id: string;
-  displayName: string;
-  healthy: boolean;
-  disabled?: boolean;
-  runningProfiles: number;
-  capacityProfiles: number;
-  /** Region label reported by the control plane, when known. */
-  region?: string | null;
-  /**
-   * The account's priority node (cloud access lists, ADR-0035):
-   * sorts first in the picker and is the default placement.
-   */
-  priority?: boolean;
-  /**
-   * Engines the node can run, as reported by the control plane
-   * (cloud ADR-0042). Absent when the host does not report them;
-   * a single entry means every browser placed here runs that
-   * engine (cloud ADR-0048).
-   */
-  supportedEngines?: Array<"camoucat" | "clearcote" | "adryfish">;
 }
 
 /** One audit-log row, normalized across editions. */
@@ -362,14 +334,12 @@ export interface BrowserAdapter {
    * state/controller/lease changes for the whole account (one
    * aggregated stream, not one per profile) and get an
    * unsubscribe function back. Editions without a push channel
-   * (the open-source single-machine backend) simply omit this
+   * (the open-source single-host backend) simply omit this
    * method; consumers then keep their ≥120s fallback poll (see
    * useAccountEvents / FALLBACK_POLL_INTERVAL_MS in
    * browser-shared) and behave no worse than polling alone.
    */
-  subscribeEvents?: (
-    cb: (e: ConsoleEvent) => void,
-  ) => () => void;
+  subscribeEvents?: (cb: (e: ConsoleEvent) => void) => () => void;
   list(params?: BrowserListParams): Promise<BrowserListResult>;
   get(id: string): Promise<BrowserProfile>;
   create(input: CreateBrowserInput): Promise<unknown>;
@@ -426,13 +396,12 @@ export interface BrowserAdapter {
     entries: AuditEntry[];
     nextPageToken?: string;
   }>;
-  listNodes?(): Promise<BrowserNode[]>;
   /**
-   * The platform's current default engine (ADR-0027): the create
-   * dialog pre-selects it and treats an unchanged pick as "no
-   * explicit engine". Editions without a platform-settings concept
-   * omit this; the dialog then falls back to the contract
-   * catalog's primary engine.
+   * The platform's current default engine: the create dialog
+   * pre-selects it and treats an unchanged pick as "no explicit
+   * engine". Editions without a platform-settings concept omit
+   * this; the dialog then falls back to the contract's edition
+   * default.
    */
   platformDefaultEngine?(): Promise<ProfileEngineId>;
   /** Vault entries linked to one browser (capability: vault). */
@@ -442,7 +411,6 @@ export interface BrowserAdapter {
    * call is audit-logged server-side; never cache the result.
    */
   revealVaultPassword?(entryId: string): Promise<string>;
-  migrate?(id: string, target: "node" | "containers"): Promise<unknown>;
   usage?(): Promise<UsageSummary>;
   backup?: {
     export(password: string): Promise<Blob | void>;

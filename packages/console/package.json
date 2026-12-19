@@ -3,8 +3,6 @@
   "devDependencies": {
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@veltab/contract": "file:../contract",
-    "@veltab/ui": "file:../ui",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "cn": "^0.5.2",
@@ -31,10 +29,12 @@
     "./clone-browser-dialog": "./src/clone-browser-dialog.tsx",
     "./command-palette": "./src/command-palette.tsx",
     "./confirm-dialog": "./src/confirm-dialog.tsx",
+    "./console-app": "./src/console-app.tsx",
     "./console.css": "./src/console.css",
     "./create-browser-dialog": "./src/create-browser-dialog.tsx",
     "./design-system": "./src/design-system.tsx",
     "./form-controls": "./src/form-controls.tsx",
+    "./http-adapter": "./src/http-adapter.ts",
     "./i18n": "./src/i18n/index.ts",
     "./locale-options": "./src/locale-options.ts",
     "./locale-select": "./src/locale-select.tsx",
@@ -56,8 +56,6 @@
   "license": "AGPL-3.0-only",
   "name": "@veltab/console",
   "peerDependencies": {
-    "@veltab/contract": "*",
-    "@veltab/ui": "*",
     "lucide-react": "^1.91.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -80,6 +78,9 @@
     "**/*.css"
   ],
   "type": "module",
-  "version": "0.1.0",
-  "dependencies": {}
+  "version": "0.2.0",
+  "dependencies": {
+    "@veltab/contract": "^0.2.0",
+    "@veltab/ui": "^0.2.0"
+  }
 }

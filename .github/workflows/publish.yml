@@ -1,0 +1,35 @@
+# Publish @veltab/* packages to npm via Changesets. Merging the
+# automated "Version Packages" PR bumps the fixed version across all
+# shared packages and publishes them (trusted publishing: the npm
+# @veltab org authorizes this workflow, no NPM_TOKEN secret).
+name: Publish
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'veltab/veltab'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install
+      - run: bun run check
+      - uses: changesets/action@v1
+        env:
+          NPM_CONFIG_PROVENANCE: "true"
+        with:
+          version: bunx changeset version
+          publish: bunx changeset publish
+          commit: "chore(release): version packages [skip ci]"
+          title: "chore(release): version packages"

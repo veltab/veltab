@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
+# Zero-config self-host install: generate .env, pull the images,
+# start. Requires Docker with Compose v2.
 set -euo pipefail
 cd "$(dirname "$0")"
-command -v docker >/dev/null || { echo "Docker is required"; exit 1; }
-docker info >/dev/null 2>&1 || { echo "Docker daemon is not running"; exit 1; }
-if [ ! -f .env ]; then
-  umask 077
-  {
-    echo "ADMIN_PASSWORD=$(openssl rand -base64 24)"
-    echo "API_KEY=$(openssl rand -base64 32)"
-    echo "VELTAB_BIND=127.0.0.1"
-    echo "BROWSER_IMAGE=veltab-browser:adryfish-latest"
-  } > .env
-  echo "Generated .env with random credentials (keep it secret)."
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "docker is required: https://docs.docker.com/get-docker/" >&2
+  exit 1
 fi
-docker compose --profile build-only build
-docker compose up -d
-echo "Veltab is up on http://127.0.0.1:8080 (loopback only)."
-echo "Front it with Cloudflare Tunnel, Tailscale Serve, or an SSH tunnel."
+
+if [ ! -f .env ]; then
+  ADMIN_PASSWORD="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  API_KEY="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  cat > .env <<EOF
+ADMIN_PASSWORD=$ADMIN_PASSWORD
+API_KEY=$API_KEY
+EOF
+  chmod 600 .env
+  echo "generated .env (admin password + API key); keep it safe."
+  echo "console: http://127.0.0.1:8080 — user admin, password above."
+fi
+
+docker compose -f docker-compose.yml pull --quiet || true
+docker compose -f docker-compose.yml up -d
+echo "veltab is up."

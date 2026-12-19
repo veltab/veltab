@@ -1,6 +1,6 @@
-// Production Camoucat bridge.
+// Production Firefox bridge.
 //
-// One Node process hosts one Camoucat (Firefox/Juggler) persistent context
+// One Node process hosts one Firefox/Juggler persistent context
 // and exposes Veltab's page-op surface in the same envelope as
 // veltab-cloud apps/api/src/profile-do.ts `page()`:
 //   POST /op {op, args}  ->  {value} | {error}
@@ -16,7 +16,7 @@ import { createServer } from "node:http";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-// Telemetry is hard-disabled before camoucore is imported.
+// Telemetry is hard-disabled before the upstream engine library is imported.
 process.env.CAMOUCAT_TELEMETRY = "0";
 
 // FONTCONFIG_FILE is a hard red line: the fingerprint environment owns font
@@ -35,9 +35,9 @@ const { firefox: pwFirefox } = await import("playwright-core");
 const { launchOptions, generateContextFingerprint } = await import(
   "camoucore/camoucat"
 );
-// Ordering matters: importing camoucore repoints fpgen's model directory to
-// ~/.cache/camoucat/fpgen (setModelDir side effect in camoucore's launcher
-// paths module). fpgen-js must be imported and used only after camoucore.
+// Ordering matters: importing the engine library repoints fpgen's model directory to
+// engine cache (setModelDir side effect in the upstream launcher
+// paths module). fpgen-js must be imported and used only after the engine library.
 const { ensureModel } = await import("fpgen-js");
 
 const DATA_DIR = process.env.BRIDGE_DATA_DIR ?? "/data";
@@ -474,7 +474,7 @@ async function launch(opts = {}) {
     if (process.env.TIMEZONE) genOpts.timezone = process.env.TIMEZONE;
     if (process.env.LANG_CODE) genOpts.locale = process.env.LANG_CODE;
     // generateContextFingerprint requires the fpgen model to be installed.
-    // Camoucat() ensures it internally, but this pre-generation path runs
+    // The engine ensures it internally, but this pre-generation path runs
     // first, so a fresh HOME fails every first launch with ModelNotInstalled
     // unless the model is ensured here.
     await ensureModel();

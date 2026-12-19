@@ -7,16 +7,13 @@
  *  - no bare controls (<button>/<select>/<textarea>, <input>
  *    other than type="file") — compose @veltab/ui shadcn
  *    components instead.
- * (Legacy shell.css/components.css were deleted in pkg-v0.8.0; no
- * exemptions remain.)
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SCAN = ["apps/web/src", "packages/console/src"];
-const EXEMPT = new Set([]);
 const failures = [];
 
 function walk(dir) {
@@ -29,7 +26,6 @@ function walk(dir) {
 
 function check(path) {
   const rel = path.slice(root.length + 1);
-  if (EXEMPT.has(rel)) return;
   const lines = readFileSync(path, "utf8").split("\n");
   lines.forEach((line, i) => {
     const at = `${rel}:${i + 1}`;
@@ -47,7 +43,10 @@ function check(path) {
   });
 }
 
-for (const dir of SCAN) walk(join(root, dir));
+for (const dir of SCAN) {
+  const full = join(root, dir);
+  if (existsSync(full)) walk(full);
+}
 
 if (failures.length) {
   for (const failure of failures) console.error(`FAIL ${failure}`);

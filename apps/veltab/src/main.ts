@@ -1,0 +1,604 @@
+/**
+ * The Veltab self-hosted server: the shared gateway + MCP mounted
+ * on Node's http server, the local edition ports wired in, and the
+ * three stream proxies (KasmVNC takeover, CDP relay, camera)
+ * implemented over Node upgrades and the runtime Channel — the
+ * edition code the gateway's pure rules anticipate (ADR-0030).
+ *
+ * Stream-proxy auth: takeover/CDP/camera accept either an
+ * authenticated session/API-key identity or a signed, expiring
+ * per-profile token (the same token the takeover URLs carry).
+ */
+
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createServer as createHttpServer, type IncomingMessage } from "node:http";
+import { Duplex } from "node:stream";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { extname, join, resolve } from "node:path";
+import { Hono } from "hono";
+import { serve as nodeServe } from "@hono/node-server";
+import { DefaultBrowserService, type ProfileRecord, type ProfileStatus } from "@veltab/browser";
+import {
+  ApiError,
+  cdpContainerPath,
+  createBrowserGateway,
+  kasmControlAuth,
+  kasmWatchAuth,
+  mcpRoutes,
+  openUpstreamUpgrade,
+  rewriteCdpTargets,
+} from "@veltab/gateway";
+import { cdpDialPage, type BrowserHost, type SocketChannel } from "@veltab/host";
+import { createDockerHost, type DockerRuntime } from "./host/docker/docker-runtime";
+import { configFromEnv, validateConfig, type ServerConfig } from "./local/config";
+import { JsonProfileStore } from "./local/store";
+import { JsonlAuditLog } from "./local/audit";
+import { LocalAuth, randomToken } from "./local/auth";
+import { LocalGeoProbe } from "./local/geo";
+
+const VERSION = "2.0.0";
+
+function main(): void {
+  const config = configFromEnv();
+  const invalid = validateConfig(config);
+  if (invalid) {
+    console.error(`veltab: ${invalid}`);
+    process.exit(2);
+  }
+
+  const auth = new LocalAuth(config.dataDir, config.adminPassword, config.apiKey);
+  const repo = new JsonProfileStore(config.dataDir);
+  const audit = new JsonlAuditLog(config.dataDir, () => new Date().toISOString());
+  const geo = new LocalGeoProbe(config.geoDetectUrl);
+  const host: BrowserHost & { runtime: DockerRuntime } = createDockerHost({
+    socketPath: config.dockerSocket,
+    network: config.dockerNetwork,
+    dataDir: config.dataDir,
+    memoryMb: config.containerMemoryMb,
+    cpus: config.containerCpus,
+    pidsLimit: config.containerPidsLimit,
+    platform: config.browserPlatform || undefined,
+  });
+  void host.runtime.ensureNetwork();
+
+  const service = new DefaultBrowserService({
+    host,
+    repo,
+    geo,
+    audit,
+    clock: {
+      now: () => Date.now(),
+      iso: () => new Date().toISOString(),
+      randomId: () => randomToken(9),
+      randomToken: (bytes: number) => randomToken(bytes),
+    },
+    defaultEngine: "chromium",
+    defaultIdleStopMinutes: config.idleStopMinutes,
+    tickIntervalMs: 60_000,
+    allowPrivateProxy: config.allowPrivateProxy,
+  });
+  service.runTicks();
+
+  const signer = new TokenSigner(`${config.adminPassword}:${config.apiKey}:${config.dataDir}`);
+  const webDist = process.env.VELTAB_WEB_DIST ?? "";
+  const { app, identify } = buildApp({
+    config,
+    service,
+    host,
+    auth,
+    audit,
+    geo,
+    signer,
+    webDist,
+  });
+
+  const address = config.listenAddr.split(":").slice(0, -1).join(":") || "0.0.0.0";
+  const port = Number(config.listenAddr.split(":").pop() ?? 8080);
+  const hostname = address === "0.0.0.0" ? undefined : address;
+  const server = nodeServe(
+    { fetch: app.fetch, hostname, port },
+    (info) => {
+      console.log(`veltab ${VERSION} listening on ${info?.address}:${info?.port}`);
+    },
+  );
+  server.on("upgrade", (request, socket, head) => {
+    void routeUpgrade({
+      request,
+      socket: socket as import("node:net").Socket,
+      head,
+      service,
+      runtime: host.runtime,
+      auth,
+      signer,
+      config,
+    });
+  });
+}
+
+// ----------------------------------------------------------------
+// Token signing: payload "<profileId>:<mode>:<expiresAtMs>" +
+// HMAC. Takeover URLs carry it; the proxies verify it.
+
+class TokenSigner {
+  private readonly key: Buffer;
+
+  constructor(secret: string) {
+    this.key = createHash("sha256").update(secret).digest();
+  }
+
+  sign(profileId: string, mode: string, ttlMs = 30 * 60_000): string {
+    const payload = `${profileId}:${mode}:${Date.now() + ttlMs}`;
+    const sig = createHmac("sha256", this.key).update(payload).digest("base64url");
+    return `${Buffer.from(payload).toString("base64url")}.${sig}`;
+  }
+
+  /** Profile + mode when valid and unexpired; null otherwise. */
+  verify(token: string, expectMode?: string): { profileId: string; mode: string } | null {
+    const dot = token.indexOf(".");
+    if (dot === -1) return null;
+    let payload: string;
+    try {
+      payload = Buffer.from(token.slice(0, dot), "base64url").toString("utf8");
+    } catch {
+      return null;
+    }
+    const expected = createHmac("sha256", this.key).update(payload).digest("base64url");
+    const given = token.slice(dot + 1);
+    if (
+      given.length !== expected.length ||
+      !timingSafeEqual(Buffer.from(given), Buffer.from(expected))
+    ) {
+      return null;
+    }
+    const parts = payload.split(":");
+    const [profileId, mode, expiresAt] = parts as [string, string, string];
+    if (!profileId || !mode || !Number.isFinite(Number(expiresAt))) return null;
+    if (Date.now() > Number(expiresAt)) return null;
+    if (expectMode && mode !== expectMode) return null;
+    return { profileId, mode };
+  }
+}
+
+// ----------------------------------------------------------------
+// The Hono app: edition endpoints + gateway + MCP + static console.
+
+interface AppParts {
+  config: ServerConfig;
+  service: DefaultBrowserService;
+  host: BrowserHost & { runtime: DockerRuntime };
+  auth: LocalAuth;
+  audit: JsonlAuditLog;
+  geo: LocalGeoProbe;
+  signer: TokenSigner;
+  webDist: string;
+}
+
+function buildApp(parts: AppParts): {
+  app: Hono;
+  identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean }>;
+} {
+  const { config, service, host, auth, audit, geo, signer, webDist } = parts;
+
+  const app = new Hono();
+  app.onError((error, context) => {
+    const body = errorBody(error);
+    return context.json({ error: body }, body.code as 500);
+  });
+
+  app.post("/v1/login", async (context) => {
+    const body = (await context.req.raw.json().catch(() => ({}))) as {
+      username?: string;
+      password?: string;
+    };
+    try {
+      const result = auth.login(body.username ?? "", body.password ?? "");
+      if (!result) throw wireError("UNAUTHENTICATED", "login failed");
+      context.header(
+        "set-cookie",
+        `fp_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${7 * 24 * 3600}`,
+      );
+      return context.json({ user: { username: body.username ?? "", role: result.role } });
+    } catch (error) {
+      return context.json(
+        {
+          error: {
+            code: 401,
+            message: error instanceof Error ? error.message : "login failed",
+            status: "UNAUTHENTICATED",
+          },
+        },
+        401,
+      );
+    }
+  });
+
+  app.post("/v1/logout", (context) => {
+    context.header("set-cookie", "fp_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0");
+    return context.json({});
+  });
+
+  app.get("/v1/me", (context) => {
+    const identity = auth.identify(context.req.raw.headers);
+    if (!identity) {
+      return context.json(
+        { error: { code: 401, message: "unauthenticated", status: "UNAUTHENTICATED" } },
+        401,
+      );
+    }
+    return context.json({ user: { username: identity.username, role: identity.role } });
+  });
+
+  const identify = async (request: Request) => {
+    const identity = auth.identify(request.headers);
+    if (!identity) throw new ApiError("UNAUTHENTICATED", "unauthenticated");
+    return {
+      role: identity.role,
+      actor: identity.username,
+      canOperate: identity.role !== "viewer",
+    };
+  };
+
+  app.route(
+    "/",
+    createBrowserGateway({
+      service,
+      identify,
+      toResource,
+      takeoverUrl: async (record, _identity, mode) => {
+        const token = signer.sign(record.id, mode);
+        return {
+          url: `/takeover/${record.id}/${mode}/${token}/`,
+          wsUrl: `/takeover/${record.id}/${mode}/${token}/websockify`,
+          mode,
+          cameraPassthrough: record.cameraPassthrough,
+          cameraWsUrl: record.cameraPassthrough
+            ? `/camera/${record.id}?token=${signer.sign(record.id, "camera")}`
+            : null,
+        };
+      },
+      screenshot: async (record) => {
+        const status = await service.status(record.id);
+        if (!status.running || !status.ready) return null;
+        try {
+          const channel = await host.runtime.connect(`fp-${record.id}`, "cdp");
+          const session = await cdpDialPage(channel);
+          try {
+            return await session.screenshot();
+          } finally {
+            session.close();
+          }
+        } catch {
+          return null;
+        }
+      },
+      selfcheck: async (record) => selfcheck(service, host.runtime, record),
+      proxyCheck: async (record) => {
+        const started = Date.now();
+        try {
+          const detected = await geo.detect({ proxyUri: record.proxyUri, force: true });
+          return { ok: true, latencyMs: Date.now() - started, geo: detected };
+        } catch (error) {
+          return { ok: false, error: error instanceof Error ? error.message : "probe failed" };
+        }
+      },
+      geoDetect: async (proxy, force) => geo.detect({ proxyUri: proxy, force }),
+      platformDefaultEngine: async () => "chromium",
+      listAudit: async (pageToken) => {
+        void pageToken;
+        const entries = await audit.recent(200);
+        return {
+          entries: entries.map((entry, index) => ({ ...entry, id: String(index) })),
+        };
+      },
+    }),
+  );
+
+  app.route(
+    "/",
+    mcpRoutes({
+      service,
+      host,
+      baseUrl: "http://localhost:8080",
+      identify,
+      takeoverUrl: async (record, mode) =>
+        `/takeover/${record.id}/${mode}/${signer.sign(record.id, mode)}/`,
+      geoDetect: async (proxy) => geo.detect({ proxyUri: proxy, force: false }),
+    }),
+  );
+
+  // Static console (SPA); every other GET falls back to index.html.
+  app.get("*", (context) => {
+    if (!webDist || !existsSync(webDist)) {
+      return context.text("console not built (set VELTAB_WEB_DIST)", 404);
+    }
+    const path = new URL(context.req.raw.url).pathname;
+    const root = resolve(webDist);
+    const file = resolve(join(root, path === "/" ? "index.html" : path.slice(1)));
+    if (file.startsWith(root) && existsSync(file) && statFileSync(file).isFile()) {
+      const types: Record<string, string> = {
+        ".html": "text/html",
+        ".js": "text/javascript",
+        ".css": "text/css",
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+        ".woff2": "font/woff2",
+        ".json": "application/json",
+      };
+      return new Response(readFileSync(file), {
+        headers: { "content-type": types[extname(file)] ?? "application/octet-stream" },
+      });
+    }
+    const index = resolve(join(root, "index.html"));
+    if (existsSync(index)) {
+      return new Response(readFileSync(index), { headers: { "content-type": "text/html" } });
+    }
+    return context.text("not found", 404);
+  });
+
+  return { app, identify };
+}
+
+// ----------------------------------------------------------------
+// Stream proxies (takeover / CDP / camera), over Node upgrades.
+
+interface UpgradeParts {
+  request: IncomingMessage;
+  socket: import("node:net").Socket;
+  head: Buffer;
+  service: DefaultBrowserService;
+  runtime: DockerRuntime;
+  auth: LocalAuth;
+  signer: TokenSigner;
+  config: ServerConfig;
+}
+
+async function routeUpgrade(parts: UpgradeParts): Promise<void> {
+  const { request, socket } = parts;
+  const url = request.url ?? "";
+
+  const takeoverMatch = /^\/takeover\/([^/]+)\/(watch|control)\/([^/]+)(\/.*)$/.exec(url);
+  if (takeoverMatch) {
+    const [, profileId, mode, token, rest] = takeoverMatch as unknown as [
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    const valid = parts.signer.verify(token, mode);
+    const session = parts.auth.identify(new Headers(requestHeaders(request)));
+    if ((!valid || valid.profileId !== profileId) && !session) {
+      socket.destroy();
+      return;
+    }
+    const record = await parts.service.get(profileId);
+    if (!record) {
+      socket.destroy();
+      return;
+    }
+    // Watch mode enforces the read-only Kasm user server-side; the
+    // watch password derivation matches the entrypoint's.
+    const authorization =
+      mode === "watch"
+        ? await kasmWatchAuth(record.kasmPassword)
+        : kasmControlAuth(record.kasmPassword);
+    await pipeUpgrade(request, socket, parts, profileId, "kasmvnc", rest ?? "/", {
+      authorization,
+    });
+    return;
+  }
+
+  const cdpMatch = /^\/cdp\/([^/]+)(\/.*)$/.exec(url);
+  if (cdpMatch) {
+    const [, profileId, rest] = cdpMatch as unknown as [string, string, string];
+    if (!(await authorizedFor(parts, profileId))) {
+      socket.destroy();
+      return;
+    }
+    await pipeUpgrade(request, socket, parts, profileId, "cdp", cdpContainerPath(rest), {});
+    return;
+  }
+
+  const cameraMatch = /^\/camera\/([^/?]+)(\?token=([^&]+))?/.exec(url);
+  if (cameraMatch) {
+    const [, profileId, , token] = cameraMatch as unknown as [
+      string,
+      string,
+      string | undefined,
+      string,
+    ];
+    const valid = token ? parts.signer.verify(token, "camera") : null;
+    if ((!valid || valid.profileId !== profileId) && !(await authorizedFor(parts, profileId))) {
+      socket.destroy();
+      return;
+    }
+    await pipeUpgrade(request, socket, parts, profileId, "camera", "/camera", {});
+    return;
+  }
+
+  socket.destroy();
+}
+
+async function authorizedFor(parts: UpgradeParts, profileId: string): Promise<boolean> {
+  const identity = parts.auth.identify(new Headers(requestHeaders(parts.request)));
+  if (identity) return true;
+  const token = new URL(parts.request.url ?? "", "http://local").searchParams.get("token");
+  if (!token) return false;
+  const valid = parts.signer.verify(token);
+  return valid !== null && valid.profileId === profileId;
+}
+
+/** Pipe a Node upgrade through the runtime channel's raw socket. */
+async function pipeUpgrade(
+  request: IncomingMessage,
+  socket: import("node:net").Socket,
+  parts: UpgradeParts,
+  profileId: string,
+  service: "kasmvnc" | "cdp" | "camera",
+  containerPath: string,
+  extraHeaders: Record<string, string>,
+): Promise<void> {
+  try {
+    const channel = await parts.runtime.connect(`fp-${profileId}`, service);
+    const headers: Record<string, string> = { ...extraHeaders };
+    for (const key of ["sec-websocket-key", "sec-websocket-protocol", "sec-websocket-version", "sec-websocket-extensions"]) {
+      const value = request.headers[key];
+      if (typeof value === "string") headers[key] = value;
+    }
+    headers.host = request.headers.host ?? "localhost";
+    const upstream: SocketChannel = await openUpstreamUpgrade(
+      channel,
+      containerPath,
+      headers,
+    );
+    const web = Duplex.toWeb(socket) as import("@veltab/host").SocketChannel;
+    // Head bytes Node buffered before the upgrade event.
+    const parts_head = parts.head;
+    if (parts_head.length) {
+      const writer = upstream.writable.getWriter();
+      await writer.write(parts_head);
+      writer.releaseLock();
+    }
+    void Promise.all([
+      upstream.readable.pipeTo(web.writable).catch(() => socket.destroy()),
+      web.readable.pipeTo(upstream.writable).catch(() => socket.destroy()),
+    ]);
+  } catch {
+    socket.destroy();
+  }
+}
+
+function requestHeaders(request: IncomingMessage): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(request.headers)) {
+    if (typeof value === "string") out[key] = value;
+  }
+  return out;
+}
+
+// ----------------------------------------------------------------
+// Wire mapping + checks.
+
+function toResource(record: ProfileRecord, status?: ProfileStatus) {
+  const engine = (record.engine === "" ? "chromium" : record.engine) as "chromium" | "firefox";
+  return {
+    id: record.id,
+    displayName: record.displayName,
+    fingerprintSeed: record.seed,
+    timezone: record.timezone,
+    language: record.language,
+    proxyUri: record.proxyUri ? maskProxy(record.proxyUri) : null,
+    proxyHost: record.proxyUri ? new URL(record.proxyUri).host : null,
+    tags: record.tags,
+    startUrl: record.startUrl,
+    platform: record.platform,
+    screenSize: record.screenOverride ?? undefined,
+    cameraPassthrough: record.cameraPassthrough,
+    idleStopMinutes: record.idleStopMinutes,
+    engine,
+    pinned: record.pinned,
+    state: status?.running ? ("running" as const) : ("stopped" as const),
+    controller: (status?.lease.controller ?? "idle") as
+      | "idle"
+      | "automation"
+      | "human"
+      | "unknown",
+    lease: status
+      ? {
+          holderType:
+            status.lease.controller === "human"
+              ? ("human" as const)
+              : ("automation" as const),
+          holder: status.lease.holder ?? null,
+          expiresAt: status.lease.expiresAt
+            ? new Date(status.lease.expiresAt).toISOString()
+            : null,
+        }
+      : null,
+    chromeVersion: status?.chromeVersion ?? null,
+    cdpReady: status?.ready,
+    createTime: record.createdAt,
+    startedAt: status?.startedAt ?? null,
+  };
+}
+
+function maskProxy(proxyUri: string): string {
+  const schemeEnd = proxyUri.indexOf("://");
+  const at = proxyUri.lastIndexOf("@");
+  if (schemeEnd > 0 && at > schemeEnd + 1) {
+    return `${proxyUri.slice(0, schemeEnd + 3)}***@${proxyUri.slice(at + 1)}`;
+  }
+  return proxyUri;
+}
+
+async function selfcheck(
+  service: DefaultBrowserService,
+  runtime: DockerRuntime,
+  record: ProfileRecord,
+): Promise<{ name: string; status: string; detail: string }[]> {
+  const checks: { name: string; status: string; detail: string }[] = [];
+  const status = await service.status(record.id);
+  checks.push(
+    status.running
+      ? { name: "instance", status: "pass", detail: "running" }
+      : { name: "instance", status: "fail", detail: "not running" },
+  );
+  if (status.running) {
+    checks.push(
+      status.ready
+        ? {
+            name: "control",
+            status: "pass",
+            detail: status.chromeVersion ?? "ready",
+          }
+        : { name: "control", status: "fail", detail: "browser not ready" },
+    );
+    // Sidecar reachable?
+    try {
+      const data = await host_data(runtime, record);
+      const disk = await data.diskUsage();
+      checks.push({
+        name: "data",
+        status: "pass",
+        detail: `${disk.totalMb} MB`,
+      });
+    } catch {
+      checks.push({ name: "data", status: "fail", detail: "sidecar unreachable" });
+    }
+  }
+  return checks;
+}
+
+async function host_data(runtime: DockerRuntime, record: ProfileRecord) {
+  const { connectSidecarData } = await import("@veltab/host");
+  return connectSidecarData(runtime, `fp-${record.id}`);
+}
+
+function wireError(status: string, message: string): Error & { wireStatus: string } {
+  return Object.assign(new Error(message), { wireStatus: status });
+}
+
+function errorBody(error: unknown): {
+  code: number;
+  message: string;
+  status: string;
+} {
+  const wireStatus = (error as { wireStatus?: string }).wireStatus;
+  if (wireStatus === "UNAUTHENTICATED") {
+    return { code: 401, message: "unauthenticated", status: "UNAUTHENTICATED" };
+  }
+  if (wireStatus === "PERMISSION_DENIED") {
+    return { code: 403, message: "forbidden", status: "PERMISSION_DENIED" };
+  }
+  return {
+    code: 500,
+    message: error instanceof Error ? error.message : "internal error",
+    status: "INTERNAL",
+  };
+}
+
+function statFileSync(path: string): { isFile(): boolean } {
+  return statSync(path);
+}
+
+main();

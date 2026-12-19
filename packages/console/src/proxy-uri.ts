@@ -4,9 +4,9 @@
  * consumers can use it without pulling the component tree.
  */
 
-const PROXY_SCHEMES = ["http:", "https:", "socks5:", "socks5h:"];
+const PROXY_SCHEMES = ["http:", "https:", "socks4:", "socks5:", "socks5h:"];
 
-export type ProxyScheme = "http" | "https" | "socks5";
+export type ProxyScheme = "http" | "https" | "socks4" | "socks5";
 
 export interface ParsedProxyUri {
   scheme: ProxyScheme;
@@ -43,7 +43,9 @@ export function parseProxyUri(value: string): ParsedProxyUri | null {
       ? "https"
       : rawScheme === "http:"
         ? "http"
-        : "socks5";
+        : rawScheme === "socks4:"
+          ? "socks4"
+          : "socks5";
   return { scheme, address };
 }
 

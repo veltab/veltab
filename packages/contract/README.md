@@ -1,10 +1,11 @@
 # @veltab/contract
 
-Shared Veltab API/MCP contract used by the open-source edition and
-Veltab Cloud: `contract.json` (single definition), the generated
-TypeScript view, `feature-matrix.json`, conformance cases, and the
-consistency check (`scripts/check.mjs`).
+Shared Veltab wire contract used by both editions: the profile
+resource, the engine catalog (`src/engines.ts`), the guest (image)
+contract (`src/guest.ts` — environment variables, ports, sidecar
+API), the MCP tool surface, `feature-matrix.json`, conformance
+cases, and the consistency check (`scripts/check.ts`).
 
-Versioned and released together with `@veltab/console` from
-[veltab/veltab](https://github.com/veltab/veltab) — see ADR-0006
-there for how releases are published and consumed. AGPL-3.0-only.
+This package is TypeScript source (no codegen). Both editions serve
+`/v1` with these shapes and no other aliases. Released on npm under
+`@veltab/*` (one version for all shared packages). AGPL-3.0-only.

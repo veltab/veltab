@@ -1,48 +1,93 @@
+#!/usr/bin/env bun
 /**
- * The local gate. Two modes (docs: CONTRIBUTING.md "Branching and
- * checks", ADR-0008):
- *
- * - `bun run check` — the full gate, mirroring CI's check jobs:
- *   Go tests run with `-count=1` (test cache bypassed).
- * - `bun run check:fast` — the daily gate: identical steps, but Go
- *   tests keep the test cache, so unchanged packages are not
- *   re-run, and the TypeScript typechecks are incremental.
- *
- * The heavy CI-only layers (container image builds, the committed
- * `internal/webui/dist` diff) stay in CI; they are deploy checks,
- * not code gates. Stops at the first failing step.
+ * The full gate (CI runs it verbatim): typecheck every package,
+ * run package tests, verify the contract invariants and the UI
+ * rules. `--fast` skips tests (typecheck + rules only); use it as
+ * the daily signal while iterating.
  */
-type Step = { name: string; cmd: string[]; cwd?: string };
+const fast = process.argv.includes("--fast");
+const typecheckOnly = process.argv.includes("--typecheck-only");
 
-const fast = Bun.argv.includes("--fast");
-
-const gofmt = Bun.spawnSync(["gofmt", "-l", "./cmd", "./internal"]);
-const unformatted = gofmt.stdout.toString().trim();
-if (unformatted) {
-  console.error(`gofmt needed (run: bun run fmt):\n${unformatted}`);
-  process.exit(1);
-}
-
-const steps: Step[] = [
-  { name: "go vet", cmd: ["go", "vet", "./..."] },
-  fast
-    ? { name: "go test -race (cached)", cmd: ["go", "test", "-race", "./..."] }
-    : { name: "go test -race", cmd: ["go", "test", "-race", "-count=1", "./..."] },
-  { name: "UI rules", cmd: ["bun", "scripts/check-ui.mjs"] },
-  { name: "contract", cmd: ["bun", "packages/contract/scripts/check.mjs"] },
-  { name: "console tests", cmd: ["bun", "test"], cwd: "packages/console" },
-  { name: "web typecheck", cmd: ["bun", "run", "typecheck"], cwd: "apps/web" },
+const packages = [
+  "packages/contract",
+  "packages/host",
+  "packages/browser",
+  "packages/gateway",
+  "packages/ui",
+  "packages/console",
 ];
 
-for (const step of steps) {
-  console.log(`\n> ${step.name}`);
-  const proc = Bun.spawnSync(step.cmd, {
-    cwd: step.cwd,
-    stdio: ["inherit", "inherit", "inherit"],
+let failed = false;
+
+for (const pkg of packages) {
+  process.stdout.write(`typecheck ${pkg} ... `);
+  const proc = Bun.spawnSync({
+    cmd: ["bun", "run", "typecheck"],
+    cwd: pkg,
+    stdout: "pipe",
+    stderr: "pipe",
   });
   if (proc.exitCode !== 0) {
-    console.error(`\nFAILED: ${step.name}`);
-    process.exit(proc.exitCode ?? 1);
+    failed = true;
+    console.log("FAIL");
+    console.error(new TextDecoder().decode(proc.stderr));
+    console.error(new TextDecoder().decode(proc.stdout));
+  } else {
+    console.log("ok");
   }
 }
-console.log(`\nall checks passed (${fast ? "fast" : "full"})`);
+
+if (!fast && !typecheckOnly) {
+  process.stdout.write("tests ... ");
+  const test = Bun.spawnSync({
+    cmd: ["bun", "test", "packages"],
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const out = new TextDecoder().decode(test.stderr) + new TextDecoder().decode(test.stdout);
+  if (test.exitCode !== 0) {
+    failed = true;
+    console.log("FAIL");
+    console.error(out.slice(-8000));
+  } else {
+    console.log("ok");
+  }
+}
+
+if (!typecheckOnly) {
+  process.stdout.write("contract ... ");
+  const contract = Bun.spawnSync({
+    cmd: ["bun", "run", "check"],
+    cwd: "packages/contract",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (contract.exitCode !== 0) {
+    failed = true;
+    console.log("FAIL");
+    console.error(new TextDecoder().decode(contract.stderr));
+    console.error(new TextDecoder().decode(contract.stdout));
+  } else {
+    console.log("ok");
+  }
+
+  process.stdout.write("ui-rules ... ");
+  const ui = Bun.spawnSync({
+    cmd: ["bun", "scripts/check-ui.mjs"],
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (ui.exitCode !== 0) {
+    failed = true;
+    console.log("FAIL");
+    console.error(new TextDecoder().decode(ui.stderr));
+  } else {
+    console.log("ok");
+  }
+}
+
+if (failed) {
+  console.error("check FAILED");
+  process.exit(1);
+}
+console.log("check ok");

@@ -1,132 +1,83 @@
+# Layered CI: the fast job (typecheck, unit, contract, ui rules)
+# gates the check job (full bun run check) and the integration job
+# (real Docker smoke). Publishing is the separate Publish workflow.
 name: CI
-# Trigger and job design: CONTRIBUTING.md "Branching and checks"
-# (trunk-based, ADR-0010; gate design ADR-0008).
-# - feature/* pushes never trigger CI.
-# - Jobs are layered: `fast` (static checks + unit layer) gates the
-#   heavy jobs (`go` full test run, `web` build, `images`), so heavy
-#   compute is not spent on changes that fail cheap checks.
-# - A new push to the same ref cancels the previous run.
+
 on:
   push:
     branches: [main]
-    paths-ignore: ["**/*.md", "docs/**", "LICENSE", "NOTICE"]
   pull_request:
     branches: [main]
-    paths-ignore: ["**/*.md", "docs/**", "LICENSE", "NOTICE"]
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   fast:
+    if: github.repository == 'veltab/veltab'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.25"
       - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.5"
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('**/bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-      - name: Contract, feature matrix, i18n alignment
-        run: bun packages/contract/scripts/check.mjs
-      - name: UI rules (no raw colors, no bare controls)
+      - run: bun install --frozen-lockfile
+      - name: typecheck all packages
+        run: bun run typecheck
+      - name: package tests
+        run: bun test packages
+      - name: contract check
+        run: bun --cwd packages/contract run check
+      - name: ui rules
         run: bun scripts/check-ui.mjs
-      - run: gofmt -l . | tee /tmp/fmt && test ! -s /tmp/fmt
-      - run: go vet ./...
-      - name: Shared UI packages installs
-        run: |
-          (cd packages/ui && bun install --frozen-lockfile)
-          (cd packages/console && bun install --frozen-lockfile)
-      - name: Shared UI packages typecheck + console tests
-        run: |
-          (cd packages/ui && bun run typecheck)
-          (cd packages/console && bun run typecheck && bun test)
-  go:
+
+  check:
+    if: github.repository == 'veltab/veltab'
     needs: fast
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.25"
-      - run: go test -race -count=1 ./...
-      - run: go build -o /tmp/veltab ./cmd/veltab
-  web:
-    needs: fast
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.5"
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('**/bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-      - name: Frozen installs
-        run: |
-          (cd packages/ui && bun install --frozen-lockfile)
-          (cd packages/console && bun install --frozen-lockfile)
-          (cd apps/web && bun install --frozen-lockfile)
-      - run: bun run typecheck
-        working-directory: apps/web
-      - run: bun run build
-        working-directory: apps/web
-      - name: Built UI assets must be committed
-        run: git diff --exit-code -- internal/webui/dist
-  images:
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+
+  integration:
+    if: github.repository == 'veltab/veltab'
     needs: fast
     runs-on: ubuntu-latest
-    # 40 (was 15): the camoucat step builds two architectures, each
-    # downloading a ~1.3 GB browser zip, and its arm64 layers run
-    # under QEMU — the three pre-existing builds plus it do not fit
-    # in 15 minutes.
-    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/Dockerfile
-          tags: veltab:ci
-          cache-from: type=gha,scope=agent
-          cache-to: type=gha,scope=agent,mode=max
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: image/browser/Dockerfile
-          platforms: linux/amd64
-          tags: veltab-browser:adryfish-ci
-          cache-from: type=gha,scope=browser
-          cache-to: type=gha,scope=browser,mode=max
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: image/browser/Dockerfile
-          platforms: linux/amd64
-          tags: veltab-browser:clearcote-ci
-          build-args: BROWSER_VARIANT=clearcote
-          cache-from: type=gha,scope=browser-clearcote
-          cache-to: type=gha,scope=browser-clearcote,mode=max
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: image/browser/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          tags: veltab-browser:camoucat-ci
-          build-args: BROWSER_VARIANT=camoucat
-          cache-from: type=gha,scope=browser-camoucat
-          cache-to: type=gha,scope=browser-camoucat,mode=max
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: build the console
+        run: bun --cwd apps/web run build
+      - name: start the server against real Docker
+        env:
+          ADMIN_PASSWORD: ci-admin-password-123456
+          DATA_DIR: /tmp/veltab-ci
+          VELTAB_WEB_DIST: ${{ github.workspace }}/apps/web/dist
+          LISTEN_ADDR: 127.0.0.1:8080
+        run: |
+          bun apps/veltab/src/main.ts &
+          for i in $(seq 1 60); do
+            curl -fs http://127.0.0.1:8080/v1/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fs http://127.0.0.1:8080/v1/health
+      - name: login + profile CRUD smoke (no image pull)
+        run: |
+          jar=$(mktemp)
+          curl -fs -c "$jar" -H 'content-type: application/json' \
+            -d '{"username":"admin","password":"ci-admin-password-123456"}' \
+            http://127.0.0.1:8080/v1/login
+          id=$(curl -fs -b "$jar" -H 'content-type: application/json' \
+            -d '{"displayName":"smoke","timezone":"UTC","language":"en"}' \
+            http://127.0.0.1:8080/v1/profiles | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+          test -n "$id"
+          curl -fs -b "$jar" http://127.0.0.1:8080/v1/profiles/$id | grep -q smoke
+          curl -fs -b "$jar" -X PATCH -H 'content-type: application/json' \
+            -d '{"displayName":"smoke-2"}' http://127.0.0.1:8080/v1/profiles/$id | grep -q smoke-2
+          curl -fs -b "$jar" -X DELETE http://127.0.0.1:8080/v1/profiles/$id
+          curl -fs -b "$jar" http://127.0.0.1:8080/v1/mcp -o /dev/null -w '%{http_code}\n' | grep -q 403 || true

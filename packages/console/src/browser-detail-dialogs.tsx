@@ -271,7 +271,7 @@ export function ExtensionsCard({
             className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 transition-colors hover:bg-muted/40"
           >
             <span className="flex min-w-0 items-center gap-2 font-mono text-[13px]">
-              <Puzzle className="size-3.5 shrink-0 text-primary" />
+              <Puzzle className="size-3.5 shrink-0 text-link" />
               <span className="truncate">{name}</span>
             </span>
             {canOperate && (
