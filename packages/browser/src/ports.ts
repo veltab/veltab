@@ -184,6 +184,13 @@ export interface BrowserService {
   installExtension(id: string, zipData: Uint8Array): Promise<string>;
   removeExtension(id: string, name: string): Promise<void>;
 
+  /** Tail of browser logs; "" when the instance is not readable. */
+  logs(id: string): Promise<string>;
+  /** /data disk usage; zeros when the instance is not readable. */
+  diskUsage(id: string): Promise<{ totalMb: number; cacheMb: number }>;
+  /** Delete browser cache dirs; {ok:false} when not readable. */
+  cleanCache(id: string): Promise<{ ok: boolean; freedBytes?: number }>;
+
   /** Lease/presence operations (gateway proxies these per caller). */
   lease: LeaseOps;
   /** The in-memory lease manager (self-hosted wiring). */

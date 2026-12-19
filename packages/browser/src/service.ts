@@ -17,7 +17,7 @@ import {
   type GuestSpec,
 } from "@veltab/contract";
 import type { BlobStore, BrowserHost, ProfileData } from "@veltab/host";
-import { untarGz, tarGz, type TarEntry } from "@veltab/host";
+import { untarGz, tarGz, writeTar, type TarEntry } from "@veltab/host";
 import { engineDescriptor } from "./engines";
 import {
   effectiveEngine,
@@ -396,6 +396,39 @@ export class DefaultBrowserService implements BrowserService {
     return this.host.data(this.instanceRef(record), { snapshotToken: token });
   }
 
+  /**
+   * The current /data archive of a profile, however the runtime
+   * stores it: read live when running; boot a persistent instance
+   * for the read and stop it again; read the stop-time snapshot on
+   * ephemeral runtimes. (Mirrors the Go agent's EnsureContainer
+   * behavior for data operations.)
+   */
+  protected async readData(record: ProfileRecord): Promise<Uint8Array> {
+    const running = (await this.rawStatus(record)).running;
+    if (running) {
+      return (await this.dataAccess(record, this.snapshotTokens.get(this.instanceRef(record)))).readAll();
+    }
+    if (this.host.runtime.caps.dataPersistsWhenStopped) {
+      const ref = this.instanceRef(record);
+      const token = this.deps.clock.randomToken(24);
+      this.snapshotTokens.set(ref, token);
+      const descriptor = engineDescriptor(this.engineOf(record));
+      await this.host.runtime.start({
+        ref,
+        image: descriptor.image(),
+        env: guestEnv(this.guestSpec(record, token)),
+        labels: { "veltab.managed-by": MANAGED_LABEL, "veltab.profile": record.id },
+      });
+      const data = await this.dataAccess(record, token);
+      const bytes = await data.readAll();
+      await this.host.runtime.stop(ref);
+      return bytes;
+    }
+    return (
+      (await this.blobs.get(BLOB_KEYS.data(record.id))) ?? writeTar([])
+    );
+  }
+
   /** Probe the engine readiness service until it answers or times out. */
   private async waitReady(
     record: ProfileRecord,
@@ -521,7 +554,7 @@ export class DefaultBrowserService implements BrowserService {
         "PROFILE_NAME_EXISTS",
       );
     }
-    const data = await (await this.dataAccess(source, this.snapshotTokens.get(this.instanceRef(source)))).readAll();
+    const data = await this.readData(source);
     const now = this.deps.clock.now();
     const clone: ProfileRecord = {
       ...source,
@@ -575,9 +608,7 @@ export class DefaultBrowserService implements BrowserService {
       },
     ];
     for (const record of records) {
-      const data = await (
-        await this.dataAccess(record, this.snapshotTokens.get(this.instanceRef(record)))
-      ).readAll();
+      const data = await this.readData(record);
       entries.push({ name: `profiles/${record.id}.tar`, data });
     }
     return tarGz(entries);
@@ -666,9 +697,7 @@ export class DefaultBrowserService implements BrowserService {
     // same-millisecond snapshots distinct.
     const suffix = this.deps.clock.randomToken(3).replace(/[^a-zA-Z0-9]/g, "").slice(0, 6);
     const name = `${stamp(this.deps.clock.now())}-${safeLabel}-${suffix}.tar`;
-    const archive = await (
-      await this.dataAccess(record, this.snapshotTokens.get(this.instanceRef(record)))
-    ).readAll();
+    const archive = await this.readData(record);
     await this.blobs.put(BLOB_KEYS.snapshot(id, name), archive, {
       createdAt: this.deps.clock.iso(),
       label: safeLabel,
@@ -761,6 +790,30 @@ export class DefaultBrowserService implements BrowserService {
     record.updatedAt = this.deps.clock.iso();
     await this.deps.repo.update(record);
     await this.audit("extension_removed", { profile: record.displayName, name });
+  }
+
+  // ---------------------------------------------------------------
+  // Data-plane reads (logs / disk / clean-cache)
+
+  async logs(id: string): Promise<string> {
+    const record = await this.requireRecord(id);
+    if (!(await this.rawStatus(record)).running) return "";
+    const data = await this.dataAccess(record, this.snapshotTokens.get(this.instanceRef(record)));
+    return data.logs();
+  }
+
+  async diskUsage(id: string): Promise<{ totalMb: number; cacheMb: number }> {
+    const record = await this.requireRecord(id);
+    if (!(await this.rawStatus(record)).running) return { totalMb: 0, cacheMb: 0 };
+    const data = await this.dataAccess(record, this.snapshotTokens.get(this.instanceRef(record)));
+    return data.diskUsage();
+  }
+
+  async cleanCache(id: string): Promise<{ ok: boolean; freedBytes?: number }> {
+    const record = await this.requireRecord(id);
+    if (!(await this.rawStatus(record)).running) return { ok: false };
+    const data = await this.dataAccess(record, this.snapshotTokens.get(this.instanceRef(record)));
+    return data.cleanCache();
   }
 
   // ---------------------------------------------------------------

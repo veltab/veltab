@@ -5,6 +5,7 @@
  */
 
 import { ERROR_STATUS_HTTP, type ErrorStatus } from "@veltab/contract";
+import { DomainFailure } from "@veltab/browser";
 
 /** An error that knows its wire shape. Throw from routes/middleware. */
 export class ApiError extends Error {
@@ -51,6 +52,25 @@ export function httpCodeOf(error: unknown): number {
 /** Serialize any thrown error into the wire body. */
 export function errorBodyOf(error: unknown): import("@veltab/contract").ApiErrorBody["error"] {
   if (error instanceof ApiError) return error.toBody().error;
+  if (error instanceof DomainFailure) {
+    const status = (error.status in ERROR_STATUS_HTTP ? error.status : "INTERNAL") as ErrorStatus;
+    const body: import("@veltab/contract").ApiErrorBody["error"] = {
+      code: ERROR_STATUS_HTTP[status],
+      message: error.message,
+      status,
+    };
+    if (error.reason) {
+      body.details = [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          reason: error.reason,
+          domain: "veltab.app",
+          metadata: {},
+        },
+      ];
+    }
+    return body;
+  }
   const message = error instanceof Error ? error.message : "internal error";
   return { code: 500, message, status: "INTERNAL" };
 }
