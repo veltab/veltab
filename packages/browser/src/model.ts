@@ -263,6 +263,8 @@ export interface ProfileRecord {
   screenOverride: string | null;
   /** Installed extension directory names (server-derived). */
   extensions: string[];
+  /** KasmVNC control secret (server-side only, never on the wire). */
+  kasmPassword: string;
   tags: string[];
   startUrl: string | null;
   /** Launch-time camera passthrough. */

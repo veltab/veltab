@@ -208,6 +208,7 @@ export class DefaultBrowserService implements BrowserService {
       platform,
       screenOverride: (input.screen ?? "").trim() || null,
       extensions: [],
+      kasmPassword: this.deps.clock.randomToken(12),
       tags,
       startUrl: startUrl || null,
       cameraPassthrough: input.cameraPassthrough ?? false,
@@ -562,6 +563,7 @@ export class DefaultBrowserService implements BrowserService {
       displayName,
       seed: this.randomSeed(),
       extensions: [],
+      kasmPassword: this.deps.clock.randomToken(12),
       pinned: undefined,
       resident: undefined,
       createdAt: this.deps.clock.iso(),
@@ -645,7 +647,11 @@ export class DefaultBrowserService implements BrowserService {
         continue;
       }
       if (existing) await this.remove(existing.id, { deleteData: true });
-      await this.deps.repo.add({ ...mp, displayName });
+      await this.deps.repo.add({
+        ...mp,
+        displayName,
+        kasmPassword: mp.kasmPassword || this.deps.clock.randomToken(12),
+      });
       const dataTar = byName.get(`profiles/${mp.id}.tar`);
       if (dataTar) await this.stageDataArchive(mp, dataTar);
       restored.push(displayName);

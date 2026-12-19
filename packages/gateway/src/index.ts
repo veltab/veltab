@@ -12,6 +12,18 @@ import type { BrowserService, ProfileRecord, ProfileStatus } from "@veltab/brows
 import { errorBodyOf } from "./errors";
 export { ApiError, errorBodyOf } from "./errors";
 import { profileRoutes, type ProfileRouteDeps } from "./routes";
+export { mcpRoutes, type McpDeps } from "./mcp";
+export {
+  cdpContainerPath,
+  isWebSocketUpgrade,
+  kasmControlAuth,
+  kasmWatchAuth,
+  kasmWatchPassword,
+  openUpstreamUpgrade,
+  rewriteCdpTargets,
+  KASM_CONTROL_USER,
+  KASM_WATCH_USER,
+} from "./proxy-rules";
 
 export interface GatewayIdentity {
   /** "viewer" | "operator" | "admin" | api-key principal. */

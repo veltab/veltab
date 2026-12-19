@@ -41,6 +41,13 @@ export const GUEST_ENV = {
   screen: "SCREEN",
   /** Fingerprint platform: windows | macos | linux. */
   platform: "FINGERPRINT_PLATFORM",
+  /**
+   * Per-profile KasmVNC secret: the entrypoint configures the
+   * container's Kasm users (control + derived read-only) from it,
+   * and the gateway's takeover proxy authenticates with the same
+   * derivation. Server-side secret; never in the wire resource.
+   */
+  kasmPassword: "VNC_PASSWORD",
   /** Upstream proxy URI (gost forwards a local unauthenticated port). */
   proxyServer: "PROXY_SERVER",
   /** URL opened after launch. */
@@ -121,6 +128,8 @@ export interface GuestSpec {
   screen: string;
   /** windows | macos | linux. */
   platform: string;
+  /** KasmVNC control secret (server-generated per profile). */
+  kasmPassword?: string;
   proxyUri?: string | null;
   startUrl?: string | null;
   qualityTier?: QualityTier | null;
@@ -141,6 +150,7 @@ export function guestEnv(spec: GuestSpec): Record<string, string> {
     [GUEST_ENV.screen]: spec.screen,
     [GUEST_ENV.platform]: spec.platform,
   };
+  if (spec.kasmPassword) env[GUEST_ENV.kasmPassword] = spec.kasmPassword;
   if (spec.qualityTier) env[GUEST_ENV.qualityTier] = spec.qualityTier;
   if (spec.cameraPassthrough) env[GUEST_ENV.cameraPassthrough] = "1";
   if (spec.proxyUri) env[GUEST_ENV.proxyServer] = spec.proxyUri;

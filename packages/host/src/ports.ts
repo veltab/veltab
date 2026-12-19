@@ -66,13 +66,33 @@ export interface SocketChannel {
 }
 
 /**
+ * The subset of the WebSocket surface the CDP client uses; each
+ * runtime maps it onto its own transport (Node's global WebSocket
+ * to the container address, workerd's fetch-upgrade socket).
+ */
+export interface WsLike {
+  send(data: string | Uint8Array): void;
+  close(): void;
+  onmessage: ((event: { data: string }) => void) | null;
+  onclose: (() => void) | null;
+  onerror: ((event: unknown) => void) | null;
+}
+
+/**
  * A connection to one service (port) inside a running instance.
  * HTTP/WebSocket traffic goes through `fetch` (the runtime proxies
- * the upgrade); raw byte streams through `socket`.
+ * the upgrade); raw byte streams through `socket`; browser-protocol
+ * WebSocket sessions (CDP) through `webSocket`.
  */
 export interface Channel {
   fetch(request: Request): Promise<Response>;
   socket(): Promise<SocketChannel>;
+  /**
+   * Open a WebSocket session to the service at the given path
+   * (e.g. "/devtools/page/<id>"). Optional: only the automation
+   * clients use it.
+   */
+  webSocket?(path: string): Promise<WsLike>;
 }
 
 /**

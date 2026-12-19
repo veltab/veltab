@@ -44,6 +44,10 @@ export interface GuestSpecInput {
   language: string;
   /** windows | macos | linux; empty = windows. */
   platform: string;
+  /** Explicit launch screen "WxH"; empty = seed-derived. */
+  screenOverride?: string | null;
+  /** KasmVNC control secret (server-side). */
+  kasmPassword?: string;
   proxyUri?: string | null;
   startUrl?: string | null;
   cameraPassthrough?: boolean;
@@ -67,8 +71,9 @@ const chromium: EngineDescriptor = {
     engine: "chromium",
     timezone: profile.timezone,
     language: profile.language,
-    screen: screenForSeed(profile.seed),
+    screen: profile.screenOverride ?? screenForSeed(profile.seed),
     platform: effectivePlatform(profile.platform),
+    kasmPassword: profile.kasmPassword,
     proxyUri: profile.proxyUri,
     startUrl: profile.startUrl,
     qualityTier: defaults.qualityTier,
@@ -88,8 +93,9 @@ const firefox: EngineDescriptor = {
     engine: "firefox",
     timezone: profile.timezone,
     language: profile.language,
-    screen: screenForSeed(profile.seed),
+    screen: profile.screenOverride ?? screenForSeed(profile.seed),
     platform: effectivePlatform(profile.platform),
+    kasmPassword: profile.kasmPassword,
     proxyUri: profile.proxyUri,
     startUrl: profile.startUrl,
     qualityTier: defaults.qualityTier,
