@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@veltab/contract": "workspace:*",
-    "@veltab/host": "workspace:*"
+    "@veltab/host": "workspace:*",
+    "fflate": "^0.8.2"
   },
   "description": "Veltab browser domain: profile model, engine and proxy protocol registries, guest spec derivation, session policies, and the runtime-blind BrowserService.",
   "license": "AGPL-3.0-only",

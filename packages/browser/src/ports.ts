@@ -6,6 +6,7 @@
  */
 
 import type { BrowserHost } from "@veltab/host";
+import type { LeaseManager, LeaseSnapshot } from "./lease";
 import type { ProfileRecord, ProfilePlatform } from "./model";
 
 /** Persistence for profile records. */
@@ -83,6 +84,7 @@ export interface NewProfileInput {
   proxyUri?: string | null;
   engine?: string;
   platform?: string;
+  screen?: string;
   tags?: string[];
   startUrl?: string | null;
   cameraPassthrough?: boolean;
@@ -101,13 +103,34 @@ export interface BrowserServiceDeps {
   defaultEngine: import("@veltab/contract").EngineId;
   /** Platform idle-stop default when a record leaves it null. */
   defaultIdleStopMinutes: number;
+  /** Idle auto-stop tick interval for the built-in scheduler loop. */
+  tickIntervalMs?: number;
   allowPrivateProxy?: boolean;
 }
 
+/** Live status of one profile: record + runtime facts. */
+export interface ProfileStatus {
+  record: ProfileRecord;
+  exists: boolean;
+  running: boolean;
+  /** Control channel actually reachable, with its version. */
+  ready: boolean;
+  chromeVersion?: string;
+  startedAt?: string | null;
+  lease: import("./lease").LeaseSnapshot;
+}
+
+/** One stored profile snapshot (a data archive with a name). */
+export interface SnapshotEntry {
+  name: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
 /**
- * The runtime-blind profile service. The full lifecycle port
- * (create/start/stop/clone/snapshots/backup/lease/watchdog) lands
- * with the S2 domain port; the port surface below is final.
+ * The runtime-blind profile service: the whole domain surface both
+ * editions expose over /v1 (plus the internal ops the gateway
+ * proxies). Constructed with plain ports; no DI framework.
  */
 export interface BrowserService {
   create(input: NewProfileInput): Promise<ProfileRecord>;
@@ -125,8 +148,10 @@ export interface BrowserService {
         | "tags"
         | "startUrl"
         | "platform"
+        | "screenOverride"
         | "cameraPassthrough"
         | "idleStopMinutes"
+        | "autoSnapshotHours"
         | "pinned"
         | "resident"
       >
@@ -135,6 +160,51 @@ export interface BrowserService {
   remove(id: string, opts?: { deleteData?: boolean }): Promise<void>;
   start(id: string): Promise<void>;
   stop(id: string): Promise<void>;
+  /** Live statuses for every profile (one runtime listing + probes). */
+  statuses(): Promise<ProfileStatus[]>;
+  status(id: string): Promise<ProfileStatus>;
+  /** Re-detect timezone/language from the exit IP; restarts when changed. */
+  calibrate(id: string): Promise<{ changed: boolean; geo: GeoResult }>;
+
+  /** Clone login state into a new profile with a fresh seed. */
+  clone(id: string, name: string): Promise<ProfileRecord>;
+  /** Whole-account backup archive (tar.gz; encryption is an edition concern). */
+  backup(): Promise<Uint8Array>;
+  restore(
+    data: Uint8Array,
+    opts: { overwrite: boolean },
+  ): Promise<{ restored: string[]; skipped: string[] }>;
+
+  listSnapshots(id: string): Promise<SnapshotEntry[]>;
+  createSnapshot(id: string, label: string): Promise<string>;
+  restoreSnapshot(id: string, name: string): Promise<void>;
+  deleteSnapshot(id: string, name: string): Promise<void>;
+
+  listExtensions(id: string): Promise<string[]>;
+  installExtension(id: string, zipData: Uint8Array): Promise<string>;
+  removeExtension(id: string, name: string): Promise<void>;
+
+  /** Lease/presence operations (gateway proxies these per caller). */
+  lease: LeaseOps;
+  /** The in-memory lease manager (self-hosted wiring). */
+  readonly leases: LeaseManager;
+  /** Run one watchdog tick (idle stop, health restart, rolling snapshots). */
+  tick(): Promise<void>;
+  /** Start the built-in periodic tick loop; returns its canceler. */
+  runTicks(): () => void;
+}
+
+/** Lease operations addressed by profile id (holder set by the caller). */
+export interface LeaseOps {
+  acquire(id: string, holder: string, force: boolean): { holder: string; acquired: boolean };
+  heartbeat(id: string, holder: string): void;
+  release(id: string, holder: string, force: boolean): void;
+  watch(id: string, watcher: string): void;
+  viewerJoined(id: string): void;
+  viewerLeft(id: string): void;
+  cdpJoined(id: string): void;
+  cdpLeft(id: string): void;
+  snapshot(id: string): LeaseSnapshot;
 }
 
 export type { ProfilePlatform };

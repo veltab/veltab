@@ -259,12 +259,18 @@ export interface ProfileRecord {
   engine: EngineId | "";
   /** windows | macos | linux; empty = windows. */
   platform: string;
+  /** Explicit launch screen "WxH"; null = seed-derived. */
+  screenOverride: string | null;
+  /** Installed extension directory names (server-derived). */
+  extensions: string[];
   tags: string[];
   startUrl: string | null;
   /** Launch-time camera passthrough. */
   cameraPassthrough: boolean;
   /** Minutes of idle before auto-stop; null = edition default. */
   idleStopMinutes: number | null;
+  /** Hours between scheduled snapshots; null = off (cloud scheduler). */
+  autoSnapshotHours?: number | null;
   /** Cloud only: pinned/resident markers (unset self-hosted). */
   pinned?: boolean;
   resident?: boolean;

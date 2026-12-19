@@ -3,4 +3,7 @@ export * from "./proxy";
 export * from "./gpu-persona";
 export * from "./engines";
 export * from "./session-policy";
+export * from "./lease";
+export * from "./zip";
+export * from "./service";
 export * from "./ports";

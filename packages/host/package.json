@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./ports": "./src/ports.ts",
     "./sidecar-data": "./src/sidecar-data.ts",
+    "./tarball": "./src/tarball.ts",
     "./fake": "./src/fake-host.ts",
     "./host-contract-tests": "./src/host-contract-tests.ts"
   },

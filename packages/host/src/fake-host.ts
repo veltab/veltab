@@ -8,6 +8,7 @@
  */
 
 import type { ServiceName } from "@veltab/contract";
+import { writeTar } from "./tarball";
 import type {
   BlobStore,
   BrowserHost,
@@ -123,10 +124,8 @@ export class FakeRuntime implements Runtime {
     const handler = this.services.get(`${ref}:${service}`);
     return {
       async fetch(request: Request) {
-        if (!handler) {
-          return new Response("no fake handler", { status: 404 });
-        }
-        return handler(request);
+        const target = handler ?? defaultEngineHandler;
+        return target(request);
       },
       async socket() {
         throw new Error("fake runtime has no raw TCP");
@@ -167,6 +166,24 @@ export class FakeBlobStore implements BlobStore {
 }
 
 const MB = 1024 * 1024;
+/** An empty-but-valid tar, mirroring the sidecar's empty /data. */
+const EMPTY_TAR = writeTar([]);
+
+/**
+ * Default engine answers for services without a registered
+ * handler: the readiness probes the domain runs (CDP
+ * /json/version, bridge /health) both succeed.
+ */
+const defaultEngineHandler = async (request: Request): Promise<Response> => {
+  const path = new URL(request.url).pathname;
+  const json = (value: unknown) =>
+    new Response(JSON.stringify(value), {
+      headers: { "content-type": "application/json" },
+    });
+  if (path === "/json/version") return json({ Browser: "Fake/999" });
+  if (path === "/health") return json({ browserVersion: "Fake/999" });
+  return new Response("ok");
+};
 
 /** Base64 without Node globals (web-standard btoa, chunked). */
 function toBase64(bytes: Uint8Array): string {
@@ -232,9 +249,9 @@ export function createFakeHost(
       case "GET /health":
         return new Response("ok");
       case "GET /snapshot": {
-        if (!data.tarGz) return new Response("no data", { status: 404 });
-        return new Response(data.tarGz as unknown as BodyInit, {
-          headers: { "content-type": "application/gzip" },
+        const archive = data.tarGz ?? EMPTY_TAR;
+        return new Response(archive as unknown as BodyInit, {
+          headers: { "content-type": "application/x-tar" },
         });
       }
       case "POST /restore": {
@@ -308,8 +325,7 @@ export function createFakeHost(
       const data = dataFor(ref);
       return Promise.resolve({
         async readAll() {
-          if (!data.tarGz) throw new Error("fake /data is empty");
-          return data.tarGz;
+          return data.tarGz ?? EMPTY_TAR;
         },
         async restore(bytes, opts) {
           data.tarGz = bytes;
