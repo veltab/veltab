@@ -19,6 +19,7 @@ import { Hono } from "hono";
 import { serve as nodeServe } from "@hono/node-server";
 import { DefaultBrowserService, type ProfileRecord, type ProfileStatus } from "@veltab/browser";
 import {
+  ApiError,
   cdpContainerPath,
   createBrowserGateway,
   kasmControlAuth,
@@ -91,9 +92,15 @@ function main(): void {
     webDist,
   });
 
-  const server = nodeServe({ fetch: app.fetch }, (info) => {
-    console.log(`veltab ${VERSION} listening on ${info?.address}:${info?.port}`);
-  });
+  const address = config.listenAddr.split(":").slice(0, -1).join(":") || "0.0.0.0";
+  const port = Number(config.listenAddr.split(":").pop() ?? 8080);
+  const hostname = address === "0.0.0.0" ? undefined : address;
+  const server = nodeServe(
+    { fetch: app.fetch, hostname, port },
+    (info) => {
+      console.log(`veltab ${VERSION} listening on ${info?.address}:${info?.port}`);
+    },
+  );
   server.on("upgrade", (request, socket, head) => {
     void routeUpgrade({
       request,
@@ -106,10 +113,6 @@ function main(): void {
       config,
     });
   });
-
-  const address = config.listenAddr.split(":").slice(0, -1).join(":") || "0.0.0.0";
-  const port = Number(config.listenAddr.split(":").pop() ?? 8080);
-  server.listen(port, address === "localhost" ? "127.0.0.1" : address);
 }
 
 // ----------------------------------------------------------------
@@ -227,7 +230,7 @@ function buildApp(parts: AppParts): {
 
   const identify = async (request: Request) => {
     const identity = auth.identify(request.headers);
-    if (!identity) throw wireError("UNAUTHENTICATED", "unauthenticated");
+    if (!identity) throw new ApiError("UNAUTHENTICATED", "unauthenticated");
     return {
       role: identity.role,
       actor: identity.username,

@@ -1,0 +1,35 @@
+# Self-hosted veltab: the server (this image) talks to the local
+# Docker daemon and runs browser containers on the internal
+# profile network. No published container ports anywhere.
+services:
+  veltab:
+    image: ghcr.io/veltab/veltab:latest
+    container_name: veltab
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      LISTEN_ADDR: 0.0.0.0:8080
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD (>= 12 chars) in .env}
+      API_KEY: ${API_KEY:-}
+      DATA_DIR: /data
+      DOCKER_SOCKET: /var/run/docker.sock
+      DOCKER_NETWORK: fp-net
+      QUALITY_TIER: ${QUALITY_TIER:-clear}
+      IDLE_STOP_MINUTES: ${IDLE_STOP_MINUTES:-30}
+      BROWSER_IMAGE_CHROMIUM: ${BROWSER_IMAGE_CHROMIUM:-ghcr.io/veltab/veltab-browser:chromium-latest}
+      BROWSER_IMAGE_FIREFOX: ${BROWSER_IMAGE_FIREFOX:-ghcr.io/veltab/veltab-browser:firefox-latest}
+      GEO_DETECT_URL: ${GEO_DETECT_URL:-https://ip.hydrz.cn/}
+      ALLOW_PRIVATE_PROXY: ${ALLOW_PRIVATE_PROXY:-0}
+    volumes:
+      - veltab-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - fp-net
+
+networks:
+  fp-net:
+    name: fp-net
+
+volumes:
+  veltab-data:
