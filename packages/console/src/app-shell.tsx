@@ -173,7 +173,7 @@ export function AppShell({
 
   const avatar = (
     <Avatar className="size-8 rounded-lg after:rounded-lg">
-      <AvatarFallback className="rounded-lg bg-primary/12 text-xs font-semibold tracking-wide text-primary">
+      <AvatarFallback className="rounded-lg bg-primary/12 text-xs font-semibold tracking-wide text-link">
         {initials}
       </AvatarFallback>
     </Avatar>
@@ -231,7 +231,7 @@ export function AppShell({
                 className="justify-between"
               >
                 <span>{opt.label}</span>
-                {opt.code === locale && <Check className="text-primary" />}
+                {opt.code === locale && <Check className="text-link" />}
               </DropdownMenuItem>
             ))}
           </div>
@@ -286,13 +286,13 @@ export function AppShell({
                         isActive={activeKey === item.key}
                         aria-current={activeKey === item.key ? "page" : undefined}
                         onClick={() => onNavigate(item.key)}
-                        className="h-9 gap-2.5 text-sm data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:text-muted-foreground data-active:[&_svg]:text-primary"
+                        className="h-9 gap-2.5 text-sm data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:text-muted-foreground data-active:[&_svg]:text-link"
                       >
                         <item.icon />
                         <span>{item.label}</span>
                       </SidebarMenuButton>
                       {item.badge && (
-                        <SidebarMenuBadge className="rounded-full bg-primary/10 px-1.5 text-[11px] font-medium text-primary">
+                        <SidebarMenuBadge className="rounded-full bg-primary/10 px-1.5 text-[11px] font-medium text-link">
                           {item.badge}
                         </SidebarMenuBadge>
                       )}
@@ -359,8 +359,11 @@ export function AppShell({
                   else pageRefs.current.delete(page.key);
                 }}
                 className={cn(
-                  page.key === activeKey ? undefined : "hidden",
-                  focus && "flex min-h-0 flex-1 flex-col",
+                  page.key === activeKey
+                    ? focus
+                      ? "flex min-h-0 flex-1 flex-col"
+                      : undefined
+                    : "hidden",
                 )}
               >
                 {page.node}

@@ -82,7 +82,7 @@ export function AuditPage({
       <PageHeader
         title={
           <span className="flex items-center gap-2">
-            <Shield className="size-5 text-primary" />
+            <Shield className="size-5 text-link" />
             {t.auditLog}
           </span>
         }

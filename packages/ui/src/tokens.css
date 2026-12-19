@@ -11,6 +11,18 @@
  * secondary / muted); --muted-foreground is the muted tier and
  * the sidebar foreground is the secondary tier, so nav rests
  * quieter than content and the active item steps up to primary.
+ *
+ * Contrast floor (2026-12-19, WCAG 2.1 AA): both themes keep
+ * every text tier >= 4.5:1 on every surface it may render on
+ * (canvas / surface / elevated / sidebar / muted / secondary /
+ * accent / toast). The fill indigo (#5e6ad2 dark) carries white
+ * text at 4.7:1; indigo used AS text routes through --vt-link
+ * (dark #a5b4fc, light #3f4cb8, >= 5.9:1 everywhere) instead of
+ * being brightened, so the brand fill keeps its depth while
+ * text stays legible. Tier steps stay readable: dark canvases
+ * measure roughly 5.8 / 8.9 / 15+ for muted / secondary /
+ * primary on elevated. Values verified against the design-system
+ * gallery contrast matrix (it recomputes live from these vars).
  */
 :root,
 .light {
@@ -27,10 +39,10 @@
   --vt-brand-cyan: #0284c7;
   --vt-link: #3f4cb8;
   --vt-brand-gradient: linear-gradient(135deg, #5e6ad2, #38bdf8);
-  --vt-status-running: #0f766e;
-  --vt-status-running-bg: rgba(15, 118, 110, 0.1);
-  --vt-status-warn: #b45309;
-  --vt-status-warn-bg: rgba(180, 83, 9, 0.1);
+  --vt-status-running: #0b5d56;
+  --vt-status-running-bg: rgba(11, 93, 86, 0.1);
+  --vt-status-warn: #9a4a08;
+  --vt-status-warn-bg: rgba(154, 74, 8, 0.1);
   --vt-status-error: #b3261e;
   --vt-status-error-bg: rgba(179, 38, 30, 0.09);
   --vt-status-idle: #525b68;
@@ -43,7 +55,7 @@
   --vt-bg-veil: rgba(246, 247, 249, 0.85);
   --vt-text-primary: #171a21;
   --vt-text-secondary: #454e5c;
-  --vt-text-muted: #6d7582;
+  --vt-text-muted: #5f6875;
   --vt-border-subtle: rgba(23, 26, 33, 0.12);
   --vt-border-default: rgba(23, 26, 33, 0.2);
   --vt-border-focus: rgba(79, 92, 196, 0.55);
@@ -76,8 +88,8 @@
   --ring: #5e6ad2;
   --chart-1: #5e6ad2;
   --chart-2: #0284c7;
-  --chart-3: #0f766e;
-  --chart-4: #b45309;
+  --chart-3: #0b5d56;
+  --chart-4: #9a4a08;
   --chart-5: #b91c1c;
   --sidebar: var(--vt-bg-sidebar);
   --sidebar-foreground: var(--vt-text-secondary);
@@ -102,8 +114,8 @@
   --vt-status-warn-bg: rgba(251, 191, 36, 0.14);
   --vt-status-error: #f87171;
   --vt-status-error-bg: rgba(248, 113, 113, 0.14);
-  --vt-status-idle: #94a3b8;
-  --vt-status-idle-bg: rgba(148, 163, 184, 0.14);
+  --vt-status-idle: #9aa4b3;
+  --vt-status-idle-bg: rgba(154, 164, 179, 0.14);
 
   --vt-bg-canvas: #090b0f;
   --vt-bg-surface: #12151c;
@@ -111,8 +123,8 @@
   --vt-bg-sidebar: #0c0e13;
   --vt-bg-veil: rgba(21, 25, 34, 0.72);
   --vt-text-primary: #f8fafc;
-  --vt-text-secondary: #a7aeba;
-  --vt-text-muted: #6e7787;
+  --vt-text-secondary: #b9c2ce;
+  --vt-text-muted: #909aa9;
   --vt-border-subtle: rgba(255, 255, 255, 0.09);
   --vt-border-default: rgba(255, 255, 255, 0.16);
   --vt-border-focus: rgba(94, 106, 210, 0.65);

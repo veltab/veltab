@@ -489,6 +489,7 @@ export interface Messages {
   readonly confirmDeleteExtension: (name: string) => string;
   // Shared console pilot (command palette, migrate, banner, gallery)
   readonly commandPlaceholder: string;
+  readonly commandPaletteTitle: string;
   readonly commandPages: string;
   readonly commandBrowsers: string;
   readonly commandActions: string;
@@ -504,6 +505,12 @@ export interface Messages {
   readonly dismissAnnouncement: string;
   readonly designSystem: string;
   readonly designSystemHint: string;
+  readonly dsFoundations: string;
+  readonly dsColor: string;
+  readonly dsTypography: string;
+  readonly dsRadius: string;
+  readonly dsMotion: string;
+  readonly dsComponents: string;
   readonly dsVariants: string;
   readonly dsSizes: string;
   readonly dsStates: string;

@@ -62,16 +62,34 @@ View mode (grid/list) and theme also persist locally. No raw
 color values or bare controls outside `packages/ui` — enforced
 by `scripts/check-ui.mjs`.
 
-## Design system (2026-12-12, dark-first)
+## Design system (2026-12-19, dark-first, WCAG AA floor)
 
-Veiled Tab logo (folded tab, indigo `#5e6ad2` → cyan `#38bdf8`
-gradient, translucent folded V). Tokens: canvas `#090b0f`,
-surface `#12151c`, elevated `#1a1f2b`, veil
-`rgba(21,25,34,.72)` + blur 12; text `#f8fafc`/`#94a3b8`/
-`#475569`; hairline borders white .06/.12, focus indigo .65 +
-3px glow; status running `#2dd4bf`, warn `#fbbf24`, error
-`#f87171`, idle `#94a3b8` on 12%/10% tints. Geist/Inter/
+Veiled Tab logo (folded tab, indigo `#5e6ad2` → cyan
+`#38bdf8` gradient, translucent folded V). Tokens: canvas
+`#090b0f`, surface `#12151c`, elevated `#1a1f2b`, veil
+`rgba(21,25,34,.72)` + blur 12; text tiers primary `#f8fafc`,
+secondary `#b9c2ce`, muted `#909aa9` (dark) / `#171a21`,
+`#454e5c`, `#5f6875` (light) — every tier ≥ 4.5:1 on every
+surface on both themes. Indigo stays `#5e6ad2` for fills
+(white text 4.7:1); indigo *as text* routes through
+`--vt-link` (`#a5b4fc` dark, `#3f4cb8` light, ≥ 5.9:1)
+including Button/Badge `variant="link"` and
+`text-link`. Status running `#2dd4bf`/`#0b5d56`, warn
+`#fbbf24`/`#9a4a08`, error `#f87171`/`#b3261e`, idle
+`#9aa4b3`/`#525b68` (dark/light, AA on their tints) on
+12%/10% tints. Generated-component alpha colors that would
+drop below AA (sidebar group labels, placeholders, inactive
+tabs, dark destructive tint) are rerouted to token tiers by
+unlayered data-slot rules in globals.css. Geist/Inter/
 HarmonyOS Sans SC; mono JetBrains Mono for data with tabular
 numbers. Radius 6/8/12/9999, 4px spacing grid, motion
 `cubic-bezier(.16,1,.3,1)` 150/220ms. Isolation as visual:
 1px hairlines, no heavy shadows.
+
+The `#/design-system` gallery is the living proof: sticky
+anchor nav (Foundations: Color / Typography / Radius /
+Motion; Components: Actions / Inputs / Data / Feedback /
+Overlays / Layout), swatches read computed `--vt-*` values at
+runtime, and text-tier rows carry live WCAG contrast ratios
+(computed in-page, both themes) so the token floor is
+re-verified by the page itself rather than asserted.

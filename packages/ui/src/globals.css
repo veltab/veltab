@@ -35,6 +35,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-link: var(--vt-link);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -235,8 +236,50 @@
   animation: vt-skeleton-shimmer 1.8s var(--vt-ease) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="skeleton"] {
-    animation: none;
-    background-image: none;
+[data-slot="skeleton"] {
+  animation: none;
+  background-image: none;
   }
+}
+
+/*
+ * Generated components ship alpha colors that land just under
+ * WCAG AA when the token floor promises >= 4.5:1: sidebar group
+ * labels (text-sidebar-foreground/70), placeholders
+ * (placeholder:text-muted-foreground/70), inactive tab triggers
+ * (text-foreground/60), and the dark destructive button tint
+ * (bg-destructive/20 lifts the surface until #f87171 text no
+ * longer passes). Route them to token tiers. Unlayered —
+ * @layer components loses to the utilities layer regardless of
+ * specificity (see card edge note), which is exactly the fight
+ * these rules exist to win.
+ */
+[data-slot="sidebar-group-label"] {
+  color: var(--vt-text-muted);
+}
+[data-slot="input"]::placeholder,
+[data-slot="textarea"]::placeholder,
+[data-slot="command-input"]::placeholder,
+[data-slot="sidebar-input"]::placeholder {
+  color: var(--vt-text-muted);
+  opacity: 1;
+}
+[data-slot="tabs-trigger"] {
+  color: var(--vt-text-muted);
+}
+[data-slot="tabs-trigger"]:hover {
+  color: var(--vt-text-primary);
+}
+[data-slot="tabs-trigger"][data-state="active"] {
+  color: var(--vt-text-secondary);
+}
+/* Link-style buttons and badges render indigo as *text*, so they
+   use the link token (AA on every surface) instead of the fill
+   indigo, which keeps its depth for solid buttons. */
+[data-slot="button"][data-variant="link"],
+[data-slot="badge"][data-variant="link"] {
+  color: var(--vt-link);
+}
+.dark [data-slot="button"][data-variant="destructive"] {
+  background-color: var(--vt-status-error-bg);
 }

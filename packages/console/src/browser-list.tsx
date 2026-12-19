@@ -455,9 +455,9 @@ function NameEditor({
         <span
           title={t.pinToTop}
           aria-label={t.pinToTop}
-          className="inline-flex shrink-0 text-primary"
+          className="inline-flex shrink-0 text-link"
         >
-          <Pin className="size-3.5 fill-current text-primary" aria-hidden />
+          <Pin className="size-3.5 fill-current text-link" aria-hidden />
         </span>
       )}
       {canOperate && (
@@ -522,7 +522,7 @@ function CardCornerToggle({
             className={cn(
               "shadow-sm",
               pressed
-                ? "text-primary hover:text-primary"
+                ? "text-link hover:text-link"
                 : "text-muted-foreground",
             )}
             onClick={onToggle}
@@ -551,7 +551,7 @@ function CardCornerMark({
     <span
       title={label}
       aria-label={label}
-      className="flex size-7 items-center justify-center rounded-lg bg-secondary text-primary shadow-sm"
+      className="flex size-7 items-center justify-center rounded-lg bg-secondary text-link shadow-sm"
     >
       {children}
     </span>
@@ -859,7 +859,7 @@ function RowActions({
             variant="ghost"
             aria-label={t.start}
             disabled={!canOperate || Boolean(busyAction)}
-            className="text-primary hover:bg-primary/10 hover:text-primary"
+            className="text-link hover:bg-primary/10 hover:text-link"
             onClick={(e) => {
               e.stopPropagation();
               onStart();
@@ -2170,7 +2170,7 @@ export function BrowserList({
                 type="button"
                 variant="ghost"
                 size="xs"
-                className="text-primary"
+                className="text-link"
                 disabled={batchBusy !== null}
                 onClick={() =>
                   setSelected((prev) => {
@@ -2190,7 +2190,7 @@ export function BrowserList({
                     variant="ghost"
                     aria-label={t.start}
                     disabled={batchBusy !== null}
-                    className="text-primary hover:bg-primary/10 hover:text-primary"
+                    className="text-link hover:bg-primary/10 hover:text-link"
                     onClick={() => void runBatch("start", [...selected])}
                   >
                     {batchBusy === "start" ? (

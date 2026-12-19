@@ -15,7 +15,7 @@ const components: Components = {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="font-medium text-primary underline underline-offset-2 hover:no-underline"
+      className="font-medium text-link underline underline-offset-2 hover:no-underline"
     >
       {children}
     </a>

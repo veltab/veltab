@@ -6,7 +6,6 @@
  */
 import {
   Command,
-  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -14,6 +13,12 @@ import {
   CommandList,
   CommandSeparator,
 } from "@veltab/ui/components/ui/command";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@veltab/ui/components/ui/dialog";
 import {
   Eye,
   Hand,
@@ -125,14 +130,18 @@ export function CommandPalette({
           ]
         : [];
 
+  /* Composed from Dialog directly instead of CommandDialog: the
+     generated CommandDialog renders its sr-only title OUTSIDE the
+     dialog portal, which leaks a stray heading into every page's
+     heading structure. Here the header lives inside the content,
+     where Radix can associate it. */
   return (
-    <CommandDialog
-      open={open}
-      onOpenChange={setOpen}
-      title={t.commandPlaceholder}
-      description={t.commandPlaceholder}
-    >
-      <Command>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0">
+        <DialogHeader className="sr-only">
+          <DialogTitle>{t.commandPaletteTitle}</DialogTitle>
+        </DialogHeader>
+        <Command>
       <CommandInput placeholder={t.commandPlaceholder} />
       <CommandList>
         <CommandEmpty>{t.noMatch}</CommandEmpty>
@@ -214,6 +223,7 @@ export function CommandPalette({
         )}
       </CommandList>
       </Command>
-    </CommandDialog>
+      </DialogContent>
+    </Dialog>
   );
 }

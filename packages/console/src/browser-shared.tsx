@@ -182,7 +182,7 @@ export function StatusPill({
           "bg-[var(--vt-status-warn-bg)] text-[var(--vt-status-warn)]",
         stopping &&
           "bg-[var(--vt-status-warn-bg)] text-[var(--vt-status-warn)]",
-        starting && "bg-primary/10 text-primary",
+        starting && "bg-primary/10 text-link",
         error && "bg-[var(--vt-status-error-bg)] text-destructive",
         !running &&
           !human &&
@@ -236,7 +236,7 @@ export function ResidentPill({
       variant="outline"
       title={t.residentHint}
       className={cn(
-        "h-5 shrink-0 gap-1 border-transparent bg-primary/10 px-1.5 text-[11px] leading-4 font-medium text-primary",
+        "h-5 shrink-0 gap-1 border-transparent bg-primary/10 px-1.5 text-[11px] leading-4 font-medium text-link",
         className,
       )}
     >
