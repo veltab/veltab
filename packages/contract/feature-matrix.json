@@ -1,0 +1,314 @@
+{
+  "version": 2,
+  "$comment": "Feature matrix: every user-facing feature of the open-source edition, registered with its status in this edition only: done | na (reason required) | planned (reason required). Evidence strings must appear in this repo's code when status=done; packages/contract/scripts/check.ts enforces this plus MCP tool and i18n alignment. The open-source control plane is being rebuilt in TypeScript; its server-backed features read planned until the S2/S4 port lands, then flip to done with new evidence.",
+  "features": [
+    {
+      "id": "profiles-crud",
+      "name": "Profile create/list/get/update/delete",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "profile-name-uniqueness",
+      "name": "Profile name uniqueness (409 ALREADY_EXISTS)",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "seed-validation",
+      "name": "Seed range [1,2^31) validation",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: seed validation moves into @veltab/browser with the domain port"
+      }
+    },
+    {
+      "id": "profile-start-stop",
+      "name": "Start/stop profile",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "profile-clone",
+      "name": "Clone profile",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: clone moves into @veltab/browser with the domain port"
+      }
+    },
+    {
+      "id": "profile-batch",
+      "name": "Batch start/stop/delete",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "geo-calibrate",
+      "name": "Geo calibrate timezone/language",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "geo-detect",
+      "name": "Exit IP geo detection",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "proxy-check",
+      "name": "Proxy check",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "takeover-watch",
+      "name": "Takeover watch (view-only, default)",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "takeover-control-lease",
+      "name": "Takeover control lease (10 min)",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "lease-force-release",
+      "name": "Lease force takeover / release rules",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "cdp-endpoint",
+      "name": "CDP endpoint for Playwright",
+      "engines": {
+        "firefox": {
+          "status": "na",
+          "reason": "The firefox engine does not expose direct CDP access; external automation uses its Playwright/Juggler channel (see playwright-juggler-endpoint) or the MCP page tools."
+        }
+      },
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "mcp-tools",
+      "name": "MCP 25 tools",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "page-ops",
+      "name": "Page ops snapshot/click/type/scroll/wait/tabs/navigate/evaluate/page_text",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "downloads-upload",
+      "name": "Downloads list/fetch + upload",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "screenshot",
+      "name": "Screenshot (JPEG q55)",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "extensions",
+      "name": "Extensions install/list/remove",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: extensions move into the ProfileData port with the domain port"
+      }
+    },
+    {
+      "id": "backup-export-import",
+      "name": "Backup export/import with manifest",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "snapshots",
+      "name": "Profile snapshots + restore (max 10 per profile, oldest pruned, prune audited)",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: snapshots move into the ProfileData port with the domain port"
+      }
+    },
+    {
+      "id": "audit-log",
+      "name": "Audit log",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "notify-webhook",
+      "name": "Notify webhook",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "health-selfcheck",
+      "name": "Engine health / selfcheck + restart",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "clean-cache",
+      "name": "Clean cache",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "logs-disk",
+      "name": "Profile logs + disk usage",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "thumbnails",
+      "name": "Profile thumbnails",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "idle-stop-config",
+      "name": "Idle auto-stop (default 30 min)",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: idle policy moves into @veltab/browser with the domain port"
+      }
+    },
+    {
+      "id": "local-docker",
+      "name": "Local Docker runtime",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: DockerHost lands with the host adapter port"
+      }
+    },
+    {
+      "id": "orphan-container-reaping",
+      "name": "Orphan container reaping (the watchdog removes managed containers whose profile no longer exists; 1h grace, per-sweep cap, audited)",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: watchdog policies move into @veltab/browser with the domain port"
+      }
+    },
+    {
+      "id": "i18n",
+      "name": "Console i18n (shared @veltab/console)",
+      "oss": {
+        "status": "done",
+        "evidence": "LOCALE_OPTIONS"
+      }
+    },
+    {
+      "id": "dark-light-theme",
+      "name": "Dark/light theme",
+      "oss": {
+        "status": "done",
+        "evidence": "dark"
+      }
+    },
+    {
+      "id": "error-shape-aip193",
+      "name": "AIP-193 error shape",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+      }
+    },
+    {
+      "id": "contract-conformance",
+      "name": "Shared contract + conformance suite",
+      "oss": {
+        "status": "done",
+        "evidence": "packages/contract"
+      }
+    },
+    {
+      "id": "profile-pin",
+      "name": "Profile pinning (pinned profiles sort first)",
+      "oss": {
+        "status": "planned",
+        "reason": "console gates pin controls on the adapter capability; self-hosted persistence lands with the TS store port"
+      }
+    },
+    {
+      "id": "camera-passthrough",
+      "name": "Camera passthrough (profile setting + console capture to the browser's fake camera device)",
+      "engines": {
+        "firefox": {
+          "status": "na",
+          "reason": "Camera passthrough is available only on chromium; the firefox engine has no fake-camera ingest path."
+        }
+      },
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the camera ingest channel lands with the image-sidecar port"
+      }
+    },
+    {
+      "id": "profile-engine",
+      "name": "Per-profile fingerprint engine (chromium | firefox, pinned at creation; this edition defaults to chromium; any user chooses the engine at creation)",
+      "oss": {
+        "status": "planned",
+        "reason": "rebuild in progress: the engine catalog ships in @veltab/contract and the runtime selection lands with the domain port"
+      }
+    },
+    {
+      "id": "google-sign-in",
+      "name": "Google sign-in compatibility (firefox passes; chromium is rejected)",
+      "oss": {
+        "status": "planned",
+        "reason": "Only the firefox engine passes Google's sign-in checks (stage 1 spike: three personas passed, zero rejected); the chromium engine is rejected by Google sign-in and is not supported for it."
+      }
+    }
+  ]
+}

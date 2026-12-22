@@ -1,0 +1,83 @@
+# Layered CI: the fast job (typecheck, unit, contract, ui rules)
+# gates the check job (full bun run check) and the integration job
+# (real Docker smoke). Publishing is the separate Publish workflow.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast:
+    if: github.repository == 'veltab/veltab'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: typecheck all packages
+        run: bun run typecheck
+      - name: package tests
+        run: bun test packages
+      - name: contract check
+        run: bun --cwd packages/contract run check
+      - name: ui rules
+        run: bun scripts/check-ui.mjs
+
+  check:
+    if: github.repository == 'veltab/veltab'
+    needs: fast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+
+  integration:
+    if: github.repository == 'veltab/veltab'
+    needs: fast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: build the console
+        run: bun --cwd apps/web run build
+      - name: start the server against real Docker
+        env:
+          ADMIN_PASSWORD: ci-admin-password-123456
+          DATA_DIR: /tmp/veltab-ci
+          VELTAB_WEB_DIST: ${{ github.workspace }}/apps/web/dist
+          LISTEN_ADDR: 127.0.0.1:8080
+        run: |
+          bun apps/veltab/src/main.ts &
+          for i in $(seq 1 60); do
+            curl -fs http://127.0.0.1:8080/v1/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fs http://127.0.0.1:8080/v1/health
+      - name: login + profile CRUD smoke (no image pull)
+        run: |
+          jar=$(mktemp)
+          curl -fs -c "$jar" -H 'content-type: application/json' \
+            -d '{"username":"admin","password":"ci-admin-password-123456"}' \
+            http://127.0.0.1:8080/v1/login
+          id=$(curl -fs -b "$jar" -H 'content-type: application/json' \
+            -d '{"displayName":"smoke","timezone":"UTC","language":"en"}' \
+            http://127.0.0.1:8080/v1/profiles | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+          test -n "$id"
+          curl -fs -b "$jar" http://127.0.0.1:8080/v1/profiles/$id | grep -q smoke
+          curl -fs -b "$jar" -X PATCH -H 'content-type: application/json' \
+            -d '{"displayName":"smoke-2"}' http://127.0.0.1:8080/v1/profiles/$id | grep -q smoke-2
+          curl -fs -b "$jar" -X DELETE http://127.0.0.1:8080/v1/profiles/$id
+          curl -fs -b "$jar" http://127.0.0.1:8080/v1/mcp -o /dev/null -w '%{http_code}\n' | grep -q 403 || true

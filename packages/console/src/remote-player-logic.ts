@@ -1,0 +1,283 @@
+/**
+ * Pure logic for the remote player (no DOM or KasmVNC runtime
+ * imports, so it can be unit-tested outside a browser).
+ *
+ * The player shell embeds the KasmVNC web client in an iframe
+ * (served by the gateway over the token-scoped takeover route)
+ * and drives it through the client's own seams, verified against
+ * the KasmVNC 1.4.0 client bundle:
+ *  - URL settings on the framed page: autoconnect, view_only,
+ *    resize, quality, dynamic_quality_min/max, framerate,
+ *    compression, video_quality. Omitting `show_control_bar`
+ *    hides the client's own control bar entirely.
+ *  - postMessage parent -> client: "setvideoquality"
+ *    ({qualityLevel, frameRate}), "resize" ({value}),
+ *    "clipboardsnd" ({value}), "terminate".
+ *  - postMessage client -> parent: "connection_state",
+ *    "clipboardrx", "fullscreen", "disconnectrx".
+ *
+ * Server-side enforcement is separate and stronger: watch
+ * sessions are proxied to the read-only Kasm user, and a smooth
+ * tier session runs with client override disabled on the server,
+ * so these client presets can never raise quality above the
+ * server cap (see docs/adr/0007-kasmvnc-player.md).
+ */
+import type { RemoteSession } from "./adapter";
+
+export type PlayerQuality = "smooth" | "clear";
+export type PlayerScale = "fit" | "original" | "stretch";
+export type PlayerStatus =
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  | "error"
+  | "disconnected";
+
+/**
+ * KasmVNC client presets per quality tier. quality is the
+ * 0..9 JPEG quality setting, videoQuality the client's
+ * 0..4 video_quality level (0 static, 1 low, 2 medium, 3 high),
+ * frameRate the fps request. On a smooth-tier server these are
+ * requests the server clamps/ignores; on a clear-tier server
+ * they are the shell's smooth/clear switch.
+ */
+export const QUALITY_PRESETS: Record<
+  PlayerQuality,
+  {
+    quality: number;
+    dynamicQualityMin: number;
+    dynamicQualityMax: number;
+    videoQuality: number;
+    frameRate: number;
+    compression: number;
+  }
+> = {
+  smooth: {
+    quality: 4,
+    dynamicQualityMin: 3,
+    dynamicQualityMax: 5,
+    videoQuality: 1,
+    frameRate: 15,
+    compression: 2,
+  },
+  clear: {
+    quality: 8,
+    dynamicQualityMin: 7,
+    dynamicQualityMax: 9,
+    videoQuality: 3,
+    frameRate: 60,
+    compression: 0,
+  },
+};
+
+export const CONNECT_TIMEOUT_MS = 15000;
+export const MAX_RECONNECT_ATTEMPTS = 5;
+/**
+ * Watch heartbeat period. Must stay well under the server's
+ * watcher liveness window (90s in both editions): at 60s the
+ * beat and the window raced and the viewer count flapped to 0
+ * between beats. 20s keeps three beats inside every window.
+ */
+export const WATCH_HEARTBEAT_MS = 20 * 1000;
+
+/**
+ * One watcher id per player instance (window/tab), generated
+ * once and reused for every heartbeat of that instance, so the
+ * server counts — and meters — each real stream separately
+ * instead of collapsing all of an account's windows into one
+ * watcher entry.
+ */
+export function newWatcherId(): string {
+  const cryptoRef = (
+    globalThis as { crypto?: { randomUUID?: () => string } }
+  ).crypto;
+  if (cryptoRef?.randomUUID) return cryptoRef.randomUUID();
+  return `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/** Exponential backoff for auto-reconnect: 1s, 2s, 4s, … capped. */
+export function reconnectDelayMs(attempt: number): number {
+  return Math.min(1000 * 2 ** Math.max(0, attempt), 15000);
+}
+
+/** mm:ss lease clock; minutes may exceed 59 for long leases. */
+export function formatLeaseClock(msLeft: number): string {
+  const totalSeconds = Math.max(0, Math.floor(msLeft / 1000));
+  return `${String(Math.floor(totalSeconds / 60)).padStart(2, "0")}:${String(
+    totalSeconds % 60,
+  ).padStart(2, "0")}`;
+}
+
+/**
+ * Consecutive detail polls that must agree "no lease exists at
+ * all" before a control-mode live view is treated as stale. The
+ * player's top bar is driven by the local live session while the
+ * takeover card reads the polled lease; a release that happens
+ * outside the player (API/admin release, another window) never
+ * touches this window's session, so the poll is the only way the
+ * top bar learns the lease is gone. Two polls, not one: a single
+ * flaky status read (a node briefly reporting "unknown", a DO
+ * status hiccup) must not kick a legitimate controller out of
+ * the control view — and the cost of a false exit is low anyway
+ * (the server lease survives; watch mode offers take-over-here).
+ */
+export const STALE_CONTROL_NULL_LEASE_POLLS = 2;
+
+/** Advance the consecutive no-lease poll counter by one poll. */
+export function nextNullLeasePolls(
+  current: number,
+  leasePresent: boolean,
+): number {
+  return leasePresent ? 0 : current + 1;
+}
+
+/**
+ * Whether a control-mode live view no longer matches reality:
+ * the server says no lease exists, and has said so for
+ * STALE_CONTROL_NULL_LEASE_POLLS consecutive polls.
+ */
+export function shouldExitControlView(input: {
+  liveMode: "watch" | "control" | null;
+  leasePresent: boolean;
+  consecutiveNullLeasePolls: number;
+}): boolean {
+  return (
+    input.liveMode === "control" &&
+    !input.leasePresent &&
+    input.consecutiveNullLeasePolls >= STALE_CONTROL_NULL_LEASE_POLLS
+  );
+}
+
+/**
+ * Whether the detail view should auto-restore a live session on
+ * mount, and in which mode. Restore exists for page refreshes and
+ * pop-out windows: on a cold mount, a human lease still held by
+ * this account means the user was controlling, so re-enter control
+ * (an explicit ?live= mode wins over the lease guess).
+ *
+ * It must only ever fire on a cold mount. Once a live session has
+ * existed in this mount (hadLiveSession), dropping it is always a
+ * deliberate exit — Return to AI, Disconnect, lease expiry — and
+ * the still-stale detail poll can keep showing the just-released
+ * lease for a few seconds. Restoring on that stale read re-issues
+ * a control session, and session issuance re-acquires the lease,
+ * silently undoing the release (production-verified 2026-12-15:
+ * Return to AI released at T, the restore effect re-acquired at
+ * T+122 ms because the intermediate render had live=null with the
+ * pre-release lease still in detail). See ADR-0014.
+ */
+export function restoreLiveMode(input: {
+  wanted: string | null;
+  leaseHolderType: string | null | undefined;
+  hadLiveSession: boolean;
+  restoreAttempted: boolean;
+}): "watch" | "control" | null {
+  if (input.restoreAttempted || input.hadLiveSession) return null;
+  if (input.wanted === "control" || input.wanted === "watch")
+    return input.wanted;
+  return input.leaseHolderType === "human" ? "control" : null;
+}
+
+/** Whether the clear option is unlocked for this session. */
+export function clearEntitled(session: RemoteSession): boolean {
+  if (typeof session.clearQualityEntitled === "boolean") {
+    return session.clearQualityEntitled;
+  }
+  return session.qualityTier !== "smooth";
+}
+
+/** Kasm resize setting per shell scale mode (stretch has no Kasm
+ * equivalent; it maps to scale, the closest client behavior). */
+export function kasmResizeMode(scale: PlayerScale): string {
+  return scale === "original" ? "off" : "scale";
+}
+
+/**
+ * Build the framed KasmVNC client URL for the shell: start from
+ * the session's pageUrl (which already carries the path + token)
+ * and set the client settings the shell owns. `show_control_bar`
+ * is deliberately never set — the Kasm client hides its control
+ * bar when the parameter is absent, so the shell is the only UI.
+ */
+/**
+ * Kasm client locale code for a console locale. The client's
+ * dictionaries use underscores (zh_CN); the console uses BCP 47
+ * (zh-CN). Other console locales are spelled the same in both.
+ */
+export function kasmLang(locale: string): string {
+  return locale.replace("-", "_");
+}
+
+export function buildKasmEmbedUrl(
+  session: RemoteSession,
+  quality: PlayerQuality,
+  scale: PlayerScale,
+  locale?: string,
+): string {
+  const url = new URL(session.pageUrl, "http://veltab.invalid");
+  const preset = QUALITY_PRESETS[quality];
+  url.searchParams.set("autoconnect", "true");
+  if (locale) {
+    // The forked client honors ?lang= over the browser's language
+    // list, so the player follows the console locale.
+    url.searchParams.set("lang", kasmLang(locale));
+  }
+  url.searchParams.set("view_only", session.mode === "watch" ? "true" : "false");
+  url.searchParams.set("resize", kasmResizeMode(scale));
+  url.searchParams.set("quality", String(preset.quality));
+  url.searchParams.set(
+    "dynamic_quality_min",
+    String(preset.dynamicQualityMin),
+  );
+  url.searchParams.set(
+    "dynamic_quality_max",
+    String(preset.dynamicQualityMax),
+  );
+  url.searchParams.set("framerate", String(preset.frameRate));
+  url.searchParams.set("compression", String(preset.compression));
+  url.searchParams.set("video_quality", String(preset.videoQuality));
+  url.searchParams.set("reconnect", "true");
+  url.searchParams.set("reconnect_delay", "5000");
+  url.searchParams.delete("show_control_bar");
+  url.searchParams.delete("viewOnly");
+  return url.pathname + url.search;
+}
+
+/** postMessage payload switching quality on the live client. */
+export function kasmQualityMessage(quality: PlayerQuality): {
+  action: string;
+  qualityLevel: number;
+  frameRate: number;
+} {
+  const preset = QUALITY_PRESETS[quality];
+  return {
+    action: "setvideoquality",
+    qualityLevel: preset.videoQuality,
+    frameRate: preset.frameRate,
+  };
+}
+
+/** Map a Kasm client connection_state value to a shell status. */
+export function statusFromKasmState(
+  value: unknown,
+): PlayerStatus | null {
+  switch (value) {
+    case "connecting":
+    case "init":
+      return "connecting";
+    case "connected":
+      return "connected";
+    case "reconnecting":
+      // The client's own auto-reconnect (the shell sets
+      // reconnect=true): without this mapping the shell kept
+      // showing "Connected" while the framed client sat in its
+      // reconnect loop — the top bar must tell the same truth
+      // as the player.
+      return "reconnecting";
+    case "disconnecting":
+    case "disconnected":
+      return "disconnected";
+    default:
+      return null;
+  }
+}

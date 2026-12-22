@@ -1,0 +1,649 @@
+#!/usr/bin/env node
+/**
+ * The in-image profile-data sidecar — one Node process serving
+ * every guest-side duty both editions rely on (contract:
+ * @veltab/contract guest.ts):
+ *
+ *   HTTP  9777  profile data plane (snapshot/restore/extensions/
+ *               downloads/disk/logs), bearer-checked by
+ *               x-snapshot-token except /health
+ *   TCP   9222  CDP relay to Chromium's loopback-only 9223
+ *   WS    6902  camera ingest (one binary JPEG per message) into
+ *               the fixed-slot Y4M file (only when
+ *               CAMERA_PASSTHROUGH=1)
+ *
+ * Also writes /tmp/restore-done, the flag the entrypoint's
+ * RESTORE_HOLD waits on before launching the browser.
+ */
+import { createServer } from "node:http";
+import { connect, createServer as createTcpServer } from "node:net";
+import {
+  mkdirSync,
+  openSync,
+  readSync,
+  writeSync,
+  writeFileSync,
+  appendFileSync,
+  renameSync,
+  statSync,
+  readdirSync,
+  rmSync,
+  closeSync,
+  existsSync,
+} from "node:fs";
+import { join, basename, dirname, resolve } from "node:path";
+import { gzipSync, gunzipSync, inflateRawSync } from "node:zlib";
+import { WebSocketServer } from "ws";
+import { decode as decodeJpeg } from "jpeg-js";
+
+const DATA = process.env.DATA_DIR || "/data";
+const TOKEN = process.env.SNAPSHOT_TOKEN || "";
+const FLAG = "/tmp/restore-done";
+const CDP_LISTEN = 9222;
+const CDP_TARGET = { host: "127.0.0.1", port: 9223 };
+const CAMERA_ENABLED = process.env.CAMERA_PASSTHROUGH === "1";
+const CAMERA_PORT = 6902;
+const CAMERA_SLOT = join(DATA, "camera", "cam.y4m");
+
+const EXCLUDE_PARTS = new Set([
+  "Cache", "Code Cache", "GPUCache", "ShaderCache", "Crashpad",
+  "SingletonLock", "SingletonCookie", "SingletonSocket",
+]);
+const EXTENSION_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
+const MAX_EXTENSION_TOTAL = 64 << 20;
+const MAX_EXTENSION_FILE = 16 << 20;
+const MAX_DOWNLOAD = 10 << 20;
+// Restore body cap: 2 GiB, written as a product — `2 << 30` would
+// overflow int32 to a negative limit and reject every restore.
+const MAX_RESTORE_BYTES = 2 * 1024 * 1024 * 1024;
+
+// ----------------------------------------------------------------
+// Minimal ustar tar with gzip stored... gzip via zlib (sync; the
+// sidecar serves one request at a time effectively).
+
+function tarHeader(name, size) {
+  const block = Buffer.alloc(512);
+  block.write(name.slice(0, 100), 0, "utf8");
+  block.write(size.toString(8).padStart(11, "0") + "\0", 124, "utf8");
+  block.write("0000600\0", 136, "utf8"); // mode
+  block.write("        ", 148, "utf8"); // checksum placeholder
+  block.write("ustar\0", 257, "utf8");
+  block.write("00", 263, "utf8");
+  block[156] = 0x30; // regular file
+  let sum = 0;
+  for (const byte of block) sum += byte;
+  block.write(sum.toString(8).padStart(6, "0") + "\0 ", 148, "utf8");
+  return block;
+}
+
+function writeTar(entries) {
+  const chunks = [];
+  for (const entry of entries) {
+    chunks.push(tarHeader(entry.name, entry.data.length), entry.data);
+    const remainder = entry.data.length % 512;
+    if (remainder) chunks.push(Buffer.alloc(512 - remainder));
+  }
+  chunks.push(Buffer.alloc(1024));
+  return Buffer.concat(chunks);
+}
+
+function walkData(visit) {
+  const walk = (dir, prefix) => {
+    let names = [];
+    try {
+      names = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const item of names) {
+      if (EXCLUDE_PARTS.has(item.name)) continue;
+      const full = join(dir, item.name);
+      const arc = prefix ? `${prefix}/${item.name}` : item.name;
+      if (item.isDirectory()) {
+        walk(full, arc);
+      } else if (item.isFile()) {
+        try {
+          visit(full, arc);
+        } catch {
+          // File vanished mid-snapshot; skip it.
+        }
+      }
+    }
+  };
+  walk(DATA, "");
+}
+
+function snapshotBytes() {
+  const entries = [];
+  walkData((full, arc) => {
+    const data = readFileSyncFor(full);
+    entries.push({ name: arc, data });
+  });
+  return gzipSync(writeTar(entries));
+}
+
+function readFileSyncFor(path) {
+  const size = statSync(path).size;
+  const buffer = Buffer.alloc(size);
+  const fd = openSync(path, "r");
+  try {
+    let offset = 0;
+    while (offset < size) {
+      offset += readSync(fd, buffer, offset, size - offset, offset);
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return buffer;
+}
+
+function safeJoin(root, relative) {
+  const full = resolve(root, relative);
+  if (full !== root && !full.startsWith(root + "/")) return null;
+  return full;
+}
+
+function restoreBytes(tarGz) {
+  const raw = tarGz[0] === 0x1f && tarGz[1] === 0x8b ? gunzipSync(tarGz) : tarGz;
+  let offset = 0;
+  while (offset + 512 <= raw.length) {
+    const header = raw.subarray(offset, offset + 512);
+    if (header.every((byte) => byte === 0)) break;
+    const name = header.toString("utf8", 0, 100).replace(/\0.*$/, "");
+    const size = parseInt(header.toString("utf8", 124, 136).replace(/\0.*$/, "").trim() || "0", 8);
+    const type = String.fromCharCode(header[156] || 0x30);
+    offset += 512;
+    const data = raw.subarray(offset, offset + size);
+    offset += Math.ceil(size / 512) * 512;
+    if (type !== "0" && type !== "\0") continue;
+    const clean = name.replace(/^\.\//, "");
+    if (clean.startsWith("/") || clean.split("/").includes("..")) {
+      throw new Error(`invalid tar entry path ${name}`);
+    }
+    // Snapshot archives are rooted at the data directory itself:
+    // snapshotBytes walks DATA with an empty archive prefix, so
+    // entries arrive as plain relative paths. Archives re-rooted
+    // under `data/` (the cloud backup export format) are accepted
+    // too — strip one leading `data/` segment. safeJoin below is
+    // the containment guard for everything else.
+    const relative = clean.startsWith("data/")
+      ? clean.slice("data/".length)
+      : clean;
+    if (relative === "" || relative === "data") continue;
+    const full = safeJoin(DATA, relative);
+    if (!full) throw new Error(`invalid tar entry path ${name}`);
+    mkdirSync(dirname(full), { recursive: true });
+    const fd = openSync(full, "w");
+    try {
+      writeSync(fd, data);
+    } finally {
+      closeSync(fd);
+    }
+  }
+}
+
+// ----------------------------------------------------------------
+// Camera: JPEG -> 640x480 I420 -> single-frame Y4M slot.
+
+const CAM_W = 640;
+const CAM_H = 480;
+const FRAME_BYTES = (CAM_W * CAM_H * 3) / 2;
+const Y4M_HEADER = "YUV4MPEG2 W640 H480 F30:1 Ip A1:1 C420jpeg\n";
+const FRAME_OFFSET = Buffer.byteLength(Y4M_HEADER) + Buffer.byteLength("FRAME\n");
+
+function blackFrame() {
+  const frame = Buffer.alloc(FRAME_BYTES);
+  frame.fill(16, 0, CAM_W * CAM_H);
+  frame.fill(128, CAM_W * CAM_H);
+  return frame;
+}
+
+function createCameraSlot() {
+  mkdirSync(dirname(CAMERA_SLOT), { recursive: true });
+  const content = Buffer.concat([
+    Buffer.from(Y4M_HEADER, "utf8"),
+    Buffer.from("FRAME\n", "utf8"),
+    blackFrame(),
+  ]);
+  // eslint-disable-next-line no-undef
+  writeFileSync(CAMERA_SLOT, content);
+}
+
+function writeCameraFrame(jpeg) {
+  const cfg = decodeJpeg(jpeg, { useTArray: true });
+  if (cfg.width <= 0 || cfg.height <= 0 || cfg.width > 4096 || cfg.height > 4096) {
+    throw new Error(`jpeg dimensions ${cfg.width}x${cfg.height} out of range`);
+  }
+  const rgba = cfg.data;
+  const srcW = cfg.width;
+  const srcH = cfg.height;
+  // Center-crop to 4:3, nearest-neighbor scale to 640x480, BT.601
+  // limited range, 2x2-averaged chroma (the Go receiver's pipeline;
+  // nearest-neighbor suffices at these sizes).
+  let cropW = srcW;
+  let cropH = srcH;
+  if (srcW * CAM_H > srcH * CAM_W) cropW = Math.floor((srcH * CAM_W) / CAM_H);
+  else cropH = Math.floor((srcW * CAM_H) / CAM_W);
+  if (cropW < 1) cropW = 1;
+  if (cropH < 1) cropH = 1;
+  const offX = Math.floor((srcW - cropW) / 2);
+  const offY = Math.floor((srcH - cropH) / 2);
+  const at = (sx, sy) => {
+    const base = ((offY + sy) * srcW + (offX + sx)) * 4;
+    return [rgba[base], rgba[base + 1], rgba[base + 2]];
+  };
+  const frame = Buffer.alloc(FRAME_BYTES);
+  const yPlane = frame.subarray(0, CAM_W * CAM_H);
+  const uPlane = frame.subarray(CAM_W * CAM_H, CAM_W * CAM_H + (CAM_W * CAM_H) / 4);
+  const vPlane = frame.subarray(CAM_W * CAM_H + (CAM_W * CAM_H) / 4);
+  for (let y = 0; y < CAM_H; y++) {
+    const sy = Math.min(cropH - 1, Math.floor(((y + 0.5) * cropH) / CAM_H));
+    for (let x = 0; x < CAM_W; x++) {
+      const sx = Math.min(cropW - 1, Math.floor(((x + 0.5) * cropW) / CAM_W));
+      const [r, g, b] = at(sx, sy);
+      yPlane[y * CAM_W + x] = clamp8(0.257 * r + 0.504 * g + 0.098 * b + 16);
+    }
+  }
+  for (let cy = 0; cy < CAM_H / 2; cy++) {
+    for (let cx = 0; cx < CAM_W / 2; cx++) {
+      let sr = 0; let sg = 0; let sb = 0;
+      for (const [dy, dx] of [[0, 0], [0, 1], [1, 0], [1, 1]]) {
+        const [r, g, b] = at(Math.min(cropW - 1, cx * 2 + dx), Math.min(cropH - 1, cy * 2 + dy));
+        sr += r; sg += g; sb += b;
+      }
+      const r = sr / 4; const g = sg / 4; const b = sb / 4;
+      const i = cy * (CAM_W / 2) + cx;
+      uPlane[i] = clamp8(-0.148 * r - 0.291 * g + 0.439 * b + 128);
+      vPlane[i] = clamp8(0.439 * r - 0.368 * g - 0.071 * b + 128);
+    }
+  }
+  const fd = openSync(CAMERA_SLOT, "r+");
+  try {
+    writeSync(fd, frame, 0, FRAME_BYTES, FRAME_OFFSET);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function clamp8(value) {
+  if (value < 0) return 0;
+  if (value > 255) return 255;
+  return Math.floor(value + 0.5);
+}
+
+// ----------------------------------------------------------------
+// Data-plane HTTP API (9777)
+
+function reply(res, code, body = "ok", contentType = "text/plain") {
+  const payload = Buffer.isBuffer(body) ? body : Buffer.from(body);
+  res.writeHead(code, { "content-type": contentType, "content-length": payload.length });
+  res.end(payload);
+}
+
+function replyJson(res, code, value) {
+  reply(res, code, JSON.stringify(value), "application/json");
+}
+
+function authorized(req) {
+  return Boolean(TOKEN) && req.headers["x-snapshot-token"] === TOKEN;
+}
+
+function readBody(req, limit) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const length = Number(req.headers["content-length"] ?? "0");
+    if (length > limit) {
+      rejectPromise(new Error("too large"));
+      return;
+    }
+    const chunks = [];
+    let total = 0;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > limit) {
+        rejectPromise(new Error("too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolvePromise(Buffer.concat(chunks)));
+    req.on("error", rejectPromise);
+  });
+}
+
+function listExtensions() {
+  const dir = join(DATA, "extensions");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((item) => item.isDirectory() && EXTENSION_NAME.test(item.name))
+    .map((item) => ({ name: item.name, enabled: true }));
+}
+
+function dirSize(path) {
+  let total = 0;
+  const walk = (current) => {
+    let items = [];
+    try {
+      items = readdirSync(current, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const item of items) {
+      const full = join(current, item.name);
+      if (item.isDirectory()) walk(full);
+      else {
+        try {
+          total += statSync(full).size;
+        } catch {
+          // Vanished mid-walk.
+        }
+      }
+    }
+  };
+  walk(path);
+  return total;
+}
+
+function cleanCacheDirs() {
+  let freed = 0;
+  const candidates = ["Cache", "Code Cache", "GPUCache", "ShaderCache", "Crashpad"];
+  const walk = (current, depth) => {
+    let items = [];
+    try {
+      items = readdirSync(current, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const item of items) {
+      const full = join(current, item.name);
+      if (!item.isDirectory()) continue;
+      if (candidates.includes(item.name)) {
+        try {
+          freed += dirSize(full);
+          rmSync(full, { recursive: true, force: true });
+        } catch {
+          // Best effort.
+        }
+        continue;
+      }
+      if (depth < 6) walk(full, depth + 1);
+    }
+  };
+  walk(DATA, 0);
+  return freed;
+}
+
+function collectLogs() {
+  const logs = [];
+  for (const name of ["chrome.log", "sidecar.log", "gost.log", "snapshot.log"]) {
+    const full = join("/tmp", name);
+    try {
+      const size = statSync(full).size;
+      const start = Math.max(0, size - 32 * 1024);
+      const buffer = Buffer.alloc(size - start);
+      const fd = openSync(full, "r");
+      try {
+        readSync(fd, buffer, 0, buffer.length, start);
+      } finally {
+        closeSync(fd);
+      }
+      logs.push(`--- ${name} ---\n${buffer.toString("utf8")}`);
+    } catch {
+      // Absent log: skip.
+    }
+  }
+  return logs.join("\n");
+}
+
+async function handleDataRequest(req, res) {
+  const url = new URL(req.url, "http://sidecar");
+  const path = url.pathname;
+  const name = url.searchParams.get("name") ?? "";
+  if (path === "/health") return reply(res, 200);
+  if (!authorized(req)) return reply(res, 401, "unauthorized");
+  try {
+    if (req.method === "GET" && path === "/snapshot") {
+      return reply(res, 200, snapshotBytes(), "application/x-tar");
+    }
+    if (req.method === "POST" && path === "/restore") {
+      const body = await readBody(req, MAX_RESTORE_BYTES);
+      restoreBytes(body);
+      if (url.searchParams.get("hold") !== "1") {
+        // eslint-disable-next-line no-undef
+        writeFileSync(FLAG, "");
+      }
+      return reply(res, 200);
+    }
+    if (req.method === "POST" && path === "/skip") {
+      // eslint-disable-next-line no-undef
+      writeFileSync(FLAG, "");
+      return reply(res, 200);
+    }
+    if (req.method === "GET" && path === "/extensions") {
+      return replyJson(res, 200, { extensions: listExtensions() });
+    }
+    if (req.method === "POST" && path === "/extension") {
+      if (!EXTENSION_NAME.test(name)) return reply(res, 400, "invalid extension name");
+      const zip = await readBody(req, MAX_EXTENSION_FILE);
+      const target = safeJoin(join(DATA, "extensions"), name);
+      if (!target) return reply(res, 400, "invalid extension name");
+      const staging = safeJoin("/tmp", `sidecar-ext-${process.pid}`);
+      rmSync(staging, { recursive: true, force: true });
+      mkdirSync(staging, { recursive: true });
+      unzipInto(zip, staging);
+      const entries = readdirSync(staging, { withFileTypes: true });
+      const root = entries.length === 1 && entries[0].isDirectory()
+        ? join(staging, entries[0].name)
+        : staging;
+      rmSync(target, { recursive: true, force: true });
+      mkdirSync(dirname(target), { recursive: true });
+      // eslint-disable-next-line no-undef
+      renameSync(root, target);
+      rmSync(staging, { recursive: true, force: true });
+      return reply(res, 200);
+    }
+    if (req.method === "DELETE" && path === "/extension") {
+      if (!EXTENSION_NAME.test(name)) return replyJson(res, 400, { error: "invalid extension name" });
+      rmSync(safeJoin(join(DATA, "extensions"), name) ?? "", { recursive: true, force: true });
+      return replyJson(res, 200, { ok: true });
+    }
+    if (req.method === "GET" && path === "/downloads") {
+      const dir = join(DATA, "Downloads");
+      const downloads = [];
+      try {
+        for (const item of readdirSync(dir, { withFileTypes: true })) {
+          if (!item.isFile()) continue;
+          downloads.push({
+            filename: item.name,
+            sizeBytes: statSync(join(dir, item.name)).size,
+          });
+        }
+      } catch {
+        // No Downloads dir yet.
+      }
+      return replyJson(res, 200, { downloads });
+    }
+    if (req.method === "GET" && path === "/download") {
+      const full = safeJoin(join(DATA, "Downloads"), name);
+      if (!full || !existsSync(full)) return reply(res, 404, "not found");
+      const size = statSync(full).size;
+      if (size > MAX_DOWNLOAD) return reply(res, 413, "too large");
+      return replyJson(res, 200, {
+        filename: name,
+        contentBase64: readFileSyncFor(full).toString("base64"),
+      });
+    }
+    if (req.method === "POST" && path === "/upload") {
+      const full = safeJoin(join(DATA, "uploads"), basename(name));
+      if (!full) return reply(res, 400, "invalid upload name");
+      const body = await readBody(req, 64 << 20);
+      mkdirSync(dirname(full), { recursive: true });
+      const fd = openSync(full, "w");
+      try {
+        writeSync(fd, body);
+      } finally {
+        closeSync(fd);
+      }
+      return reply(res, 200);
+    }
+    if (req.method === "GET" && path === "/disk") {
+      const totalBytes = dirSize(DATA);
+      let cacheBytes = 0;
+      for (const cache of ["Cache", "Code Cache", "GPUCache", "ShaderCache"]) {
+        try {
+          cacheBytes += dirSize(join(DATA, cache));
+        } catch {
+          // Absent.
+        }
+      }
+      return replyJson(res, 200, {
+        totalMb: Math.round(totalBytes / (1024 * 1024)),
+        cacheMb: Math.round(cacheBytes / (1024 * 1024)),
+      });
+    }
+    if (req.method === "POST" && path === "/clean-cache") {
+      const freed = cleanCacheDirs();
+      return replyJson(res, 200, { ok: true, freedBytes: freed });
+    }
+    if (req.method === "GET" && path === "/logs") {
+      return reply(res, 200, collectLogs());
+    }
+    return reply(res, 404, "not found");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "failed";
+    if (message === "too large") return reply(res, 413, "too large");
+    return reply(res, 500, message);
+  }
+}
+
+// Minimal zip reader: central directory -> entries (stored or
+// deflate). Extension zips are small (<=16MB/file cap).
+function unzipInto(zip, target) {
+  // End of central directory record.
+  let eocd = -1;
+  for (let i = zip.length - 22; i >= 0; i--) {
+    if (zip.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error("invalid zip");
+  const count = zip.readUInt16LE(eocd + 10);
+  let offset = zip.readUInt32LE(eocd + 16);
+  let totalUncompressed = 0;
+  for (let index = 0; index < count; index++) {
+    if (zip.readUInt32LE(offset) !== 0x02014b50) throw new Error("invalid zip entry");
+    const method = zip.readUInt16LE(offset + 10);
+    const compressedSize = zip.readUInt32LE(offset + 20);
+    const uncompressedSize = zip.readUInt32LE(offset + 24);
+    const nameLength = zip.readUInt16LE(offset + 28);
+    const extraLength = zip.readUInt16LE(offset + 30);
+    const commentLength = zip.readUInt16LE(offset + 32);
+    const localOffset = zip.readUInt32LE(offset + 42);
+    const entryName = zip.toString("utf8", offset + 46, offset + 46 + nameLength);
+    if (entryName.includes("..")) throw new Error(`invalid zip entry path ${entryName}`);
+    if (uncompressedSize > MAX_EXTENSION_FILE) throw new Error("extension file exceeds size limit");
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > MAX_EXTENSION_TOTAL) {
+      throw new Error("extension archive exceeds the uncompressed size limit");
+    }
+    // Local header (may carry different name/extra lengths).
+    const localNameLength = zip.readUInt16LE(localOffset + 26);
+    const localExtraLength = zip.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const compressed = zip.subarray(dataStart, dataStart + compressedSize);
+    const data = method === 8
+      ? inflateRawSync(compressed)
+      : Buffer.from(compressed);
+    if (entryName.endsWith("/")) {
+      mkdirSync(safeJoin(target, entryName) ?? target, { recursive: true });
+    } else {
+      const full = safeJoin(target, entryName);
+      if (!full) throw new Error(`invalid zip entry path ${entryName}`);
+      mkdirSync(dirname(full), { recursive: true });
+      const fd = openSync(full, "w");
+      try {
+        writeSync(fd, data);
+      } finally {
+        closeSync(fd);
+      }
+    }
+    offset += 46 + nameLength + extraLength + commentLength;
+  }
+}
+
+// ----------------------------------------------------------------
+// CDP TCP relay (9222 -> Chromium's loopback 9223)
+
+function startCdpRelay() {
+  const server = createTcpServer((client) => {
+    const target = connect(CDP_TARGET.port, CDP_TARGET.host);
+    client.on("error", () => target.destroy());
+    target.on("error", () => client.destroy());
+    client.pipe(target);
+    target.pipe(client);
+    client.on("close", () => target.destroy());
+    target.on("close", () => client.destroy());
+  });
+  server.listen(CDP_LISTEN, "0.0.0.0");
+  return server;
+}
+
+// ----------------------------------------------------------------
+// Camera ingest (WS 6902): one binary message = one JPEG frame,
+// latest-wins (a pending frame is replaced, counted dropped).
+
+function startCamera() {
+  createCameraSlot();
+  const server = createServer((req, res) => {
+    if (req.url === "/healthz") return reply(res, 200);
+    reply(res, 404, "not found");
+  });
+  const wss = new WebSocketServer({ server });
+  wss.on("connection", (socket) => {
+    socket.binaryType = "nodebuffer";
+    let pending = null;
+    let writing = false;
+    const drain = () => {
+      if (writing || pending === null) return;
+      writing = true;
+      const frame = pending;
+      pending = null;
+      setImmediate(() => {
+        try {
+          writeCameraFrame(frame);
+        } catch {
+          // Bad frame: drop it, keep the session alive.
+        }
+        writing = false;
+        drain();
+      });
+    };
+    socket.on("message", (data) => {
+      pending = data;
+      drain();
+    });
+  });
+  server.listen(CAMERA_PORT, "0.0.0.0");
+  return { server, wss };
+}
+
+// ----------------------------------------------------------------
+
+function main() {
+  mkdirSync(DATA, { recursive: true });
+  const dataServer = createServer((req, res) => {
+    void handleDataRequest(req, res);
+  });
+  dataServer.listen(9777, "0.0.0.0");
+  startCdpRelay();
+  if (CAMERA_ENABLED) startCamera();
+  process.on("SIGTERM", () => {
+    dataServer.close();
+    process.exit(0);
+  });
+  // eslint-disable-next-line no-undef
+  appendFileSync("/tmp/sidecar.log", `sidecar up pid=${process.pid}\n`);
+}
+
+main();

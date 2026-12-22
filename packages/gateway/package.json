@@ -1,0 +1,36 @@
+{
+  "name": "@veltab/gateway",
+  "version": "0.0.1",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./errors": "./src/errors.ts",
+    "./routes": "./src/routes.ts",
+    "./mcp": "./src/mcp.ts",
+    "./proxy-rules": "./src/proxy-rules.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.tsbuildinfo"
+  },
+  "dependencies": {
+    "@veltab/browser": "^0.0.1",
+    "@veltab/contract": "^0.0.1",
+    "@veltab/host": "^0.0.1",
+    "hono": "^4.10.0"
+  },
+  "description": "Veltab API gateway: the /v1 profile routes, MCP endpoint, and stream proxies both editions mount; createBrowserGateway composes a BrowserService into HTTP.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/veltab/veltab.git",
+    "directory": "packages/gateway"
+  },
+  "homepage": "https://veltab.app",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

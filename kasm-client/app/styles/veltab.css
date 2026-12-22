@@ -1,0 +1,213 @@
+/*
+ * Veltab theme layer for the KasmVNC web client fork.
+ *
+ * Loaded after base.css (and screen.css). Everything visual that
+ * makes the player read as Veltab — the Veiled Tab palette,
+ * hairline borders, 6/8/12 radii, Geist/Inter type — lives in this
+ * one file so upstream style changes stay easy to replay. Keep
+ * selectors scoped to upstream's noVNC_* hooks; do not restyle
+ * layout or geometry here beyond radii.
+ *
+ * This file is part of the fork in kasm-client/ (MPL-2.0 /
+ * BSD-2-Clause, see UPSTREAM.md).
+ */
+
+:root {
+  --veltab-canvas: #090b0f;
+  --veltab-surface: #12151c;
+  --veltab-elevated: #1a1f2b;
+  --veltab-brand: #5e6ad2;
+  --veltab-brand-hover: #6c7bff;
+  --veltab-cyan: #38bdf8;
+  --veltab-text: #f8fafc;
+  --veltab-text-muted: #94a3b8;
+  --veltab-text-faint: #475569;
+  --veltab-hairline: rgba(148, 163, 184, 0.16);
+  --veltab-font: "Geist", "Inter", "HarmonyOS Sans SC", "PingFang SC",
+    "Microsoft YaHei", system-ui, sans-serif;
+}
+
+body {
+  font-family: var(--veltab-font);
+  letter-spacing: 0;
+  color: var(--veltab-text);
+}
+
+/* ----------------------------------------
+ * Control bar
+ * ---------------------------------------- */
+
+#noVNC_control_bar {
+  background-color: var(--veltab-surface);
+  border: 1px solid var(--veltab-hairline);
+  border-radius: 0 12px 12px 0;
+}
+.noVNC_right #noVNC_control_bar {
+  border-radius: 12px 0 0 12px;
+}
+#noVNC_control_bar.noVNC_open::before {
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.35);
+}
+
+.noVNC_logo {
+  background: transparent;
+  color: var(--veltab-text);
+  text-shadow: none;
+  border-radius: 8px;
+}
+.noVNC_logo img {
+  max-width: 44px;
+  max-height: 44px;
+}
+
+.noVNC_button {
+  border-radius: 8px;
+}
+.noVNC_button.noVNC_selected,
+.noVNC_button.noVNC_selected:focus {
+  border-color: var(--veltab-brand);
+  background: rgba(94, 106, 210, 0.35);
+}
+.noVNC_button_div:focus {
+  background: rgba(94, 106, 210, 0.18);
+}
+@media (hover: hover) {
+  .noVNC_button.noVNC_selected:hover {
+    border-color: var(--veltab-brand-hover);
+    background: rgba(94, 106, 210, 0.45);
+  }
+  .noVNC_button_div:hover {
+    background: rgba(94, 106, 210, 0.18);
+  }
+}
+
+/* ----------------------------------------
+ * Panels (settings, clipboard, …)
+ * ---------------------------------------- */
+
+.noVNC_panel {
+  background: var(--veltab-elevated);
+  border: 1px solid var(--veltab-hairline);
+  border-radius: 12px;
+  color: var(--veltab-text);
+}
+.noVNC_panel hr {
+  border-top: 1px solid var(--veltab-hairline);
+}
+.noVNC_panel .noVNC_heading {
+  background-color: var(--veltab-surface);
+  border: 1px solid var(--veltab-hairline);
+  border-radius: 8px;
+  color: var(--veltab-text);
+}
+.noVNC_expander ~ * {
+  background: rgba(9, 11, 15, 0.35);
+  border-radius: 8px;
+}
+
+.noVNC_panel input,
+.noVNC_panel select,
+.noVNC_panel textarea,
+#noVNC_clipboard_text {
+  accent-color: var(--veltab-brand);
+}
+.noVNC_panel select,
+.noVNC_panel textarea,
+.noVNC_panel input[type="text"],
+.noVNC_panel input[type="number"],
+.noVNC_panel input[type="password"] {
+  background-color: var(--veltab-surface);
+  /* base.css paints a white gradient over selects; without this the
+     control renders white with unreadable text. */
+  background-image: none;
+  border: 1px solid var(--veltab-hairline);
+  border-radius: 8px;
+  color: var(--veltab-text);
+}
+.noVNC_panel select:focus,
+.noVNC_panel textarea:focus,
+.noVNC_panel input[type="text"]:focus,
+.noVNC_panel input[type="number"]:focus,
+.noVNC_panel input[type="password"]:focus {
+  outline: 2px solid var(--veltab-brand);
+  outline-offset: 0;
+}
+
+.noVNC_panel::-webkit-scrollbar {
+  width: 8px;
+}
+.noVNC_panel::-webkit-scrollbar-thumb {
+  background: var(--veltab-text-faint);
+  border-radius: 4px;
+}
+
+/* ----------------------------------------
+ * Status + transition + fallback error
+ * ---------------------------------------- */
+
+#noVNC_status {
+  background-color: var(--veltab-elevated);
+  border: 1px solid var(--veltab-hairline);
+  border-radius: 8px;
+  color: var(--veltab-text);
+  font-family: var(--veltab-font);
+}
+
+#noVNC_transition_text {
+  color: var(--veltab-text-muted);
+  font-family: var(--veltab-font);
+}
+
+#noVNC_fallback_error {
+  background-color: rgba(9, 11, 15, 0.85);
+}
+#noVNC_fallback_error > div {
+  background-color: var(--veltab-elevated);
+  border: 1px solid var(--veltab-hairline);
+  border-radius: 12px;
+  color: var(--veltab-text);
+}
+
+/* ----------------------------------------
+ * Panel trim
+ *
+ * The standalone player's settings keep only display, clipboard,
+ * and connection items. Advanced streaming knobs, stats/latency
+ * instrumentation, and connection plumbing are hidden — the
+ * inputs stay in the DOM so ui.js setting initialization is
+ * untouched and values still come from URL parameters/defaults
+ * (the console shell owns quality tiers; the server caps them).
+ * ---------------------------------------- */
+
+.veltab_hidden {
+  display: none !important;
+}
+
+#noVNC_settings li:has(> label.switch > #noVNC_setting_shared),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_enable_webrtc),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_enable_webp),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_enable_perf_stats),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_enable_latency_stats),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_enable_threading),
+#noVNC_settings li:has(> label.switch > #noVNC_setting_pointer_lock),
+#noVNC_settings li:has(> #noVNC_setting_compression),
+#noVNC_settings li:has(> #noVNC_setting_repeaterID),
+#noVNC_settings li:has(> label > #noVNC_setting_logging) {
+  display: none;
+}
+
+/* Source link row added by the debrand commit */
+.noVNC_version_wrapper a {
+  color: var(--veltab-text-muted);
+}
+.noVNC_version_wrapper a:hover {
+  color: var(--veltab-cyan);
+}
+
+/* Toggle switches: brand indigo instead of the stock material blue. */
+.noVNC_panel input:checked + .slider {
+  background-color: var(--veltab-brand);
+}
+.noVNC_panel input:focus + .slider {
+  box-shadow: 0 0 1px var(--veltab-brand);
+}

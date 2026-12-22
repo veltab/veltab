@@ -1,0 +1,13 @@
+.git
+.github
+**/node_modules
+kasm-client/dist
+.turbo
+.dev-data
+.temp
+.impeccable
+docs
+e2e
+test-results
+playwright-report
+.changeset

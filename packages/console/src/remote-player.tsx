@@ -1,0 +1,700 @@
+/**
+ * RemotePlayer (@veltab/console): Veltab's own player shell
+ * around the KasmVNC web client. KasmVNC broke from the RFB
+ * spec, so the stock noVNC core can no longer drive the stream;
+ * instead the Kasm client page (adapter.remoteSession().pageUrl,
+ * served by the gateway over the token-scoped takeover route)
+ * is framed inside the shell, with its own control bar hidden
+ * (the client hides it when `show_control_bar` is absent from
+ * the URL) and its seams driven by the shell: URL settings at
+ * load, postMessage for live quality/resize/clipboard, and
+ * client -> parent messages for connection state and clipboard.
+ *
+ * The shell owns: status bar, control-lease countdown, viewer
+ * count, quality presets, scaling, fullscreen, clipboard paste,
+ * backoff auto-reconnect with a manual retry, and a 15s connect
+ * timeout into a one-line error state. In watch mode a 20s lease
+ * "watch" heartbeat registers this viewer with the server under
+ * a per-instance watcher id (drives the viewer count; Cloud
+ * meters watch minutes per watcher from the same heartbeat).
+ *
+ * Server-side enforcement is unchanged in spirit and stronger
+ * in mechanism: watch sessions are proxied to the read-only
+ * Kasm user (the server drops their input), and a smooth-tier
+ * session runs with client override disabled on the Kasm
+ * server, so the shell's clear preset can never exceed the
+ * server cap — the clear option is locked in the UI whenever
+ * the session is not clear-entitled.
+ */
+import { Badge } from "@veltab/ui/components/ui/badge";
+import { Button } from "@veltab/ui/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@veltab/ui/components/ui/select";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@veltab/ui/components/ui/tooltip";
+import { cn } from "@veltab/ui/lib/utils";
+import {
+  ClipboardPaste,
+  Eye,
+  Hand,
+  Loader2,
+  Lock,
+  Maximize,
+  Minimize,
+  RefreshCw,
+  Users,
+  Video,
+  VideoOff,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { BrowserAdapter, RemoteSession } from "./adapter";
+import { CameraCapture, cameraChannelVisible } from "./camera-capture";
+import { messages, type Locale } from "./i18n/index";
+import { useUpgradeGate } from "./upgrade-gate";
+
+import {
+  buildKasmEmbedUrl,
+  clearEntitled,
+  CONNECT_TIMEOUT_MS,
+  formatLeaseClock,
+  kasmQualityMessage,
+  kasmResizeMode,
+  MAX_RECONNECT_ATTEMPTS,
+  newWatcherId,
+  nextNullLeasePolls,
+  reconnectDelayMs,
+  shouldExitControlView,
+  STALE_CONTROL_NULL_LEASE_POLLS,
+  statusFromKasmState,
+  WATCH_HEARTBEAT_MS,
+  type PlayerQuality,
+  type PlayerScale,
+  type PlayerStatus,
+} from "./remote-player-logic";
+
+export {
+  buildKasmEmbedUrl,
+  CONNECT_TIMEOUT_MS,
+  formatLeaseClock,
+  MAX_RECONNECT_ATTEMPTS,
+  newWatcherId,
+  nextNullLeasePolls,
+  reconnectDelayMs,
+  shouldExitControlView,
+  STALE_CONTROL_NULL_LEASE_POLLS,
+  WATCH_HEARTBEAT_MS,
+  type PlayerQuality,
+  type PlayerScale,
+  type PlayerStatus,
+};
+
+export function RemotePlayer({
+  adapter,
+  profileId,
+  locale,
+  session,
+  leaseExpiresAt,
+  viewerCount,
+  heldBySelf = false,
+  onTakeOverHere,
+  onDisconnect,
+  onReconnectSession,
+  onLeaseExpired,
+  toolbarActions,
+}: {
+  adapter: BrowserAdapter;
+  profileId: string;
+  locale: Locale;
+  session: RemoteSession;
+  /** Control-lease expiry from the detail poll, when known. */
+  leaseExpiresAt?: string | null;
+  viewerCount?: number | null;
+  /**
+   * The current account itself holds the lease (another window
+   * or tab of the same user). Distinct copy and a take-over-here
+   * action: acquiring as the same holder succeeds, so the user
+   * can pull control into this window instead of hunting for
+   * the other one.
+   */
+  heldBySelf?: boolean;
+  /** Pull this account's own lease into this window. */
+  onTakeOverHere?: () => void;
+  onDisconnect?: () => void;
+  /** Fresh session for manual reconnect (tokens are short-lived). */
+  onReconnectSession?: () => Promise<RemoteSession>;
+  /** Fired once when the control lease countdown reaches zero. */
+  onLeaseExpired?: () => void;
+  /** Detail-level watch/takeover/lease actions rendered in the player toolbar. */
+  toolbarActions?: ReactNode;
+}) {
+  const t = messages(locale);
+  const openUpgrade = useUpgradeGate();
+  const mode = session.mode;
+  const entitled = clearEntitled(session);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const intentionalRef = useRef(false);
+  const attemptRef = useRef(0);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const [status, setStatus] = useState<PlayerStatus>("connecting");
+  const [errorText, setErrorText] = useState("");
+  const [quality, setQuality] = useState<PlayerQuality>(
+    entitled ? "clear" : "smooth",
+  );
+  const [scale, setScale] = useState<PlayerScale>("fit");
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  const [frameKey, setFrameKey] = useState(0);
+  // Camera passthrough: local capture runs only while the user
+  // turns it on here; the toggle exists only when the session
+  // issued a camera channel (profile setting on).
+  const captureRef = useRef<CameraCapture | null>(null);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [leaseNow, setLeaseNow] = useState(() => Date.now());
+  const statusRef = useRef(status);
+  statusRef.current = status;
+
+  const clearTimers = useCallback(() => {
+    for (const timer of timersRef.current) clearTimeout(timer);
+    timersRef.current = [];
+  }, []);
+
+  const later = useCallback((fn: () => void, ms: number) => {
+    timersRef.current.push(setTimeout(fn, ms));
+  }, []);
+
+  const postToFrame = useCallback((message: Record<string, unknown>) => {
+    frameRef.current?.contentWindow?.postMessage(message, "*");
+  }, []);
+
+  const scheduleReconnect = useCallback(() => {
+    if (intentionalRef.current) return;
+    if (attemptRef.current >= MAX_RECONNECT_ATTEMPTS) {
+      setStatus("error");
+      setErrorText(t.playerConnectFailed);
+      return;
+    }
+    setStatus("reconnecting");
+    const delay = reconnectDelayMs(attemptRef.current);
+    attemptRef.current += 1;
+    later(() => {
+      intentionalRef.current = false;
+      setStatus("connecting");
+      setFrameKey((key) => key + 1);
+    }, delay);
+  }, [later, t]);
+
+  // (Re)arm the connect timeout whenever a fresh frame mounts.
+  useEffect(() => {
+    if (status !== "connecting") return;
+    const timer = setTimeout(() => {
+      if (statusRef.current === "connecting") {
+        setStatus("error");
+        setErrorText(t.playerTimeout);
+      }
+    }, CONNECT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [frameKey, status, t]);
+
+  // Client -> shell messages from the framed KasmVNC client.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      const data = event.data as { action?: string; value?: unknown } | null;
+      if (!data || typeof data.action !== "string") return;
+      switch (data.action) {
+        case "connection_state": {
+          const next = statusFromKasmState(data.value);
+          if (!next) return;
+          if (next === "connected") {
+            attemptRef.current = 0;
+            setStatus("connected");
+          } else if (next === "disconnected") {
+            if (!intentionalRef.current) scheduleReconnect();
+          } else {
+            setStatus(next);
+          }
+          return;
+        }
+        case "disconnectrx":
+          if (!intentionalRef.current) scheduleReconnect();
+          return;
+        case "clipboardrx":
+          if (sessionRef.current.mode !== "control") return;
+          if (typeof data.value === "string" && data.value) {
+            void navigator.clipboard?.writeText(data.value).catch(() => {});
+          }
+          return;
+        case "fullscreen":
+          if (document.fullscreenElement) {
+            void document.exitFullscreen().catch(() => {});
+          } else {
+            void wrapRef.current?.requestFullscreen().catch(() => {});
+          }
+          return;
+        default:
+          return;
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [scheduleReconnect]);
+
+  // A new session object (mode switch, fresh token) restarts the
+  // stream by remounting the frame.
+  const sessionKey = `${session.mode}:${session.pageUrl}`;
+  useEffect(() => {
+    attemptRef.current = 0;
+    intentionalRef.current = false;
+    setStatus("connecting");
+    setFrameKey((key) => key + 1);
+    return () => {
+      intentionalRef.current = true;
+      clearTimers();
+      // The camera channel token dies with the session: stop
+      // capture instead of pushing into a dead channel.
+      captureRef.current?.stop();
+      captureRef.current = null;
+      setCameraOn(false);
+    };
+  }, [sessionKey, clearTimers]);
+
+  const stopCamera = useCallback(() => {
+    captureRef.current?.stop();
+    captureRef.current = null;
+    setCameraOn(false);
+  }, []);
+
+  const toggleCamera = () => {
+    if (cameraOn) {
+      stopCamera();
+      return;
+    }
+    const channelUrl = sessionRef.current.cameraWsUrl;
+    if (!channelUrl) return;
+    setCameraError("");
+    const capture = new CameraCapture();
+    captureRef.current = capture;
+    void capture
+      .start(channelUrl)
+      .then(() => setCameraOn(true))
+      .catch(() => {
+        // Denied permission or no camera on this device: one
+        // line of copy, no stack of dialogs.
+        captureRef.current = null;
+        setCameraError(t.playerCameraUnavailable);
+      });
+  };
+
+  // Watch heartbeat: register as a watcher on entry under this
+  // instance's own watcher id, refresh every WATCH_HEARTBEAT_MS,
+  // stop on mode switch / unmount (cleanup). The server's watcher
+  // window (90s) is several beats wide, so the count stays true
+  // instead of flapping to 0 between beats.
+  const watcherIdRef = useRef<string | null>(null);
+  if (watcherIdRef.current === null) watcherIdRef.current = newWatcherId();
+  useEffect(() => {
+    if (mode !== "watch") return;
+    const watcherId = watcherIdRef.current ?? undefined;
+    const beat = () => {
+      void adapter.lease(profileId, "watch", undefined, watcherId).catch(() => {});
+    };
+    beat();
+    const timer = setInterval(beat, WATCH_HEARTBEAT_MS);
+    return () => clearInterval(timer);
+  }, [adapter, profileId, mode]);
+
+  // Lease countdown tick (control mode only).
+  useEffect(() => {
+    if (mode !== "control" || !leaseExpiresAt) return;
+    const timer = setInterval(() => setLeaseNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [mode, leaseExpiresAt]);
+
+  // Lease expiry falls back to watch mode (host handles the actual
+  // release + watch session; fired once per lease).
+  const leaseExpiredFiredRef = useRef(false);
+  useEffect(() => {
+    leaseExpiredFiredRef.current = false;
+  }, [leaseExpiresAt, mode]);
+  useEffect(() => {
+    if (mode !== "control" || !leaseExpiresAt || !onLeaseExpired) return;
+    if (leaseExpiredFiredRef.current) return;
+    if (leaseNow >= new Date(leaseExpiresAt).getTime()) {
+      leaseExpiredFiredRef.current = true;
+      onLeaseExpired();
+    }
+  }, [leaseNow, leaseExpiresAt, mode, onLeaseExpired]);
+
+  useEffect(() => {
+    const onChange = () =>
+      setIsFullscreen(document.fullscreenElement === wrapRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const changeQuality = (next: PlayerQuality) => {
+    if (next === "clear" && !entitled) {
+      openUpgrade?.("quality");
+      return;
+    }
+    setQuality(next);
+    postToFrame(kasmQualityMessage(next));
+  };
+
+  const changeScale = (next: PlayerScale) => {
+    setScale(next);
+    postToFrame({ action: "resize", value: kasmResizeMode(next) });
+  };
+
+  const manualReconnect = () => {
+    attemptRef.current = 0;
+    clearTimers();
+    intentionalRef.current = false;
+    setStatus("connecting");
+    if (onReconnectSession) {
+      void onReconnectSession()
+        .then((fresh) => {
+          sessionRef.current = fresh;
+          setFrameKey((key) => key + 1);
+        })
+        .catch(() => {
+          setStatus("error");
+          setErrorText(t.playerConnectFailed);
+        });
+    } else {
+      setFrameKey((key) => key + 1);
+    }
+  };
+
+  const disconnect = () => {
+    intentionalRef.current = true;
+    clearTimers();
+    stopCamera();
+    postToFrame({ action: "terminate" });
+    setStatus("disconnected");
+    onDisconnect?.();
+  };
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    } else {
+      void wrapRef.current?.requestFullscreen().catch(() => {});
+    }
+  };
+
+  const pasteFromClipboard = () => {
+    if (mode !== "control") return;
+    void navigator.clipboard
+      ?.readText()
+      .then((text) => {
+        if (text) postToFrame({ action: "clipboardsnd", value: text });
+      })
+      .catch(() => {
+        // Clipboard permission denied: silent no-op by design.
+      });
+  };
+
+  const statusLabel =
+    status === "connecting"
+      ? t.playerConnecting
+      : status === "connected"
+        ? t.playerConnected
+        : status === "reconnecting"
+          ? t.playerReconnecting
+          : status === "error"
+            ? t.playerConnectFailed
+            : t.playerDisconnected;
+  const controlsDisabled = status !== "connected";
+  // The framed URL is fixed per mount: live quality/scale changes
+  // go through postMessage, not a reload. The refs carry the
+  // values current at (re)mount time.
+  const frameSrc = useMemo(
+    () =>
+      buildKasmEmbedUrl(
+        sessionRef.current,
+        qualityRef.current,
+        scaleRef.current,
+        localeRef.current,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sessionKey, frameKey],
+  );
+
+  return (
+    <TooltipProvider>
+      <div ref={wrapRef} className="relative flex h-full min-h-0 flex-1 flex-col bg-card">
+      {/* Toolbar controls carry max-sm:min-h-9: the sm size is
+          28px tall, too small a touch target at phone widths;
+          desktop density is unchanged. */}
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2",
+          isFullscreen &&
+            "absolute inset-x-4 bottom-4 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-full border bg-card/95 px-4 py-2 shadow-lg backdrop-blur",
+        )}
+      >
+        {mode === "watch" && (
+          <Badge
+            variant="outline"
+            className="h-5 gap-1 border-border px-2 text-[11px] font-normal text-muted-foreground"
+          >
+            <Eye /> {t.watchingReadOnly}
+          </Badge>
+        )}
+        {heldBySelf && mode === "watch" && (
+          <>
+            <Badge variant="outline">{t.playerHeldBySelf}</Badge>
+            {onTakeOverHere && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onTakeOverHere}
+              >
+                <Hand /> {t.playerTakeOverHere}
+              </Button>
+            )}
+          </>
+        )}
+        <span className="flex items-center gap-1.5 text-[11px] leading-4 font-medium text-foreground">
+          <span
+            aria-hidden
+            className={
+              status === "connected"
+                ? "size-2 shrink-0 rounded-full bg-success"
+                : status === "error"
+                  ? "size-2 shrink-0 rounded-full bg-destructive"
+                  : "size-2 shrink-0 rounded-full bg-muted-foreground/50"
+            }
+          />
+          {statusLabel}
+        </span>
+        {viewerCount != null && (
+          <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <Users className="size-3.5" />
+            {t.playerViewers(viewerCount)}
+          </span>
+        )}
+        <span className="flex-1" />
+        {toolbarActions}
+        <Select
+          value={quality}
+          onValueChange={(value) => changeQuality(value as PlayerQuality)}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <SelectTrigger
+                size="sm"
+                aria-label={t.playerQuality}
+                className="h-7 w-20 rounded-md bg-sidebar text-[11px] max-sm:min-h-9"
+              >
+                <SelectValue />
+              </SelectTrigger>
+            </TooltipTrigger>
+            <TooltipContent>{t.playerQualityTip}</TooltipContent>
+          </Tooltip>
+          <SelectContent>
+            <SelectItem value="smooth">{t.playerQualitySmooth}</SelectItem>
+            <SelectItem value="clear" disabled={!entitled && !openUpgrade}>
+              {t.playerQualityClear}
+              {!entitled &&
+                (openUpgrade ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="inline-flex">
+                        <Lock className="size-3.5" />
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {t.playerQualityClearLocked}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <Lock className="size-3.5" />
+                ))}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Select
+          value={scale}
+          onValueChange={(value) => changeScale(value as PlayerScale)}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <SelectTrigger
+                size="sm"
+                aria-label={t.playerScale}
+                className="h-7 w-20 rounded-md bg-sidebar text-[11px] max-sm:min-h-9"
+              >
+                <SelectValue />
+              </SelectTrigger>
+            </TooltipTrigger>
+            <TooltipContent>{t.playerScaleTip}</TooltipContent>
+          </Tooltip>
+          <SelectContent>
+            <SelectItem value="fit">{t.playerScaleFit}</SelectItem>
+            <SelectItem value="original">{t.playerScaleOriginal}</SelectItem>
+            <SelectItem value="stretch">{t.playerScaleStretch}</SelectItem>
+          </SelectContent>
+        </Select>
+        {mode === "control" && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="max-sm:min-h-9"
+                disabled={controlsDisabled}
+                onClick={pasteFromClipboard}
+              >
+                <ClipboardPaste /> {t.playerPaste}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t.playerPasteTip}</TooltipContent>
+          </Tooltip>
+        )}
+        {cameraChannelVisible(session) && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="sm"
+                variant={cameraOn ? "default" : "outline"}
+                className="max-sm:min-h-9"
+                aria-pressed={cameraOn}
+                onClick={toggleCamera}
+              >
+                {cameraOn ? <Video /> : <VideoOff />} {t.playerCamera}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t.playerCameraTip}</TooltipContent>
+          </Tooltip>
+        )}
+        {cameraError && (
+          <span className="text-[13px] text-destructive">{cameraError}</span>
+        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="max-sm:min-h-9"
+              onClick={toggleFullscreen}
+            >
+              {isFullscreen ? <Minimize /> : <Maximize />} {t.playerFullscreen}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t.playerFullscreenTip}</TooltipContent>
+        </Tooltip>
+        {(status === "reconnecting" ||
+          status === "error" ||
+          status === "disconnected") && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="sm"
+                className="max-sm:min-h-9"
+                onClick={manualReconnect}
+              >
+                <RefreshCw /> {t.playerReconnect}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t.playerReconnectTip}</TooltipContent>
+          </Tooltip>
+        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="max-sm:min-h-9"
+              onClick={disconnect}
+            >
+              <X /> {t.playerDisconnect}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t.playerDisconnectTip}</TooltipContent>
+        </Tooltip>
+      </div>
+      <div
+        className={`relative min-h-0 flex-1 bg-muted/40 ${
+          scale === "original" ? "overflow-auto" : "overflow-hidden"
+        }`}
+      >
+        <iframe
+          key={`${sessionKey}:${frameKey}`}
+          ref={frameRef}
+          src={status === "disconnected" ? "about:blank" : frameSrc}
+          title={statusLabel}
+          className="h-full w-full border-0"
+          allow="clipboard-read; clipboard-write; fullscreen"
+        />
+        {status === "connecting" && (
+          // Opaque on purpose: the frame underneath is already
+          // loading the Kasm client, whose watermark and native
+          // "Connecting" text must never show through the shell's
+          // own connecting state (a translucent Skeleton leaked
+          // both). Same solid treatment as the reconnecting and
+          // disconnected overlays below.
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+            <span className="flex items-center gap-2 text-[15px] font-medium">
+              <Loader2 className="size-4 animate-spin" />
+              {t.playerConnecting}
+            </span>
+          </div>
+        )}
+        {status === "reconnecting" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+            <span className="flex items-center gap-2 text-[15px] font-medium">
+              <Loader2 className="size-4 animate-spin" />
+              {t.playerReconnecting}
+            </span>
+          </div>
+        )}
+        {status === "disconnected" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+            <p className="text-[15px] font-medium">{t.playerDisconnected}</p>
+            <Button type="button" onClick={manualReconnect}>
+              <RefreshCw /> {t.playerReconnect}
+            </Button>
+          </div>
+        )}
+        {status === "error" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+            <p className="text-[15px] font-medium">
+              {errorText || t.playerConnectFailed}
+            </p>
+            <Button type="button" onClick={manualReconnect}>
+              <RefreshCw /> {t.playerReconnect}
+            </Button>
+          </div>
+        )}
+      </div>
+      </div>
+    </TooltipProvider>
+  );
+}

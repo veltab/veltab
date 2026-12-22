@@ -1,0 +1,109 @@
+# Browser image release (ADR-0028 shape, public engine names):
+# builds both variants and pushes <engine>-<version> plus the
+# moving <engine>-latest tags. The server image releases with the
+# same tag under ghcr.io/veltab/veltab.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image version tag (e.g. 0.6.0)"
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  images:
+    if: github.repository == 'veltab/veltab'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Clear any stale Docker Hub credentials pre-seeded on the runner;
+      # setup-buildx pulls moby/buildkit anonymously and a bad stored
+      # login makes that pull fail with "authentication required".
+      # The ghcr.io login below happens after this and is unaffected.
+      - run: docker logout || true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: resolve version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+          else
+            version="${REF_NAME#v}"
+          fi
+          case "$version" in
+            ""|*[!0-9A-Za-z._-]*) echo "invalid version: $version" >&2; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Build both variants in one job so BuildKit reuses the shared
+      # `common` stage layers: chromium and firefox images share those
+      # layer blobs in GHCR (and in the Cloudflare registry mirror).
+      - name: build and push browser images
+        run: |
+          for engine in chromium firefox; do
+            docker buildx build \
+              --file image/browser/Dockerfile \
+              --target "$engine" \
+              --push \
+              --provenance=false \
+              --tag "ghcr.io/veltab/veltab-browser:${engine}-${{ steps.version.outputs.version }}" \
+              --tag "ghcr.io/veltab/veltab-browser:${engine}-latest" \
+              .
+          done
+
+  server:
+    if: github.repository == 'veltab/veltab'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Clear any stale Docker Hub credentials pre-seeded on the runner;
+      # setup-buildx pulls moby/buildkit anonymously and a bad stored
+      # login makes that pull fail with "authentication required".
+      # The ghcr.io login below happens after this and is unaffected.
+      - run: docker logout || true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: resolve version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+          else
+            version="${REF_NAME#v}"
+          fi
+          case "$version" in
+            ""|*[!0-9A-Za-z._-]*) echo "invalid version: $version" >&2; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          provenance: false
+          tags: |
+            ghcr.io/veltab/veltab:${{ steps.version.outputs.version }}
+            ghcr.io/veltab/veltab:latest

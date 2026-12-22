@@ -1,0 +1,25 @@
+{
+  "name": "veltab-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "check": "bun scripts/check.ts",
+    "check:fast": "bun scripts/check.ts --fast",
+    "test": "bun test packages",
+    "typecheck": "bun scripts/check.ts --typecheck-only",
+    "prepare": "lefthook install || true"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.29.0",
+    "@types/node": "^24.0.0",
+    "lefthook": "^2.3.2",
+    "typescript": "^5.9.0"
+  },
+  "engines": {
+    "bun": ">=1.2"
+  }
+}

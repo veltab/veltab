@@ -1,0 +1,312 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./tokens.css";
+
+/* Scan this package's components when a consumer imports globals.css;
+   Tailwind's automatic source detection does not look inside
+   dependencies. */
+@source "./components";
+@source "./hooks";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Inter Variable", "Inter", "PingFang SC", "Hiragino Sans",
+    "Microsoft YaHei", system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace,
+    SFMono-Regular, Menlo, monospace;
+  /* controls 6px (md + data-slot rule below), menus 8px (lg),
+     cards/dialogs 12px (xl) */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+  --radius-4xl: 24px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-link: var(--vt-link);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-muted: var(--destructive-muted);
+  --color-destructive-muted-foreground: var(--destructive-muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-muted: var(--brand-muted);
+  --color-brand-muted-foreground: var(--brand-muted-foreground);
+  --color-telemetry: var(--telemetry);
+  --color-telemetry-foreground: var(--telemetry-foreground);
+  --color-telemetry-muted: var(--telemetry-muted);
+  --color-telemetry-muted-foreground: var(--telemetry-muted-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-muted: var(--success-muted);
+  --color-success-muted-foreground: var(--success-muted-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-muted: var(--warning-muted);
+  --color-warning-muted-foreground: var(--warning-muted-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-muted: var(--info-muted);
+  --color-info-muted-foreground: var(--info-muted-foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+  html {
+    @apply font-sans;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 22%, transparent);
+  }
+  code,
+  .font-mono,
+  [data-mono] {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/*
+ * Density + visibility layer. Generated components stay untouched;
+ * upstream defaults that fight Veiled Tab (controls sharing the
+ * menu radius, canvas-colored popovers, default easing) are
+ * corrected here by data-slot.
+ */
+@layer components {
+  [data-slot="button"],
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select-trigger"],
+  [data-slot="input-group"],
+  [data-slot="tabs-list"] {
+    border-radius: 6px;
+  }
+  [data-slot="dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="context-menu-content"],
+  [data-slot="context-menu-sub-content"],
+  [data-slot="select-content"],
+  [data-slot="command"] {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    border: 1px solid var(--vt-border-default);
+    box-shadow: var(--vt-popover-shadow);
+  }
+  [data-slot="dialog-overlay"],
+  [data-slot="sheet-overlay"],
+  [data-slot="alert-dialog-overlay"] {
+    background-color: var(--vt-overlay);
+    backdrop-filter: blur(2px);
+  }
+  [data-slot="button"][data-variant="default"]:hover {
+    background-color: color-mix(in oklab, var(--primary) 88%, transparent);
+  }
+  [data-slot="button"][data-variant="link"] {
+    color: var(--vt-link);
+  }
+  [data-slot="button"],
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select-trigger"],
+  [data-slot="tabs-trigger"],
+  [data-slot="sidebar-menu-button"] {
+    transition-timing-function: var(--vt-ease-state);
+  }
+
+  /*
+   * Theme switch: color-only transition on the large surfaces,
+   * so flipping .dark/.light cross-fades instead of flashing.
+   * Scoped (not *) to keep control transitions and first paint
+   * untouched; initial values never animate.
+   */
+  body,
+  [data-slot="card"],
+  [data-slot="sidebar-inner"],
+  [data-slot="sidebar-inset"] {
+    transition:
+      background-color 0.18s ease,
+      border-color 0.18s ease,
+      color 0.18s ease;
+  }
+
+  /* Route progress bar (AppShell `navigating`): slides while
+     loading, fades in after 150ms so fast switches never
+     flash it. */
+  .vt-nav-progress {
+    animation:
+      vt-nav-progress 1.15s var(--vt-ease) infinite,
+      vt-nav-progress-appear 0.18s ease-out 0.15s both;
+  }
+  @keyframes vt-nav-progress {
+    0% {
+      transform: translateX(-110%);
+    }
+    55% {
+      transform: translateX(160%);
+    }
+    100% {
+      transform: translateX(320%);
+    }
+  }
+  @keyframes vt-nav-progress-appear {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body,
+    [data-slot="card"],
+    [data-slot="sidebar-inner"],
+    [data-slot="sidebar-inset"] {
+      transition: none;
+    }
+    .vt-nav-progress {
+      animation: none;
+      width: 100%;
+      opacity: 0.7;
+    }
+  }
+}
+
+/*
+ * Card edge: upstream ring-1 ring-foreground/10 is nearly
+ * invisible on the light canvas, so cards floated borderless.
+ * Replace it with the border token plus a whisper of shadow.
+ * Unlayered on purpose: @layer components loses to the
+ * utilities layer regardless of specificity, so a layered rule
+ * cannot override the generated ring. Consequence: a shadow-*
+ * utility on a Card will not win; restyle via --vt-card-shadow.
+ */
+[data-slot="card"] {
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 1px var(--border),
+    var(--vt-card-shadow);
+}
+
+/*
+ * Skeleton shimmer: a soft highlight band sweeps across the
+ * block so a loading placeholder is visibly alive. The previous
+ * opacity pulse (1↔0.6) read as completely static on the auth
+ * card. Colors come from the --vt-skeleton / --vt-skeleton-shine
+ * tokens in both themes. Unlayered for the same reason as the
+ * card edge: it must beat the generated animate-pulse utility
+ * on the upstream component.
+ */
+@keyframes vt-skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+[data-slot="skeleton"] {
+  background-color: var(--vt-skeleton);
+  background-image: linear-gradient(
+    100deg,
+    var(--vt-skeleton) 40%,
+    var(--vt-skeleton-shine) 50%,
+    var(--vt-skeleton) 60%
+  );
+  background-size: 200% 100%;
+  animation: vt-skeleton-shimmer 1.8s var(--vt-ease) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+[data-slot="skeleton"] {
+  animation: none;
+  background-image: none;
+  }
+}
+
+/*
+ * Generated components ship alpha colors that land just under
+ * WCAG AA when the token floor promises >= 4.5:1: sidebar group
+ * labels (text-sidebar-foreground/70), placeholders
+ * (placeholder:text-muted-foreground/70), inactive tab triggers
+ * (text-foreground/60), and the dark destructive button tint
+ * (bg-destructive/20 lifts the surface until #f87171 text no
+ * longer passes). Route them to token tiers. Unlayered —
+ * @layer components loses to the utilities layer regardless of
+ * specificity (see card edge note), which is exactly the fight
+ * these rules exist to win.
+ */
+[data-slot="sidebar-group-label"] {
+  color: var(--vt-text-muted);
+}
+[data-slot="input"]::placeholder,
+[data-slot="textarea"]::placeholder,
+[data-slot="command-input"]::placeholder,
+[data-slot="sidebar-input"]::placeholder {
+  color: var(--vt-text-muted);
+  opacity: 1;
+}
+[data-slot="tabs-trigger"] {
+  color: var(--vt-text-muted);
+}
+[data-slot="tabs-trigger"]:hover {
+  color: var(--vt-text-primary);
+}
+[data-slot="tabs-trigger"][data-state="active"] {
+  color: var(--vt-text-secondary);
+}
+/* Link-style buttons and badges render indigo as *text*, so they
+   use the link token (AA on every surface) instead of the fill
+   indigo, which keeps its depth for solid buttons. */
+[data-slot="button"][data-variant="link"],
+[data-slot="badge"][data-variant="link"] {
+  color: var(--vt-link);
+}
+.dark [data-slot="button"][data-variant="destructive"] {
+  background-color: var(--vt-status-error-bg);
+}

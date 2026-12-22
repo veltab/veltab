@@ -1,0 +1,8 @@
+.env
+*.log
+dist/
+node_modules/
+tsconfig.tsbuildinfo
+.dev-data/
+__pycache__/
+/.impeccable/

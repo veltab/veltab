@@ -1,0 +1,36 @@
+{
+  "exports": {
+    ".": "./src/index.ts",
+    "./engines": "./src/engines.ts",
+    "./guest": "./src/guest.ts",
+    "./node-link": "./src/node-link.ts",
+    "./conformance/cases.json": "./conformance/cases.json",
+    "./feature-matrix.json": "./feature-matrix.json",
+    "./check": "./scripts/check.ts"
+  },
+  "name": "@veltab/contract",
+  "scripts": {
+    "check": "bun scripts/check.ts",
+    "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.tsbuildinfo"
+  },
+  "type": "module",
+  "version": "0.0.1",
+  "description": "Shared Veltab wire contract: profile resource, engines, guest (image) contract, MCP tools, feature matrix, conformance cases.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/veltab/veltab.git",
+    "directory": "packages/contract"
+  },
+  "homepage": "https://veltab.app",
+  "files": [
+    "src",
+    "feature-matrix.json",
+    "conformance",
+    "scripts/check.ts",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

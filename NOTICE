@@ -1,0 +1,13 @@
+Veltab is licensed under AGPL-3.0 (see LICENSE). A commercial
+license is available for organizations that cannot comply with
+AGPL terms; contact the maintainers.
+
+Bundled / downloaded components and their licenses:
+- Chromium fingerprint browser build: BSD-3-Clause
+- Chromium / ungoogled-chromium: BSD-style, see upstream
+- noVNC: MPL-2.0
+- websockify: LGPL-3.0 (run as a separate process)
+- gost: MIT
+- TypeScript dependencies: MIT / BSD-3-Clause / Apache-2.0
+- Web UI: React (MIT), Radix UI (MIT), Tailwind CSS (MIT),
+  Geist and JetBrains Mono fonts (SIL OFL-1.1 / Apache-2.0)

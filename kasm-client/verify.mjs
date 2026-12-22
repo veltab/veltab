@@ -1,0 +1,187 @@
+/*
+ * Veltab fork checks for the KasmVNC web client.
+ *
+ * Run after any upstream replay (see UPSTREAM.md):
+ *   node verify.mjs           — source checks
+ *   node verify.mjs --dist    — also check the built dist/ output
+ *
+ * Asserts the three things our patches own:
+ *  1. No Kasm branding survives in the pages (title, links, text).
+ *  2. The embed postMessage seam with the console shell is intact.
+ *  3. Every string still visible in the standalone player has a
+ *     translation in each console locale dictionary, and no
+ *     dictionary value mentions the upstream brand.
+ */
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const root = dirname(fileURLToPath(import.meta.url));
+const read = (p) => readFileSync(join(root, p), "utf8");
+const failures = [];
+const check = (ok, msg) => {
+  if (!ok) failures.push(msg);
+};
+
+/* 1. Branding ---------------------------------------------------- */
+for (const page of ["index.html", "screen.html"]) {
+  const html = read(page);
+  for (const bad of ["KasmVNC", "kasmweb.com", "368_kasm", "splash.jpg", "kasm_logo"]) {
+    check(!html.includes(bad), `${page} still references ${bad}`);
+  }
+}
+check(read("index.html").includes("<title>Veltab</title>"), "index.html title is not Veltab");
+check(
+  read("app/ui.js").includes('const PAGE_TITLE = "Veltab"'),
+  "app/ui.js PAGE_TITLE is not Veltab (the connected tab title would brand upstream)",
+);
+// Server compatibility: the deployed KasmVNC server is 1.4.0, which
+// drops the connection on client message 184 (videoEncodersRequest,
+// added upstream after 1.4.0). The send must stay disabled.
+check(
+  !read("core/rfb.js").includes("RFB.messages.videoEncodersRequest(this._sock, this.videoCodecs);"),
+  "core/rfb.js sends videoEncodersRequest (msg 184) — the 1.4.0 server drops such connections",
+);
+// Server compatibility (continued): the same class of post-1.4.0
+// client messages must stay unsent — 185 keepAlive (the UI's 5 s
+// session interval sends it; it killed every connection ~5 s after
+// connect, wire-verified 2026-12-15), 189 latencyMeasurementRequest
+// (sent on input events), 178 requestStats, 188 directMouseEvent,
+// 193 touchEvent. The builders are gated in core/rfb.js; assert
+// their wire writes stay gone and the gates stay present.
+const rfbSrc = read("core/rfb.js");
+for (const [write, label] of [
+  ["buff[offset] = messages.msgTypeKeepAlive;", "keepAlive (msg 185)"],
+  ["buff[offset] = messages.msgTypeLatencyMeasurement;", "latencyMeasurementRequest (msg 189)"],
+  ["buff[offset]     = messages.msgTypeDirectMouseEvent;", "directMouseEvent (msg 188)"],
+  ["buff[offset]     = messages.msgTypeTouchEvent;", "touchEvent (msg 193)"],
+  ["buff[offset] = msgType; // msg-type", "requestStats (msg 178)"],
+]) {
+  check(!rfbSrc.includes(write), `core/rfb.js writes ${label} — the 1.4.0 server drops such connections`);
+}
+for (const gate of [
+  "do not send keepAlive",
+  "do not send latencyMeasurementRequest",
+  "do not send requestStats",
+  "do not send directMouseEvent",
+  "do not send touchEvent",
+]) {
+  check(rfbSrc.includes(gate), `core/rfb.js lost the VELTAB gate: ${gate}`);
+}
+check(
+  read("index.html").includes("github.com/veltab/veltab/tree/main/kasm-client"),
+  "index.html lost the MPL source link",
+);
+// Image decode race: imageRect must copy the receive-buffer view
+// before async decode and must catch decode failures (an unhandled
+// rejection becomes the fatal error overlay). See UPSTREAM.md
+// "Local patches".
+const displaySrc = read("core/display.js");
+check(
+  displaySrc.includes("const data = arr.slice();"),
+  "core/display.js imageRect no longer copies the receive-buffer view before async decode",
+);
+check(
+  displaySrc.includes("falling back to createImageBitmap"),
+  "core/display.js imageRect lost the ImageDecoder failure fallback/catch",
+);
+
+/* 2. postMessage seam --------------------------------------------- */
+const ui = read("app/ui.js");
+for (const action of [
+  "clipboardsnd",
+  "clipboardrx",
+  "setvideoquality",
+  "connection_state",
+  "disconnectrx",
+  "fullscreen",
+  "terminate",
+]) {
+  check(ui.includes(`'${action}'`) || ui.includes(`"${action}"`), `app/ui.js lost seam action ${action}`);
+}
+check(ui.includes("case 'resize'") || ui.includes('case "resize"'), "app/ui.js lost seam action resize");
+
+/* 3. Locale coverage ---------------------------------------------- */
+// Strings the panel trim hides (Stream Quality + WebSocket
+// sections and the game button) never render, so they need no
+// translation; everything else visible in index.html must have
+// one in each console locale.
+let html = read("index.html");
+html = html.replace(/<!--[\s\S]*?-->/g, "");
+html = html.replace(/<script[\s\S]*?<\/script>/g, "");
+html = html.replace(/<style[\s\S]*?<\/style>/g, "");
+// Drop hidden blocks: the two veltab_hidden <li> sections and the
+// game-mode button div (marked with the veltab_hidden class).
+html = html.replace(/<li class="veltab_hidden">[\s\S]*?(?=<li|<\/ul>\s*<\/div>\s*<\/li>)/g, "");
+html = html.replace(/<div class="noVNC_button_div[^>]*veltab_hidden"[\s\S]*?<\/div>/g, "");
+
+const strings = new Set();
+for (const m of html.matchAll(/>([^<>]+)</g)) {
+  const t = m[1].trim();
+  if (t && /[A-Za-z]/.test(t)) strings.add(t);
+}
+for (const m of html.matchAll(/(?:title|alt|placeholder)="([^"]+)"/g)) {
+  const t = m[1].trim();
+  if (t && /[A-Za-z]/.test(t)) strings.add(t);
+}
+// Not prose: key-combo fragments, brand name, and strings that
+// only appear inside the still-hidden Stream Quality section.
+const NOT_PROSE = new Set([
+  "Veltab",
+  "Ctrl+Shift+",
+  "Streaming render mode",
+  "Video quality:",
+  "Video renderer:",
+  "Keyframe interval (GOP):",
+  "Static Width:",
+  "Static Height:",
+  "Bilinear",
+  "Progressive Bilinear",
+  "Nearest",
+  "Canvas2D",
+  "WebGL",
+  "JPEG/WEBP (Images)",
+  "Enable Latency Measurement",
+  "Loading statistics...",
+]);
+const visible = [...strings].filter((s) => !NOT_PROSE.has(s));
+
+for (const loc of ["de", "es", "ja", "ko", "ru", "zh_CN", "zh_TW"]) {
+  const dict = JSON.parse(read(`app/locale/${loc}.json`));
+  for (const s of visible) {
+    check(s in dict, `${loc}.json missing translation for ${JSON.stringify(s)}`);
+  }
+  for (const [k, v] of Object.entries(dict)) {
+    check(!String(v).includes("KasmVNC"), `${loc}.json value for ${JSON.stringify(k)} still brands KasmVNC`);
+    check(!k.includes("KasmVNC"), `${loc}.json still keys on a KasmVNC string`);
+  }
+}
+
+/* dist (optional) --------------------------------------------------- */
+if (process.argv.includes("--dist")) {
+  check(existsSync(join(root, "dist/index.html")), "dist/index.html missing — run npm run build first");
+  if (existsSync(join(root, "dist/index.html"))) {
+    const dist = read("dist/index.html");
+    check(!dist.includes("KasmVNC"), "dist/index.html still brands KasmVNC");
+    check(dist.includes("<title>Veltab</title>"), "dist/index.html title is not Veltab");
+    // The built JS bundle must not carry the upstream brand in any
+    // string literal (copyright headers are stripped by minify;
+    // anything left is user-visible).
+    const { readdirSync } = await import("node:fs");
+    for (const f of readdirSync(join(root, "dist/assets"))) {
+      if (f.endsWith(".js")) {
+        check(
+          !read(`dist/assets/${f}`).includes("KasmVNC"),
+          `dist/assets/${f} still contains a KasmVNC string`,
+        );
+      }
+    }
+  }
+}
+
+if (failures.length) {
+  console.error(`verify: ${failures.length} failure(s)`);
+  for (const f of failures) console.error(`  - ${f}`);
+  process.exit(1);
+}
+console.log("verify: all checks passed");
