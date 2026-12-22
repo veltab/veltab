@@ -155,6 +155,7 @@ export function AppShell({
 }: AppShellProps) {
   const t = messages(locale);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const initials = user.initials ?? initialsOf(user.name);
 
   // Page-switch transition: fade + 4px rise on the incoming page
@@ -197,8 +198,16 @@ export function AppShell({
     ["dark", t.themeDark],
   ];
 
-  const userMenu = (trigger: ReactNode) => (
-    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+  // The sidebar and the mobile top bar each render an instance of
+  // this menu; each instance owns its open state. Sharing one state
+  // opened both instances at once (two stacked panels) because both
+  // contents render in portals, even when one trigger is hidden.
+  const userMenu = (
+    trigger: ReactNode,
+    open: boolean,
+    onOpenChange: (open: boolean) => void,
+  ) => (
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
@@ -235,7 +244,7 @@ export function AppShell({
                   variant={item.destructive ? "destructive" : "default"}
                   onClick={() => {
                     item.onSelect();
-                    setMenuOpen(false);
+                    onOpenChange(false);
                   }}
                 >
                   {item.icon && <item.icon />} {item.label}
@@ -408,6 +417,8 @@ export function AppShell({
                   </span>
                   <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
                 </SidebarMenuButton>,
+                menuOpen,
+                setMenuOpen,
               )}
             </SidebarFooter>
           </Sidebar>
@@ -434,6 +445,8 @@ export function AppShell({
                 >
                   {avatar}
                 </Button>,
+                mobileMenuOpen,
+                setMobileMenuOpen,
               )}
             </header>
           )}
