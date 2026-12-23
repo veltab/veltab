@@ -64,6 +64,7 @@ import { loadOrCreateNodeKey, loadRegistration, trustedPlatformKeys } from "./no
 import { archOf } from "./nodelink/register";
 import { upstreamUpgradeHeaders } from "./upgrade-headers";
 import { proxyTakeoverHttp } from "./takeover-http";
+import { kasmSocketPath, takeoverPageUrl } from "./takeover-url";
 
 const VERSION = "2.0.0";
 
@@ -776,8 +777,8 @@ function buildApp(parts: AppParts): {
       takeoverUrl: async (record, _identity, mode) => {
         const token = signer.sign(record.id, mode);
         return {
-          url: `/takeover/${record.id}/${mode}/${token}/`,
-          wsUrl: `/takeover/${record.id}/${mode}/${token}/websockify`,
+          url: takeoverPageUrl(record.id, mode, token),
+          wsUrl: `/${kasmSocketPath(record.id, mode, token)}`,
           mode,
           cameraPassthrough: record.cameraPassthrough,
           cameraWsUrl: record.cameraPassthrough
@@ -896,7 +897,7 @@ function buildApp(parts: AppParts): {
       playwrightUrl: async (id) => `ws://localhost:8080/playwright/${id}`,
       identify,
       takeoverUrl: async (record, mode) =>
-        `/takeover/${record.id}/${mode}/${signer.sign(record.id, mode)}/`,
+        takeoverPageUrl(record.id, mode, signer.sign(record.id, mode)),
       geoDetect: async (proxy) => geo.detect({ proxyUri: proxy, force: false }),
       vault: {
         listEntries: async (caller, q) =>
