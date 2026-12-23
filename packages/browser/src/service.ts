@@ -284,6 +284,7 @@ export class DefaultBrowserService implements BrowserService {
       timezone,
       language,
       proxyUri: proxyUri || null,
+      proxyId: input.proxyId ?? null,
       engine: engine as ProfileRecord["engine"],
       platform,
       screenOverride: (input.screen ?? "").trim() || null,
@@ -362,6 +363,13 @@ export class DefaultBrowserService implements BrowserService {
         await this.validateProxy(proxyUri);
       }
       record.proxyUri = proxyUri === "" ? null : proxyUri;
+      // A direct proxy edit detaches the library binding; only an
+      // explicit proxyId in the same patch (bind/unbind through
+      // the gateway) keeps or sets one.
+      if (patch.proxyId === undefined) record.proxyId = null;
+    }
+    if (patch.proxyId !== undefined) {
+      record.proxyId = patch.proxyId;
     }
     if (patch.tags !== undefined) record.tags = normalizeTags(patch.tags);
     if (patch.startUrl !== undefined) {

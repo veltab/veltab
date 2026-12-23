@@ -16,6 +16,10 @@ import { DEFAULTS, type ProfileResource } from "@veltab/contract";
 import type { BrowserService } from "@veltab/browser";
 import { ApiError, errorBodyOf } from "./errors";
 import type { GatewayIdentity } from "./index";
+import {
+  resolveLibraryProxyUri,
+  type ProxyLibraryDeps,
+} from "./proxies";
 
 export interface ProfileRouteDeps {
   service: BrowserService;
@@ -77,6 +81,12 @@ export interface ProfileRouteDeps {
     entries: { id?: string; at: string; actor: string; action: string; detail?: string | null }[];
     nextPageToken?: string;
   }>;
+  /**
+   * Proxy-library ports (edition store + codec + probe). When
+   * present, the gateway also serves /v1/proxies and profile
+   * create/patch may bind an entry via proxyId.
+   */
+  proxies?: ProxyLibraryDeps;
 }
 
 function requireOperate(identity: GatewayIdentity): void {
@@ -152,11 +162,30 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const identity = await deps.identify(context.req.raw);
     requireOperate(identity);
     const body = await readJson(context.req.raw);
+    // A proxyId binds a library entry: resolve its URI server-side
+    // (credentials never round-trip through the client) and record
+    // the binding on the profile. proxyId wins over a direct
+    // proxyUri when both are sent.
+    let proxyUri =
+      typeof body["proxyUri"] === "string" ? body["proxyUri"] : undefined;
+    let proxyId: string | undefined;
+    if (typeof body["proxyId"] === "string" && body["proxyId"]) {
+      if (!deps.proxies) {
+        throw new ApiError(
+          "INVALID_ARGUMENT",
+          "proxy library is not available on this server",
+          "PROXY_NOT_SUPPORTED",
+        );
+      }
+      proxyUri = await resolveLibraryProxyUri(deps.proxies, body["proxyId"]);
+      proxyId = body["proxyId"];
+    }
     const record = await deps.service.create({
       displayName: String(body["displayName"] ?? body["name"] ?? ""),
       timezone: String(body["timezone"] ?? "auto"),
       language: String(body["language"] ?? "auto"),
-      proxyUri: typeof body["proxyUri"] === "string" ? body["proxyUri"] : undefined,
+      proxyUri,
+      proxyId,
       engine: typeof body["engine"] === "string" ? body["engine"] : undefined,
       platform: typeof body["platform"] === "string" ? body["platform"] : undefined,
       screen: typeof body["screen"] === "string" ? body["screen"] : undefined,
@@ -183,13 +212,35 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const id = context.req.param("id");
     await requireRecord(id);
     const body = await readJson(context.req.raw);
+    // proxyId binds/unbinds a library entry (resolved server-side);
+    // a direct proxyUri edit without proxyId detaches the binding
+    // in the service. proxyId wins when both are sent.
+    const proxyPatch: { proxyUri?: string | null; proxyId?: string | null } = {};
+    if (typeof body["proxyId"] === "string" && body["proxyId"]) {
+      if (!deps.proxies) {
+        throw new ApiError(
+          "INVALID_ARGUMENT",
+          "proxy library is not available on this server",
+          "PROXY_NOT_SUPPORTED",
+        );
+      }
+      proxyPatch.proxyUri = await resolveLibraryProxyUri(
+        deps.proxies,
+        body["proxyId"],
+      );
+      proxyPatch.proxyId = body["proxyId"];
+    } else if (body["proxyId"] === null) {
+      proxyPatch.proxyUri = null;
+      proxyPatch.proxyId = null;
+    } else if (body["proxyUri"] !== undefined) {
+      proxyPatch.proxyUri =
+        body["proxyUri"] === null ? null : String(body["proxyUri"]);
+    }
     const record = await deps.service.update(id, {
       ...(body["displayName"] !== undefined ? { displayName: String(body["displayName"]) } : {}),
       ...(body["timezone"] !== undefined ? { timezone: String(body["timezone"]) } : {}),
       ...(body["language"] !== undefined ? { language: String(body["language"]) } : {}),
-      ...(body["proxyUri"] !== undefined
-        ? { proxyUri: body["proxyUri"] === null ? null : String(body["proxyUri"]) }
-        : {}),
+      ...proxyPatch,
       ...(body["tags"] !== undefined && Array.isArray(body["tags"]) ? { tags: body["tags"] as string[] } : {}),
       ...(body["startUrl"] !== undefined
         ? { startUrl: body["startUrl"] === null ? null : String(body["startUrl"]) }

@@ -255,6 +255,13 @@ export interface ProfileRecord {
   language: string;
   /** Upstream proxy URI with credentials; never leaves the server. */
   proxyUri: string | null;
+  /**
+   * Standalone proxy-library entry this profile is bound to
+   * (proxies/<id>); null = direct fill-in or no proxy. The gateway
+   * resolves the entry's URI into proxyUri on bind; a direct
+   * proxyUri edit clears the binding.
+   */
+  proxyId?: string | null;
   /** Engine pinned at creation (empty rows keep the edition default). */
   engine: EngineId | "";
   /** windows | macos | linux; empty = windows. */

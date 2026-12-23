@@ -12,7 +12,17 @@ import type { BrowserService, ProfileRecord, ProfileStatus } from "@veltab/brows
 import { errorBodyOf } from "./errors";
 export { ApiError, errorBodyOf } from "./errors";
 import { profileRoutes, type ProfileRouteDeps } from "./routes";
+import { proxyRoutes } from "./proxies";
 export { mcpRoutes, type McpDeps } from "./mcp";
+export {
+  proxyRoutes,
+  resolveLibraryProxyUri,
+  type ProxyGeoResult,
+  type ProxyLibraryDeps,
+  type ProxyRecord,
+  type ProxyRouteDeps,
+  type ProxyStore,
+} from "./proxies";
 export {
   cdpContainerPath,
   isWebSocketUpgrade,
@@ -55,6 +65,16 @@ export function createBrowserGateway(input: BrowserGatewayInput): Hono {
   app.get("/v1/health", (context) => context.json({ ok: true }));
 
   app.route("/", profileRoutes(input));
+  if (input.proxies) {
+    app.route(
+      "/",
+      proxyRoutes({
+        service: input.service,
+        identify: input.identify,
+        proxies: input.proxies,
+      }),
+    );
+  }
 
   return app;
 }

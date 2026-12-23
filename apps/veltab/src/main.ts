@@ -38,6 +38,7 @@ import {
   type ServerConfig,
 } from "./local/config";
 import { JsonProfileStore } from "./local/store";
+import { JsonProxyStore, ProxyUriCodec } from "./local/proxy-store";
 import { JsonlAuditLog } from "./local/audit";
 import { LocalAuth, randomToken } from "./local/auth";
 import { LocalGeoProbe } from "./local/geo";
@@ -70,6 +71,8 @@ function main(): void {
 
   const auth = new LocalAuth(config.dataDir, config.adminPassword, config.apiKey);
   const repo = new JsonProfileStore(config.dataDir);
+  const proxyStore = new JsonProxyStore(config.dataDir);
+  const proxyCodec = new ProxyUriCodec(config.dataDir);
   const audit = new JsonlAuditLog(config.dataDir, () => new Date().toISOString());
   const geo = new LocalGeoProbe(config.geoDetectUrl);
   const host: BrowserHost & { runtime: DockerRuntime } = createDockerHost({
@@ -112,6 +115,8 @@ function main(): void {
     geo,
     signer,
     webDist,
+    proxyStore,
+    proxyCodec,
   });
 
   const address = config.listenAddr.split(":").slice(0, -1).join(":") || "0.0.0.0";
@@ -449,6 +454,8 @@ interface AppParts {
   geo: LocalGeoProbe;
   signer: TokenSigner;
   webDist: string;
+  proxyStore: JsonProxyStore;
+  proxyCodec: ProxyUriCodec;
 }
 
 function buildApp(parts: AppParts): {
@@ -456,6 +463,7 @@ function buildApp(parts: AppParts): {
   identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean }>;
 } {
   const { config, service, host, auth, audit, geo, signer, webDist } = parts;
+  const { proxyStore, proxyCodec } = parts;
 
   const app = new Hono();
   app.onError((error, context) => {
@@ -560,6 +568,16 @@ function buildApp(parts: AppParts): {
         }
       },
       geoDetect: async (proxy, force) => geo.detect({ proxyUri: proxy, force }),
+      proxies: {
+        store: proxyStore,
+        encryptUri: (plaintext) => proxyCodec.encryptUri(plaintext),
+        decryptUri: (stored) => proxyCodec.decryptUri(stored),
+        detect: async (proxyUri) => geo.detect({ proxyUri, force: true }),
+        assertProxyAllowed: async (proxyUri) =>
+          geo.assertProxyAllowed(proxyUri, config.allowPrivateProxy),
+        recordAudit: async (actor, action, detail) =>
+          audit.record({ actor, action, detail: detail ?? null }),
+      },
       platformDefaultEngine: async () => "chromium",
       listAudit: async (pageToken) => {
         void pageToken;
@@ -766,6 +784,7 @@ function toResource(record: ProfileRecord, status?: ProfileStatus) {
     timezone: record.timezone,
     language: record.language,
     proxyUri: record.proxyUri ? maskProxy(record.proxyUri) : null,
+    proxyId: record.proxyId ?? null,
     proxyHost: record.proxyUri ? new URL(record.proxyUri).host : null,
     tags: record.tags,
     startUrl: record.startUrl,

@@ -7,6 +7,7 @@
     "./errors": "./src/errors.ts",
     "./routes": "./src/routes.ts",
     "./mcp": "./src/mcp.ts",
+    "./proxies": "./src/proxies.ts",
     "./proxy-rules": "./src/proxy-rules.ts"
   },
   "scripts": {

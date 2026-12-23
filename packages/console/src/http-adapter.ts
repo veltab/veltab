@@ -29,6 +29,9 @@ import type {
   ProfileMetrics,
   ProfileOperation,
   ProxyCheckResult,
+  ProxyInfo,
+  ProxyInput,
+  ProxyPatch,
   RemoteSession,
   SelfcheckItem,
   UpdateBrowserInput,
@@ -125,6 +128,7 @@ function normalizeProfile(resource: ProfileResourceWithNodes): BrowserProfile {
     timezone: resource.timezone,
     language: resource.language,
     proxyHost: resource.proxyHost ?? null,
+    proxyId: resource.proxyId ?? null,
     hasProxy: Boolean(resource.proxyUri),
     proxyUriMasked: resource.proxyUri ?? null,
     tags: resource.tags,
@@ -289,6 +293,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
         timezone: input.timezone || "auto",
         language: input.language || "auto",
         ...(input.proxyUri ? { proxyUri: input.proxyUri } : {}),
+        ...(input.proxyId ? { proxyId: input.proxyId } : {}),
         ...(input.startUrl ? { startUrl: input.startUrl } : {}),
         ...(input.platform ? { platform: input.platform } : {}),
         ...(input.screen ? { screen: input.screen } : {}),
@@ -470,6 +475,45 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       json<{ defaultEngine?: ProfileEngineId }>("/v1/platform").then(
         (body) => body.defaultEngine ?? "chromium",
       ),
+
+    listProxies: () =>
+      json<{ proxies?: ProxyInfo[] }>("/v1/proxies").then(
+        (body) => body.proxies ?? [],
+      ),
+
+    createProxy: (input: ProxyInput) => post<ProxyInfo>("/v1/proxies", input),
+
+    updateProxy: (id: string, patch: ProxyPatch) =>
+      request(`/v1/proxies/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(patch),
+      }).then((response) => response.json() as Promise<ProxyInfo>),
+
+    deleteProxy: async (id: string) => {
+      await request(`/v1/proxies/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+    },
+
+    testProxy: (id: string) =>
+      post<ProxyInfo>(`/v1/proxies/${encodeURIComponent(id)}:test`, {}),
+
+    batchTestProxies: (ids?: string[]) =>
+      post<{ results?: ProxyInfo[] }>(
+        "/v1/proxies:batchTest",
+        ids && ids.length > 0 ? { ids } : {},
+      ).then((body) => body.results ?? []),
+
+    bindProxy: (proxyId: string, profileId: string) =>
+      post<ProxyInfo>(`/v1/proxies/${encodeURIComponent(proxyId)}:bind`, {
+        profileId,
+      }),
+
+    unbindProxy: (proxyId: string, profileId: string) =>
+      post<ProxyInfo>(`/v1/proxies/${encodeURIComponent(proxyId)}:unbind`, {
+        profileId,
+      }),
 
     listVaultEntries: (profileId) =>
       json<{ entries?: VaultEntrySummary[]; vaultEntries?: VaultEntrySummary[] }>(
