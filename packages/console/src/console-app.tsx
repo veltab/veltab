@@ -171,8 +171,12 @@ export function ConsoleApp({
     onSignOut();
   };
 
+  // The provider must wrap AppShell itself, not just `children`:
+  // in keep-alive `pages` mode AppShell renders the page nodes and
+  // never renders `children`, so a children-only provider never
+  // mounts and every page calling useConsoleApp throws.
   return (
-    <>
+    <ConsoleAppContext.Provider value={context}>
       <AppShell
         brand={brand}
         groups={navGroups}
@@ -195,9 +199,7 @@ export function ConsoleApp({
         focus={focus}
         pages={pages}
       >
-        <ConsoleAppContext.Provider value={context}>
-          {children}
-        </ConsoleAppContext.Provider>
+        {children}
       </AppShell>
       <CommandPalette
         locale={locale}
@@ -227,6 +229,6 @@ export function ConsoleApp({
         onClose={() => setCreating(false)}
         onCreated={bumpReload}
       />
-    </>
+    </ConsoleAppContext.Provider>
   );
 }
