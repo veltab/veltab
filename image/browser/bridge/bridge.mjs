@@ -388,6 +388,24 @@ const DOWNLOAD_PREFS = {
   "pdfjs.disabled": true,
 };
 
+// The desktop the browser window lives on, from the container's SCREEN
+// env ("WxHx24", the Xvnc geometry the entrypoint starts). Without an
+// explicit viewport Playwright sizes the window to its 1280x720 default,
+// leaving it floating unmaximized on the desktop no matter what size the
+// desktop is; an explicit viewport makes Juggler size the window to the
+// desktop instead. This is the physical display size, not an identity
+// value: the persona screen in the fingerprint config intentionally
+// differs and must not be used here. Returns undefined when SCREEN is
+// missing or malformed, keeping the previous launch behavior.
+function desktopViewport() {
+  const match = /^(\d+)x(\d+)(?:x\d+)?$/.exec(process.env.SCREEN ?? "");
+  if (!match) return undefined;
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  if (width <= 0 || height <= 0) return undefined;
+  return { width, height };
+}
+
 function toServerLaunchOptions(raw) {
   const opts = { ...raw };
   delete opts.persistent_context;
@@ -503,6 +521,11 @@ async function launch(opts = {}) {
   };
   const proxy = parseProxy(opts.proxy);
   if (proxy) launchOpts.proxy = proxy;
+  // Not a Camoucat option: launchOptions() passes unknown keys through
+  // verbatim, so this reaches launchPersistentContext as the Playwright
+  // viewport and sizes the window to the desktop (see desktopViewport).
+  const viewport = desktopViewport();
+  if (viewport) launchOpts.viewport = viewport;
 
   const rawOpts = await launchOptions(launchOpts);
   const userDataDir = rawOpts.user_data_dir ?? rawOpts.userDataDir ?? PROFILE_DIR;
