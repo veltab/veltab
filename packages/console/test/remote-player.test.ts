@@ -50,6 +50,13 @@ describe("remote player helpers", () => {
     expect(url).not.toContain("viewOnly");
     // The token-scoped websocket path survives for the client.
     expect(url).toContain("token%3Dtok");
+    // The page URL's `path` setting survives verbatim: the
+    // Kasm client reads it from the framed URL's query to
+    // build its WebSocket URL, so dropping it would send the
+    // socket to the server root's default `websockify`.
+    expect(url).toContain(
+      "path=takeover%2Fp1%2Fwebsockify%3Fmode%3Dwatch%26token%3Dtok",
+    );
   });
 
   test("embed url carries the console locale for the client", () => {
