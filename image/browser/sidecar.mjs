@@ -5,7 +5,7 @@
  * @veltab/contract guest.ts):
  *
  *   HTTP  9777  profile data plane (snapshot/restore/extensions/
- *               downloads/disk/logs), bearer-checked by
+ *               downloads/disk/logs/tls-probe), bearer-checked by
  *               x-snapshot-token except /health
  *   TCP   9222  CDP relay to Chromium's loopback-only 9223
  *   WS    6902  camera ingest (one binary JPEG per message) into
@@ -395,6 +395,113 @@ function collectLogs() {
   return logs.join("\n");
 }
 
+// ----------------------------------------------------------------
+// TLS ClientHello probe (selfcheck): a one-shot loopback TCP
+// listener records the extension list of the first ClientHello the
+// browser sends it. The control plane arms the probe, navigates a
+// throwaway tab at https://127.0.0.1:<port>/ (loopback is never
+// proxied, and the handshake dies right after the ClientHello —
+// that is all the probe needs), then reads the result and diffs
+// it against the vanilla Chromium baseline. The handshake is
+// never completed and no traffic leaves the container.
+
+let tlsProbeServer = null;
+let tlsProbeState = { state: "idle", extensions: null };
+let tlsProbeTimer = null;
+
+function parseClientHelloExtensions(buf) {
+  // TLS record header: type(1) version(2) length(2).
+  if (buf.length < 5 || buf[0] !== 22) return null;
+  const recordLength = buf.readUInt16BE(3);
+  if (buf.length < 5 + recordLength) return null; // incomplete
+  const record = buf.subarray(5, 5 + recordLength);
+  // Handshake header: type(1) length(3); 1 = ClientHello.
+  if (record.length < 4 || record[0] !== 1) return null;
+  const bodyLength =
+    (record[1] << 16) | (record[2] << 8) | record[3];
+  const body = record.subarray(4, 4 + bodyLength);
+  let offset = 0;
+  const skip = (count) => {
+    if (
+      !Number.isInteger(count) ||
+      offset + count > body.length
+    ) {
+      throw new Error("short hello");
+    }
+    offset += count;
+  };
+  skip(34); // legacy version (2) + random (32)
+  skip(1 + body[offset]); // session id
+  skip(2 + body.readUInt16BE(offset)); // cipher suites
+  skip(1 + body[offset]); // compression methods
+  if (offset + 2 > body.length) return [];
+  const extensionsLength = body.readUInt16BE(offset);
+  offset += 2;
+  const extensionsEnd = Math.min(
+    offset + extensionsLength,
+    body.length,
+  );
+  const extensions = [];
+  while (offset + 4 <= extensionsEnd) {
+    const type = body.readUInt16BE(offset);
+    const length = body.readUInt16BE(offset + 2);
+    extensions.push(type);
+    offset += 4 + length;
+  }
+  return extensions;
+}
+
+function closeTlsProbe() {
+  if (tlsProbeTimer) clearTimeout(tlsProbeTimer);
+  tlsProbeTimer = null;
+  if (tlsProbeServer) tlsProbeServer.close();
+  tlsProbeServer = null;
+}
+
+function armTlsProbe() {
+  closeTlsProbe();
+  tlsProbeState = { state: "pending", extensions: null };
+  const server = createTcpServer((socket) => {
+    const chunks = [];
+    let total = 0;
+    socket.on("data", (chunk) => {
+      chunks.push(chunk);
+      total += chunk.length;
+      if (total > 65536) {
+        socket.destroy();
+        return;
+      }
+      let extensions = null;
+      try {
+        extensions = parseClientHelloExtensions(
+          Buffer.concat(chunks, total),
+        );
+      } catch {
+        extensions = null;
+      }
+      if (extensions) {
+        tlsProbeState = { state: "captured", extensions };
+        socket.destroy();
+        closeTlsProbe();
+      }
+    });
+    socket.on("error", () => {});
+  });
+  tlsProbeServer = server;
+  return new Promise((resolvePromise, rejectPromise) => {
+    server.once("error", rejectPromise);
+    server.listen(0, "127.0.0.1", () => {
+      tlsProbeTimer = setTimeout(() => {
+        if (tlsProbeState.state === "pending") {
+          tlsProbeState = { state: "timeout", extensions: null };
+        }
+        closeTlsProbe();
+      }, 20000);
+      resolvePromise(server.address().port);
+    });
+  });
+}
+
 async function handleDataRequest(req, res) {
   const url = new URL(req.url, "http://sidecar");
   const path = url.pathname;
@@ -507,6 +614,13 @@ async function handleDataRequest(req, res) {
     }
     if (req.method === "GET" && path === "/logs") {
       return reply(res, 200, collectLogs());
+    }
+    if (req.method === "POST" && path === "/tls-probe") {
+      const port = await armTlsProbe();
+      return replyJson(res, 200, { port });
+    }
+    if (req.method === "GET" && path === "/tls-probe/result") {
+      return replyJson(res, 200, tlsProbeState);
     }
     return reply(res, 404, "not found");
   } catch (error) {

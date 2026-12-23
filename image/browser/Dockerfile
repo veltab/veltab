@@ -241,3 +241,23 @@ RUN set -eu; \
     && tar -xJf /tmp/clearcote.tar.xz -C /opt/chromium --strip-components=1 \
     && rm /tmp/clearcote.tar.xz \
     && ln -s /opt/chromium/chrome /usr/local/bin/chrome
+
+# Persona core fonts: the real per-OS font files from the same
+# pinned engine archive the firefox target ships (its font tree is
+# the project's per-persona font library), installed into the
+# system font pool. The base image's metric-compatible font set is
+# far smaller than any real machine's, so font measurement gave
+# the container away; with the real files installed, each persona
+# measures its platform's core fonts (the selfcheck enforces a
+# per-persona floor). All three families are installed together —
+# the floor is a minimum, not an exclusivity rule. One shard per
+# layer, mirroring the firefox target's layering. No FONTCONFIG_FILE
+# is set anywhere: font configuration stays the engine's own (the
+# entrypoint and the firefox bridge both refuse an inherited one).
+COPY --from=camoucat-engine /opt/camoucat-stage-w      /usr/share/fonts/persona
+COPY --from=camoucat-engine /opt/camoucat-stage-m0     /usr/share/fonts/persona
+COPY --from=camoucat-engine /opt/camoucat-stage-m1     /usr/share/fonts/persona
+COPY --from=camoucat-engine /opt/camoucat-stage-lmw0   /usr/share/fonts/persona
+COPY --from=camoucat-engine /opt/camoucat-stage-lmw1   /usr/share/fonts/persona
+COPY --from=camoucat-engine /opt/camoucat-stage-rest   /usr/share/fonts/persona
+RUN fc-cache -f >/dev/null 2>&1 || true

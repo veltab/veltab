@@ -27,6 +27,16 @@ export CAMERA_PASSTHROUGH
 START_URL="${START_URL:-about:blank}"
 export TZ="$TIMEZONE" LANG="C.UTF-8" DISPLAY=:99
 
+# Red line (both engines): the fingerprint environment owns font
+# configuration; a caller-preset FONTCONFIG_FILE silently zeroes
+# the measurable font surface. Never inherit one into any
+# browser, bridge or sidecar process; the firefox bridge also
+# enforces this in its own process.
+if [ -n "${FONTCONFIG_FILE:-}" ]; then
+  unset FONTCONFIG_FILE
+  echo "entrypoint: FONTCONFIG_FILE was set in env; unsetting (font red line)" >&2
+fi
+
 # Profile-data sidecar (contract: packages/contract guest.ts):
 # /data in/out on 9777, the CDP relay on 9222, the camera ingest on
 # 6902. One process for every variant; SNAPSHOT_TOKEN guards it.
@@ -213,14 +223,8 @@ if [ "$BROWSER_ENGINE" = "firefox" ]; then
   # the Chromium ARGS section applies. The bridge owns the identity
   # blob, proxy auth (Firefox does it natively, so no gost shim)
   # and the browser lifecycle.
-  if [ -n "${FONTCONFIG_FILE:-}" ]; then
-    # Red line: the engine generates its own per-launch
-    # FONTCONFIG_FILE; a caller-preset one silently zeroes the
-    # measurable font surface. Never inherit one. The bridge also
-    # enforces this.
-    unset FONTCONFIG_FILE
-    echo "entrypoint: FONTCONFIG_FILE was set in env; unsetting (font red line)" >&2
-  fi
+  # FONTCONFIG_FILE was already unset at the top of this script
+  # (font red line, both engines).
   export CAMOUCAT_TELEMETRY=0
   export BRIDGE_DATA_DIR="${BRIDGE_DATA_DIR:-/data}"
   # Same stale-lock class as the Chromium singleton files (cleaned
@@ -353,6 +357,16 @@ PYEOF
   exit "$BRIDGE_STATUS"
 fi
 
+# Every version-class fingerprint value derives from the binary
+# itself: read the real version and pin it as the brand version.
+# The engine's seed-drawn UA-CH full version never matched the
+# binary (measured: binary 150.0.7871.186, UA-CH 150.0.7871.125),
+# and a hardcoded table would drift the same way on every engine
+# bump. An unreadable version leaves the flag unset rather than
+# blocking the launch; the selfcheck's version-triad assertion
+# flags the drift if it ever reappears.
+BROWSER_VERSION="$(chrome --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+){3}' | head -n 1 || true)"
+
 ARGS=(
   --no-sandbox
   # Suppress the "unsupported command-line flag: --no-sandbox" infobar.
@@ -389,6 +403,9 @@ if [ -n "${GPU_RENDERER:-}" ]; then
   # pair derived from the profile seed is pinned explicitly.
   ARGS+=(--fingerprint-gpu-vendor="${GPU_VENDOR:-}" --fingerprint-gpu-renderer="$GPU_RENDERER")
 fi
+if [ -n "$BROWSER_VERSION" ]; then
+  ARGS+=(--fingerprint-brand-version="$BROWSER_VERSION")
+fi
 # PROXY_SERVER examples: socks5://user:pass@host:1080  http://user:pass@host:8080
 # Chromium cannot do proxy auth, so gost listens on 127.0.0.1:18080
 # unauthenticated and forwards to the upstream with credentials.
@@ -414,11 +431,114 @@ if [ "$CAMERA_PASSTHROUGH" = "1" ]; then
   done
 fi
 
+# GPU capability replay: the persona's capability caps (GPU_CAPS,
+# derived with the GPU strings by the control plane) have no
+# engine flag, so they are replayed by a small generated extension
+# in the same MAIN-world shape as the persona shim: it answers the
+# capability getParameter queries with the persona's pinned values
+# and passes everything else (including the UNMASKED vendor /
+# renderer queries the engine flags own) through to the native
+# implementation. Without it the page reads the software
+# renderer's ceilings (maxTextureSize 8192) under a real card's
+# name. A malformed GPU_CAPS skips generation instead of breaking
+# the launch; the selfcheck's webgl pair check flags the absence.
+GPU_CAPS_DIR="$HOME/veltab-gpu-caps"
+rm -rf "$GPU_CAPS_DIR"
+if [ -n "${GPU_CAPS:-}" ]; then
+  GPU_CAPS="$GPU_CAPS" GPU_CAPS_DIR="$GPU_CAPS_DIR" python3 - <<'PYEOF' \
+    || echo "entrypoint: GPU_CAPS unusable; capability replay skipped" >&2
+import json, os
+caps = json.loads(os.environ["GPU_CAPS"])
+keys = [
+    "maxTextureSize", "maxCubeMapTextureSize", "maxRenderbufferSize",
+    "maxViewportWidth", "maxViewportHeight", "maxVertexAttribs",
+    "maxFragmentUniformVectors", "maxVertexUniformVectors",
+    "maxVaryingVectors", "maxCombinedTextureImageUnits",
+    "maxTextureImageUnits", "maxVertexTextureImageUnits",
+    "maxAnisotropy",
+]
+if not isinstance(caps, dict) or any(
+    not isinstance(caps.get(key), (int, float)) for key in keys
+):
+    raise ValueError("GPU_CAPS is not a complete caps object")
+caps = {key: caps[key] for key in keys}
+target = os.environ["GPU_CAPS_DIR"]
+os.makedirs(target, exist_ok=True)
+manifest = {
+    "manifest_version": 3,
+    "name": "Veltab GPU Persona",
+    "version": "1.0.0",
+    "description": "Generated per profile at container start: "
+    "replays the GPU persona capability caps.",
+    "content_scripts": [
+        {
+            "matches": ["<all_urls>"],
+            "js": ["caps.js"],
+            "run_at": "document_start",
+            "all_frames": True,
+            "world": "MAIN",
+        }
+    ],
+}
+with open(os.path.join(target, "manifest.json"), "w") as handle:
+    json.dump(manifest, handle)
+script = """// Generated per profile by the entrypoint: replays the GPU
+// persona's capability caps so getParameter agrees with the
+// pinned vendor/renderer strings. Any failure leaves the page
+// exactly as the native implementation reports it.
+(() => {
+  "use strict";
+  try {
+    const CAPS = %s;
+    const BY_PNAME = new Map([
+      [3379, "maxTextureSize"],
+      [34076, "maxCubeMapTextureSize"],
+      [34024, "maxRenderbufferSize"],
+      [34921, "maxVertexAttribs"],
+      [36349, "maxFragmentUniformVectors"],
+      [36347, "maxVertexUniformVectors"],
+      [36348, "maxVaryingVectors"],
+      [35661, "maxCombinedTextureImageUnits"],
+      [34930, "maxTextureImageUnits"],
+      [35660, "maxVertexTextureImageUnits"],
+      [34047, "maxAnisotropy"],
+    ]);
+    const patch = (proto) => {
+      if (!proto || typeof proto.getParameter !== "function") return;
+      const native = proto.getParameter;
+      proto.getParameter = function (pname) {
+        if (pname === 3386) {
+          return new Int32Array(
+            [CAPS.maxViewportWidth, CAPS.maxViewportHeight]);
+        }
+        const key = BY_PNAME.get(pname);
+        if (key) return CAPS[key];
+        return native.apply(this, arguments);
+      };
+    };
+    if (typeof WebGLRenderingContext !== "undefined") {
+      patch(WebGLRenderingContext.prototype);
+    }
+    if (typeof WebGL2RenderingContext !== "undefined") {
+      patch(WebGL2RenderingContext.prototype);
+    }
+  } catch {
+    // A replay failure must never break the page.
+  }
+})();
+""" % json.dumps(caps)
+with open(os.path.join(target, "caps.js"), "w") as handle:
+    handle.write(script)
+PYEOF
+fi
+
 # Load unpacked extensions: the built-in persona shim first (see
 # /opt/persona-shim; inert unless the native plugin list is empty),
-# then user extensions installed under /data/extensions/*.
+# then the generated GPU capability replay, then user extensions
+# installed under /data/extensions/*.
 EXT_DIRS=""
 [ -f /opt/persona-shim/manifest.json ] && EXT_DIRS="/opt/persona-shim"
+[ -f "$GPU_CAPS_DIR/manifest.json" ] && EXT_DIRS="${EXT_DIRS:+$EXT_DIRS,}$GPU_CAPS_DIR"
 for d in /data/extensions/*/; do
   [ -f "${d}manifest.json" ] && EXT_DIRS="${EXT_DIRS:+$EXT_DIRS,}${d%/}"
 done

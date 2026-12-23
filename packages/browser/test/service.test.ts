@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { zipSync, strToU8 } from "fflate";
 import type { AuditLog, BrowserServiceDeps, Clock, GeoProbe, ProfileRepo } from "../src/ports";
 import { DefaultBrowserService } from "../src/service";
+import { gpuPersonaFor } from "../src/gpu-persona";
 import { createFakeHost, type ProfileData } from "@veltab/host";
 import type { ProfileRecord } from "../src/model";
 
@@ -766,5 +767,25 @@ describe("guest env derivation", () => {
     const record = await createStarted(service, { seed: 1 });
     const env = startedSpecEnv(host, record);
     expect(env["SCREEN"]).toBe("1536x864x24");
+  });
+
+  test("chromium start passes the GPU persona strings and caps", async () => {
+    const { service, host } = makeService();
+    const record = await createStarted(service, { seed: 7 });
+    const env = startedSpecEnv(host, record);
+    const persona = gpuPersonaFor(record.seed, "windows");
+    expect(env["GPU_VENDOR"]).toBe(persona.vendor);
+    expect(env["GPU_RENDERER"]).toBe(persona.renderer);
+    // The caps travel as one JSON object so the guest replays the
+    // exact ceiling pinned beside the strings.
+    expect(JSON.parse(env["GPU_CAPS"]!)).toEqual(persona.caps);
+  });
+
+  test("firefox start carries no GPU persona env", async () => {
+    const { service, host } = makeService();
+    const record = await createStarted(service, { engine: "firefox" });
+    const env = startedSpecEnv(host, record);
+    expect(env["GPU_VENDOR"]).toBeUndefined();
+    expect(env["GPU_CAPS"]).toBeUndefined();
   });
 });

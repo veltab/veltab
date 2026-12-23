@@ -1,6 +1,7 @@
 export * from "./model";
 export * from "./proxy";
 export * from "./gpu-persona";
+export * from "./fingerprint-checks";
 export * from "./engines";
 export * from "./device";
 export * from "./session-policy";
