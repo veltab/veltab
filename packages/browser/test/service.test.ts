@@ -682,3 +682,40 @@ describe("lease ops", () => {
     expect(service.lease.snapshot(record.id).controller).toBe("idle");
   });
 });
+
+describe("BrowserService domain events", () => {
+  test("create, start, stop, remove publish upsert/remove events", async () => {
+    const host = createFakeHost();
+    const { log } = makeAudit();
+    const published: { type: string; profileId: string }[] = [];
+    const service = new DefaultBrowserService({
+      host,
+      repo: new MemRepo(),
+      geo: fakeGeo,
+      audit: log,
+      clock: makeClock(),
+      defaultEngine: "chromium",
+      defaultIdleStopMinutes: 30,
+      events: {
+        publish: (event) => {
+          published.push(event);
+        },
+        subscribe: () => () => {},
+      },
+    });
+    const record = await service.create({
+      displayName: "events-1",
+      timezone: "UTC",
+      language: "en",
+    });
+    await service.start(record.id);
+    await service.stop(record.id);
+    await service.remove(record.id, { deleteData: true });
+    expect(published).toEqual([
+      { type: "profile-upserted", profileId: record.id },
+      { type: "profile-upserted", profileId: record.id },
+      { type: "profile-upserted", profileId: record.id },
+      { type: "profile-removed", profileId: record.id },
+    ]);
+  });
+});

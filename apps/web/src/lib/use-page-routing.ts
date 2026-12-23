@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type Page = "browsers" | "vault" | "audit" | "design-system";
+export type Page = "browsers" | "vault" | "audit" | "design-system" | "notifications";
 
 export function pageFromHash(): Page {
   return window.location.hash.replace(/^#\/?/, "") === "design-system"
@@ -53,6 +53,7 @@ export function usePageRouting() {
     vault: false,
     audit: false,
     "design-system": pageFromHash() === "design-system",
+    notifications: false,
   }));
   const setPage = useCallback((next: Page) => {
     setPageState(next);

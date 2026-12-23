@@ -35,7 +35,7 @@ function makeClock(): Clock {
   };
 }
 
-function makeGateway() {
+function makeGateway(extra?: Partial<BrowserGatewayInput>) {
   const host = createFakeHost();
   const service = new DefaultBrowserService({
     host,
@@ -73,6 +73,7 @@ function makeGateway() {
     proxyCheck: async () => ({ ok: true }),
     platformDefaultEngine: async () => "chromium",
     geoDetect: async () => ({ ip: "203.0.113.9" }),
+    ...extra,
   };
   const app = createBrowserGateway(input);
   const call = async (method: string, path: string, body?: unknown) => {
@@ -165,5 +166,74 @@ describe("gateway /v1", () => {
     expect(response.status).toBe(404);
     const body = await response.json() as { error: { status: string } };
     expect(body.error.status).toBe("NOT_FOUND");
+  });
+});
+
+describe("gateway notify + profileChanged hooks", () => {
+  test("start/stop verbs fire notify with cloud event names", async () => {
+    const notified: { event: string; name: string }[] = [];
+    const { call } = makeGateway({
+      notify: (event, record) => {
+        notified.push({ event, name: record.displayName });
+      },
+    });
+    const created = await call("POST", "/v1/profiles", {
+      displayName: "hook-1",
+      timezone: "UTC",
+      language: "en",
+    });
+    const { profile } = (await created.json()) as { profile: { id: string } };
+    await call("POST", `/v1/profiles/${profile.id}:start`, {});
+    await call("POST", `/v1/profiles/${profile.id}:stop`, {});
+    expect(notified).toEqual([
+      { event: "profile_started", name: "hook-1" },
+      { event: "profile_stopped", name: "hook-1" },
+    ]);
+  });
+
+  test("force lease fires lease_force_acquired; acquire/release fire profileChanged", async () => {
+    const notified: string[] = [];
+    const changed: string[] = [];
+    const { call } = makeGateway({
+      notify: (event) => {
+        notified.push(event);
+      },
+      profileChanged: (profileId) => {
+        changed.push(profileId);
+      },
+    });
+    const created = await call("POST", "/v1/profiles", {
+      displayName: "hook-2",
+      timezone: "UTC",
+      language: "en",
+    });
+    const { profile } = (await created.json()) as { profile: { id: string } };
+    await call("POST", `/v1/profiles/${profile.id}:lease`, { action: "acquire" });
+    expect(notified).toEqual([]);
+    expect(changed).toEqual([profile.id]);
+    await call("POST", `/v1/profiles/${profile.id}:lease`, {
+      action: "acquire",
+      force: true,
+    });
+    expect(notified).toEqual(["lease_force_acquired"]);
+    await call("POST", `/v1/profiles/${profile.id}:lease`, { action: "release" });
+    expect(changed).toEqual([profile.id, profile.id, profile.id]);
+  });
+
+  test("batch start/stop fire notify per profile", async () => {
+    const notified: string[] = [];
+    const { call } = makeGateway({
+      notify: (event) => {
+        notified.push(event);
+      },
+    });
+    await call("POST", "/v1/profiles", {
+      displayName: "hook-3",
+      timezone: "UTC",
+      language: "en",
+    });
+    await call("POST", "/v1/profiles:batch", { action: "start" });
+    await call("POST", "/v1/profiles:batch", { action: "stop" });
+    expect(notified).toEqual(["profile_started", "profile_stopped"]);
   });
 });
