@@ -297,6 +297,7 @@ function ProxiesHost() {
       onBindingsChange={bumpReload}
     />
   );
+}
 
 /** Notifications page driven by the ConsoleApp context. */
 function NotificationsHost() {
