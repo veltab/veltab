@@ -223,6 +223,18 @@ if [ "$BROWSER_ENGINE" = "firefox" ]; then
   fi
   export CAMOUCAT_TELEMETRY=0
   export BRIDGE_DATA_DIR="${BRIDGE_DATA_DIR:-/data}"
+  # Same stale-lock class as the Chromium singleton files (cleaned
+  # before the Chromium launch below): the bridge removes
+  # Firefox's lock files when a context closes in-process
+  # (bridge.mjs closeContext), but a destroyed container never
+  # runs that cleanup, so locks left in the persisted profile dir
+  # by the previous container can block this container's first
+  # launch. No Firefox of this profile can be running yet, so
+  # removing them is safe. The profile dir is
+  # BRIDGE_DATA_DIR/firefox-profile (see bridge.mjs).
+  rm -f "${BRIDGE_DATA_DIR}/firefox-profile/lock" \
+    "${BRIDGE_DATA_DIR}/firefox-profile/.parentlock" \
+    "${BRIDGE_DATA_DIR}/firefox-profile/parent.lock"
   export CAMOUCAT_EXE="${CAMOUCAT_EXE:-/opt/camoucat/camoucat}"
   export TIMEZONE LANG_CODE
   if [ "$CAMERA_PASSTHROUGH" = "1" ]; then
@@ -372,6 +384,20 @@ for d in /data/extensions/*/; do
   [ -f "${d}manifest.json" ] && EXT_DIRS="${EXT_DIRS:+$EXT_DIRS,}${d%/}"
 done
 [ -n "$EXT_DIRS" ] && ARGS+=(--load-extension="$EXT_DIRS")
+
+# Drop the previous container's Chromium singleton files. They
+# live in the user-data dir (/data), so they survive on the
+# persisted volume across container recreates, and every recreate
+# gets a fresh hostname: Chromium reads SingletonLock's
+# "<old-hostname>-<pid>" target, concludes the profile is in use
+# by another Chromium process on another computer, and refuses
+# to start — the session never becomes ready and the watchdog
+# health-restarts it forever. Removing them here is safe: one
+# container per profile volume, and no Chromium of this profile
+# can be running yet at this point. This runs after the
+# RESTORE_HOLD restore near the top of the script, so restored
+# data cannot reintroduce them.
+rm -f /data/SingletonLock /data/SingletonCookie /data/SingletonSocket
 
 # The browser must never be PID 1 (no exec): the control plane
 # closes it gracefully (CDP Browser.close) and only then asks the
