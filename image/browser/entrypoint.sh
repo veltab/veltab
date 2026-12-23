@@ -235,6 +235,45 @@ if [ "$BROWSER_ENGINE" = "firefox" ]; then
   rm -f "${BRIDGE_DATA_DIR}/firefox-profile/lock" \
     "${BRIDGE_DATA_DIR}/firefox-profile/.parentlock" \
     "${BRIDGE_DATA_DIR}/firefox-profile/parent.lock"
+  # Seed the main window geometry, the Firefox counterpart of the
+  # Chromium launch flags below (--window-position=0,0
+  # --window-size=<SCREEN> --start-maximized): without it Firefox
+  # restores whatever xulstore.json last recorded (a fresh profile
+  # defaults to a 1280x805 unmaximized window offset by -8,-8) and
+  # floats in the top-left of the desktop. Firefox reads this file
+  # once at startup and no Firefox of this profile is running yet,
+  # so writing it here is safe; an existing file (e.g. restored
+  # from a snapshot) is merged, keeping every other entry, and
+  # re-seeding on each launch keeps the geometry deterministic.
+  SCREEN_W="$SCREEN_W" SCREEN_H="$SCREEN_H" \
+    BRIDGE_DATA_DIR="$BRIDGE_DATA_DIR" python3 - <<'PYEOF'
+import json, os
+profile_dir = os.path.join(
+    os.environ["BRIDGE_DATA_DIR"], "firefox-profile")
+os.makedirs(profile_dir, exist_ok=True)
+path = os.path.join(profile_dir, "xulstore.json")
+try:
+    with open(path) as handle:
+        store = json.load(handle)
+    if not isinstance(store, dict):
+        store = {}
+except (OSError, ValueError):
+    store = {}
+page_key = "chrome://browser/content/browser.xhtml"
+page = store.get(page_key)
+if not isinstance(page, dict):
+    page = {}
+    store[page_key] = page
+page["main-window"] = {
+    "screenX": "0",
+    "screenY": "0",
+    "width": os.environ["SCREEN_W"],
+    "height": os.environ["SCREEN_H"],
+    "sizemode": "maximized",
+}
+with open(path, "w") as handle:
+    json.dump(store, handle)
+PYEOF
   export CAMOUCAT_EXE="${CAMOUCAT_EXE:-/opt/camoucat/camoucat}"
   export TIMEZONE LANG_CODE
   if [ "$CAMERA_PASSTHROUGH" = "1" ]; then
