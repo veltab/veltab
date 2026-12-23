@@ -62,6 +62,7 @@ import { DataRelay } from "./nodelink/data-relay";
 import { CommandExecutor } from "./nodelink/executor";
 import { loadOrCreateNodeKey, loadRegistration, trustedPlatformKeys } from "./nodelink/identity";
 import { archOf } from "./nodelink/register";
+import { upstreamUpgradeHeaders } from "./upgrade-headers";
 
 const VERSION = "2.0.0";
 
@@ -1118,17 +1119,7 @@ async function pipeUpgrade(
 ): Promise<void> {
   try {
     const channel = await parts.runtime.connect(`fp-${profileId}`, service);
-    const headers: Record<string, string> = { ...extraHeaders };
-    for (const key of [
-      "sec-websocket-key",
-      "sec-websocket-protocol",
-      "sec-websocket-version",
-      "sec-websocket-extensions",
-    ]) {
-      const value = request.headers[key];
-      if (typeof value === "string") headers[key] = value;
-    }
-    headers.host = request.headers.host ?? "localhost";
+    const headers = upstreamUpgradeHeaders(service, request.headers, extraHeaders);
     const upstream: SocketChannel = await openUpstreamUpgrade(channel, containerPath, headers);
     const web = Duplex.toWeb(socket) as import("@veltab/host").SocketChannel;
     // Head bytes Node buffered before the upgrade event.
