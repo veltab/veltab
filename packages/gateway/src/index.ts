@@ -12,7 +12,23 @@ import type { BrowserService, ProfileRecord, ProfileStatus } from "@veltab/brows
 import { errorBodyOf } from "./errors";
 export { ApiError, errorBodyOf } from "./errors";
 import { profileRoutes, type ProfileOperationEntry, type ProfileRouteDeps } from "./routes";
+import { vaultRoutes } from "./vault-routes";
+import type { VaultService } from "./vault";
 export { mcpRoutes, type McpDeps } from "./mcp";
+export {
+  VaultService,
+  type AgentPermission,
+  type VaultAuditSink,
+  type VaultCaller,
+  type VaultCategory,
+  type VaultEntryRecord,
+  type VaultEntryResource,
+  type VaultServiceDeps,
+  type VaultStore,
+} from "./vault";
+export { parseVaultMasterKey, vaultUnavailable } from "./vault-crypto";
+export { normalizeTotpSecret, totpAt } from "./vault-totp";
+export { vaultRoutes, type VaultRouteDeps } from "./vault-routes";
 export {
   cdpContainerPath,
   isWebSocketUpgrade,
@@ -32,12 +48,20 @@ export interface GatewayIdentity {
   actor: string;
   /** True when the caller may mutate (operator and above). */
   canOperate: boolean;
+  /**
+   * True when the caller authenticated with an API key (an
+   * agent channel). Secure store "ask" entries refuse these
+   * callers on reveal/totp.
+   */
+  viaApiKey?: boolean;
 }
 
 export interface BrowserGatewayInput extends ProfileRouteDeps {
   service: BrowserService;
   identify(request: Request): Promise<GatewayIdentity>;
   toResource(record: ProfileRecord, status?: ProfileStatus): ProfileResource;
+  /** Secure store service; omit and the /v1/vaultEntries routes are absent. */
+  vault?: VaultService;
 }
 
 /**
@@ -55,6 +79,10 @@ export function createBrowserGateway(input: BrowserGatewayInput): Hono {
   app.get("/v1/health", (context) => context.json({ ok: true }));
 
   app.route("/", profileRoutes(input));
+
+  if (input.vault) {
+    app.route("/", vaultRoutes({ vault: input.vault, identify: input.identify }));
+  }
 
   return app;
 }

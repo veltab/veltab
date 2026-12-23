@@ -141,18 +141,18 @@ export class LocalAuth {
   }
 
   /** Identity from a request: session cookie, then API key bearer. */
-  identify(headers: Headers): { username: string; role: Role } | null {
+  identify(headers: Headers): { username: string; role: Role; viaApiKey: boolean } | null {
     const cookie = headers.get("cookie") ?? "";
     const match = /(?:^|;\s*)fp_session=([^;]+)/.exec(cookie);
     if (match) {
       const username = this.verifySession(match[1]!);
-      if (username) return { username, role: this.roleOf(username) };
+      if (username) return { username, role: this.roleOf(username), viaApiKey: false };
     }
     const authorization = headers.get("authorization") ?? "";
     if (authorization.startsWith("Bearer ") && this.apiKey) {
       const candidate = authorization.slice(7).trim();
       if (safeEqual(candidate, this.apiKey)) {
-        return { username: "api-key", role: "admin" };
+        return { username: "api-key", role: "admin", viaApiKey: true };
       }
     }
     return null;
