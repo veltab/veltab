@@ -51,6 +51,8 @@ export interface BrowserProfile {
   languageAuto?: boolean;
   /** host:port only, never credentials. */
   proxyHost?: string | null;
+  /** Bound proxy-library entry id; null/undefined = direct fill-in or none. */
+  proxyId?: string | null;
   hasProxy?: boolean;
   /** Masked proxy URI for the settings form; never send it back. */
   proxyUriMasked?: string | null;
@@ -160,6 +162,12 @@ export interface BrowserCapabilities {
    * Default false when omitted.
    */
   vault?: boolean;
+  /**
+   * Adapter serves the proxy library (/v1/proxies): the proxies
+   * page, the create dialog's library picker and the detail
+   * page's rebind control. Default false when omitted.
+   */
+  proxies?: boolean;
   /**
    * Adapter supports the cameraPassthrough profile setting and
    * the player's camera channel (default false when omitted).
@@ -285,6 +293,8 @@ export interface CreateBrowserInput {
   timezone: string;
   language: string;
   proxyUri?: string;
+  /** Bind a proxy-library entry at creation (capability: proxies); wins over proxyUri. */
+  proxyId?: string;
   tags: string[];
   startUrl?: string;
   startImmediately: boolean;
@@ -353,6 +363,61 @@ export interface ProxyCheckResult {
     timezone?: string;
     lang?: string;
   };
+}
+
+export type ProxyProtocol = "http" | "https" | "socks4" | "socks5" | "socks5h";
+
+export type ProxyStatus = "unknown" | "ok" | "failed";
+
+/**
+ * One proxy-library entry as the API serves it — credentials are
+ * never part of the shape; hasAuth is the only auth signal.
+ */
+export interface ProxyInfo {
+  id: string;
+  displayName: string;
+  protocol: ProxyProtocol;
+  host: string;
+  port: number;
+  /** "<host>:<port>" display form. */
+  address: string;
+  region: string | null;
+  note: string;
+  hasAuth: boolean;
+  status: ProxyStatus;
+  latencyMs: number | null;
+  lastCheckedAt: string | null;
+  lastError: string | null;
+  profiles: { id: string; displayName: string; state: string }[];
+  createTime: string;
+  updateTime: string;
+}
+
+/** Create body for a library proxy; empty username/password = no auth. */
+export interface ProxyInput {
+  displayName: string;
+  protocol: ProxyProtocol;
+  host: string;
+  port: number;
+  username?: string | null;
+  password?: string | null;
+  region?: string | null;
+  note?: string;
+}
+
+/**
+ * Patch body: omitted credential fields keep the stored values;
+ * an explicit empty string clears that field.
+ */
+export interface ProxyPatch {
+  displayName?: string;
+  protocol?: ProxyProtocol;
+  host?: string;
+  port?: number;
+  username?: string | null;
+  password?: string | null;
+  region?: string | null;
+  note?: string;
 }
 
 export interface SelfcheckItem {
@@ -587,6 +652,16 @@ export interface BrowserAdapter {
    * default.
    */
   platformDefaultEngine?(): Promise<ProfileEngineId>;
+  /** Proxy library (capability: proxies). */
+  listProxies?(): Promise<ProxyInfo[]>;
+  createProxy?(input: ProxyInput): Promise<ProxyInfo>;
+  updateProxy?(id: string, patch: ProxyPatch): Promise<ProxyInfo>;
+  deleteProxy?(id: string): Promise<void>;
+  testProxy?(id: string): Promise<ProxyInfo>;
+  /** ids omitted = test every stored proxy (server caps the batch). */
+  batchTestProxies?(ids?: string[]): Promise<ProxyInfo[]>;
+  bindProxy?(proxyId: string, profileId: string): Promise<ProxyInfo>;
+  unbindProxy?(proxyId: string, profileId: string): Promise<ProxyInfo>;
   /** Secure store entries linked to one browser (capability: vault). */
   listVaultEntries?(profileId: string): Promise<VaultEntrySummary[]>;
   /** All secure store entries, optionally searched (capability: vault). */

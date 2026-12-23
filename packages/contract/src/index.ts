@@ -207,6 +207,8 @@ export interface ProfileResource {
   language: string;
   /** Masked proxy URI (scheme://***@host); never send it back. */
   proxyUri?: string | null;
+  /** Bound proxy-library entry id (proxies/<id>); null when direct fill-in or none. */
+  proxyId?: string | null;
   /** host:port without credentials; absent when direct. */
   proxyHost?: string | null;
   /** Exit region when known. */
@@ -255,6 +257,8 @@ export interface CreateProfileRequest {
   timezone: string;
   language: string;
   proxyUri?: string;
+  /** Bind a proxy-library entry at creation; the server resolves its URI. */
+  proxyId?: string;
   tags?: string[];
   startUrl?: string;
   platform?: string;
@@ -273,6 +277,8 @@ export interface UpdateProfileRequest {
   timezone?: string;
   language?: string;
   proxyUri?: string | null;
+  /** Bind (id) or unbind (null) a proxy-library entry; wins over proxyUri when both are sent. */
+  proxyId?: string | null;
   tags?: string[];
   startUrl?: string | null;
   platform?: string;

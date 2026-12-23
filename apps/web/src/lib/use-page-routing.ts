@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type Page = "browsers" | "vault" | "api-keys" | "audit" | "design-system" | "notifications";
+export type Page = "browsers" | "proxies" | "vault" | "api-keys" | "audit" | "design-system" | "notifications";
 
 export function pageFromHash(): Page {
-  return window.location.hash.replace(/^#\/?/, "") === "design-system"
-    ? "design-system"
-    : "browsers";
+  const hash = window.location.hash.replace(/^#\/?/, "");
+  if (hash === "design-system") return "design-system";
+  if (hash === "proxies") return "proxies";
+  return "browsers";
 }
 
 export function browserIdFromHash(hash = window.location.hash): string | null {
@@ -50,6 +51,7 @@ export function usePageRouting() {
   const [page, setPageState] = useState<Page>(() => pageFromHash());
   const [visited, setVisited] = useState<Record<Page, boolean>>(() => ({
     browsers: true,
+    proxies: pageFromHash() === "proxies",
     vault: false,
     "api-keys": false,
     audit: false,
@@ -59,7 +61,7 @@ export function usePageRouting() {
   const setPage = useCallback((next: Page) => {
     setPageState(next);
     setVisited((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
-    const hash = next === "design-system" ? "#/design-system" : "";
+    const hash = next === "browsers" ? "" : `#/${next}`;
     if (window.location.hash !== hash) {
       history.replaceState(
         null,

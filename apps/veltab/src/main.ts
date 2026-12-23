@@ -36,6 +36,7 @@ import { cdpDialPage, type BrowserHost, type SocketChannel } from "@veltab/host"
 import { createDockerHost, type DockerRuntime } from "./host/docker/docker-runtime";
 import { configFromEnv, isCloudMode, validateConfig, type ServerConfig } from "./local/config";
 import { JsonProfileStore } from "./local/store";
+import { JsonProxyStore, ProxyUriCodec } from "./local/proxy-store";
 import { JsonVaultStore } from "./local/vault-store";
 import { resolveVaultMasterKey } from "./local/vault-key";
 import { JsonlAuditLog } from "./local/audit";
@@ -74,6 +75,8 @@ function main(): void {
   const apiKeys = new ApiKeyStore(config.dataDir);
   const auth = new LocalAuth(config.dataDir, config.adminPassword, config.apiKey, apiKeys);
   const repo = new JsonProfileStore(config.dataDir);
+  const proxyStore = new JsonProxyStore(config.dataDir);
+  const proxyCodec = new ProxyUriCodec(config.dataDir);
   const audit = new JsonlAuditLog(config.dataDir, () => new Date().toISOString());
   const geo = new LocalGeoProbe(config.geoDetectUrl);
   const events = new LocalEventBus();
@@ -156,6 +159,8 @@ function main(): void {
     vault,
     notify,
     eventHub,
+    proxyStore,
+    proxyCodec,
   });
 
   const address = config.listenAddr.split(":").slice(0, -1).join(":") || "0.0.0.0";
@@ -489,13 +494,15 @@ interface AppParts {
   vault: VaultService;
   notify: NotifyWebhook;
   eventHub: AccountEventHub;
+  proxyStore: JsonProxyStore;
+  proxyCodec: ProxyUriCodec;
 }
 
 function buildApp(parts: AppParts): {
   app: Hono;
   identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean; viaApiKey: boolean; profileIds?: string[] }>;
 } {
-  const { config, service, host, auth, apiKeys, audit, operations, geo, signer, webDist, vault, notify, eventHub } = parts;
+  const { config, service, host, auth, apiKeys, audit, operations, geo, signer, webDist, vault, notify, eventHub, proxyStore, proxyCodec } = parts;
 
   const app = new Hono();
   app.onError((error, context) => {
@@ -757,6 +764,16 @@ function buildApp(parts: AppParts): {
         }
       },
       geoDetect: async (proxy, force) => geo.detect({ proxyUri: proxy, force }),
+      proxies: {
+        store: proxyStore,
+        encryptUri: (plaintext) => proxyCodec.encryptUri(plaintext),
+        decryptUri: (stored) => proxyCodec.decryptUri(stored),
+        detect: async (proxyUri) => geo.detect({ proxyUri, force: true }),
+        assertProxyAllowed: async (proxyUri) =>
+          geo.assertProxyAllowed(proxyUri, config.allowPrivateProxy),
+        recordAudit: async (actor, action, detail) =>
+          audit.record({ actor, action, detail: detail ?? null }),
+      },
       backupCodec: fpb1BackupCodec,
       operations,
       // No metricsResources: the local server caps CPU and memory
@@ -1002,6 +1019,7 @@ function toResource(record: ProfileRecord, status?: ProfileStatus) {
     timezone: record.timezone,
     language: record.language,
     proxyUri: record.proxyUri ? maskProxy(record.proxyUri) : null,
+    proxyId: record.proxyId ?? null,
     proxyHost: record.proxyUri ? new URL(record.proxyUri).host : null,
     tags: record.tags,
     startUrl: record.startUrl,

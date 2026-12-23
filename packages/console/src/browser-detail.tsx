@@ -59,6 +59,7 @@ import type {
   ProfileMetrics,
   ProfileOperation,
   ProxyCheckResult,
+  ProxyInfo,
   RemoteSession,
   SelfcheckItem,
   UpdateBrowserInput,
@@ -1263,6 +1264,7 @@ export function BrowserDetail({
     null,
   );
   const [proxyNeedsRestart, setProxyNeedsRestart] = useState(false);
+  const [libraryProxies, setLibraryProxies] = useState<ProxyInfo[]>([]);
   const [vaultCount, setVaultCount] = useState<number | null>(null);
   const [extensionsCount, setExtensionsCount] = useState<number | null>(null);
   const [latestSnapshotAt, setLatestSnapshotAt] = useState<
@@ -1334,6 +1336,27 @@ export function BrowserDetail({
 
   const running = detail?.state === "running";
 
+  // Proxy-library entries for the rebind control (capability:
+  // proxies); loaded once per profile, independent of detail loads.
+  useEffect(() => {
+    if (!caps.proxies || !adapter.listProxies) {
+      setLibraryProxies([]);
+      return;
+    }
+    let cancelled = false;
+    adapter
+      .listProxies()
+      .then((rows) => {
+        if (!cancelled) setLibraryProxies(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setLibraryProxies([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adapter, caps.proxies, profileId]);
+
   const load = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     try {
@@ -1356,6 +1379,27 @@ export function BrowserDetail({
       );
     }
   }, [adapter, profileId]);
+
+  /** Rebind this browser to a library proxy (or back to direct fill-in). */
+  const rebindProxy = async (next: string) => {
+    if (!detail) return;
+    try {
+      if (next === "direct") {
+        if (!detail.proxyId) return;
+        await adapter.unbindProxy?.(detail.proxyId, profileId);
+      } else {
+        if (next === detail.proxyId) return;
+        await adapter.bindProxy?.(next, profileId);
+      }
+      await load();
+      await onChanged?.();
+      if (running && caps.proxyWhileRunning) {
+        setProxyNeedsRestart(true);
+      }
+    } catch (e) {
+      toast?.(apiErrorText(e, t, t.actionFailed), "error");
+    }
+  };
 
   useEffect(() => {
     const seed =
@@ -2821,6 +2865,37 @@ export function BrowserDetail({
                   : undefined
               }
             >
+              {caps.proxies && libraryProxies.length > 0 && (
+                <Row label={t.proxyLibFromLibrary}>
+                  <Select
+                    value={detail.proxyId ?? "direct"}
+                    disabled={
+                      !canOperate ||
+                      !hydrated ||
+                      (running && !caps.proxyWhileRunning)
+                    }
+                    onValueChange={(next) => void rebindProxy(next)}
+                  >
+                    <SelectTrigger
+                      aria-label={t.proxyLibFromLibrary}
+                      className={`h-7 w-full px-2 text-[13px] ${FIELD_CLASS}`}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="direct">
+                        {t.proxyLibManual}
+                      </SelectItem>
+                      {libraryProxies.map((proxy) => (
+                        <SelectItem key={proxy.id} value={proxy.id}>
+                          {proxy.displayName} · {proxy.protocol}://
+                          {proxy.address}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Row>
+              )}
               <ProxyFields
                 t={t}
                 sourceValue={detail.proxyUriMasked ?? ""}
