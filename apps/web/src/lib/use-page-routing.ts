@@ -4,9 +4,17 @@ export type Page = "browsers" | "proxies" | "vault" | "api-keys" | "audit" | "de
 
 export function pageFromHash(): Page {
   const hash = window.location.hash.replace(/^#\/?/, "");
-  if (hash === "design-system") return "design-system";
-  if (hash === "proxies") return "proxies";
-  return "browsers";
+  switch (hash) {
+    case "proxies":
+    case "vault":
+    case "api-keys":
+    case "audit":
+    case "design-system":
+    case "notifications":
+      return hash;
+    default:
+      return "browsers";
+  }
 }
 
 export function browserIdFromHash(hash = window.location.hash): string | null {
@@ -49,15 +57,18 @@ export function usePageRouting() {
   );
   const [initialBrowserId] = useState<string | null>(() => browserIdFromHash());
   const [page, setPageState] = useState<Page>(() => pageFromHash());
-  const [visited, setVisited] = useState<Record<Page, boolean>>(() => ({
-    browsers: true,
-    proxies: pageFromHash() === "proxies",
-    vault: false,
-    "api-keys": false,
-    audit: false,
-    "design-system": pageFromHash() === "design-system",
-    notifications: false,
-  }));
+  const [visited, setVisited] = useState<Record<Page, boolean>>(() => {
+    const initial = pageFromHash();
+    return {
+      browsers: true,
+      proxies: initial === "proxies",
+      vault: initial === "vault",
+      "api-keys": initial === "api-keys",
+      audit: initial === "audit",
+      "design-system": initial === "design-system",
+      notifications: initial === "notifications",
+    };
+  });
   const setPage = useCallback((next: Page) => {
     setPageState(next);
     setVisited((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
