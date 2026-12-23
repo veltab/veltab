@@ -43,6 +43,10 @@ describe("remote player helpers", () => {
     const url = buildKasmEmbedUrl(session(), "smooth", "fit");
     expect(url.startsWith("/takeover/p1/vnc.html?")).toBe(true);
     expect(url).toContain("view_only=true");
+    // Watch sessions get a fully transparent server cursor, so
+    // the client's dot-cursor fallback must be on or the local
+    // pointer disappears over the canvas.
+    expect(url).toContain("show_dot=true");
     expect(url).toContain("quality=4");
     expect(url).toContain("framerate=15");
     expect(url).toContain("resize=scale");
@@ -81,6 +85,9 @@ describe("remote player helpers", () => {
       "original",
     );
     expect(url).toContain("view_only=false");
+    // Control sessions receive the real server cursor; the dot
+    // fallback is pinned off so the framed URL is deterministic.
+    expect(url).toContain("show_dot=false");
     expect(url).toContain("quality=8");
     expect(url).toContain("resize=off");
   });
