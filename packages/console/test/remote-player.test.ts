@@ -53,6 +53,11 @@ describe("remote player helpers", () => {
     // the client's dot-cursor fallback must be on or the local
     // pointer disappears over the canvas.
     expect(url).toContain("show_dot=true");
+    // Watch is view-only: both clipboard directions stay off,
+    // matching the shell discarding clipboardrx outside control
+    // mode.
+    expect(url).toContain("clipboard_up=false");
+    expect(url).toContain("clipboard_down=false");
     expect(url).toContain("quality=4");
     expect(url).toContain("framerate=15");
     expect(url).toContain("resize=scale");
@@ -94,6 +99,13 @@ describe("remote player helpers", () => {
     // Control sessions receive the real server cursor; the dot
     // fallback is pinned off so the framed URL is deterministic.
     expect(url).toContain("show_dot=false");
+    // The framed client defaults both clipboard directions off
+    // when its control bar is hidden, and its clipboardsnd
+    // handler is gated on clipboardUp — a control session must
+    // enable both or the shell's Paste is silently dropped and
+    // no clipboardrx ever reaches the shell.
+    expect(url).toContain("clipboard_up=true");
+    expect(url).toContain("clipboard_down=true");
     expect(url).toContain("quality=8");
     expect(url).toContain("resize=off");
   });
