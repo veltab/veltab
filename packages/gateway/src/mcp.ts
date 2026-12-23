@@ -12,6 +12,7 @@ import { MCP_TOOLS } from "@veltab/contract";
 import type { BrowserHost } from "@veltab/host";
 import { BridgeClient, cdpClosePage, cdpCreatePage, cdpDialPage, cdpListPages, connectSidecarData, type CdpSession, type Channel } from "@veltab/host";
 import type { BrowserService, ProfileRecord } from "@veltab/browser";
+import { profileAllowed } from "./scope";
 import type { GatewayIdentity } from "./index";
 
 export interface McpDeps {
@@ -87,7 +88,7 @@ export function mcpRoutes(deps: McpDeps): Hono {
     if (!rpc || typeof rpc.method !== "string") {
       return context.json(rpcError(null, -32600, "invalid request"), 400);
     }
-    const reply = await handleRpc(rpc, deps, identity.actor);
+    const reply = await handleRpc(rpc, deps, identity);
     if (reply instanceof Response) return reply;
     return context.json(reply);
   });
@@ -103,7 +104,7 @@ export function mcpRoutes(deps: McpDeps): Hono {
 async function handleRpc(
   rpc: JsonRpcRequest,
   deps: McpDeps,
-  holder: string,
+  identity: GatewayIdentity,
 ): Promise<unknown | Response> {
   switch (rpc.method) {
     case "initialize":
@@ -129,7 +130,7 @@ async function handleRpc(
         return {
           jsonrpc: "2.0",
           id: rpc.id,
-          result: await callTool(name, args, deps, holder),
+          result: await callTool(name, args, deps, identity),
         };
       } catch (error) {
         return {
@@ -147,14 +148,27 @@ async function handleRpc(
   }
 }
 
+/** Tools whose `id` argument is not a profile id (or that take none). */
+const UNSCOPED_TOOLS = new Set([
+  "veltab_list_profiles",
+  "veltab_create_profile",
+  "veltab_geo",
+  "veltab_list_vault_entries",
+  "veltab_reveal_vault_entry",
+]);
+
 async function callTool(
   name: string,
   args: Record<string, unknown>,
   deps: McpDeps,
-  holder: string,
+  identity: GatewayIdentity,
 ): Promise<ReturnType<typeof textResult>> {
   const { service } = deps;
+  const holder = identity.actor;
   const id = String(args["id"] ?? "");
+  if (!UNSCOPED_TOOLS.has(name) && id && !profileAllowed(identity, id)) {
+    throw new Error("This API key is not scoped to that browser.");
+  }
   const str = (key: string): string => String(args[key] ?? "");
   const num = (key: string): number | undefined =>
     args[key] === undefined ? undefined : Number(args[key]);
@@ -208,14 +222,16 @@ async function callTool(
     case "veltab_list_profiles": {
       const statuses = await service.statuses();
       return textResult(
-        statuses.map((status) => ({
+        statuses
+          .filter((status) => profileAllowed(identity, status.record.id))
+          .map((status) => ({
           id: status.record.id,
           name: status.record.displayName,
           running: status.running,
           ready: status.ready,
           controller: status.lease.controller,
           engine: status.record.engine === "" ? "chromium" : status.record.engine,
-        })),
+          })),
       );
     }
     case "veltab_create_profile": {

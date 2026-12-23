@@ -13,6 +13,7 @@ import { errorBodyOf } from "./errors";
 export { ApiError, errorBodyOf } from "./errors";
 import { profileRoutes, type ProfileRouteDeps } from "./routes";
 export { mcpRoutes, type McpDeps } from "./mcp";
+export { assertProfileAllowed, profileAllowed } from "./scope";
 export {
   cdpContainerPath,
   isWebSocketUpgrade,
@@ -32,6 +33,13 @@ export interface GatewayIdentity {
   actor: string;
   /** True when the caller may mutate (operator and above). */
   canOperate: boolean;
+  /**
+   * Browser scope of a managed API key: the profile ids it may
+   * read or operate. Empty or absent = every browser (session
+   * callers, the bootstrap key, unscoped keys). Routes enforce it
+   * through assertProfileAllowed; see scope.ts.
+   */
+  profileIds?: string[];
 }
 
 export interface BrowserGatewayInput extends ProfileRouteDeps {

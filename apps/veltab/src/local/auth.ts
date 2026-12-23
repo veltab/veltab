@@ -15,6 +15,7 @@ import {
 } from "node:crypto";
 import { mkdirSync, openSync, readSync, writeSync, closeSync, renameSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { ApiKeyStore } from "./api-keys";
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60_000; // 7 days
 const SCRYPT_KEYLEN = 32;
@@ -32,6 +33,16 @@ interface UsersFile {
   users: StoredUser[];
 }
 
+/** A resolved caller: session user, bootstrap key, or managed key. */
+export interface LocalIdentity {
+  username: string;
+  role: Role;
+  /** Managed API key id, when the caller authenticated with one. */
+  keyId?: string;
+  /** Managed key browser scope (empty = every browser). */
+  profileIds?: string[];
+}
+
 export class LocalAuth {
   private readonly usersPath: string;
   private users: StoredUser[] = [];
@@ -42,6 +53,7 @@ export class LocalAuth {
     dataDir: string,
     adminPassword: string,
     private readonly apiKey: string,
+    private readonly apiKeys?: ApiKeyStore,
   ) {
     this.usersPath = join(dataDir, "users.json");
     mkdirSync(dataDir, { recursive: true });
@@ -140,8 +152,12 @@ export class LocalAuth {
     return this.users.find((user) => user.username === username)?.role ?? "viewer";
   }
 
-  /** Identity from a request: session cookie, then API key bearer. */
-  identify(headers: Headers): { username: string; role: Role } | null {
+  /**
+   * Identity from a request: session cookie, then API key bearer.
+   * The bearer is the bootstrap API_KEY first (unchanged behavior),
+   * then any managed key from the ApiKeyStore.
+   */
+  identify(headers: Headers): LocalIdentity | null {
     const cookie = headers.get("cookie") ?? "";
     const match = /(?:^|;\s*)fp_session=([^;]+)/.exec(cookie);
     if (match) {
@@ -149,10 +165,19 @@ export class LocalAuth {
       if (username) return { username, role: this.roleOf(username) };
     }
     const authorization = headers.get("authorization") ?? "";
-    if (authorization.startsWith("Bearer ") && this.apiKey) {
+    if (authorization.startsWith("Bearer ")) {
       const candidate = authorization.slice(7).trim();
-      if (safeEqual(candidate, this.apiKey)) {
+      if (this.apiKey && safeEqual(candidate, this.apiKey)) {
         return { username: "api-key", role: "admin" };
+      }
+      const managed = this.apiKeys?.resolve(candidate);
+      if (managed) {
+        return {
+          username: `api-key:${managed.id}`,
+          role: managed.role,
+          keyId: managed.id,
+          profileIds: managed.profileIds,
+        };
       }
     }
     return null;

@@ -10,6 +10,7 @@ export const browserAdapter: BrowserAdapter = createHttpAdapter({
     roles: true,
     backup: true,
     audit: true,
+    apiKeys: true,
     cleanCache: true,
     platform: true,
   },

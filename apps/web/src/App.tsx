@@ -1,4 +1,4 @@
-import { Globe, Palette as PaletteIcon, Shield } from "lucide-react";
+import { Globe, KeyRound, Palette as PaletteIcon, Shield } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandBlock } from "@/components/brand";
 import { FirstPaint, LazyFallback } from "@/components/first-paint";
@@ -32,6 +32,11 @@ const DesignSystemGallery = lazy(() =>
 const AuditPage = lazy(() =>
   import("@veltab/console/audit-page").then((m) => ({
     default: m.AuditPage,
+  })),
+);
+const ApiKeysPage = lazy(() =>
+  import("@veltab/console/api-keys-page").then((m) => ({
+    default: m.ApiKeysPage,
   })),
 );
 
@@ -111,11 +116,22 @@ export default function App() {
   }
 
   const isAdmin = user.role === "admin";
+  const t = messages(locale);
 
   return (
     <>
       <ConsoleApp
         adapter={browserAdapter}
+        nav={[
+          { key: "browsers", label: t.browsers, icon: Globe },
+          ...(isAdmin
+            ? [
+                { key: "api-keys", label: t.apiKeys, icon: KeyRound },
+                { key: "audit", label: t.audit, icon: Shield },
+              ]
+            : []),
+          { key: "design-system", label: t.designSystem, icon: PaletteIcon },
+        ]}
         brand={<BrandBlock />}
         user={{ name: user.username, detail: user.role }}
         canOperate={canOperate}
@@ -162,6 +178,18 @@ export default function App() {
               />
             ),
           },
+          ...(visited["api-keys"] && isAdmin
+            ? [
+                {
+                  key: "api-keys",
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <ApiKeysHost />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
           ...(visited.audit && isAdmin
             ? [
                 {
@@ -201,5 +229,11 @@ export default function App() {
 function AuditHost() {
   const { adapter, locale, toast } = useConsoleApp();
   return <AuditPage adapter={adapter} locale={locale} toast={toast} />;
+}
+
+/** API keys page driven by the ConsoleApp context. */
+function ApiKeysHost() {
+  const { adapter, locale, toast } = useConsoleApp();
+  return <ApiKeysPage adapter={adapter} locale={locale} toast={toast} />;
 }
 

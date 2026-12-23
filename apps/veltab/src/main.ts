@@ -40,6 +40,8 @@ import {
 import { JsonProfileStore } from "./local/store";
 import { JsonlAuditLog } from "./local/audit";
 import { LocalAuth, randomToken } from "./local/auth";
+import { ApiKeyStore } from "./local/api-keys";
+import { apiKeyRoutes, apiKeyUsageMiddleware } from "./local/api-key-routes";
 import { LocalGeoProbe } from "./local/geo";
 import { NodeLinkClient } from "./nodelink/client";
 import { createDataPlaneHandlers, createStreamTokenVerifier } from "./nodelink/data-plane";
@@ -68,7 +70,8 @@ function main(): void {
     return;
   }
 
-  const auth = new LocalAuth(config.dataDir, config.adminPassword, config.apiKey);
+  const apiKeys = new ApiKeyStore(config.dataDir);
+  const auth = new LocalAuth(config.dataDir, config.adminPassword, config.apiKey, apiKeys);
   const repo = new JsonProfileStore(config.dataDir);
   const audit = new JsonlAuditLog(config.dataDir, () => new Date().toISOString());
   const geo = new LocalGeoProbe(config.geoDetectUrl);
@@ -108,6 +111,7 @@ function main(): void {
     service,
     host,
     auth,
+    apiKeys,
     audit,
     geo,
     signer,
@@ -445,6 +449,7 @@ interface AppParts {
   service: DefaultBrowserService;
   host: BrowserHost & { runtime: DockerRuntime };
   auth: LocalAuth;
+  apiKeys: ApiKeyStore;
   audit: JsonlAuditLog;
   geo: LocalGeoProbe;
   signer: TokenSigner;
@@ -455,13 +460,15 @@ function buildApp(parts: AppParts): {
   app: Hono;
   identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean }>;
 } {
-  const { config, service, host, auth, audit, geo, signer, webDist } = parts;
+  const { config, service, host, auth, apiKeys, audit, geo, signer, webDist } = parts;
 
   const app = new Hono();
   app.onError((error, context) => {
     const body = errorBody(error);
     return context.json({ error: body }, body.code as 500);
   });
+
+  app.use("*", apiKeyUsageMiddleware(apiKeys));
 
   app.post("/v1/login", async (context) => {
     const body = (await context.req.raw.json().catch(() => ({}))) as {
@@ -513,8 +520,21 @@ function buildApp(parts: AppParts): {
       role: identity.role,
       actor: identity.username,
       canOperate: identity.role !== "viewer",
+      ...(identity.profileIds ? { profileIds: identity.profileIds } : {}),
     };
   };
+
+  app.route(
+    "/",
+    apiKeyRoutes({
+      store: apiKeys,
+      identify,
+      listProfileIds: async () => (await service.list()).map((record) => record.id),
+      recordAudit: async (actor, action, metadata) => {
+        await audit.record({ actor, action, detail: JSON.stringify(metadata) });
+      },
+    }),
+  );
 
   app.route(
     "/",
