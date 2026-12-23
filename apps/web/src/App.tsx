@@ -215,6 +215,11 @@ export default function App() {
                   node: (
                     <Suspense fallback={<LazyFallback />}>
                       <ProxiesHost />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
           ...(visited.vault
             ? [
                 {
