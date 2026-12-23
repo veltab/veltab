@@ -97,7 +97,8 @@ function main(): void {
   });
   service.runTicks();
 
-<<<<<<< HEAD
+  const operations = new JsonlOperationLog(config.dataDir);
+
   // Secure store: shared VaultService over the local JSON store.
   // The master key is resolved once at startup (env override, or
   // the generated DATA_DIR/vault.key); null keeps every secure
@@ -113,9 +114,6 @@ function main(): void {
     audit,
   });
 
-=======
-  const operations = new JsonlOperationLog(config.dataDir);
->>>>>>> origin/main
   const signer = new TokenSigner(`${config.adminPassword}:${config.apiKey}:${config.dataDir}`);
   const webDist = process.env.VELTAB_WEB_DIST ?? "";
   const { app, identify } = buildApp({
@@ -463,11 +461,7 @@ function buildApp(parts: AppParts): {
   app: Hono;
   identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean; viaApiKey: boolean }>;
 } {
-<<<<<<< HEAD
-  const { config, service, host, auth, audit, geo, signer, webDist, vault } = parts;
-=======
-  const { config, service, host, auth, audit, operations, geo, signer, webDist } = parts;
->>>>>>> origin/main
+  const { config, service, host, auth, audit, operations, geo, signer, webDist, vault } = parts;
 
   const app = new Hono();
   app.onError((error, context) => {
