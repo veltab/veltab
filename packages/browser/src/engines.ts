@@ -62,6 +62,18 @@ function effectivePlatform(platform: string): string {
   return platform === "" ? "windows" : platform;
 }
 
+/**
+ * Guest screen for a profile, in the contract's WxHx24 form: the
+ * explicit override when one is set, else the seed-derived screen.
+ * The record stores the override in the wire display form (WxH),
+ * so the color depth is appended here.
+ */
+function guestScreen(profile: GuestSpecInput): string {
+  const override = profile.screenOverride?.trim();
+  if (!override) return screenForSeed(profile.seed);
+  return /^\d+x\d+$/.test(override) ? `${override}x24` : override;
+}
+
 const chromium: EngineDescriptor = {
   id: "chromium",
   image: (images) => (images?.chromium ?? DEFAULT_ENGINE_IMAGES.chromium),
@@ -71,7 +83,7 @@ const chromium: EngineDescriptor = {
     engine: "chromium",
     timezone: profile.timezone,
     language: profile.language,
-    screen: profile.screenOverride ?? screenForSeed(profile.seed),
+    screen: guestScreen(profile),
     platform: effectivePlatform(profile.platform),
     kasmPassword: profile.kasmPassword,
     proxyUri: profile.proxyUri,
@@ -93,7 +105,7 @@ const firefox: EngineDescriptor = {
     engine: "firefox",
     timezone: profile.timezone,
     language: profile.language,
-    screen: profile.screenOverride ?? screenForSeed(profile.seed),
+    screen: guestScreen(profile),
     platform: effectivePlatform(profile.platform),
     kasmPassword: profile.kasmPassword,
     proxyUri: profile.proxyUri,
