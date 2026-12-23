@@ -17,12 +17,14 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { Hono } from "hono";
 import { serve as nodeServe } from "@hono/node-server";
+import { WebSocketServer } from "ws";
 import { NODELINK_PROTOCOL_VERSION, type NodeLinkHelloPayload } from "@veltab/contract";
 import { DefaultBrowserService, type ProfileRecord, type ProfileStatus } from "@veltab/browser";
 import {
   ApiError,
   cdpContainerPath,
   createBrowserGateway,
+  errorBodyOf,
   kasmControlAuth,
   kasmWatchAuth,
   mcpRoutes,
@@ -40,6 +42,9 @@ import {
 import { JsonProfileStore } from "./local/store";
 import { JsonlAuditLog } from "./local/audit";
 import { LocalAuth, randomToken } from "./local/auth";
+import { LocalEventBus } from "./local/event-bus";
+import { AccountEventHub } from "./local/event-hub";
+import { NotifyConfigError, NotifyWebhook, type NotifySettingsPatch } from "./local/notify";
 import { LocalGeoProbe } from "./local/geo";
 import { NodeLinkClient } from "./nodelink/client";
 import { createDataPlaneHandlers, createStreamTokenVerifier } from "./nodelink/data-plane";
@@ -72,6 +77,13 @@ function main(): void {
   const repo = new JsonProfileStore(config.dataDir);
   const audit = new JsonlAuditLog(config.dataDir, () => new Date().toISOString());
   const geo = new LocalGeoProbe(config.geoDetectUrl);
+  const events = new LocalEventBus();
+  const notify = new NotifyWebhook({
+    dataDir: config.dataDir,
+    secretKey: createHash("sha256")
+      .update(`${config.adminPassword}:${config.apiKey}:${config.dataDir}:notify`)
+      .digest(),
+  });
   const host: BrowserHost & { runtime: DockerRuntime } = createDockerHost({
     socketPath: config.dockerSocket,
     network: config.dockerNetwork,
@@ -88,6 +100,7 @@ function main(): void {
     repo,
     geo,
     audit,
+    events,
     clock: {
       now: () => Date.now(),
       iso: () => new Date().toISOString(),
@@ -101,6 +114,16 @@ function main(): void {
   });
   service.runTicks();
 
+  const eventHub = new AccountEventHub({
+    events,
+    loadProfile: async (profileId) => {
+      const record = await service.get(profileId);
+      if (!record) return null;
+      return toResource(record, await service.status(profileId));
+    },
+  });
+  const eventWss = new WebSocketServer({ noServer: true });
+
   const signer = new TokenSigner(`${config.adminPassword}:${config.apiKey}:${config.dataDir}`);
   const webDist = process.env.VELTAB_WEB_DIST ?? "";
   const { app, identify } = buildApp({
@@ -112,6 +135,8 @@ function main(): void {
     geo,
     signer,
     webDist,
+    notify,
+    eventHub,
   });
 
   const address = config.listenAddr.split(":").slice(0, -1).join(":") || "0.0.0.0";
@@ -133,6 +158,8 @@ function main(): void {
       auth,
       signer,
       config,
+      eventHub,
+      eventWss,
     });
   });
 }
@@ -449,13 +476,15 @@ interface AppParts {
   geo: LocalGeoProbe;
   signer: TokenSigner;
   webDist: string;
+  notify: NotifyWebhook;
+  eventHub: AccountEventHub;
 }
 
 function buildApp(parts: AppParts): {
   app: Hono;
   identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean }>;
 } {
-  const { config, service, host, auth, audit, geo, signer, webDist } = parts;
+  const { config, service, host, auth, audit, geo, signer, webDist, notify, eventHub } = parts;
 
   const app = new Hono();
   app.onError((error, context) => {
@@ -503,7 +532,147 @@ function buildApp(parts: AppParts): {
         401,
       );
     }
-    return context.json({ user: { username: identity.username, role: identity.role } });
+    return context.json({
+      user: { username: identity.username, role: identity.role },
+      ...notify.view(),
+    });
+  });
+
+  // Notify webhook settings (cloud /v1/me parity): the secret is
+  // write-only — reads expose notifyWebhookConfigured, and the one
+  // plaintext copy is the :notifySecret rotation response.
+  app.patch("/v1/me", async (context) => {
+    const identity = auth.identify(context.req.raw.headers);
+    if (!identity) {
+      return context.json(
+        { error: { code: 401, message: "unauthenticated", status: "UNAUTHENTICATED" } },
+        401,
+      );
+    }
+    if (identity.role === "viewer") {
+      return context.json(
+        { error: { code: 403, message: "forbidden", status: "PERMISSION_DENIED" } },
+        403,
+      );
+    }
+    const body = (await context.req.raw.json().catch(() => ({}))) as Record<string, unknown>;
+    const patch: NotifySettingsPatch = {};
+    if (body["notifyWebhookUrl"] !== undefined) {
+      patch.notifyWebhookUrl = body["notifyWebhookUrl"] as string | null;
+    }
+    if (body["notifyWebhookSecret"] !== undefined) {
+      patch.notifyWebhookSecret = body["notifyWebhookSecret"] as string | null;
+    }
+    if (body["notifyWebhookEnabled"] !== undefined) {
+      patch.notifyWebhookEnabled = body["notifyWebhookEnabled"] as boolean;
+    }
+    if (body["notifyWebhookEvents"] !== undefined) {
+      patch.notifyWebhookEvents = body["notifyWebhookEvents"] as string[] | null;
+    }
+    if (Object.keys(patch).length === 0) {
+      const bodyError = errorBodyOf(
+        new ApiError("INVALID_ARGUMENT", "Nothing to update. Send a notify webhook field."),
+      );
+      return context.json({ error: bodyError }, bodyError.code as 400);
+    }
+    try {
+      const view = notify.update(patch);
+      if (patch.notifyWebhookUrl !== undefined || patch.notifyWebhookSecret !== undefined) {
+        void audit.record({
+          actor: identity.username,
+          action: "notify_webhook_config",
+          detail: JSON.stringify({ configured: Boolean(view.notifyWebhookUrl) }),
+        });
+      }
+      return context.json({
+        user: { username: identity.username, role: identity.role },
+        ...view,
+      });
+    } catch (error) {
+      if (error instanceof NotifyConfigError) {
+        const bodyError = errorBodyOf(new ApiError(error.status, error.message, error.reason));
+        return context.json({ error: bodyError }, bodyError.code as 400);
+      }
+      throw error;
+    }
+  });
+
+  app.post("/v1/me:notifyTest", async (context) => {
+    const identity = auth.identify(context.req.raw.headers);
+    if (!identity) {
+      return context.json(
+        { error: { code: 401, message: "unauthenticated", status: "UNAUTHENTICATED" } },
+        401,
+      );
+    }
+    if (identity.role === "viewer") {
+      return context.json(
+        { error: { code: 403, message: "forbidden", status: "PERMISSION_DENIED" } },
+        403,
+      );
+    }
+    try {
+      const delivery = await notify.test();
+      return context.json({ ok: true, delivery });
+    } catch (error) {
+      if (error instanceof NotifyConfigError) {
+        const bodyError = errorBodyOf(new ApiError(error.status, error.message, error.reason));
+        return context.json({ error: bodyError }, bodyError.code as 400);
+      }
+      throw error;
+    }
+  });
+
+  app.post("/v1/me:notifySecret", (context) => {
+    const identity = auth.identify(context.req.raw.headers);
+    if (!identity) {
+      return context.json(
+        { error: { code: 401, message: "unauthenticated", status: "UNAUTHENTICATED" } },
+        401,
+      );
+    }
+    if (identity.role === "viewer") {
+      return context.json(
+        { error: { code: 403, message: "forbidden", status: "PERMISSION_DENIED" } },
+        403,
+      );
+    }
+    const { secret, view } = notify.generateSecret();
+    void audit.record({
+      actor: identity.username,
+      action: "notify_webhook_config",
+      detail: JSON.stringify({ configured: Boolean(view.notifyWebhookUrl), rotated: true }),
+    });
+    return context.json({ secret, ...view });
+  });
+
+  app.get("/v1/notifyDeliveries", (context) => {
+    const identity = auth.identify(context.req.raw.headers);
+    if (!identity) {
+      return context.json(
+        { error: { code: 401, message: "unauthenticated", status: "UNAUTHENTICATED" } },
+        401,
+      );
+    }
+    const pageSize = Math.max(
+      1,
+      Math.min(200, Number(new URL(context.req.raw.url).searchParams.get("page_size")) || 50),
+    );
+    return context.json({ deliveries: notify.recentDeliveries(pageSize) });
+  });
+
+  // The account event stream is a WebSocket upgrade handled in
+  // routeUpgrade; a plain HTTP request gets the same 426 the
+  // cloud answers.
+  app.get("/v1/account/events", (context) => {
+    const identity = auth.identify(context.req.raw.headers);
+    if (!identity) {
+      return context.json(
+        { error: { code: 401, message: "unauthenticated", status: "UNAUTHENTICATED" } },
+        401,
+      );
+    }
+    return context.text("WebSocket upgrade required", 426);
   });
 
   const identify = async (request: Request) => {
@@ -561,6 +730,12 @@ function buildApp(parts: AppParts): {
       },
       geoDetect: async (proxy, force) => geo.detect({ proxyUri: proxy, force }),
       platformDefaultEngine: async () => "chromium",
+      notify: (event, record) => {
+        void notify.fire(event, { id: record.id, displayName: record.displayName });
+      },
+      profileChanged: (profileId) => {
+        void eventHub.publishProfileChanged(profileId);
+      },
       listAudit: async (pageToken) => {
         void pageToken;
         const entries = await audit.recent(200);
@@ -628,11 +803,27 @@ interface UpgradeParts {
   auth: LocalAuth;
   signer: TokenSigner;
   config: ServerConfig;
+  eventHub: AccountEventHub;
+  eventWss: WebSocketServer;
 }
 
 async function routeUpgrade(parts: UpgradeParts): Promise<void> {
   const { request, socket } = parts;
   const url = request.url ?? "";
+
+  // Account event stream (console sync layer): same session /
+  // API-key identity as every /v1 route; no identity, no socket.
+  if (new URL(url, "http://local").pathname === "/v1/account/events") {
+    const identity = parts.auth.identify(new Headers(requestHeaders(request)));
+    if (!identity) {
+      socket.destroy();
+      return;
+    }
+    parts.eventWss.handleUpgrade(request, socket, parts.head, (ws) => {
+      parts.eventHub.attach(ws);
+    });
+    return;
+  }
 
   const takeoverMatch = /^\/takeover\/([^/]+)\/(watch|control)\/([^/]+)(\/.*)$/.exec(url);
   if (takeoverMatch) {

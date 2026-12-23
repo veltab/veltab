@@ -77,6 +77,25 @@ export interface ProfileRouteDeps {
     entries: { id?: string; at: string; actor: string; action: string; detail?: string | null }[];
     nextPageToken?: string;
   }>;
+  /**
+   * Notify-webhook sink (edition delivery engine). Called
+   * fire-and-forget after lifecycle writes land, with the cloud
+   * event names (profile_started / profile_stopped /
+   * lease_force_acquired); the edition owns configuration,
+   * signing, retries and delivery records. Implementations must
+   * not throw.
+   */
+  notify?(
+    event: "profile_started" | "profile_stopped" | "lease_force_acquired",
+    record: import("@veltab/browser").ProfileRecord,
+  ): void;
+  /**
+   * Profile-change hint for the edition's event stream, for
+   * mutations the service's EventBus cannot see (lease writes go
+   * through the LeaseManager, not the service). The edition
+   * re-reads the profile and publishes the upsert.
+   */
+  profileChanged?(profileId: string): void;
 }
 
 function requireOperate(identity: GatewayIdentity): void {
@@ -250,9 +269,15 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const results: { id: string; ok: boolean; error?: string }[] = [];
     for (const id of ids.length ? ids : (await deps.service.list()).map((record) => record.id)) {
       try {
-        if (action === "start") await deps.service.start(id);
-        else if (action === "stop") await deps.service.stop(id);
-        else await deps.service.remove(id, { deleteData: true });
+        if (action === "start") {
+          await deps.service.start(id);
+          const started = await deps.service.get(id);
+          if (started) deps.notify?.("profile_started", started);
+        } else if (action === "stop") {
+          await deps.service.stop(id);
+          const stopped = await deps.service.get(id);
+          if (stopped) deps.notify?.("profile_stopped", stopped);
+        } else await deps.service.remove(id, { deleteData: true });
         results.push({ id, ok: true });
       } catch (error) {
         const body = errorBodyOf(error);
@@ -433,11 +458,13 @@ async function dispatchVerb(
         await deps.service.update(id, { startUrl: String(body["startUrl"]) });
       }
       await deps.service.start(id);
+      deps.notify?.("profile_started", record);
       return context.json({});
     }
     case "stop": {
       requireOperate(identity);
       await deps.service.stop(id);
+      deps.notify?.("profile_stopped", record);
       return context.json({});
     }
     case "clone": {
@@ -471,7 +498,8 @@ async function dispatchVerb(
       const holder = identity.actor;
       if (action === "acquire" || action === "control") {
         requireOperate(identity);
-        const result = deps.service.lease.acquire(id, holder, Boolean(body["force"]));
+        const force = Boolean(body["force"]);
+        const result = deps.service.lease.acquire(id, holder, force);
         if (!result.acquired) {
           throw new ApiError(
             "FAILED_PRECONDITION",
@@ -479,6 +507,8 @@ async function dispatchVerb(
             "LEASE_HELD",
           );
         }
+        if (force) deps.notify?.("lease_force_acquired", record);
+        deps.profileChanged?.(id);
         return context.json(deps.service.lease.snapshot(id));
       }
       if (action === "heartbeat") {
@@ -487,6 +517,7 @@ async function dispatchVerb(
       }
       if (action === "release") {
         deps.service.lease.release(id, holder, Boolean(body["force"]));
+        deps.profileChanged?.(id);
         return context.json(deps.service.lease.snapshot(id));
       }
       if (action === "watch") {

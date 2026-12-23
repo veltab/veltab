@@ -1,4 +1,4 @@
-import { Globe, Palette as PaletteIcon, Shield } from "lucide-react";
+import { Bell, Globe, Palette as PaletteIcon, Shield } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandBlock } from "@/components/brand";
 import { FirstPaint, LazyFallback } from "@/components/first-paint";
@@ -32,6 +32,11 @@ const DesignSystemGallery = lazy(() =>
 const AuditPage = lazy(() =>
   import("@veltab/console/audit-page").then((m) => ({
     default: m.AuditPage,
+  })),
+);
+const NotificationsPage = lazy(() =>
+  import("@/pages/notifications-page").then((m) => ({
+    default: m.NotificationsPage,
   })),
 );
 
@@ -125,6 +130,14 @@ export default function App() {
         onThemeChange={setTheme}
         activeKey={page}
         onNavigate={navigate}
+        userMenuItems={[
+          {
+            key: "notifications",
+            label: messages(locale).notifications,
+            icon: Bell,
+            onSelect: () => navigate("notifications"),
+          },
+        ]}
         currentBrowserId={selectedId}
         onOpenBrowser={onOpenBrowser}
         onSignOut={async () => {
@@ -190,6 +203,18 @@ export default function App() {
                 },
               ]
             : []),
+          ...(visited.notifications
+            ? [
+                {
+                  key: "notifications",
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <NotificationsHost />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
       <Toast state={toastState} onDismiss={dismissToast} theme={theme} />
@@ -201,5 +226,11 @@ export default function App() {
 function AuditHost() {
   const { adapter, locale, toast } = useConsoleApp();
   return <AuditPage adapter={adapter} locale={locale} toast={toast} />;
+}
+
+/** Notifications page driven by the ConsoleApp context. */
+function NotificationsHost() {
+  const { locale, toast, canOperate } = useConsoleApp();
+  return <NotificationsPage locale={locale} toast={toast} canOperate={canOperate} />;
 }
 

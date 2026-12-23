@@ -432,6 +432,18 @@ export interface Messages {
   readonly navGroupPlatform: string;
   readonly notifyWebhookSecret: string;
   readonly notifyTest: string;
+  readonly notifyEnabled: string;
+  readonly notifyEvents: string;
+  readonly notifyEventProfileStarted: string;
+  readonly notifyEventProfileStopped: string;
+  readonly notifyEventLeaseForceAcquired: string;
+  readonly notifyEventTest: string;
+  readonly notifyGenerateSecret: string;
+  readonly notifySecretOnce: string;
+  readonly notifyDeliveries: string;
+  readonly notifyDeliveriesEmpty: string;
+  readonly notifyDelivered: string;
+  readonly notifyFailed: string;
   readonly idleStopMinutes: string;
   readonly autoSnapshotHours: string;
   readonly forceTakeover: string;

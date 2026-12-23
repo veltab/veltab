@@ -13,4 +13,8 @@ export const browserAdapter: BrowserAdapter = createHttpAdapter({
     cleanCache: true,
     platform: true,
   },
+  // The local server serves /v1/account/events: passing the
+  // WebSocket factory turns on the adapter's subscribeEvents, so
+  // list/detail refresh live and the 120s poll stays as fallback.
+  WebSocket,
 });
