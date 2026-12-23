@@ -312,6 +312,13 @@ export function kasmResizeMode(scale: PlayerScale): string {
  * fully transparent server cursor, so the client's dot-cursor
  * fallback is the only pointer the watcher sees; a control
  * session receives the real cursor and pins the fallback off.
+ * `clipboard_up` / `clipboard_down` follow the session mode too:
+ * with the control bar hidden the client defaults both clipboard
+ * directions off, which silently drops the shell's Paste (the
+ * client's `clipboardsnd` handler is gated on `clipboardUp`) and
+ * its `clipboardrx` reports. Control sessions enable both; watch
+ * sessions pin both off — no input goes up from a watcher, and
+ * the shell discards `clipboardrx` outside control mode anyway.
  */
 /**
  * Kasm client locale code for a console locale. The client's
@@ -338,6 +345,9 @@ export function buildKasmEmbedUrl(
   }
   url.searchParams.set("view_only", session.mode === "watch" ? "true" : "false");
   url.searchParams.set("show_dot", session.mode === "watch" ? "true" : "false");
+  const clipboard = session.mode === "control" ? "true" : "false";
+  url.searchParams.set("clipboard_up", clipboard);
+  url.searchParams.set("clipboard_down", clipboard);
   url.searchParams.set("resize", kasmResizeMode(scale));
   url.searchParams.set("quality", String(preset.quality));
   url.searchParams.set(
