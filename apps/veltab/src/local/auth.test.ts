@@ -61,6 +61,6 @@ describe("LocalAuth with managed keys", () => {
     const login = auth.login("admin", ADMIN_PASSWORD);
     expect(login?.role).toBe("admin");
     const headers = new Headers({ cookie: `fp_session=${login!.token}` });
-    expect(auth.identify(headers)).toEqual({ username: "admin", role: "admin" });
+    expect(auth.identify(headers)).toEqual({ username: "admin", role: "admin", viaApiKey: false });
   });
 });
