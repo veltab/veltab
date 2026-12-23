@@ -1,12 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { zipSync, strToU8 } from "fflate";
-import type {
-  AuditLog,
-  BrowserServiceDeps,
-  Clock,
-  GeoProbe,
-  ProfileRepo,
-} from "../src/ports";
+import type { AuditLog, BrowserServiceDeps, Clock, GeoProbe, ProfileRepo } from "../src/ports";
 import { DefaultBrowserService } from "../src/service";
 import { createFakeHost, type ProfileData } from "@veltab/host";
 import type { ProfileRecord } from "../src/model";
@@ -32,10 +26,7 @@ class MemRepo implements ProfileRepo {
     this.records.delete(id);
   }
   async byName(name: string) {
-    return (
-      [...this.records.values()].find((record) => record.displayName === name) ??
-      null
-    );
+    return [...this.records.values()].find((record) => record.displayName === name) ?? null;
   }
 }
 
@@ -179,11 +170,27 @@ describe("BrowserService lifecycle", () => {
   test("update blocks launch-time fields while running", async () => {
     const { service } = makeService();
     const record = await createStarted(service);
-    await expect(
-      service.update(record.id, { proxyUri: "socks5://proxy.example.com:1080" }),
-    ).rejects.toThrow("stop the profile");
+    await expect(service.update(record.id, { platform: "macos" })).rejects.toThrow(
+      "stop the profile",
+    );
+    await expect(service.update(record.id, { cameraPassthrough: true })).rejects.toThrow(
+      "stop the profile",
+    );
     await service.update(record.id, { displayName: "renamed" });
     expect((await service.get(record.id))?.displayName).toBe("renamed");
+  });
+
+  test("update saves a new proxy while running (applies at next start)", async () => {
+    const { service } = makeService();
+    const record = await createStarted(service);
+    const updated = await service.update(record.id, {
+      proxyUri: "socks5://proxy.example.com:1080",
+    });
+    expect(updated.proxyUri).toBe("socks5://proxy.example.com:1080");
+    expect((await service.get(record.id))?.proxyUri).toBe("socks5://proxy.example.com:1080");
+    // Clearing the proxy while running is allowed too.
+    const cleared = await service.update(record.id, { proxyUri: null });
+    expect(cleared.proxyUri).toBeNull();
   });
 
   test("remove tears down instance and blobs", async () => {
@@ -202,13 +209,67 @@ describe("BrowserService lifecycle", () => {
     // Force idle: push lastActivityAt far into the past.
     service.leases.entries.set(record.id, {
       ...(service.leases.entries.get(record.id) ?? {
-        holder: "", expiresAt: 0, viewers: 0, cdpConns: 0, watchers: {}, lastAutomationAt: 0,
+        holder: "",
+        expiresAt: 0,
+        viewers: 0,
+        cdpConns: 0,
+        watchers: {},
+        lastAutomationAt: 0,
       }),
       lastActivityAt: Date.now() - 61 * 60_000,
     });
     await service.tick();
     const instance = await host.runtime.inspect(`fp-${record.id}`);
     expect(instance?.running).toBe(false);
+  });
+
+  test("tick takes a scheduled snapshot when autoSnapshotHours is due", async () => {
+    const { service, repo } = makeService();
+    const record = await createStarted(service, { displayName: "sched-due" });
+    const stored = repo.records.get(record.id)!;
+    stored.autoSnapshotHours = 24;
+    stored.createdAt = new Date(Date.now() - 48 * 3_600_000).toISOString();
+    await service.tick();
+    const snapshots = await service.listSnapshots(record.id);
+    expect(snapshots.length).toBe(1);
+    expect(snapshots[0]!.name).toContain("-scheduled-");
+    expect(repo.records.get(record.id)?.lastAutoSnapshotAt).toBeTruthy();
+    // Not due again on the next tick.
+    await service.tick();
+    expect((await service.listSnapshots(record.id)).length).toBe(1);
+  });
+
+  test("tick skips scheduled snapshots that are not due or disabled", async () => {
+    const { service, repo } = makeService();
+    const record = await createStarted(service, { displayName: "sched-not-due" });
+    repo.records.get(record.id)!.autoSnapshotHours = 24;
+    await service.tick();
+    expect((await service.listSnapshots(record.id)).length).toBe(0);
+    const off = await service.create({
+      displayName: "sched-off",
+      timezone: "auto",
+      language: "auto",
+    });
+    repo.records.get(off.id)!.createdAt = new Date(Date.now() - 96 * 3_600_000).toISOString();
+    await service.tick();
+    expect((await service.listSnapshots(off.id)).length).toBe(0);
+  });
+
+  test("tick prunes scheduled snapshots to the newest seven", async () => {
+    const { service, repo } = makeService();
+    const record = await createStarted(service, { displayName: "sched-prune" });
+    for (let i = 0; i < 7; i++) {
+      // Distinct stamps: snapshot names embed the creation time.
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      await service.createSnapshot(record.id, "scheduled");
+    }
+    const stored = repo.records.get(record.id)!;
+    stored.autoSnapshotHours = 1;
+    stored.lastAutoSnapshotAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    await service.tick();
+    const snapshots = await service.listSnapshots(record.id);
+    expect(snapshots.length).toBe(7);
+    expect(snapshots.every((s) => s.name.includes("-scheduled-"))).toBe(true);
   });
 });
 
@@ -486,9 +547,9 @@ describe("readData instance detection and temp cleanup", () => {
         },
       };
     };
-    await expect(
-      service.restoreDataArchive(record.id, new Uint8Array([1, 2, 3])),
-    ).rejects.toThrow("restore failed");
+    await expect(service.restoreDataArchive(record.id, new Uint8Array([1, 2, 3]))).rejects.toThrow(
+      "restore failed",
+    );
     expect(stops).toEqual([ref]);
     expect(await host.runtime.inspect(ref)).toBeNull();
   });
@@ -599,9 +660,7 @@ describe("extensions", () => {
     const { service } = makeService();
     const record = await createStarted(service);
     const zip = zipSync({ "readme.txt": strToU8("no manifest here") });
-    await expect(service.installExtension(record.id, zip)).rejects.toThrow(
-      "manifest.json",
-    );
+    await expect(service.installExtension(record.id, zip)).rejects.toThrow("manifest.json");
   });
 });
 

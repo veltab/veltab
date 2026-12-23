@@ -13,6 +13,11 @@ export interface ServerConfig {
   adminPassword: string;
   /** Bearer API key (empty disables the key path). */
   apiKey: string;
+  /**
+   * Secure store master key (base64 of 32 bytes). Empty means
+   * "use DATA_DIR/vault.key, generated on first start".
+   */
+  vaultMasterKey: string;
   /** Browser images per public engine (ADR-0031). */
   images: { chromium: string; firefox: string };
   browserPlatform: string;
@@ -44,6 +49,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfi
     dataDir: env.DATA_DIR ?? "/data",
     adminPassword: env.ADMIN_PASSWORD ?? "",
     apiKey: env.API_KEY ?? "",
+    vaultMasterKey: env.VAULT_MASTER_KEY ?? "",
     images: {
       chromium:
         env.BROWSER_IMAGE_CHROMIUM ??

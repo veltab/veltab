@@ -46,7 +46,8 @@
     "./remote-player": "./src/remote-player.tsx",
     "./snapshots-dialog": "./src/snapshots-dialog.tsx",
     "./toast": "./src/toast.tsx",
-    "./upgrade-gate": "./src/upgrade-gate.tsx"
+    "./upgrade-gate": "./src/upgrade-gate.tsx",
+    "./vault-page": "./src/vault-page.tsx"
   },
   "files": [
     "src",
