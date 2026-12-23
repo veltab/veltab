@@ -14,7 +14,7 @@
 import { Hono } from "hono";
 import { DEFAULTS, type ProfileResource } from "@veltab/contract";
 import type { BrowserService } from "@veltab/browser";
-import { ApiError, errorBodyOf } from "./errors";
+import { ApiError, errorBodyOf, httpCodeOf } from "./errors";
 import type { GatewayIdentity } from "./index";
 import {
   resolveLibraryProxyUri,
@@ -45,9 +45,9 @@ export interface ProfileRouteDeps {
   /** Screenshot bytes for a ready, running profile (edition channel). */
   screenshot(record: import("@veltab/browser").ProfileRecord): Promise<Uint8Array | null>;
   /** Self-check for a running profile (edition checks). */
-  selfcheck(record: import("@veltab/browser").ProfileRecord): Promise<
-    { name: string; status: string; detail: string }[]
-  >;
+  selfcheck(
+    record: import("@veltab/browser").ProfileRecord,
+  ): Promise<{ name: string; status: string; detail: string }[]>;
   /** Exit-IP probe (edition mechanism). */
   proxyCheck(record: import("@veltab/browser").ProfileRecord): Promise<{
     ok: boolean;
@@ -62,7 +62,10 @@ export interface ProfileRouteDeps {
     };
   }>;
   /** Arbitrary-proxy exit-IP detection (open-source capability). */
-  geoDetect?(proxy: string | null, force: boolean): Promise<{
+  geoDetect?(
+    proxy: string | null,
+    force: boolean,
+  ): Promise<{
     ip?: string;
     country?: string;
     city?: string;
@@ -87,6 +90,50 @@ export interface ProfileRouteDeps {
    * create/patch may bind an entry via proxyId.
    */
   proxies?: ProxyLibraryDeps;
+  /**
+   * Notify-webhook sink (edition delivery engine). Called
+   * fire-and-forget after lifecycle writes land, with the cloud
+   * event names (profile_started / profile_stopped /
+   * lease_force_acquired); the edition owns configuration,
+   * signing, retries and delivery records. Implementations must
+   * not throw.
+   */
+  notify?(
+    event: "profile_started" | "profile_stopped" | "lease_force_acquired",
+    record: import("@veltab/browser").ProfileRecord,
+  ): void;
+  /**
+   * Profile-change hint for the edition's event stream, for
+   * mutations the service's EventBus cannot see (lease writes go
+   * through the LeaseManager, not the service). The edition
+   * re-reads the profile and publishes the upsert.
+   */
+  profileChanged?(profileId: string): void;
+  /**
+   * Profile operation stream (edition store); omit where absent.
+   * When present, :verb commands are recorded and the operations /
+   * metrics routes are served.
+   */
+  operations?: {
+    record(entry: ProfileOperationEntry): Promise<void>;
+    /** Newest-first entries for one profile. */
+    list(profileId: string, limit: number): Promise<ProfileOperationEntry[]>;
+  };
+  /** Container resources for the metrics route; null when unknown. */
+  metricsResources?(): { vcpu: number; memoryMib: number; diskMb: number } | null;
+}
+
+/** One recorded :verb command on a profile (the insights stream). */
+export interface ProfileOperationEntry {
+  id: string;
+  profileId: string;
+  kind: string;
+  status: "ok" | "error";
+  latencyMs: number | null;
+  actor: string | null;
+  detail?: Record<string, unknown>;
+  at: string;
+
 }
 
 function requireOperate(identity: GatewayIdentity): void {
@@ -143,7 +190,7 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const nextIndex = startIndex + page.length;
     // The version is the max updateTime; equal version => notModified.
     const version = rows.reduce<string>(
-      (max, row) => (row.record.updatedAt ?? "") > max ? row.record.updatedAt ?? "" : max,
+      (max, row) => ((row.record.updatedAt ?? "") > max ? (row.record.updatedAt ?? "") : max),
       "",
     );
     const knownVersion = url.searchParams.get("known_version");
@@ -210,7 +257,7 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const identity = await deps.identify(context.req.raw);
     requireOperate(identity);
     const id = context.req.param("id");
-    await requireRecord(id);
+    const before = await requireRecord(id);
     const body = await readJson(context.req.raw);
     // proxyId binds/unbinds a library entry (resolved server-side);
     // a direct proxyUri edit without proxyId detaches the binding
@@ -236,12 +283,22 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
       proxyPatch.proxyUri =
         body["proxyUri"] === null ? null : String(body["proxyUri"]);
     }
+    // Proxy change on a running profile (direct edit or library
+    // bind/unbind): saved now, applied at the next start; the
+    // response reports restartRequired (the cloud API's ADR-0039
+    // semantics).
+    const nextProxy = proxyPatch.proxyUri === "" ? null : proxyPatch.proxyUri;
+    const proxyChanged =
+      proxyPatch.proxyUri !== undefined && nextProxy !== (before.proxyUri ?? null);
+
     const record = await deps.service.update(id, {
       ...(body["displayName"] !== undefined ? { displayName: String(body["displayName"]) } : {}),
       ...(body["timezone"] !== undefined ? { timezone: String(body["timezone"]) } : {}),
       ...(body["language"] !== undefined ? { language: String(body["language"]) } : {}),
       ...proxyPatch,
-      ...(body["tags"] !== undefined && Array.isArray(body["tags"]) ? { tags: body["tags"] as string[] } : {}),
+      ...(body["tags"] !== undefined && Array.isArray(body["tags"])
+        ? { tags: body["tags"] as string[] }
+        : {}),
       ...(body["startUrl"] !== undefined
         ? { startUrl: body["startUrl"] === null ? null : String(body["startUrl"]) }
         : {}),
@@ -251,15 +308,25 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
         ? { cameraPassthrough: Boolean(body["cameraPassthrough"]) }
         : {}),
       ...(body["idleStopMinutes"] !== undefined
-        ? { idleStopMinutes: body["idleStopMinutes"] === null ? null : Number(body["idleStopMinutes"]) }
+        ? {
+            idleStopMinutes:
+              body["idleStopMinutes"] === null ? null : Number(body["idleStopMinutes"]),
+          }
         : {}),
       ...(body["autoSnapshotHours"] !== undefined
-        ? { autoSnapshotHours: body["autoSnapshotHours"] === null ? null : Number(body["autoSnapshotHours"]) }
+        ? {
+            autoSnapshotHours:
+              body["autoSnapshotHours"] === null ? null : Number(body["autoSnapshotHours"]),
+          }
         : {}),
       ...(body["resident"] !== undefined ? { resident: Boolean(body["resident"]) } : {}),
       ...(body["pinned"] !== undefined ? { pinned: Boolean(body["pinned"]) } : {}),
     });
-    return context.json({ profile: deps.toResource(record) });
+    const restartRequired = proxyChanged && (await deps.service.status(id)).running;
+    return context.json({
+      profile: deps.toResource(record),
+      ...(restartRequired ? { restartRequired: true } : {}),
+    });
   });
 
   app.delete("/v1/profiles/:id", async (context) => {
@@ -275,8 +342,17 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
   // Custom methods (AIP-136): the segment carries "<id>:<verb>"
   // (Hono cannot hold two parameters in one segment).
   const VERBS = new Set([
-    "start", "stop", "clone", "calibrate", "selfcheck", "proxyCheck",
-    "cleanCache", "takeoverUrl", "lease", "snapshot", "restore",
+    "start",
+    "stop",
+    "clone",
+    "calibrate",
+    "selfcheck",
+    "proxyCheck",
+    "cleanCache",
+    "takeoverUrl",
+    "lease",
+    "snapshot",
+    "restore",
   ]);
   app.post("/v1/profiles/:segment", async (context) => {
     const segment = context.req.param("segment")!;
@@ -286,7 +362,41 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     if (!VERBS.has(verb) || id === "") {
       throw new ApiError("NOT_FOUND", "unknown profile method");
     }
-    return dispatchVerb(verb, id, context.req.raw, context, deps);
+    if (!deps.operations) {
+      return dispatchVerb(verb, id, context.req.raw, context, deps);
+    }
+    // Record the command into the operation stream (kind, status,
+    // latency, actor) — recording never breaks the command itself.
+    const operations = deps.operations;
+    const started = Date.now();
+    let httpStatus = 0;
+    let failed = false;
+    try {
+      const response = await dispatchVerb(verb, id, context.req.raw, context, deps);
+      httpStatus = response.status;
+      failed = response.status >= 400;
+      return response;
+    } catch (error) {
+      failed = true;
+      httpStatus = httpCodeOf(error);
+      throw error;
+    } finally {
+      try {
+        const identity = await deps.identify(context.req.raw);
+        await operations.record({
+          id: `op_${started.toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+          profileId: id,
+          kind: verb,
+          status: failed ? "error" : "ok",
+          latencyMs: Date.now() - started,
+          actor: identity.actor,
+          detail: { status: httpStatus },
+          at: new Date().toISOString(),
+        });
+      } catch {
+        // Best-effort, like the audit log.
+      }
+    }
   });
 
   app.post("/v1/profiles:batch", async (context) => {
@@ -301,9 +411,15 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const results: { id: string; ok: boolean; error?: string }[] = [];
     for (const id of ids.length ? ids : (await deps.service.list()).map((record) => record.id)) {
       try {
-        if (action === "start") await deps.service.start(id);
-        else if (action === "stop") await deps.service.stop(id);
-        else await deps.service.remove(id, { deleteData: true });
+        if (action === "start") {
+          await deps.service.start(id);
+          const started = await deps.service.get(id);
+          if (started) deps.notify?.("profile_started", started);
+        } else if (action === "stop") {
+          await deps.service.stop(id);
+          const stopped = await deps.service.get(id);
+          if (stopped) deps.notify?.("profile_stopped", stopped);
+        } else await deps.service.remove(id, { deleteData: true });
         results.push({ id, ok: true });
       } catch (error) {
         const body = errorBodyOf(error);
@@ -379,11 +495,100 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     await deps.identify(context.req.raw);
     const record = await requireRecord(context.req.param("id")!);
     const bytes = await deps.screenshot(record);
-    if (!bytes) throw new ApiError("FAILED_PRECONDITION", "profile is not running", "PROFILE_NOT_RUNNING");
+    if (!bytes)
+      throw new ApiError("FAILED_PRECONDITION", "profile is not running", "PROFILE_NOT_RUNNING");
     return new Response(bytes as unknown as BodyInit, {
       headers: { "content-type": "image/jpeg" },
     });
   });
+
+  // Runtime insights (edition-provided operation store): the
+  // per-profile operation stream + measured metrics. Unknown
+  // values stay null — never invented.
+  if (deps.operations) {
+    const operations = deps.operations;
+    app.get("/v1/profiles/:id/operations", async (context) => {
+      await deps.identify(context.req.raw);
+      const id = context.req.param("id");
+      await requireRecord(id);
+      const requested = Number(context.req.query("limit") ?? 30);
+      const limit = Number.isFinite(requested)
+        ? Math.min(100, Math.max(1, Math.floor(requested)))
+        : 30;
+      const entries = await operations.list(id, limit);
+      return context.json({
+        operations: entries.map((entry) => ({
+          id: entry.id,
+          kind: entry.kind,
+          status: entry.status,
+          latencyMs: entry.latencyMs,
+          actor: entry.actor,
+          detail: entry.detail,
+          at: entry.at,
+        })),
+      });
+    });
+    app.get("/v1/profiles/:id/metrics", async (context) => {
+      await deps.identify(context.req.raw);
+      const id = context.req.param("id");
+      await requireRecord(id);
+      // Measured status round-trip for the live status strip.
+      let statusLatencyMs: number | null = null;
+      let status: import("@veltab/browser").ProfileStatus | null = null;
+      try {
+        const started = Date.now();
+        status = await deps.service.status(id);
+        statusLatencyMs = Date.now() - started;
+      } catch {
+        statusLatencyMs = null;
+      }
+      let disk: { totalMb: number; cacheMb: number } | null = null;
+      if (status?.running) {
+        try {
+          disk = await deps.service.diskUsage(id);
+        } catch {
+          disk = null;
+        }
+      }
+      const dayAgo = Date.now() - 24 * 3600_000;
+      const recent = (await operations.list(id, 1000)).filter(
+        (entry) => Date.parse(entry.at) >= dayAgo,
+      );
+      let errors24h = 0;
+      const latencies: number[] = [];
+      for (const entry of recent) {
+        if (entry.status === "error") errors24h += 1;
+        if (typeof entry.latencyMs === "number") latencies.push(entry.latencyMs);
+      }
+      latencies.sort((a, b) => a - b);
+      const avg =
+        latencies.length > 0
+          ? Math.round(latencies.reduce((sum, value) => sum + value, 0) / latencies.length)
+          : null;
+      const p95 =
+        latencies.length > 0
+          ? (latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))] ?? null)
+          : null;
+      const now = Date.now();
+      return context.json({
+        profileId: id,
+        state: status?.running ? "running" : "stopped",
+        startedAt: status?.startedAt ?? null,
+        uptimeSeconds:
+          status?.running && status.startedAt
+            ? Math.max(0, Math.floor((now - Date.parse(status.startedAt)) / 1000))
+            : null,
+        statusLatencyMs,
+        avgOperationLatencyMs: avg,
+        p95OperationLatencyMs: p95,
+        operationsLast24h: recent.length,
+        operationsErrors24h: errors24h,
+        disk,
+        resources: deps.metricsResources?.() ?? null,
+        sampledAt: new Date(now).toISOString(),
+      });
+    });
+  }
 
   // Audit (edition-provided).
   if (deps.listAudit) {
@@ -423,9 +628,7 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const password = typeof body["password"] === "string" ? body["password"] : "";
     const archive = await deps.service.backup();
     const bytes =
-      password && deps.backupCodec
-        ? await deps.backupCodec.encrypt(archive, password)
-        : archive;
+      password && deps.backupCodec ? await deps.backupCodec.encrypt(archive, password) : archive;
     return new Response(bytes as unknown as BodyInit, {
       headers: {
         "content-type": "application/octet-stream",
@@ -445,7 +648,17 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const overwrite = String(form.get("overwrite") ?? "false") === "true";
     let data: Uint8Array<ArrayBufferLike> = new Uint8Array(await file.arrayBuffer());
     if (deps.backupCodec) {
-      data = await deps.backupCodec.decrypt(data, password);
+      try {
+        data = await deps.backupCodec.decrypt(data, password);
+      } catch (error) {
+        // A wrong or missing password on an encrypted archive is a
+        // client error with the codec's explicit message, not a 500.
+        throw new ApiError(
+          "INVALID_ARGUMENT",
+          error instanceof Error ? error.message : "backup decryption failed",
+          "BACKUP_DECRYPT_FAILED",
+        );
+      }
     }
     const result = await deps.service.restore(data, { overwrite });
     return context.json({
@@ -484,11 +697,13 @@ async function dispatchVerb(
         await deps.service.update(id, { startUrl: String(body["startUrl"]) });
       }
       await deps.service.start(id);
+      deps.notify?.("profile_started", record);
       return context.json({});
     }
     case "stop": {
       requireOperate(identity);
       await deps.service.stop(id);
+      deps.notify?.("profile_stopped", record);
       return context.json({});
     }
     case "clone": {
@@ -522,7 +737,8 @@ async function dispatchVerb(
       const holder = identity.actor;
       if (action === "acquire" || action === "control") {
         requireOperate(identity);
-        const result = deps.service.lease.acquire(id, holder, Boolean(body["force"]));
+        const force = Boolean(body["force"]);
+        const result = deps.service.lease.acquire(id, holder, force);
         if (!result.acquired) {
           throw new ApiError(
             "FAILED_PRECONDITION",
@@ -530,6 +746,8 @@ async function dispatchVerb(
             "LEASE_HELD",
           );
         }
+        if (force) deps.notify?.("lease_force_acquired", record);
+        deps.profileChanged?.(id);
         return context.json(deps.service.lease.snapshot(id));
       }
       if (action === "heartbeat") {
@@ -538,6 +756,7 @@ async function dispatchVerb(
       }
       if (action === "release") {
         deps.service.lease.release(id, holder, Boolean(body["force"]));
+        deps.profileChanged?.(id);
         return context.json(deps.service.lease.snapshot(id));
       }
       if (action === "watch") {

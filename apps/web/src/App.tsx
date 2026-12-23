@@ -1,4 +1,4 @@
-import { Globe, Network, Palette as PaletteIcon, Shield } from "lucide-react";
+import { Bell, Globe, Lock, Network, Palette as PaletteIcon, Shield } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandBlock } from "@/components/brand";
 import { FirstPaint, LazyFallback } from "@/components/first-paint";
@@ -37,6 +37,17 @@ const AuditPage = lazy(() =>
 const ProxiesPage = lazy(() =>
   import("@veltab/console/proxies-page").then((m) => ({
     default: m.ProxiesPage,
+  })),
+);
+const NotificationsPage = lazy(() =>
+  import("@/pages/notifications-page").then((m) => ({
+    default: m.NotificationsPage,
+  })),
+);
+const VaultPage = lazy(() =>
+  import("@veltab/console/vault-page").then((m) => ({
+    default: m.VaultPage,
+
   })),
 );
 
@@ -122,11 +133,25 @@ export default function App() {
     <>
       <ConsoleApp
         adapter={browserAdapter}
-        nav={[
-          { key: "browsers", label: t.browsers, icon: Globe },
-          { key: "proxies", label: t.proxies, icon: Network },
+        navGroups={[
+          {
+            label: t.navGroupWorkspace,
+            items: [
+              { key: "browsers", label: t.browsers, icon: Globe },
+              { key: "proxies", label: t.proxies, icon: Network },
+            ],
+          },
+          {
+            label: t.navGroupAccess,
+            items: [{ key: "vault", label: t.vault, icon: Lock }],
+          },
           ...(isAdmin
-            ? [{ key: "audit", label: t.audit, icon: Shield }]
+            ? [
+                {
+                  label: t.navGroupAccount,
+                  items: [{ key: "audit", label: t.audit, icon: Shield }],
+                },
+              ]
             : []),
         ]}
         brand={<BrandBlock />}
@@ -138,6 +163,14 @@ export default function App() {
         onThemeChange={setTheme}
         activeKey={page}
         onNavigate={navigate}
+        userMenuItems={[
+          {
+            key: "notifications",
+            label: messages(locale).notifications,
+            icon: Bell,
+            onSelect: () => navigate("notifications"),
+          },
+        ]}
         currentBrowserId={selectedId}
         onOpenBrowser={onOpenBrowser}
         onSignOut={async () => {
@@ -182,6 +215,13 @@ export default function App() {
                   node: (
                     <Suspense fallback={<LazyFallback />}>
                       <ProxiesHost />
+          ...(visited.vault
+            ? [
+                {
+                  key: "vault",
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <VaultHost />
                     </Suspense>
                   ),
                 },
@@ -215,6 +255,18 @@ export default function App() {
                 },
               ]
             : []),
+          ...(visited.notifications
+            ? [
+                {
+                  key: "notifications",
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <NotificationsHost />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
       <Toast state={toastState} onDismiss={dismissToast} theme={theme} />
@@ -240,5 +292,16 @@ function ProxiesHost() {
       onBindingsChange={bumpReload}
     />
   );
+
+/** Notifications page driven by the ConsoleApp context. */
+function NotificationsHost() {
+  const { locale, toast, canOperate } = useConsoleApp();
+  return <NotificationsPage locale={locale} toast={toast} canOperate={canOperate} />;
+}
+
+/** Secure store page driven by the ConsoleApp context. */
+function VaultHost() {
+  const { adapter, locale, toast } = useConsoleApp();
+  return <VaultPage adapter={adapter} locale={locale} toast={toast} />;
 }
 

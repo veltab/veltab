@@ -180,8 +180,16 @@
       "id": "notify-webhook",
       "name": "Notify webhook",
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "x-veltab-signature"
+      }
+    },
+    {
+      "id": "account-events",
+      "name": "Account event stream (live profile updates)",
+      "oss": {
+        "status": "done",
+        "evidence": "/v1/account/events"
       }
     },
     {

@@ -1,7 +1,7 @@
 /**
  * Dialogs used by the browser detail page (@veltab/console):
- * self-check details, vault credentials, extensions and logs/disk.
- * Vault / extensions / logs-disk keep the existing inner component
+ * self-check details, secure store credentials, extensions and logs/disk.
+ * Secure store / extensions / logs-disk keep the existing inner component
  * behavior (reveal-then-copy, upload/delete/clean/log fetch) and
  * are only hosted inside dialogs here.
  */
@@ -94,7 +94,7 @@ function FetchCopyButton({
 }
 
 /**
- * Vault entries linked to this browser (capability: vault).
+ * Secure store entries linked to this browser (capability: vault).
  * Lists metadata only; the password moves solely through the
  * reveal-then-clipboard path above.
  */

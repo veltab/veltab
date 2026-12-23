@@ -595,7 +595,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "veltab_list_vault_entries",
     description:
-      "List credential vault entries, metadata only (never passwords). Cloud only; the self-hosted edition has no vault. Optional q matches name, site and username.",
+      "List secure store entries, metadata only (never passwords). Optional q matches name, site and username.",
     inputSchema: {
       type: "object",
       properties: { q: { type: "string" } },
@@ -604,7 +604,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "veltab_reveal_vault_entry",
     description:
-      "Reveal one vault entry's password by entry id. Cloud only. Entries whose agent permission is ask-first refuse API-key callers with VAULT_APPROVAL_REQUIRED; every reveal is audited.",
+      "Reveal one secure store entry's password by entry id. Entries whose agent permission is ask-first refuse API-key callers with VAULT_APPROVAL_REQUIRED; every reveal is audited.",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string" } },

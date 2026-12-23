@@ -10,12 +10,7 @@
  * test suite.
  */
 
-import {
-  DEFAULTS,
-  guestEnv,
-  type EngineId,
-  type GuestSpec,
-} from "@veltab/contract";
+import { DEFAULTS, guestEnv, type EngineId, type GuestSpec } from "@veltab/contract";
 import type { BlobStore, BrowserHost, ProfileData } from "@veltab/host";
 import { untarGz, tarGz, writeTar, type TarEntry } from "@veltab/host";
 import { engineDescriptor } from "./engines";
@@ -34,12 +29,7 @@ import {
   type ProfileRecord,
 } from "./model";
 import { parseProxyUri } from "./proxy";
-import {
-  emptyLeaseEntry,
-  LeaseManager,
-  leaseSnapshot,
-  type LeaseSnapshot,
-} from "./lease";
+import { emptyLeaseEntry, LeaseManager, leaseSnapshot, type LeaseSnapshot } from "./lease";
 import { evaluateSessionPolicy } from "./session-policy";
 import { isValidExtensionName, planExtensionInstall } from "./zip";
 import type {
@@ -76,12 +66,7 @@ const TRANSIENT_DATA_CODES = new Set([
   "UND_ERR_CLOSED",
 ]);
 
-const TRANSIENT_DATA_MESSAGES = [
-  "fetch failed",
-  "socket hang up",
-  "econnrefused",
-  "econnreset",
-];
+const TRANSIENT_DATA_MESSAGES = ["fetch failed", "socket hang up", "econnrefused", "econnreset"];
 
 /** Connection-level failures worth retrying while a temporary sidecar boots. */
 function isTransientDataError(error: unknown): boolean {
@@ -121,8 +106,17 @@ export const BLOB_KEYS = {
   extensionsPrefix: (id: string) => `profiles/${id}/extensions/`,
 } as const;
 
-/** Update ops allowed on a running profile (others are FAILED_PRECONDITION). */
-const RUNNING_BLOCKED = new Set(["proxyUri", "platform", "screenOverride", "cameraPassthrough"]);
+/**
+ * Launch-time fields a running profile cannot change (others are
+ * FAILED_PRECONDITION). proxyUri is deliberately exempt: a proxy
+ * change on a running profile is saved and applies at the next
+ * start — the gateway reports restartRequired, matching the cloud
+ * API (ADR-0039 semantics).
+ */
+const RUNNING_BLOCKED = new Set(["platform", "screenOverride", "cameraPassthrough"]);
+
+/** Scheduled snapshots kept per profile (the cloud scheduler's cap). */
+const KEEP_SCHEDULED_SNAPSHOTS = 7;
 
 export class DefaultBrowserService implements BrowserService {
   readonly leases = new LeaseManager();
@@ -231,7 +225,10 @@ export class DefaultBrowserService implements BrowserService {
     });
   }
 
-  private async emit(event: "profile-upserted" | "profile-removed", profileId: string): Promise<void> {
+  private async emit(
+    event: "profile-upserted" | "profile-removed",
+    profileId: string,
+  ): Promise<void> {
     this.deps.events?.publish({ type: event, profileId });
   }
 
@@ -321,10 +318,7 @@ export class DefaultBrowserService implements BrowserService {
     return this.deps.repo.list();
   }
 
-  async update(
-    id: string,
-    patch: Partial<ProfileRecord>,
-  ): Promise<ProfileRecord> {
+  async update(id: string, patch: Partial<ProfileRecord>): Promise<ProfileRecord> {
     const record = await this.requireRecord(id);
     const status = await this.rawStatus(record);
     for (const field of RUNNING_BLOCKED) {
@@ -464,6 +458,7 @@ export class DefaultBrowserService implements BrowserService {
     }
     await this.waitReady(record, descriptor.readinessService);
     await this.audit("profile_started", { profile: record.displayName });
+    await this.emit("profile-upserted", record.id);
   }
 
   async stop(id: string): Promise<void> {
@@ -478,6 +473,7 @@ export class DefaultBrowserService implements BrowserService {
     await this.host.runtime.stop(ref);
     this.snapshotTokens.delete(ref);
     await this.audit("profile_stopped", { profile: record.displayName });
+    await this.emit("profile-upserted", record.id);
   }
 
   /** Data access hook persistent runtimes override for stopped instances. */
@@ -541,9 +537,7 @@ export class DefaultBrowserService implements BrowserService {
         await this.endDataCycle(ref, createdByCycle);
       }
     }
-    return (
-      (await this.blobs.get(BLOB_KEYS.data(record.id))) ?? writeTar([])
-    );
+    return (await this.blobs.get(BLOB_KEYS.data(record.id))) ?? writeTar([]);
   }
 
   /** Probe the engine readiness service until it answers or times out. */
@@ -624,7 +618,10 @@ export class DefaultBrowserService implements BrowserService {
       ready,
       chromeVersion,
       startedAt: instance?.startedAt ?? null,
-      lease: leaseSnapshot(this.leases.entries.get(record.id) ?? emptyLeaseEntry(0), this.deps.clock.now()),
+      lease: leaseSnapshot(
+        this.leases.entries.get(record.id) ?? emptyLeaseEntry(0),
+        this.deps.clock.now(),
+      ),
     };
   }
 
@@ -886,7 +883,10 @@ export class DefaultBrowserService implements BrowserService {
     const safeLabel = sanitizeLabel(label);
     // UTC stamp keeps name order = age order; the suffix keeps
     // same-millisecond snapshots distinct.
-    const suffix = this.deps.clock.randomToken(3).replace(/[^a-zA-Z0-9]/g, "").slice(0, 6);
+    const suffix = this.deps.clock
+      .randomToken(3)
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .slice(0, 6);
     const name = `${stamp(this.deps.clock.now())}-${safeLabel}-${suffix}.tar`;
     const archive = await this.readData(record);
     await this.blobs.put(BLOB_KEYS.snapshot(id, name), archive, {
@@ -909,6 +909,19 @@ export class DefaultBrowserService implements BrowserService {
         name: oldest.name,
         limit: DEFAULTS.maxSnapshotsPerProfile,
       });
+    }
+  }
+
+  /** Keep only the newest KEEP_SCHEDULED_SNAPSHOTS scheduled snapshots. */
+  private async pruneScheduledSnapshots(id: string): Promise<void> {
+    // listSnapshots sorts by name; the stamp prefix keeps name
+    // order = age order, so the scheduled tail is the newest.
+    const scheduled = (await this.listSnapshots(id)).filter((snapshot) =>
+      snapshot.name.includes("-scheduled-"),
+    );
+    while (scheduled.length > KEEP_SCHEDULED_SNAPSHOTS) {
+      const oldest = scheduled.shift()!;
+      await this.deleteSnapshot(id, oldest.name);
     }
   }
 
@@ -1050,11 +1063,8 @@ export class DefaultBrowserService implements BrowserService {
           },
           {
             now: this.deps.clock.now(),
-            idleStopMinutes:
-              record.idleStopMinutes ?? this.deps.defaultIdleStopMinutes,
-            rollingSnapshotMinutes: !this.host.runtime.caps.dataPersistsWhenStopped
-              ? 10
-              : 0,
+            idleStopMinutes: record.idleStopMinutes ?? this.deps.defaultIdleStopMinutes,
+            rollingSnapshotMinutes: !this.host.runtime.caps.dataPersistsWhenStopped ? 10 : 0,
           },
         );
         if (action.kind === "idle-stop") {
@@ -1065,10 +1075,34 @@ export class DefaultBrowserService implements BrowserService {
           await this.start(record.id);
           await this.audit("profile_health_restarted", { profile: record.displayName });
         } else if (action.kind === "rolling-snapshot") {
-          const data = await this.dataAccess(record, this.snapshotTokens.get(this.instanceRef(record)));
+          const data = await this.dataAccess(
+            record,
+            this.snapshotTokens.get(this.instanceRef(record)),
+          );
           await this.blobs.put(BLOB_KEYS.data(record.id), await data.readAll());
           this.lastSnapshotAt.set(record.id, this.deps.clock.now());
         }
+      }
+    }
+    // Scheduled snapshots: a profile with autoSnapshotHours > 0 is
+    // due when its last scheduled snapshot (or its creation) is at
+    // least the interval ago. Running and stopped profiles alike —
+    // a snapshot is a data archive, not a runtime operation (the
+    // cloud worker's scheduled-snapshots semantics).
+    for (const record of await this.deps.repo.list()) {
+      const hours = record.autoSnapshotHours ?? 0;
+      if (hours <= 0) continue;
+      const last = Date.parse(record.lastAutoSnapshotAt ?? record.createdAt);
+      if (Number.isFinite(last) && this.deps.clock.now() - last < hours * 3_600_000) {
+        continue;
+      }
+      try {
+        await this.createSnapshot(record.id, "scheduled");
+        record.lastAutoSnapshotAt = this.deps.clock.iso();
+        await this.deps.repo.update(record);
+        await this.pruneScheduledSnapshots(record.id);
+      } catch {
+        // Best-effort like the rest of the tick; retried next tick.
       }
     }
     // Orphan sweep: instances whose profile no longer exists.
@@ -1103,10 +1137,7 @@ function sleep(ms: number): Promise<void> {
 
 function stamp(now: number): string {
   const date = new Date(now);
-  return date
-    .toISOString()
-    .replace(/[:.]/g, "-")
-    .replace(/Z$/, "Z");
+  return date.toISOString().replace(/[:.]/g, "-").replace(/Z$/, "Z");
 }
 
 function sanitizeLabel(label: string): string {
@@ -1117,15 +1148,14 @@ function sanitizeLabel(label: string): string {
 function sanitizeSnapshotName(name: string): string {
   // Names are server-stamped; a client-supplied name never escapes
   // the blob key namespace.
-  return name.split("/").pop()!.replace(/[^a-zA-Z0-9._-]/g, "-");
+  return name
+    .split("/")
+    .pop()!
+    .replace(/[^a-zA-Z0-9._-]/g, "-");
 }
 
 /** Late-bound ApiError import to keep the browser package gateway-free. */
-function requireApiError(): new (
-  status: string,
-  message: string,
-  reason?: string,
-) => Error {
+function requireApiError(): new (status: string, message: string, reason?: string) => Error {
   // The gateway maps domain errors to AIP-193; the domain throws
   // typed errors only.
   return DomainFailure;

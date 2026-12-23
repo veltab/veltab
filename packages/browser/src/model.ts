@@ -25,9 +25,7 @@ export class ValidationError extends Error {
 export function validateSeed(seed: number, allowZero: boolean): void {
   if (seed === 0 && allowZero) return;
   if (!Number.isInteger(seed) || seed < SEED_MIN || seed >= SEED_MAX_EXCLUSIVE) {
-    throw new ValidationError(
-      `seed must be in [${SEED_MIN}, ${SEED_MAX_EXCLUSIVE})`,
-    );
+    throw new ValidationError(`seed must be in [${SEED_MIN}, ${SEED_MAX_EXCLUSIVE})`);
   }
 }
 
@@ -82,8 +80,7 @@ export function normalizeLanguage(value: string): string {
   for (let i = 1; i < parts.length; i++) {
     const part = parts[i]!;
     if (part.length === 2) parts[i] = part.toUpperCase();
-    else if (part.length === 4)
-      parts[i] = part[0]!.toUpperCase() + part.slice(1).toLowerCase();
+    else if (part.length === 4) parts[i] = part[0]!.toUpperCase() + part.slice(1).toLowerCase();
     else parts[i] = part.toLowerCase();
   }
   return parts.join("-");
@@ -120,9 +117,7 @@ export function normalizeTimezone(value: string): string {
   const trimmed = value.trim();
   if (trimmed === "auto") return trimmed;
   if (trimmed === "") {
-    throw new ValidationError(
-      "timezone is required (want an IANA name like America/New_York)",
-    );
+    throw new ValidationError("timezone is required (want an IANA name like America/New_York)");
   }
   if (UTC_ALIASES.has(trimmed.toLowerCase())) return "UTC";
   const candidate = trimmed.replaceAll(" ", "_");
@@ -278,10 +273,13 @@ export interface ProfileRecord {
   cameraPassthrough: boolean;
   /** Minutes of idle before auto-stop; null = edition default. */
   idleStopMinutes: number | null;
-  /** Hours between scheduled snapshots; null = off (cloud scheduler). */
+  /** Hours between scheduled snapshots; null = off. The service tick schedules them. */
   autoSnapshotHours?: number | null;
-  /** Cloud only: pinned/resident markers (unset self-hosted). */
+  /** ISO time of the last scheduled snapshot; null = none yet. */
+  lastAutoSnapshotAt?: string | null;
+  /** Pinned-to-top marker; persisted by every edition. */
   pinned?: boolean;
+  /** Cloud only: resident-slot marker (plan entitlement, unset self-hosted). */
   resident?: boolean;
   createdAt: string;
   updatedAt: string;
