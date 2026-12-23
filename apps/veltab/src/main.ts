@@ -84,6 +84,7 @@ import { archOf } from "./nodelink/register";
 import { upstreamUpgradeHeaders } from "./upgrade-headers";
 import { proxyTakeoverHttp } from "./takeover-http";
 import { kasmSocketPath, takeoverPageUrl } from "./takeover-url";
+import { captureProfileScreenshot } from "./profile-screenshot";
 
 const VERSION = "2.0.0";
 
@@ -805,21 +806,15 @@ function buildApp(parts: AppParts): {
             : null,
         };
       },
-      screenshot: async (record) => {
-        const status = await service.status(record.id);
-        if (!status.running || !status.ready) return null;
-        try {
-          const channel = await host.runtime.connect(`fp-${record.id}`, "cdp");
-          const session = await cdpDialPage(channel);
-          try {
-            return await session.screenshot();
-          } finally {
-            session.close();
-          }
-        } catch {
-          return null;
-        }
-      },
+      screenshot: (record) =>
+        captureProfileScreenshot(
+          {
+            status: (id) => service.status(id),
+            connect: (ref, serviceName) =>
+              host.runtime.connect(ref, serviceName),
+          },
+          record,
+        ),
       selfcheck: async (record) => selfcheck(service, host.runtime, record),
       proxyCheck: async (record) => {
         const started = Date.now();
