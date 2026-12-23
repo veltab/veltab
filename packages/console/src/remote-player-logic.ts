@@ -149,11 +149,15 @@ export function shouldExitControlView(input: {
 }
 
 /**
- * Whether the detail view should auto-restore a live session on
- * mount, and in which mode. Restore exists for page refreshes and
- * pop-out windows: on a cold mount, a human lease still held by
- * this account means the user was controlling, so re-enter control
- * (an explicit ?live= mode wins over the lease guess).
+ * Whether the detail view should auto-enter a live session on
+ * mount, and in which mode. Opening the detail page of a running
+ * profile lands directly in the live view — the picture is just
+ * there, no Watch click first (ADR-0041). The mode on a cold
+ * mount: an explicit ?live= mode wins (pop-out windows); a human
+ * lease still held by this account means the user was controlling
+ * before a page refresh, so re-enter control; otherwise enter
+ * watch, which is view-only and never disturbs automation or a
+ * lease held by anyone else.
  *
  * It must only ever fire on a cold mount. Once a live session has
  * existed in this mount (hadLiveSession), dropping it is always a
@@ -164,7 +168,10 @@ export function shouldExitControlView(input: {
  * silently undoing the release (production-verified 2026-12-15:
  * Return to AI released at T, the restore effect re-acquired at
  * T+122 ms because the intermediate render had live=null with the
- * pre-release lease still in detail). See ADR-0014.
+ * pre-release lease still in detail). See ADR-0014. The same
+ * guards keep a manual Disconnect final: the watch fallback never
+ * re-enters within the mount, and a failed entry attempt is not
+ * retried (restoreAttempted is latched before the attempt).
  */
 export function restoreLiveMode(input: {
   wanted: string | null;
@@ -175,7 +182,7 @@ export function restoreLiveMode(input: {
   if (input.restoreAttempted || input.hadLiveSession) return null;
   if (input.wanted === "control" || input.wanted === "watch")
     return input.wanted;
-  return input.leaseHolderType === "human" ? "control" : null;
+  return input.leaseHolderType === "human" ? "control" : "watch";
 }
 
 /** Whether the clear option is unlocked for this session. */

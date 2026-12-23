@@ -1735,11 +1735,13 @@ export function BrowserDetail({
       setLive(session);
     });
 
-  // Restore the live view after a page refresh (or pop-out): a
-  // human lease still held on the server means this user was
-  // controlling — silently re-enter control. An explicit ?live=
-  // mode wins. Cold mounts only (ADR-0014): once a live session
-  // has existed, dropping it is a deliberate exit.
+  // Enter the live view on mount: opening the detail page of a
+  // running profile shows the picture directly, no Watch click
+  // first (ADR-0041). A human lease still held on the server means
+  // this user was controlling — silently re-enter control; an
+  // explicit ?live= mode wins; otherwise enter watch. Cold mounts
+  // only (ADR-0014): once a live session has existed, dropping it
+  // is a deliberate exit and nothing auto re-enters.
   useEffect(() => {
     if (live) hadLiveRef.current = true;
   }, [live]);
