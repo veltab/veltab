@@ -263,6 +263,7 @@ function AuditHost() {
 function ApiKeysHost() {
   const { adapter, locale, toast } = useConsoleApp();
   return <ApiKeysPage adapter={adapter} locale={locale} toast={toast} />;
+}
 
 /** Secure store page driven by the ConsoleApp context. */
 function VaultHost() {
