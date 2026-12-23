@@ -11,7 +11,7 @@ import type { ProfileResource } from "@veltab/contract";
 import type { BrowserService, ProfileRecord, ProfileStatus } from "@veltab/browser";
 import { errorBodyOf } from "./errors";
 export { ApiError, errorBodyOf } from "./errors";
-import { profileRoutes, type ProfileRouteDeps } from "./routes";
+import { profileRoutes, type ProfileOperationEntry, type ProfileRouteDeps } from "./routes";
 import { vaultRoutes } from "./vault-routes";
 import type { VaultService } from "./vault";
 export { mcpRoutes, type McpDeps } from "./mcp";
@@ -88,4 +88,4 @@ export function createBrowserGateway(input: BrowserGatewayInput): Hono {
 }
 
 export { profileRoutes };
-export type { ProfileRouteDeps };
+export type { ProfileOperationEntry, ProfileRouteDeps };
