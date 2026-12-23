@@ -515,7 +515,7 @@ async function launch(opts = {}) {
   let loopbackBrowser;
   let context;
   try {
-    const wsEndpoint = await srv.listen(WS_PORT, "127.0.0.1");
+    const wsEndpoint = await srv.listen(WS_PORT, "0.0.0.0");
     loopbackBrowser = await pwFirefox.connect(wsEndpoint);
     context = loopbackBrowser.contexts()[0];
     if (!context) throw new Error("loopback connect returned no context");
@@ -562,7 +562,7 @@ async function launch(opts = {}) {
 
   const launchMs = Date.now() - t0;
   log(`launched in ${launchMs}ms (os=${os}, pages=${state.pages.size})`);
-  log(`playwright server listening on 127.0.0.1:${WS_PORT}`);
+  log(`playwright server listening on 0.0.0.0:${WS_PORT}`);
   return { ok: true, launchMs };
 }
 
