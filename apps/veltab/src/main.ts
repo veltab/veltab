@@ -20,7 +20,20 @@ import { Hono } from "hono";
 import { serve as nodeServe } from "@hono/node-server";
 import { WebSocketServer } from "ws";
 import { NODELINK_PROTOCOL_VERSION, type NodeLinkHelloPayload } from "@veltab/contract";
-import { DefaultBrowserService, type ProfileRecord, type ProfileStatus } from "@veltab/browser";
+import {
+  checkCoreFonts,
+  checkTlsExtensions,
+  checkVersionTriad,
+  checkWebGlPair,
+  DefaultBrowserService,
+  fingerprintProbeScript,
+  gpuPersonaFor,
+  majorVersion,
+  versionFromUa,
+  type FingerprintProbe,
+  type ProfileRecord,
+  type ProfileStatus,
+} from "@veltab/browser";
 import {
   ApiError,
   VaultService,
@@ -33,7 +46,13 @@ import {
   openUpstreamUpgrade,
   rewriteCdpTargets,
 } from "@veltab/gateway";
-import { cdpDialPage, type BrowserHost, type SocketChannel } from "@veltab/host";
+import {
+  cdpClosePage,
+  cdpCreatePage,
+  cdpDialPage,
+  type BrowserHost,
+  type SocketChannel,
+} from "@veltab/host";
 import { createDockerHost, type DockerRuntime } from "./host/docker/docker-runtime";
 import { configFromEnv, isCloudMode, validateConfig, type ServerConfig } from "./local/config";
 import { JsonProfileStore } from "./local/store";
@@ -1249,8 +1268,164 @@ async function selfcheck(
     } catch {
       checks.push({ name: "data", status: "fail", detail: "sidecar unreachable" });
     }
+    // Fingerprint assertions (chromium only; the firefox channel
+    // has no CDP page to probe).
+    const engine = record.engine === "" ? "chromium" : record.engine;
+    if (status.ready && engine === "chromium") {
+      checks.push(
+        ...(await fingerprintChecks(service, runtime, record, status)),
+      );
+    }
   }
   return checks;
+}
+
+type SelfcheckItems = { name: string; status: string; detail: string }[];
+
+const sleep = (ms: number) =>
+  new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+
+/**
+ * The fingerprint selfcheck items for a running chromium profile:
+ * the TLS extension diff (sidecar ClientHello capture), then the
+ * version triad, core-font floor and WebGL pair from one page
+ * probe on a throwaway tab. Probe mechanics failing degrades the
+ * affected items to warn — a probe that never ran must not read
+ * as a fingerprint failure (or as a pass).
+ */
+async function fingerprintChecks(
+  service: DefaultBrowserService,
+  runtime: DockerRuntime,
+  record: ProfileRecord,
+  status: ProfileStatus,
+): Promise<SelfcheckItems> {
+  const checks: SelfcheckItems = [];
+  const ref = `fp-${record.id}`;
+  const platform = record.platform === "" ? "windows" : record.platform;
+  const binary = versionFromUa(status.chromeVersion ?? "");
+  let channel: Awaited<ReturnType<DockerRuntime["connect"]>> | undefined;
+  let session: Awaited<ReturnType<typeof cdpDialPage>> | undefined;
+  let pageId: string | undefined;
+  try {
+    channel = await runtime.connect(ref, "cdp");
+    const page = await cdpCreatePage(channel, "about:blank");
+    pageId = page.id;
+    session = await cdpDialPage(channel, page.id);
+
+    try {
+      const extensions = await captureTlsExtensions(
+        runtime,
+        ref,
+        service.snapshotTokenFor(record.id),
+        session,
+      );
+      const result = checkTlsExtensions(extensions, majorVersion(binary));
+      checks.push({ name: "tls-extensions", ...result });
+    } catch (error) {
+      checks.push({
+        name: "tls-extensions",
+        status: "warn",
+        detail: `ClientHello capture failed: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
+
+    const probeUrl =
+      record.startUrl &&
+      (record.startUrl.startsWith("http://") ||
+        record.startUrl.startsWith("https://"))
+        ? record.startUrl
+        : "https://example.com/";
+    await session
+      .call("Page.navigate", { url: probeUrl })
+      .catch(() => undefined);
+    let probe: FingerprintProbe | null = null;
+    for (let attempt = 0; attempt < 25 && !probe; attempt++) {
+      await sleep(400);
+      const value = await session
+        .evaluate(fingerprintProbeScript())
+        .catch(() => null);
+      const candidate = value as FingerprintProbe | null;
+      if (candidate && candidate.userAgent) probe = candidate;
+    }
+    if (!probe) {
+      for (const name of ["version", "fonts", "webgl"]) {
+        checks.push({
+          name,
+          status: "warn",
+          detail: "probe page unavailable",
+        });
+      }
+      return checks;
+    }
+    checks.push({
+      name: "version",
+      ...checkVersionTriad({
+        binary,
+        uaChFullVersion: probe.uaChFullVersion,
+        uaVersion: versionFromUa(probe.userAgent),
+      }),
+    });
+    checks.push({
+      name: "fonts",
+      ...checkCoreFonts(platform, probe.fonts),
+    });
+    checks.push({
+      name: "webgl",
+      ...checkWebGlPair(
+        probe.webgl,
+        gpuPersonaFor(record.seed, platform),
+      ),
+    });
+  } catch (error) {
+    checks.push({
+      name: "fingerprint",
+      status: "warn",
+      detail: `probe unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    });
+  } finally {
+    session?.close();
+    if (channel && pageId) {
+      await cdpClosePage(channel, pageId).catch(() => undefined);
+    }
+  }
+  return checks;
+}
+
+/**
+ * Capture the browser's ClientHello extension list: arm the
+ * sidecar's one-shot loopback TLS listener, navigate the probe
+ * tab at it (the handshake dies after the ClientHello, which is
+ * all the capture needs), and poll for the recorded list.
+ */
+async function captureTlsExtensions(
+  runtime: DockerRuntime,
+  ref: string,
+  token: string | undefined,
+  session: Awaited<ReturnType<typeof cdpDialPage>>,
+): Promise<number[]> {
+  const channel = await runtime.connect(ref, "sidecar");
+  const headers = token ? { "x-snapshot-token": token } : undefined;
+  const arm = await channel.fetch(
+    new Request("http://sidecar/tls-probe", { method: "POST", headers }),
+  );
+  if (!arm.ok) throw new Error(`sidecar tls-probe: HTTP ${arm.status}`);
+  const { port } = (await arm.json()) as { port: number };
+  await session
+    .call("Page.navigate", { url: `https://127.0.0.1:${port}/` })
+    .catch(() => undefined);
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const response = await channel.fetch(
+      new Request("http://sidecar/tls-probe/result", { headers }),
+    );
+    const body = (await response.json()) as {
+      state: string;
+      extensions?: number[];
+    };
+    if (body.state === "captured") return body.extensions ?? [];
+    if (body.state === "timeout") break;
+    await sleep(200);
+  }
+  throw new Error("no ClientHello captured");
 }
 
 async function host_data(runtime: DockerRuntime, record: ProfileRecord) {

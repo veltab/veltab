@@ -60,6 +60,13 @@ export const GUEST_ENV = {
   gpuVendor: "GPU_VENDOR",
   gpuRenderer: "GPU_RENDERER",
   /**
+   * GPU persona capability caps as a JSON object (GpuCaps shape):
+   * the entrypoint replays them into the page's WebGL getParameter
+   * surface so the reported capability ceiling matches the named
+   * GPU persona instead of the software renderer's limits.
+   */
+  gpuCaps: "GPU_CAPS",
+  /**
    * "1" holds browser launch until the sidecar restore completes
    * (ephemeral-disk runtimes restore /data before Chromium starts).
    */
@@ -70,6 +77,30 @@ export const GUEST_ENV = {
 
 /** Quality tiers for the KasmVNC server-side cap. */
 export type QualityTier = "smooth" | "clear";
+
+/**
+ * WebGL capability ceiling of one GPU persona: the values the
+ * named hardware reports for the main capability queries. Pinned
+ * alongside the vendor/renderer strings (never derived from the
+ * host renderer) so the pair a site can read — strings and caps —
+ * describes one consistent GPU.
+ */
+export interface GpuCaps {
+  maxTextureSize: number;
+  maxCubeMapTextureSize: number;
+  maxRenderbufferSize: number;
+  maxViewportWidth: number;
+  maxViewportHeight: number;
+  maxVertexAttribs: number;
+  maxFragmentUniformVectors: number;
+  maxVertexUniformVectors: number;
+  maxVaryingVectors: number;
+  maxCombinedTextureImageUnits: number;
+  maxTextureImageUnits: number;
+  maxVertexTextureImageUnits: number;
+  /** EXT_texture_filter_anisotropic ceiling. */
+  maxAnisotropy: number;
+}
 
 /**
  * The profile-data sidecar HTTP API (served on PORTS.sidecar,
@@ -88,6 +119,11 @@ export type QualityTier = "smooth" | "clear";
  *   GET    /disk              {totalMb, cacheMb}
  *   POST   /clean-cache       {ok, freedBytes}
  *   GET    /logs              tail of browser/sidecar logs
+ *   POST   /tls-probe         arm a one-shot loopback TLS listener
+ *                             that records the browser's ClientHello
+ *                             extension list; returns {port}
+ *   GET    /tls-probe/result  {state: "pending" | "captured" |
+ *                             "timeout", extensions?: number[]}
  */
 export const SIDECAR_ROUTES = [
   "/health",
@@ -101,6 +137,8 @@ export const SIDECAR_ROUTES = [
   "/disk",
   "/clean-cache",
   "/logs",
+  "/tls-probe",
+  "/tls-probe/result",
 ] as const;
 
 /** Hostile-input bounds the sidecar enforces (mirror of its code). */
@@ -135,7 +173,7 @@ export interface GuestSpec {
   qualityTier?: QualityTier | null;
   cameraPassthrough?: boolean;
   /** GPU persona (chromium engine only). */
-  gpu?: { vendor: string; renderer: string } | null;
+  gpu?: { vendor: string; renderer: string; caps?: GpuCaps } | null;
   /** Per-start sidecar token; runtimes without a sidecar omit it. */
   snapshotToken?: string;
 }
@@ -158,6 +196,7 @@ export function guestEnv(spec: GuestSpec): Record<string, string> {
   if (spec.gpu) {
     env[GUEST_ENV.gpuVendor] = spec.gpu.vendor;
     env[GUEST_ENV.gpuRenderer] = spec.gpu.renderer;
+    if (spec.gpu.caps) env[GUEST_ENV.gpuCaps] = JSON.stringify(spec.gpu.caps);
   }
   if (spec.snapshotToken) env[GUEST_ENV.snapshotToken] = spec.snapshotToken;
   return env;

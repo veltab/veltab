@@ -24,6 +24,7 @@ export type {
 } from "./engines";
 export { guestEnv, GUEST_ENV, PORTS, SIDECAR_LIMITS, SIDECAR_ROUTES } from "./guest";
 export type {
+  GpuCaps,
   GuestSpec,
   InstanceResources,
   QualityTier,
