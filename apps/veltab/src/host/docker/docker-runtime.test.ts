@@ -197,6 +197,31 @@ describe("DockerRuntime.remove", () => {
   });
 });
 
+describe("DockerRuntime.ensureNetwork", () => {
+  test("creates the configured profile network", async () => {
+    const calls: string[] = [];
+    const runtime = runtimeWithApi({
+      ensureNetwork: async (name: string) => {
+        calls.push(name);
+      },
+    });
+    await runtime.ensureNetwork();
+    expect(calls).toEqual(["veltab-profiles"]);
+  });
+
+  test("propagates Docker failures instead of swallowing them", async () => {
+    // The runtime stays honest; the bootstrap in main.ts owns
+    // the log-and-continue policy for its fire-and-forget call,
+    // so a rejected ensureNetwork must reach that caller.
+    const runtime = runtimeWithApi({
+      ensureNetwork: async () => {
+        throw new Error("connect ENOENT /nonexistent/docker.sock");
+      },
+    });
+    await expect(runtime.ensureNetwork()).rejects.toThrow("ENOENT");
+  });
+});
+
 describe("DockerRuntime.refreshImages", () => {
   function refreshHarness(ids: Map<string, string>, failing = new Set<string>()) {
     const pulls: string[] = [];
