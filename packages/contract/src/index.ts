@@ -395,7 +395,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "veltab_cdp_url",
     description:
-      "CDP endpoint for Playwright connectOverCDP. Not available for firefox profiles: that engine exposes no CDP endpoint, use veltab_playwright_url (cloud) or the MCP page tools for automation instead.",
+      "CDP endpoint for Playwright connectOverCDP. Not available for firefox profiles: that engine exposes no CDP endpoint, use veltab_playwright_url or the MCP page tools for automation instead.",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string" } },
@@ -405,7 +405,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "veltab_playwright_url",
     description:
-      "Playwright (Juggler) endpoint for firefox profiles (Veltab Cloud only). Patched Playwright (< 1.63) only: firefox.connect(url) with an Authorization: Bearer <API key> header. Not available for chromium profiles (use veltab_cdp_url) or in the self-hosted edition.",
+      "Playwright (Juggler) endpoint for firefox profiles. Patched Playwright (< 1.63) only: firefox.connect(url, { headers: { Authorization: \"Bearer <API key>\" } }). One client at a time; the browser must be running. Not available for chromium profiles (use veltab_cdp_url).",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string" } },
