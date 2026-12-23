@@ -12,5 +12,6 @@ export const browserAdapter: BrowserAdapter = createHttpAdapter({
     audit: true,
     cleanCache: true,
     platform: true,
+    vault: true,
   },
 });

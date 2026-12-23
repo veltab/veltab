@@ -21,6 +21,7 @@ import { NODELINK_PROTOCOL_VERSION, type NodeLinkHelloPayload } from "@veltab/co
 import { DefaultBrowserService, type ProfileRecord, type ProfileStatus } from "@veltab/browser";
 import {
   ApiError,
+  VaultService,
   cdpContainerPath,
   createBrowserGateway,
   kasmControlAuth,
@@ -38,6 +39,8 @@ import {
   type ServerConfig,
 } from "./local/config";
 import { JsonProfileStore } from "./local/store";
+import { JsonVaultStore } from "./local/vault-store";
+import { resolveVaultMasterKey } from "./local/vault-key";
 import { JsonlAuditLog } from "./local/audit";
 import { LocalAuth, randomToken } from "./local/auth";
 import { LocalGeoProbe } from "./local/geo";
@@ -101,6 +104,21 @@ function main(): void {
   });
   service.runTicks();
 
+  // Secure store: shared VaultService over the local JSON store.
+  // The master key is resolved once at startup (env override, or
+  // the generated DATA_DIR/vault.key); null keeps every secure
+  // store endpoint UNAVAILABLE rather than plaintext.
+  const vaultMasterKey = resolveVaultMasterKey({
+    envValue: config.vaultMasterKey,
+    dataDir: config.dataDir,
+  });
+  const vault = new VaultService({
+    store: new JsonVaultStore(config.dataDir),
+    masterKey: () => vaultMasterKey,
+    profileExists: async (id) => (await repo.get(id)) !== null,
+    audit,
+  });
+
   const signer = new TokenSigner(`${config.adminPassword}:${config.apiKey}:${config.dataDir}`);
   const webDist = process.env.VELTAB_WEB_DIST ?? "";
   const { app, identify } = buildApp({
@@ -112,6 +130,7 @@ function main(): void {
     geo,
     signer,
     webDist,
+    vault,
   });
 
   const address = config.listenAddr.split(":").slice(0, -1).join(":") || "0.0.0.0";
@@ -449,13 +468,14 @@ interface AppParts {
   geo: LocalGeoProbe;
   signer: TokenSigner;
   webDist: string;
+  vault: VaultService;
 }
 
 function buildApp(parts: AppParts): {
   app: Hono;
-  identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean }>;
+  identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean; viaApiKey: boolean }>;
 } {
-  const { config, service, host, auth, audit, geo, signer, webDist } = parts;
+  const { config, service, host, auth, audit, geo, signer, webDist, vault } = parts;
 
   const app = new Hono();
   app.onError((error, context) => {
@@ -513,6 +533,7 @@ function buildApp(parts: AppParts): {
       role: identity.role,
       actor: identity.username,
       canOperate: identity.role !== "viewer",
+      viaApiKey: identity.viaApiKey,
     };
   };
 
@@ -521,6 +542,7 @@ function buildApp(parts: AppParts): {
     createBrowserGateway({
       service,
       identify,
+      vault,
       toResource,
       takeoverUrl: async (record, _identity, mode) => {
         const token = signer.sign(record.id, mode);
@@ -581,6 +603,17 @@ function buildApp(parts: AppParts): {
       takeoverUrl: async (record, mode) =>
         `/takeover/${record.id}/${mode}/${signer.sign(record.id, mode)}/`,
       geoDetect: async (proxy) => geo.detect({ proxyUri: proxy, force: false }),
+      vault: {
+        listEntries: async (caller, q) =>
+          (await vault.list({ q })).entries.map((entry) => ({
+            id: entry.id,
+            site: entry.site,
+            username: entry.username,
+            agentPermission: entry.agentPermission,
+          })),
+        revealPassword: async (caller, entryId) =>
+          (await vault.reveal(caller, entryId)).password,
+      },
     }),
   );
 

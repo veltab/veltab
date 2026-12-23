@@ -13,6 +13,7 @@ import type { BrowserHost } from "@veltab/host";
 import { BridgeClient, cdpClosePage, cdpCreatePage, cdpDialPage, cdpListPages, connectSidecarData, type CdpSession, type Channel } from "@veltab/host";
 import type { BrowserService, ProfileRecord } from "@veltab/browser";
 import type { GatewayIdentity } from "./index";
+import type { VaultCaller } from "./vault";
 
 export interface McpDeps {
   service: BrowserService;
@@ -35,12 +36,17 @@ export interface McpDeps {
     timezone?: string;
     lang?: string;
   }>;
-  /** Cloud-only vault tools. */
+  /**
+   * Secure store tools (both editions). The implementation is
+   * the shared VaultService (or an adapter onto it): the ask
+   * gate and reveal auditing are enforced inside, with MCP
+   * callers always treated as agent-channel callers.
+   */
   vault?: {
-    listEntries(q?: string): Promise<
+    listEntries(caller: VaultCaller, q?: string): Promise<
       { id: string; site: string; username: string; agentPermission?: "auto" | "ask" | null }[]
     >;
-    revealPassword(entryId: string): Promise<string>;
+    revealPassword(caller: VaultCaller, entryId: string): Promise<string>;
   };
 }
 
@@ -87,7 +93,7 @@ export function mcpRoutes(deps: McpDeps): Hono {
     if (!rpc || typeof rpc.method !== "string") {
       return context.json(rpcError(null, -32600, "invalid request"), 400);
     }
-    const reply = await handleRpc(rpc, deps, identity.actor);
+    const reply = await handleRpc(rpc, deps, identity);
     if (reply instanceof Response) return reply;
     return context.json(reply);
   });
@@ -103,7 +109,7 @@ export function mcpRoutes(deps: McpDeps): Hono {
 async function handleRpc(
   rpc: JsonRpcRequest,
   deps: McpDeps,
-  holder: string,
+  identity: GatewayIdentity,
 ): Promise<unknown | Response> {
   switch (rpc.method) {
     case "initialize":
@@ -129,7 +135,7 @@ async function handleRpc(
         return {
           jsonrpc: "2.0",
           id: rpc.id,
-          result: await callTool(name, args, deps, holder),
+          result: await callTool(name, args, deps, identity),
         };
       } catch (error) {
         return {
@@ -151,9 +157,17 @@ async function callTool(
   name: string,
   args: Record<string, unknown>,
   deps: McpDeps,
-  holder: string,
+  identity: GatewayIdentity,
 ): Promise<ReturnType<typeof textResult>> {
   const { service } = deps;
+  const holder = identity.actor;
+  // MCP is an agent channel: secure store callers are always
+  // API-key class, so "ask" entries refuse reveal here.
+  const vaultCaller: VaultCaller = {
+    actor: identity.actor,
+    canOperate: identity.canOperate,
+    viaApiKey: true,
+  };
   const id = String(args["id"] ?? "");
   const str = (key: string): string => String(args[key] ?? "");
   const num = (key: string): number | undefined =>
@@ -386,14 +400,17 @@ async function callTool(
       );
     }
     case "veltab_list_vault_entries": {
-      if (!deps.vault) return textResult("the vault is cloud-only", true);
+      if (!deps.vault) return textResult("the secure store is not available on this server", true);
       return textResult({
-        entries: await deps.vault.listEntries(args["q"] !== undefined ? str("q") : undefined),
+        entries: await deps.vault.listEntries(
+          vaultCaller,
+          args["q"] !== undefined ? str("q") : undefined,
+        ),
       });
     }
     case "veltab_reveal_vault_entry": {
-      if (!deps.vault) return textResult("the vault is cloud-only", true);
-      return textResult({ password: await deps.vault.revealPassword(str("id")) });
+      if (!deps.vault) return textResult("the secure store is not available on this server", true);
+      return textResult({ password: await deps.vault.revealPassword(vaultCaller, str("id")) });
     }
     default:
       throw new Error(`unknown tool ${name}`);

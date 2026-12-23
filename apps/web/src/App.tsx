@@ -1,4 +1,4 @@
-import { Globe, Palette as PaletteIcon, Shield } from "lucide-react";
+import { Globe, Lock, Palette as PaletteIcon, Shield } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandBlock } from "@/components/brand";
 import { FirstPaint, LazyFallback } from "@/components/first-paint";
@@ -32,6 +32,11 @@ const DesignSystemGallery = lazy(() =>
 const AuditPage = lazy(() =>
   import("@veltab/console/audit-page").then((m) => ({
     default: m.AuditPage,
+  })),
+);
+const VaultPage = lazy(() =>
+  import("@veltab/console/vault-page").then((m) => ({
+    default: m.VaultPage,
   })),
 );
 
@@ -111,11 +116,30 @@ export default function App() {
   }
 
   const isAdmin = user.role === "admin";
+  const t = messages(locale);
 
   return (
     <>
       <ConsoleApp
         adapter={browserAdapter}
+        navGroups={[
+          {
+            label: t.navGroupWorkspace,
+            items: [{ key: "browsers", label: t.browsers, icon: Globe }],
+          },
+          {
+            label: t.navGroupAccess,
+            items: [{ key: "vault", label: t.vault, icon: Lock }],
+          },
+          ...(isAdmin
+            ? [
+                {
+                  label: t.navGroupAccount,
+                  items: [{ key: "audit", label: t.audit, icon: Shield }],
+                },
+              ]
+            : []),
+        ]}
         brand={<BrandBlock />}
         user={{ name: user.username, detail: user.role }}
         canOperate={canOperate}
@@ -162,6 +186,18 @@ export default function App() {
               />
             ),
           },
+          ...(visited.vault
+            ? [
+                {
+                  key: "vault",
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <VaultHost />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
           ...(visited.audit && isAdmin
             ? [
                 {
@@ -201,5 +237,11 @@ export default function App() {
 function AuditHost() {
   const { adapter, locale, toast } = useConsoleApp();
   return <AuditPage adapter={adapter} locale={locale} toast={toast} />;
+}
+
+/** Secure store page driven by the ConsoleApp context. */
+function VaultHost() {
+  const { adapter, locale, toast } = useConsoleApp();
+  return <VaultPage adapter={adapter} locale={locale} toast={toast} />;
 }
 
