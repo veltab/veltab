@@ -12,9 +12,20 @@ import type { BrowserService, ProfileRecord, ProfileStatus } from "@veltab/brows
 import { errorBodyOf } from "./errors";
 export { ApiError, errorBodyOf } from "./errors";
 import { profileRoutes, type ProfileOperationEntry, type ProfileRouteDeps } from "./routes";
+import { proxyRoutes } from "./proxies";
 import { vaultRoutes } from "./vault-routes";
 import type { VaultService } from "./vault";
 export { mcpRoutes, type McpDeps } from "./mcp";
+export { assertProfileAllowed, profileAllowed } from "./scope";
+export {
+  proxyRoutes,
+  resolveLibraryProxyUri,
+  type ProxyGeoResult,
+  type ProxyLibraryDeps,
+  type ProxyRecord,
+  type ProxyRouteDeps,
+  type ProxyStore,
+} from "./proxies";
 export {
   VaultService,
   type AgentPermission,
@@ -29,6 +40,7 @@ export {
 export { parseVaultMasterKey, vaultUnavailable } from "./vault-crypto";
 export { normalizeTotpSecret, totpAt } from "./vault-totp";
 export { vaultRoutes, type VaultRouteDeps } from "./vault-routes";
+
 export {
   cdpContainerPath,
   isWebSocketUpgrade,
@@ -48,6 +60,13 @@ export interface GatewayIdentity {
   actor: string;
   /** True when the caller may mutate (operator and above). */
   canOperate: boolean;
+  /**
+   * Browser scope of a managed API key: the profile ids it may
+   * read or operate. Empty or absent = every browser (session
+   * callers, the bootstrap key, unscoped keys). Routes enforce it
+   * through assertProfileAllowed; see scope.ts.
+   */
+  profileIds?: string[];
   /**
    * True when the caller authenticated with an API key (an
    * agent channel). Secure store "ask" entries refuse these
@@ -79,6 +98,16 @@ export function createBrowserGateway(input: BrowserGatewayInput): Hono {
   app.get("/v1/health", (context) => context.json({ ok: true }));
 
   app.route("/", profileRoutes(input));
+  if (input.proxies) {
+    app.route(
+      "/",
+      proxyRoutes({
+        service: input.service,
+        identify: input.identify,
+        proxies: input.proxies,
+      }),
+    );
+  }
 
   if (input.vault) {
     app.route("/", vaultRoutes({ vault: input.vault, identify: input.identify }));

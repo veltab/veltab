@@ -51,6 +51,7 @@ import type {
   BrowserAdapter,
   PlaceableNode,
   ProfileEngineId,
+  ProxyInfo,
 } from "./adapter";
 import { apiErrorText } from "./api-error";
 import {
@@ -136,6 +137,11 @@ export function CreateBrowserDialog({
   const [nameTouched, setNameTouched] = useState(false);
   const [proxyUri, setProxyUri] = useState("");
   const [proxyTouched, setProxyTouched] = useState(false);
+  // Proxy-library picker (capability: proxies): "manual" keeps the
+  // direct URI field; any other value is a library entry id whose
+  // URI the server resolves at creation.
+  const [libraryProxies, setLibraryProxies] = useState<ProxyInfo[]>([]);
+  const [proxyChoice, setProxyChoice] = useState("manual");
   const [startUrl, setStartUrl] = useState("");
   const [startUrlTouched, setStartUrlTouched] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -205,6 +211,32 @@ export function CreateBrowserDialog({
     };
   }, [open, adapter, caps.nodes]);
 
+  useEffect(() => {
+    if (!open) return;
+    setProxyChoice("manual");
+    if (!caps.proxies || !adapter.listProxies) {
+      setLibraryProxies([]);
+      return;
+    }
+    let cancelled = false;
+    adapter
+      .listProxies()
+      .then((rows) => {
+        if (!cancelled) setLibraryProxies(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setLibraryProxies([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, adapter, caps.proxies]);
+
+  const chosenProxy =
+    proxyChoice !== "manual"
+      ? (libraryProxies.find((proxy) => proxy.id === proxyChoice) ?? null)
+      : null;
+
   const usableNodes = useMemo(
     () => usablePlaceableNodes(nodes, shownEngine),
     [nodes, shownEngine],
@@ -225,7 +257,10 @@ export function CreateBrowserDialog({
 
   const nameInvalid = nameTouched && !displayName.trim();
   const proxyInvalid =
-    proxyTouched && proxyUri.trim() !== "" && !isValidProxy(proxyUri.trim());
+    !chosenProxy &&
+    proxyTouched &&
+    proxyUri.trim() !== "" &&
+    !isValidProxy(proxyUri.trim());
   const startUrlInvalid =
     startUrlTouched &&
     startUrl.trim() !== "" &&
@@ -234,9 +269,11 @@ export function CreateBrowserDialog({
   const showScreen = Boolean(caps.platformScreen);
 
   const advancedSummary = [
-    proxyUri.trim() && isValidProxy(proxyUri.trim())
-      ? proxySummary(proxyUri.trim())
-      : "",
+    chosenProxy
+      ? `${chosenProxy.protocol}://${chosenProxy.address}`
+      : proxyUri.trim() && isValidProxy(proxyUri.trim())
+        ? proxySummary(proxyUri.trim())
+        : "",
     startUrl.trim() && isValidStartUrl(startUrl.trim())
       ? startUrl.trim()
       : "",
@@ -247,7 +284,7 @@ export function CreateBrowserDialog({
   const submit = async () => {
     // Field errors live inline; expanding advanced + focusing the
     // first invalid field is the feedback, no summary duplicate.
-    if (proxyUri.trim() && !isValidProxy(proxyUri.trim())) {
+    if (!chosenProxy && proxyUri.trim() && !isValidProxy(proxyUri.trim())) {
       setProxyTouched(true);
       setAdvancedOpen(true);
       requestAnimationFrame(() => proxyRef.current?.focus());
@@ -271,7 +308,11 @@ export function CreateBrowserDialog({
         ...(sendEngine ? { engine: sendEngine } : {}),
         timezone: "auto",
         language: "auto",
-        ...(proxyUri.trim() ? { proxyUri: proxyUri.trim() } : {}),
+        ...(chosenProxy
+          ? { proxyId: chosenProxy.id }
+          : proxyUri.trim()
+            ? { proxyUri: proxyUri.trim() }
+            : {}),
         ...(startUrl.trim() ? { startUrl: startUrl.trim() } : {}),
         ...(showPlatform ? { platform } : {}),
         ...(showScreen ? { screen } : {}),
@@ -287,6 +328,7 @@ export function CreateBrowserDialog({
       setPlacement("cloud");
       setCameraPassthrough(false);
       setProxyUri("");
+      setProxyChoice("manual");
       setStartUrl("");
       setTags([]);
       setNameTouched(false);
@@ -468,6 +510,27 @@ export function CreateBrowserDialog({
               summary={advancedSummary}
               error={proxyInvalid || startUrlInvalid}
             >
+              {caps.proxies && libraryProxies.length > 0 && (
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor="create-proxy-source">
+                    {t.proxyLibFromLibrary}
+                  </FieldLabel>
+                  <Select value={proxyChoice} onValueChange={setProxyChoice}>
+                    <SelectTrigger id="create-proxy-source" className="h-9 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="manual">{t.proxyLibManual}</SelectItem>
+                      {libraryProxies.map((proxy) => (
+                        <SelectItem key={proxy.id} value={proxy.id}>
+                          {proxy.displayName} · {proxy.protocol}://{proxy.address}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+              {!chosenProxy && (
               <Field
                 data-invalid={proxyInvalid || undefined}
                 className="gap-1.5"
@@ -494,6 +557,7 @@ export function CreateBrowserDialog({
                   <FieldError className="text-xs">{t.proxyInvalid}</FieldError>
                 )}
               </Field>
+              )}
               <Field
                 data-invalid={startUrlInvalid || undefined}
                 className="gap-1.5"

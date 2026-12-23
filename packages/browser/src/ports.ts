@@ -82,6 +82,8 @@ export interface NewProfileInput {
   language: string;
   /** "auto" sentinels trigger exit-IP detection via the GeoProbe. */
   proxyUri?: string | null;
+  /** Proxy-library entry the new profile is bound to, when the gateway resolved one. */
+  proxyId?: string | null;
   engine?: string;
   platform?: string;
   screen?: string;
@@ -145,6 +147,7 @@ export interface BrowserService {
         | "timezone"
         | "language"
         | "proxyUri"
+        | "proxyId"
         | "tags"
         | "startUrl"
         | "platform"

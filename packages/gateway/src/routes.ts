@@ -15,7 +15,12 @@ import { Hono } from "hono";
 import { DEFAULTS, type ProfileResource } from "@veltab/contract";
 import type { BrowserService } from "@veltab/browser";
 import { ApiError, errorBodyOf, httpCodeOf } from "./errors";
+import { assertProfileAllowed, profileAllowed } from "./scope";
 import type { GatewayIdentity } from "./index";
+import {
+  resolveLibraryProxyUri,
+  type ProxyLibraryDeps,
+} from "./proxies";
 
 export interface ProfileRouteDeps {
   service: BrowserService;
@@ -81,6 +86,12 @@ export interface ProfileRouteDeps {
     nextPageToken?: string;
   }>;
   /**
+   * Proxy-library ports (edition store + codec + probe). When
+   * present, the gateway also serves /v1/proxies and profile
+   * create/patch may bind an entry via proxyId.
+   */
+  proxies?: ProxyLibraryDeps;
+  /**
    * Notify-webhook sink (edition delivery engine). Called
    * fire-and-forget after lifecycle writes land, with the cloud
    * event names (profile_started / profile_stopped /
@@ -123,6 +134,7 @@ export interface ProfileOperationEntry {
   actor: string | null;
   detail?: Record<string, unknown>;
   at: string;
+
 }
 
 function requireOperate(identity: GatewayIdentity): void {
@@ -158,6 +170,10 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
     const state = url.searchParams.get("state");
     let rows = all;
+    if (identity.profileIds && identity.profileIds.length > 0) {
+      const allowed = new Set(identity.profileIds);
+      rows = rows.filter((row) => allowed.has(row.record.id));
+    }
     if (q) {
       rows = rows.filter(
         (row) =>
@@ -198,11 +214,30 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const identity = await deps.identify(context.req.raw);
     requireOperate(identity);
     const body = await readJson(context.req.raw);
+    // A proxyId binds a library entry: resolve its URI server-side
+    // (credentials never round-trip through the client) and record
+    // the binding on the profile. proxyId wins over a direct
+    // proxyUri when both are sent.
+    let proxyUri =
+      typeof body["proxyUri"] === "string" ? body["proxyUri"] : undefined;
+    let proxyId: string | undefined;
+    if (typeof body["proxyId"] === "string" && body["proxyId"]) {
+      if (!deps.proxies) {
+        throw new ApiError(
+          "INVALID_ARGUMENT",
+          "proxy library is not available on this server",
+          "PROXY_NOT_SUPPORTED",
+        );
+      }
+      proxyUri = await resolveLibraryProxyUri(deps.proxies, body["proxyId"]);
+      proxyId = body["proxyId"];
+    }
     const record = await deps.service.create({
       displayName: String(body["displayName"] ?? body["name"] ?? ""),
       timezone: String(body["timezone"] ?? "auto"),
       language: String(body["language"] ?? "auto"),
-      proxyUri: typeof body["proxyUri"] === "string" ? body["proxyUri"] : undefined,
+      proxyUri,
+      proxyId,
       engine: typeof body["engine"] === "string" ? body["engine"] : undefined,
       platform: typeof body["platform"] === "string" ? body["platform"] : undefined,
       screen: typeof body["screen"] === "string" ? body["screen"] : undefined,
@@ -216,9 +251,10 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
   });
 
   app.get("/v1/profiles/:id", async (context) => {
-    await deps.identify(context.req.raw);
+    const identity = await deps.identify(context.req.raw);
     const id = context.req.param("id");
     const record = await requireRecord(id);
+    assertProfileAllowed(identity, id);
     const status = await deps.service.status(id);
     return context.json({ profile: deps.toResource(record, status) });
   });
@@ -228,20 +264,45 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     requireOperate(identity);
     const id = context.req.param("id");
     const before = await requireRecord(id);
+    assertProfileAllowed(identity, id);
     const body = await readJson(context.req.raw);
-    // Proxy-only change on a running profile: saved now, applied at
-    // the next start; the response reports restartRequired (the
-    // cloud API's ADR-0039 semantics).
-    const nextProxy =
-      body["proxyUri"] === null || body["proxyUri"] === "" ? null : String(body["proxyUri"]);
-    const proxyChanged = body["proxyUri"] !== undefined && nextProxy !== (before.proxyUri ?? null);
+    // proxyId binds/unbinds a library entry (resolved server-side);
+    // a direct proxyUri edit without proxyId detaches the binding
+    // in the service. proxyId wins when both are sent.
+    const proxyPatch: { proxyUri?: string | null; proxyId?: string | null } = {};
+    if (typeof body["proxyId"] === "string" && body["proxyId"]) {
+      if (!deps.proxies) {
+        throw new ApiError(
+          "INVALID_ARGUMENT",
+          "proxy library is not available on this server",
+          "PROXY_NOT_SUPPORTED",
+        );
+      }
+      proxyPatch.proxyUri = await resolveLibraryProxyUri(
+        deps.proxies,
+        body["proxyId"],
+      );
+      proxyPatch.proxyId = body["proxyId"];
+    } else if (body["proxyId"] === null) {
+      proxyPatch.proxyUri = null;
+      proxyPatch.proxyId = null;
+    } else if (body["proxyUri"] !== undefined) {
+      proxyPatch.proxyUri =
+        body["proxyUri"] === null ? null : String(body["proxyUri"]);
+    }
+    // Proxy change on a running profile (direct edit or library
+    // bind/unbind): saved now, applied at the next start; the
+    // response reports restartRequired (the cloud API's ADR-0039
+    // semantics).
+    const nextProxy = proxyPatch.proxyUri === "" ? null : proxyPatch.proxyUri;
+    const proxyChanged =
+      proxyPatch.proxyUri !== undefined && nextProxy !== (before.proxyUri ?? null);
+
     const record = await deps.service.update(id, {
       ...(body["displayName"] !== undefined ? { displayName: String(body["displayName"]) } : {}),
       ...(body["timezone"] !== undefined ? { timezone: String(body["timezone"]) } : {}),
       ...(body["language"] !== undefined ? { language: String(body["language"]) } : {}),
-      ...(body["proxyUri"] !== undefined
-        ? { proxyUri: body["proxyUri"] === null ? null : String(body["proxyUri"]) }
-        : {}),
+      ...proxyPatch,
       ...(body["tags"] !== undefined && Array.isArray(body["tags"])
         ? { tags: body["tags"] as string[] }
         : {}),
@@ -280,6 +341,7 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     requireOperate(identity);
     const id = context.req.param("id");
     await requireRecord(id);
+    assertProfileAllowed(identity, id);
     const deleteData = new URL(context.req.raw.url).searchParams.get("deleteData") !== "false";
     await deps.service.remove(id, { deleteData });
     return context.json({});
@@ -356,6 +418,14 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const ids = Array.isArray(body["ids"]) ? (body["ids"] as string[]).map(String) : [];
     const results: { id: string; ok: boolean; error?: string }[] = [];
     for (const id of ids.length ? ids : (await deps.service.list()).map((record) => record.id)) {
+      if (!profileAllowed(identity, id)) {
+        results.push({
+          id,
+          ok: false,
+          error: "This API key is not scoped to that browser.",
+        });
+        continue;
+      }
       try {
         if (action === "start") {
           await deps.service.start(id);
@@ -377,9 +447,10 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
 
   // Snapshots collection + members.
   app.get("/v1/profiles/:id/snapshots", async (context) => {
-    await deps.identify(context.req.raw);
+    const identity = await deps.identify(context.req.raw);
     const id = context.req.param("id");
     await requireRecord(id);
+    assertProfileAllowed(identity, id);
     const snapshots = await deps.service.listSnapshots(id);
     return context.json({
       snapshots: snapshots.map((snapshot) => ({
@@ -394,15 +465,17 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     const identity = await deps.identify(context.req.raw);
     requireOperate(identity);
     await requireRecord(context.req.param("id"));
+    assertProfileAllowed(identity, context.req.param("id"));
     await deps.service.deleteSnapshot(context.req.param("id")!, context.req.param("sid")!);
     return context.json({});
   });
 
   // Extensions.
   app.get("/v1/profiles/:id/extensions", async (context) => {
-    await deps.identify(context.req.raw);
+    const identity = await deps.identify(context.req.raw);
     const id = context.req.param("id");
     await requireRecord(id);
+    assertProfileAllowed(identity, id);
     return context.json({ extensions: await deps.service.listExtensions(id) });
   });
   app.post("/v1/profiles/:id/extensions", async (context) => {
@@ -410,6 +483,7 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     requireOperate(identity);
     const id = context.req.param("id");
     const record = await requireRecord(id);
+    assertProfileAllowed(identity, id);
     const form = await context.req.raw.formData();
     const file = form.get("file");
     if (!(file instanceof File)) {
@@ -424,22 +498,26 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     requireOperate(identity);
     const id = context.req.param("id");
     await requireRecord(id);
+    assertProfileAllowed(identity, id);
     await deps.service.removeExtension(id, context.req.param("name")!);
     return context.json({ ok: true });
   });
 
   // Data plane reads.
   app.get("/v1/profiles/:id/logs", async (context) => {
-    await deps.identify(context.req.raw);
+    const identity = await deps.identify(context.req.raw);
+    assertProfileAllowed(identity, context.req.param("id"));
     return context.text(await deps.service.logs(context.req.param("id")!));
   });
   app.get("/v1/profiles/:id/disk", async (context) => {
-    await deps.identify(context.req.raw);
+    const identity = await deps.identify(context.req.raw);
+    assertProfileAllowed(identity, context.req.param("id"));
     return context.json(await deps.service.diskUsage(context.req.param("id")!));
   });
   app.get("/v1/profiles/:id/screenshot", async (context) => {
-    await deps.identify(context.req.raw);
+    const identity = await deps.identify(context.req.raw);
     const record = await requireRecord(context.req.param("id")!);
+    assertProfileAllowed(identity, context.req.param("id"));
     const bytes = await deps.screenshot(record);
     if (!bytes)
       throw new ApiError("FAILED_PRECONDITION", "profile is not running", "PROFILE_NOT_RUNNING");
@@ -635,6 +713,7 @@ async function dispatchVerb(
   const identity = await deps.identify(request);
   const record = await deps.service.get(id);
   if (!record) throw new ApiError("NOT_FOUND", "profile not found", "PROFILE_NOT_FOUND");
+  assertProfileAllowed(identity, id);
   const body = await readJson(request);
   switch (verb) {
     case "start": {

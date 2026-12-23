@@ -37,12 +37,15 @@ import { cdpDialPage, type BrowserHost, type SocketChannel } from "@veltab/host"
 import { createDockerHost, type DockerRuntime } from "./host/docker/docker-runtime";
 import { configFromEnv, isCloudMode, validateConfig, type ServerConfig } from "./local/config";
 import { JsonProfileStore } from "./local/store";
+import { JsonProxyStore, ProxyUriCodec } from "./local/proxy-store";
 import { JsonVaultStore } from "./local/vault-store";
 import { resolveVaultMasterKey } from "./local/vault-key";
 import { JsonlAuditLog } from "./local/audit";
 import { JsonlOperationLog } from "./local/operations";
 import { fpb1BackupCodec } from "./local/backup-codec";
 import { LocalAuth, randomToken } from "./local/auth";
+import { ApiKeyStore } from "./local/api-keys";
+import { apiKeyRoutes, apiKeyUsageMiddleware } from "./local/api-key-routes";
 import { LocalEventBus } from "./local/event-bus";
 import { AccountEventHub } from "./local/event-hub";
 import { NotifyConfigError, NotifyWebhook, type NotifySettingsPatch } from "./local/notify";
@@ -75,8 +78,11 @@ function main(): void {
     return;
   }
 
-  const auth = new LocalAuth(config.dataDir, config.adminPassword, config.apiKey);
+  const apiKeys = new ApiKeyStore(config.dataDir);
+  const auth = new LocalAuth(config.dataDir, config.adminPassword, config.apiKey, apiKeys);
   const repo = new JsonProfileStore(config.dataDir);
+  const proxyStore = new JsonProxyStore(config.dataDir);
+  const proxyCodec = new ProxyUriCodec(config.dataDir);
   const audit = new JsonlAuditLog(config.dataDir, () => new Date().toISOString());
   const geo = new LocalGeoProbe(config.geoDetectUrl);
   const events = new LocalEventBus();
@@ -150,6 +156,7 @@ function main(): void {
     service,
     host,
     auth,
+    apiKeys,
     audit,
     operations,
     geo,
@@ -158,6 +165,8 @@ function main(): void {
     vault,
     notify,
     eventHub,
+    proxyStore,
+    proxyCodec,
   });
 
   const address = config.listenAddr.split(":").slice(0, -1).join(":") || "0.0.0.0";
@@ -483,6 +492,7 @@ interface AppParts {
   service: DefaultBrowserService;
   host: BrowserHost & { runtime: DockerRuntime };
   auth: LocalAuth;
+  apiKeys: ApiKeyStore;
   audit: JsonlAuditLog;
   operations: JsonlOperationLog;
   geo: LocalGeoProbe;
@@ -491,19 +501,23 @@ interface AppParts {
   vault: VaultService;
   notify: NotifyWebhook;
   eventHub: AccountEventHub;
+  proxyStore: JsonProxyStore;
+  proxyCodec: ProxyUriCodec;
 }
 
 function buildApp(parts: AppParts): {
   app: Hono;
-  identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean; viaApiKey: boolean }>;
+  identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean; viaApiKey: boolean; profileIds?: string[] }>;
 } {
-  const { config, service, host, auth, audit, operations, geo, signer, webDist, vault, notify, eventHub } = parts;
+  const { config, service, host, auth, apiKeys, audit, operations, geo, signer, webDist, vault, notify, eventHub, proxyStore, proxyCodec } = parts;
 
   const app = new Hono();
   app.onError((error, context) => {
     const body = errorBody(error);
     return context.json({ error: body }, body.code as 500);
   });
+
+  app.use("*", apiKeyUsageMiddleware(apiKeys));
 
   app.post("/v1/login", async (context) => {
     const body = (await context.req.raw.json().catch(() => ({}))) as {
@@ -696,8 +710,21 @@ function buildApp(parts: AppParts): {
       actor: identity.username,
       canOperate: identity.role !== "viewer",
       viaApiKey: identity.viaApiKey,
+      ...(identity.profileIds ? { profileIds: identity.profileIds } : {}),
     };
   };
+
+  app.route(
+    "/",
+    apiKeyRoutes({
+      store: apiKeys,
+      identify,
+      listProfileIds: async () => (await service.list()).map((record) => record.id),
+      recordAudit: async (actor, action, metadata) => {
+        await audit.record({ actor, action, detail: JSON.stringify(metadata) });
+      },
+    }),
+  );
 
   app.route(
     "/",
@@ -744,6 +771,16 @@ function buildApp(parts: AppParts): {
         }
       },
       geoDetect: async (proxy, force) => geo.detect({ proxyUri: proxy, force }),
+      proxies: {
+        store: proxyStore,
+        encryptUri: (plaintext) => proxyCodec.encryptUri(plaintext),
+        decryptUri: (stored) => proxyCodec.decryptUri(stored),
+        detect: async (proxyUri) => geo.detect({ proxyUri, force: true }),
+        assertProxyAllowed: async (proxyUri) =>
+          geo.assertProxyAllowed(proxyUri, config.allowPrivateProxy),
+        recordAudit: async (actor, action, detail) =>
+          audit.record({ actor, action, detail: detail ?? null }),
+      },
       backupCodec: fpb1BackupCodec,
       operations,
       // No metricsResources: the local server caps CPU and memory
@@ -1092,6 +1129,7 @@ function toResource(record: ProfileRecord, status?: ProfileStatus) {
     timezone: record.timezone,
     language: record.language,
     proxyUri: record.proxyUri ? maskProxy(record.proxyUri) : null,
+    proxyId: record.proxyId ?? null,
     proxyHost: record.proxyUri ? new URL(record.proxyUri).host : null,
     tags: record.tags,
     startUrl: record.startUrl,

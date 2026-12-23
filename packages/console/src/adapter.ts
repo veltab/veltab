@@ -51,6 +51,8 @@ export interface BrowserProfile {
   languageAuto?: boolean;
   /** host:port only, never credentials. */
   proxyHost?: string | null;
+  /** Bound proxy-library entry id; null/undefined = direct fill-in or none. */
+  proxyId?: string | null;
   hasProxy?: boolean;
   /** Masked proxy URI for the settings form; never send it back. */
   proxyUriMasked?: string | null;
@@ -161,6 +163,12 @@ export interface BrowserCapabilities {
    */
   vault?: boolean;
   /**
+   * Adapter serves the proxy library (/v1/proxies): the proxies
+   * page, the create dialog's library picker and the detail
+   * page's rebind control. Default false when omitted.
+   */
+  proxies?: boolean;
+  /**
    * Adapter supports the cameraPassthrough profile setting and
    * the player's camera channel (default false when omitted).
    */
@@ -182,6 +190,12 @@ export interface BrowserCapabilities {
    * hosting placement, detail shows hosting fact.
    */
   nodes?: boolean;
+  /**
+   * Adapter implements managed API keys (apiKeys client below):
+   * the host shows the API keys page. Default false when omitted
+   * so editions without /v1/apiKeys never link to it.
+   */
+  apiKeys?: boolean;
 }
 
 /** One secure store entry as the detail page may show it — never a password. */
@@ -279,6 +293,8 @@ export interface CreateBrowserInput {
   timezone: string;
   language: string;
   proxyUri?: string;
+  /** Bind a proxy-library entry at creation (capability: proxies); wins over proxyUri. */
+  proxyId?: string;
   tags: string[];
   startUrl?: string;
   startImmediately: boolean;
@@ -349,6 +365,61 @@ export interface ProxyCheckResult {
   };
 }
 
+export type ProxyProtocol = "http" | "https" | "socks4" | "socks5" | "socks5h";
+
+export type ProxyStatus = "unknown" | "ok" | "failed";
+
+/**
+ * One proxy-library entry as the API serves it — credentials are
+ * never part of the shape; hasAuth is the only auth signal.
+ */
+export interface ProxyInfo {
+  id: string;
+  displayName: string;
+  protocol: ProxyProtocol;
+  host: string;
+  port: number;
+  /** "<host>:<port>" display form. */
+  address: string;
+  region: string | null;
+  note: string;
+  hasAuth: boolean;
+  status: ProxyStatus;
+  latencyMs: number | null;
+  lastCheckedAt: string | null;
+  lastError: string | null;
+  profiles: { id: string; displayName: string; state: string }[];
+  createTime: string;
+  updateTime: string;
+}
+
+/** Create body for a library proxy; empty username/password = no auth. */
+export interface ProxyInput {
+  displayName: string;
+  protocol: ProxyProtocol;
+  host: string;
+  port: number;
+  username?: string | null;
+  password?: string | null;
+  region?: string | null;
+  note?: string;
+}
+
+/**
+ * Patch body: omitted credential fields keep the stored values;
+ * an explicit empty string clears that field.
+ */
+export interface ProxyPatch {
+  displayName?: string;
+  protocol?: ProxyProtocol;
+  host?: string;
+  port?: number;
+  username?: string | null;
+  password?: string | null;
+  region?: string | null;
+  note?: string;
+}
+
 export interface SelfcheckItem {
   name: string;
   status: string;
@@ -415,6 +486,69 @@ export interface UsageSummary {
 export interface BackupResult {
   restored: number;
   skipped: number;
+}
+
+/** API key permission scope: read (viewer), write (operator), manage (admin). */
+export type ApiKeyScope = "read" | "write" | "manage";
+
+/** One managed API key as the keys page shows it — never the secret. */
+export interface ApiKeyInfo {
+  /** Resource name, "apiKeys/<id>". */
+  name: string;
+  displayName: string;
+  role?: string;
+  scope?: ApiKeyScope;
+  /** Plaintext prefix ("vtb_" + 8 chars), for recognition only. */
+  prefix: string;
+  /** Browser scope; empty or omitted = every browser. */
+  profileIds?: string[];
+  expiresAt?: string | null;
+  lastUsedAt?: string | null;
+  revokeTime?: string;
+  createTime: string;
+  calls24h?: number;
+  successRate?: number | null;
+  state?: "active" | "expired" | "revoked";
+}
+
+/** Account-wide key statistics for the keys page header cards. */
+export interface ApiKeyStats {
+  totalKeys: number;
+  activeKeys: number;
+  expiringKeys: number;
+  calls24h: number;
+  errors24h: number;
+  successRate: number | null;
+  recentSource: string | null;
+  recentSourceAt: string | null;
+}
+
+export interface ApiKeyCreateInput {
+  displayName: string;
+  scope: ApiKeyScope;
+  /** Days until expiry; omitted = never expires. */
+  expiresInDays?: number;
+  profileIds?: string[];
+}
+
+export interface ApiKeyUpdateInput {
+  displayName?: string;
+  scope?: ApiKeyScope;
+  /** Days from now, or null to clear the expiry. */
+  expiresInDays?: number | null;
+  profileIds?: string[];
+}
+
+/** Managed API key operations (capability: apiKeys). */
+export interface ApiKeysClient {
+  list(options?: {
+    includeRevoked?: boolean;
+  }): Promise<{ apiKeys: ApiKeyInfo[]; stats?: ApiKeyStats }>;
+  /** The response carries the plaintext key, shown once. */
+  create(input: ApiKeyCreateInput): Promise<ApiKeyInfo & { key: string }>;
+  update(id: string, input: ApiKeyUpdateInput): Promise<ApiKeyInfo>;
+  /** Revoke a key; purge=true permanently deletes a revoked key. */
+  remove(id: string, purge?: boolean): Promise<void>;
 }
 
 /**
@@ -518,6 +652,16 @@ export interface BrowserAdapter {
    * default.
    */
   platformDefaultEngine?(): Promise<ProfileEngineId>;
+  /** Proxy library (capability: proxies). */
+  listProxies?(): Promise<ProxyInfo[]>;
+  createProxy?(input: ProxyInput): Promise<ProxyInfo>;
+  updateProxy?(id: string, patch: ProxyPatch): Promise<ProxyInfo>;
+  deleteProxy?(id: string): Promise<void>;
+  testProxy?(id: string): Promise<ProxyInfo>;
+  /** ids omitted = test every stored proxy (server caps the batch). */
+  batchTestProxies?(ids?: string[]): Promise<ProxyInfo[]>;
+  bindProxy?(proxyId: string, profileId: string): Promise<ProxyInfo>;
+  unbindProxy?(proxyId: string, profileId: string): Promise<ProxyInfo>;
   /** Secure store entries linked to one browser (capability: vault). */
   listVaultEntries?(profileId: string): Promise<VaultEntrySummary[]>;
   /** All secure store entries, optionally searched (capability: vault). */
@@ -540,6 +684,8 @@ export interface BrowserAdapter {
    */
   revealVaultPassword?(entryId: string): Promise<string>;
   usage?(): Promise<UsageSummary>;
+  /** Managed API keys (capability: apiKeys). */
+  apiKeys?: ApiKeysClient;
   backup?: {
     export(password: string): Promise<Blob | void>;
     import(file: File, password: string, overwrite: boolean): Promise<BackupResult>;

@@ -1,4 +1,4 @@
-import { Bell, Globe, Lock, Palette as PaletteIcon, Shield } from "lucide-react";
+import { Bell, Globe, KeyRound, Lock, Network, Palette as PaletteIcon, Shield } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandBlock } from "@/components/brand";
 import { FirstPaint, LazyFallback } from "@/components/first-paint";
@@ -34,6 +34,17 @@ const AuditPage = lazy(() =>
     default: m.AuditPage,
   })),
 );
+const ProxiesPage = lazy(() =>
+  import("@veltab/console/proxies-page").then((m) => ({
+    default: m.ProxiesPage,
+  })),
+);
+const ApiKeysPage = lazy(() =>
+  import("@veltab/console/api-keys-page").then((m) => ({
+    default: m.ApiKeysPage,
+
+  })),
+);
 const NotificationsPage = lazy(() =>
   import("@/pages/notifications-page").then((m) => ({
     default: m.NotificationsPage,
@@ -42,6 +53,7 @@ const NotificationsPage = lazy(() =>
 const VaultPage = lazy(() =>
   import("@veltab/console/vault-page").then((m) => ({
     default: m.VaultPage,
+
   })),
 );
 
@@ -130,11 +142,17 @@ export default function App() {
         navGroups={[
           {
             label: t.navGroupWorkspace,
-            items: [{ key: "browsers", label: t.browsers, icon: Globe }],
+            items: [
+              { key: "browsers", label: t.browsers, icon: Globe },
+              { key: "proxies", label: t.proxies, icon: Network },
+            ],
           },
           {
             label: t.navGroupAccess,
-            items: [{ key: "vault", label: t.vault, icon: Lock }],
+            items: [
+              { key: "vault", label: t.vault, icon: Lock },
+              ...(isAdmin ? [{ key: "api-keys", label: t.apiKeys, icon: KeyRound }] : []),
+            ],
           },
           ...(isAdmin
             ? [
@@ -199,6 +217,30 @@ export default function App() {
               />
             ),
           },
+          ...(visited.proxies
+            ? [
+                {
+                  key: "proxies",
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <ProxiesHost />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
+          ...(visited["api-keys"] && isAdmin
+            ? [
+                {
+                  key: "api-keys",
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <ApiKeysHost />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
           ...(visited.vault
             ? [
                 {
@@ -262,6 +304,26 @@ export default function App() {
 function AuditHost() {
   const { adapter, locale, toast } = useConsoleApp();
   return <AuditPage adapter={adapter} locale={locale} toast={toast} />;
+}
+
+/** Proxies page driven by the ConsoleApp context. */
+function ProxiesHost() {
+  const { adapter, locale, toast, canOperate, bumpReload } = useConsoleApp();
+  return (
+    <ProxiesPage
+      adapter={adapter}
+      locale={locale}
+      toast={toast}
+      canOperate={canOperate}
+      onBindingsChange={bumpReload}
+    />
+  );
+}
+
+/** API keys page driven by the ConsoleApp context. */
+function ApiKeysHost() {
+  const { adapter, locale, toast } = useConsoleApp();
+  return <ApiKeysPage adapter={adapter} locale={locale} toast={toast} />;
 }
 
 /** Notifications page driven by the ConsoleApp context. */
