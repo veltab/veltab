@@ -75,6 +75,51 @@ export default function App() {
     localStorage.setItem("veltab-locale", locale);
   }, [locale]);
 
+  // Sidebar count badges, mirroring the cloud console (plain muted
+  // numerals). Refreshed whenever the page changes.
+  const [counts, setCounts] = useState<{
+    profiles?: number;
+    proxies?: number;
+    keys?: number;
+    vault?: number;
+  }>({});
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const load = async () => {
+      const [profiles, proxies, keys, vault] = await Promise.allSettled([
+        browserAdapter.list({}),
+        browserAdapter.listProxies
+          ? browserAdapter.listProxies()
+          : Promise.reject(new Error("unsupported")),
+        browserAdapter.apiKeys
+          ? browserAdapter.apiKeys.list({ includeRevoked: true })
+          : Promise.reject(new Error("unsupported")),
+        browserAdapter.listAllVaultEntries
+          ? browserAdapter.listAllVaultEntries()
+          : Promise.reject(new Error("unsupported")),
+      ]);
+      if (cancelled) return;
+      setCounts({
+        profiles:
+          profiles.status === "fulfilled"
+            ? (profiles.value.totalSize ?? profiles.value.profiles.length)
+            : undefined,
+        proxies: proxies.status === "fulfilled" ? proxies.value.length : undefined,
+        keys:
+          keys.status === "fulfilled"
+            ? keys.value.apiKeys.filter((k) => k.state !== "revoked").length
+            : undefined,
+        vault: vault.status === "fulfilled" ? vault.value.length : undefined,
+      });
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, page]);
+  const badge = (n?: number) => (n == null ? undefined : String(n));
+
   const canOperate = user != null && user.role !== "viewer";
 
   const onOpenBrowser = useCallback(
@@ -143,15 +188,17 @@ export default function App() {
           {
             label: t.navGroupWorkspace,
             items: [
-              { key: "browsers", label: t.browsers, icon: Globe },
-              { key: "proxies", label: t.proxies, icon: Network },
+              { key: "browsers", label: t.browsers, icon: Globe, badge: badge(counts.profiles) },
+              { key: "proxies", label: t.proxies, icon: Network, badge: badge(counts.proxies) },
             ],
           },
           {
             label: t.navGroupAccess,
             items: [
-              { key: "vault", label: t.vault, icon: Lock },
-              ...(isAdmin ? [{ key: "api-keys", label: t.apiKeys, icon: KeyRound }] : []),
+              ...(isAdmin
+                ? [{ key: "api-keys", label: t.apiKeys, icon: KeyRound, badge: badge(counts.keys) }]
+                : []),
+              { key: "vault", label: t.vault, icon: Lock, badge: badge(counts.vault) },
             ],
           },
           ...(isAdmin
