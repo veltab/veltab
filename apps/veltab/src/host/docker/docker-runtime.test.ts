@@ -197,6 +197,57 @@ describe("DockerRuntime.remove", () => {
   });
 });
 
+describe("DockerRuntime.refreshImages", () => {
+  function refreshHarness(ids: Map<string, string>, failing = new Set<string>()) {
+    const pulls: string[] = [];
+    const runtime = runtimeWithApi({
+      imageId: async (image: string) => ids.get(image) ?? "",
+      pull: async (image: string) => {
+        pulls.push(image);
+        if (failing.has(image)) throw new Error("registry unreachable");
+        ids.set(image, `sha256:new-${image}`);
+      },
+    });
+    return { runtime, pulls };
+  }
+
+  test("reports a tag whose digest moved", async () => {
+    const ids = new Map([["img-a", "sha256:old-img-a"]]);
+    const { runtime, pulls } = refreshHarness(ids);
+    const results = await runtime.refreshImages(["img-a"]);
+    expect(pulls).toEqual(["img-a"]);
+    expect(results).toEqual([{ image: "img-a", updated: true }]);
+  });
+
+  test("reports no update when the digest is unchanged", async () => {
+    const ids = new Map([["img-a", "sha256:same"]]);
+    const runtime = runtimeWithApi({
+      imageId: async (image: string) => ids.get(image) ?? "",
+      pull: async () => {},
+    });
+    expect(await runtime.refreshImages(["img-a"])).toEqual([
+      { image: "img-a", updated: false },
+    ]);
+  });
+
+  test("a failed pull is reported, not thrown, and later images still refresh", async () => {
+    const ids = new Map<string, string>();
+    const { runtime } = refreshHarness(ids, new Set(["img-a"]));
+    const results = await runtime.refreshImages(["img-a", "img-b"]);
+    expect(results).toEqual([
+      { image: "img-a", updated: false, error: "registry unreachable" },
+      { image: "img-b", updated: true },
+    ]);
+  });
+
+  test("duplicate references pull once", async () => {
+    const ids = new Map<string, string>();
+    const { runtime, pulls } = refreshHarness(ids);
+    await runtime.refreshImages(["img-a", "img-a"]);
+    expect(pulls).toEqual(["img-a"]);
+  });
+});
+
 describe("DockerRuntime.snapshotTokenOf", () => {
   test("returns SNAPSHOT_TOKEN from the inspected container env", async () => {
     const runtime = runtimeWithApi({

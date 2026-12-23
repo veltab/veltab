@@ -39,6 +39,15 @@ export interface DockerHostOptions {
   platform?: string;
 }
 
+/** Outcome of one tag re-pull (see DockerRuntime.refreshImages). */
+export interface ImageRefresh {
+  image: string;
+  /** True when the tag now resolves to a different image ID. */
+  updated: boolean;
+  /** Pull failure detail; absent on success. */
+  error?: string;
+}
+
 const MANAGED_LABEL = "veltab.managed-by";
 const PROFILE_LABEL = "veltab.profile";
 
@@ -146,6 +155,11 @@ export class DockerRuntime implements Runtime {
   /** Pull once per image reference; concurrent callers share the flight. */
   private async ensureImage(image: string): Promise<void> {
     if ((await this.api.imageId(image)) !== "") return;
+    await this.pullImage(image);
+  }
+
+  /** Pull an image reference; concurrent callers share the flight. */
+  private async pullImage(image: string): Promise<void> {
     let flight = this.pullFlights.get(image);
     if (!flight) {
       flight = this.api.pull(image, this.options.platform).finally(() => {
@@ -154,6 +168,37 @@ export class DockerRuntime implements Runtime {
       this.pullFlights.set(image, flight);
     }
     await flight;
+  }
+
+  /**
+   * Re-pull image tags and report which ones moved. Browser
+   * images are mutable tags (`-latest`): the first start pulls
+   * whatever the tag then points at and nothing re-checks it
+   * afterwards, so a long-lived install stays on that digest
+   * forever — including a broken one. The server calls this in
+   * the background at startup; a moved tag is adopted by
+   * start(), which recreates a profile's container when its
+   * image ID no longer matches the tag's. Pulling never touches
+   * running containers. Per-image failures land in the result,
+   * never throw.
+   */
+  async refreshImages(images: readonly string[]): Promise<ImageRefresh[]> {
+    const results: ImageRefresh[] = [];
+    for (const image of new Set(images)) {
+      try {
+        const before = await this.api.imageId(image);
+        await this.pullImage(image);
+        const after = await this.api.imageId(image);
+        results.push({ image, updated: after !== "" && after !== before });
+      } catch (error) {
+        results.push({
+          image,
+          updated: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return results;
   }
 
   async stop(ref: string): Promise<void> {
