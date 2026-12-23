@@ -204,6 +204,8 @@ export class DefaultBrowserService implements BrowserService {
         timezone: record.timezone,
         language: record.language,
         platform: record.platform,
+        screenOverride: record.screenOverride,
+        kasmPassword: record.kasmPassword,
         proxyUri: record.proxyUri,
         startUrl: record.startUrl,
         cameraPassthrough: record.cameraPassthrough,

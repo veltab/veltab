@@ -719,3 +719,52 @@ describe("BrowserService domain events", () => {
     ]);
   });
 });
+
+// ----------------------------------------------------------------
+
+describe("guest env derivation", () => {
+  function startedSpecEnv(
+    host: ReturnType<typeof createFakeHost>,
+    record: ProfileRecord,
+  ): Record<string, string> {
+    const started = host.runtime.instances.get(`fp-${record.id}`);
+    expect(started).toBeDefined();
+    return started!.spec.env;
+  }
+
+  test("start passes the record kasmPassword as VNC_PASSWORD (chromium)", async () => {
+    const { service, host } = makeService();
+    const record = await createStarted(service);
+    expect(record.kasmPassword).not.toBe("");
+    const env = startedSpecEnv(host, record);
+    // Without this the entrypoint generates its own random Kasm
+    // password and the gateway takeover proxy can never authenticate.
+    expect(env["VNC_PASSWORD"]).toBe(record.kasmPassword);
+  });
+
+  test("start passes the record kasmPassword as VNC_PASSWORD (firefox)", async () => {
+    const { service, host } = makeService();
+    const record = await createStarted(service, { engine: "firefox" });
+    const env = startedSpecEnv(host, record);
+    expect(env["VNC_PASSWORD"]).toBe(record.kasmPassword);
+  });
+
+  test("screen override reaches the guest env in WxHx24 form", async () => {
+    const { service, host } = makeService();
+    // Seed 1 derives 1536x864x24, so the override is observable.
+    const record = await createStarted(service, {
+      seed: 1,
+      screen: "1920x1080",
+    });
+    expect(record.screenOverride).toBe("1920x1080");
+    const env = startedSpecEnv(host, record);
+    expect(env["SCREEN"]).toBe("1920x1080x24");
+  });
+
+  test("without an override the guest screen stays seed-derived", async () => {
+    const { service, host } = makeService();
+    const record = await createStarted(service, { seed: 1 });
+    const env = startedSpecEnv(host, record);
+    expect(env["SCREEN"]).toBe("1536x864x24");
+  });
+});
