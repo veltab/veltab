@@ -558,6 +558,58 @@ done
 # data cannot reintroduce them.
 rm -f /data/SingletonLock /data/SingletonCookie /data/SingletonSocket
 
+# Normalize the persisted window placement, the Chromium
+# counterpart of the Firefox xulstore seed above. Chromium stores
+# the last session's window bounds in Default/Preferences
+# (browser.window_placement) and restores them on the next launch,
+# where the restored bounds win over the --window-position /
+# --window-size / --start-maximized flags: a profile whose earlier
+# session ran at the persona screen size reopens at those old
+# bounds, floating on the bigger desktop, instead of filling it.
+# Rewriting the placement to the full desktop with maximized=true
+# makes every launch deterministic. Placement is display state,
+# not fingerprint — the persona screen values are untouched. A
+# missing or unparseable Preferences, or one without a placement
+# object (fresh profile), is skipped silently: the launch flags
+# cover that case. No Chromium of this profile can be running
+# yet, so writing the file here is safe.
+SCREEN_W="$SCREEN_W" SCREEN_H="$SCREEN_H" \
+  CHROME_PROFILE_DIR="/data/Default" python3 - <<'PYEOF'
+import json, os
+
+path = os.path.join(os.environ["CHROME_PROFILE_DIR"], "Preferences")
+try:
+    with open(path) as handle:
+        prefs = json.load(handle)
+except (OSError, ValueError):
+    prefs = None
+placement = None
+if isinstance(prefs, dict):
+    browser = prefs.get("browser")
+    if isinstance(browser, dict):
+        candidate = browser.get("window_placement")
+        if isinstance(candidate, dict):
+            placement = candidate
+if placement is not None:
+    width = int(os.environ["SCREEN_W"])
+    height = int(os.environ["SCREEN_H"])
+    placement.update({
+        "left": 0,
+        "top": 0,
+        "right": width,
+        "bottom": height,
+        "maximized": True,
+        "work_area_left": 0,
+        "work_area_top": 0,
+        "work_area_right": width,
+        "work_area_bottom": height,
+    })
+    tmp = path + ".tmp"
+    with open(tmp, "w") as handle:
+        json.dump(prefs, handle)
+    os.replace(tmp, path)
+PYEOF
+
 # The browser must never be PID 1 (no exec): the control plane
 # closes it gracefully (CDP Browser.close) and only then asks the
 # sidecar for the stop-time snapshot. With the browser as PID 1 its
