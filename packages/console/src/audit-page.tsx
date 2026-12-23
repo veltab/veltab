@@ -23,6 +23,24 @@ import { messages, type Locale } from "./i18n/index";
 import { PageHeader } from "./page-header";
 import type { ToastFn } from "./toast";
 
+/**
+ * Render an audit detail as text. The adapter contract types
+ * `detail` as `string | null`, but a backend can return a
+ * structured JSON object instead (platform actions carry object
+ * payloads); rendering such a value directly as a React child
+ * throws "Objects are not valid as a React child" and takes the
+ * whole page down, so non-string values are stringified here.
+ */
+export function formatAuditDetail(detail: unknown): string {
+  if (typeof detail === "string") return detail || "—";
+  if (detail == null) return "—";
+  try {
+    return JSON.stringify(detail) ?? String(detail);
+  } catch {
+    return String(detail);
+  }
+}
+
 export function AuditPage({
   adapter,
   locale,
@@ -119,7 +137,7 @@ export function AuditPage({
                       <Badge variant="outline">{entry.action}</Badge>
                     </TableCell>
                     <TableCell className="max-w-md truncate text-muted-foreground">
-                      {entry.detail || "—"}
+                      {formatAuditDetail(entry.detail)}
                     </TableCell>
                   </TableRow>
                 ))}
