@@ -63,6 +63,7 @@ import { CommandExecutor } from "./nodelink/executor";
 import { loadOrCreateNodeKey, loadRegistration, trustedPlatformKeys } from "./nodelink/identity";
 import { archOf } from "./nodelink/register";
 import { upstreamUpgradeHeaders } from "./upgrade-headers";
+import { proxyTakeoverHttp } from "./takeover-http";
 
 const VERSION = "2.0.0";
 
@@ -864,6 +865,24 @@ function buildApp(parts: AppParts): {
       },
       400,
     );
+  });
+
+  // KasmVNC web client (the RemotePlayer iframe's document and
+  // assets): the HTTP half of the takeover path, proxied to the
+  // profile container's KasmVNC web root. The WebSocket half is
+  // routeUpgrade; without this route the GETs fall into the SPA
+  // fallback below and the player times out (see takeover-http.ts).
+  app.all("/takeover/*", async (context) => {
+    const response = await proxyTakeoverHttp(
+      {
+        verifyToken: (token, mode) => signer.verify(token, mode),
+        identify: (headers) => auth.identify(headers),
+        getProfile: (profileId) => service.get(profileId),
+        connect: (ref) => host.runtime.connect(ref, "kasmvnc"),
+      },
+      context.req.raw,
+    );
+    return response ?? context.text("not found", 404);
   });
 
   app.route(
