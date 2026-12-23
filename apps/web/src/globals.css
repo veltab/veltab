@@ -1,0 +1,11 @@
+/*
+ * Single Tailwind entry for the self-hosted console. The console
+ * package's source registration must be pulled in with a CSS-level
+ * @import inside this stylesheet (the pattern the cloud host uses):
+ * a separate JS-side import of console.css becomes its own Tailwind
+ * pipeline with no utilities, which silently dropped every
+ * console-only utility (max-w-[1440px], text-[22px], py-16, ...)
+ * from the shipped CSS and broke the layout of every page.
+ */
+@import "@veltab/ui/globals.css";
+@import "@veltab/console/console.css";
