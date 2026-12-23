@@ -1,6 +1,6 @@
 {
   "name": "@veltab/gateway",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -14,9 +14,9 @@
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.tsbuildinfo"
   },
   "dependencies": {
-    "@veltab/browser": "^0.0.2",
-    "@veltab/contract": "^0.0.2",
-    "@veltab/host": "^0.0.2",
+    "@veltab/browser": "^0.0.3",
+    "@veltab/contract": "^0.0.3",
+    "@veltab/host": "^0.0.3",
     "hono": "^4.10.0"
   },
   "description": "Veltab API gateway: the /v1 profile routes, MCP endpoint, and stream proxies both editions mount; createBrowserGateway composes a BrowserService into HTTP.",
