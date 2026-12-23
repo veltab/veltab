@@ -438,6 +438,10 @@ export const ja: Messages = {
   cacheCleaned: "キャッシュを削除しました",
   notifyWebhook: "通知Webhook",
   notifications: "通知",
+  accountSettings: "アカウント設定",
+  role: "ロール",
+  accountPasswordNote:
+    "サインインパスワードは、ホストの ADMIN_PASSWORD 環境変数で設定されています。変更するには、変数を更新してサーバーを再起動してください。",
   loadMore: "さらに読み込む",
   navGroupWorkspace: "ワークスペース",
   navGroupAccess: "アクセス",

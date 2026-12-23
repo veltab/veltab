@@ -430,6 +430,10 @@ export const zhCN: Messages = {
   cacheCleaned: "缓存已清理",
   notifyWebhook: "通知 Webhook",
   notifications: "通知",
+  accountSettings: "账户设置",
+  role: "角色",
+  accountPasswordNote:
+    "登录密码由宿主机上的 ADMIN_PASSWORD 环境变量设置。如需更改，请更新该变量并重启服务。",
   loadMore: "加载更多",
   navGroupWorkspace: "工作台",
   navGroupAccess: "接入",

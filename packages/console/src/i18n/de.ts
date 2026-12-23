@@ -442,6 +442,10 @@ export const de: Messages = {
   cacheCleaned: "Cache geleert",
   notifyWebhook: "Benachrichtigungs-Webhook",
   notifications: "Benachrichtigungen",
+  accountSettings: "Kontoeinstellungen",
+  role: "Rolle",
+  accountPasswordNote:
+    "Das Anmeldepasswort wird durch die Umgebungsvariable ADMIN_PASSWORD auf dem Host festgelegt. Zum Ändern die Variable aktualisieren und den Server neu starten.",
   loadMore: "Mehr laden",
   navGroupWorkspace: "Arbeitsbereich",
   navGroupAccess: "Zugriff",

@@ -431,6 +431,10 @@ export const zhTW: Messages = {
   cacheCleaned: "快取已清除",
   notifyWebhook: "通知 Webhook",
   notifications: "通知",
+  accountSettings: "帳戶設定",
+  role: "角色",
+  accountPasswordNote:
+    "登入密碼由主機上的 ADMIN_PASSWORD 環境變數設定。如需更改，請更新該變數並重新啟動服務。",
   loadMore: "載入更多",
   navGroupWorkspace: "工作台",
   navGroupAccess: "接入",

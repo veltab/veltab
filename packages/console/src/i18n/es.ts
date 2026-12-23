@@ -440,6 +440,10 @@ export const es: Messages = {
   cacheCleaned: "Caché limpiada",
   notifyWebhook: "Webhook de aviso",
   notifications: "Notificaciones",
+  accountSettings: "Configuración de la cuenta",
+  role: "Rol",
+  accountPasswordNote:
+    "La contraseña de inicio de sesión se establece mediante la variable de entorno ADMIN_PASSWORD en el host. Para cambiarla, actualiza la variable y reinicia el servidor.",
   loadMore: "Cargar más",
   navGroupWorkspace: "Espacio de trabajo",
   navGroupAccess: "Acceso",
