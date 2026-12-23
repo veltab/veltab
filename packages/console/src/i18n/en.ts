@@ -436,6 +436,10 @@ export const en: Messages = {
   cacheCleaned: "Cache cleaned",
   notifyWebhook: "Notify webhook",
   notifications: "Notifications",
+  accountSettings: "Account settings",
+  role: "Role",
+  accountPasswordNote:
+    "The sign-in password is set by the ADMIN_PASSWORD environment variable on the host. To change it, update the variable and restart the server.",
   loadMore: "Load more",
   navGroupWorkspace: "Workspace",
   navGroupAccess: "Access",

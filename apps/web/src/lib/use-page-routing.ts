@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type Page = "browsers" | "proxies" | "vault" | "api-keys" | "audit" | "design-system" | "notifications";
+export type Page = "browsers" | "proxies" | "vault" | "api-keys" | "audit" | "design-system" | "notifications" | "account";
 
 export function pageFromHash(): Page {
   const hash = window.location.hash.replace(/^#\/?/, "");
@@ -11,6 +11,7 @@ export function pageFromHash(): Page {
     case "audit":
     case "design-system":
     case "notifications":
+    case "account":
       return hash;
     default:
       return "browsers";
@@ -67,6 +68,7 @@ export function usePageRouting() {
       audit: initial === "audit",
       "design-system": initial === "design-system",
       notifications: initial === "notifications",
+      account: initial === "account",
     };
   });
   const setPage = useCallback((next: Page) => {

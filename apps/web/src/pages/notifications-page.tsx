@@ -3,7 +3,9 @@
  * card — URL, signing secret, enable switch, event subscription,
  * test send, secret rotation — plus the delivery log. Mirrors the
  * cloud account page's webhook card; the settings live on
- * /v1/me, deliveries on /v1/notifyDeliveries.
+ * /v1/me, deliveries on /v1/notifyDeliveries. The settings body
+ * (NotificationsSettings) is shared with the account settings
+ * page, which embeds it under the identity card.
  */
 import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
@@ -22,6 +24,29 @@ import { api, type NotifyDelivery } from "@/lib/api";
 const LIFECYCLE_EVENTS = ["profile_started", "profile_stopped", "lease_force_acquired"] as const;
 
 export function NotificationsPage({
+  locale,
+  toast,
+  canOperate,
+}: {
+  locale: Locale;
+  toast?: ToastFn;
+  canOperate: boolean;
+}) {
+  const t = messages(locale);
+  return (
+    <div className="mx-auto w-full max-w-2xl px-4 pb-10 sm:px-6">
+      <PageHeader title={t.notifications} />
+      <NotificationsSettings
+        locale={locale}
+        toast={toast}
+        canOperate={canOperate}
+      />
+    </div>
+  );
+}
+
+/** The webhook settings + delivery log, without a page frame. */
+export function NotificationsSettings({
   locale,
   toast,
   canOperate,
@@ -96,8 +121,7 @@ export function NotificationsPage({
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-10 sm:px-6">
-      <PageHeader title={t.notifications} />
+    <>
       {error && <p className="mb-3 text-[13px] text-destructive">{error}</p>}
       <Card>
         <CardHeader>
@@ -242,6 +266,6 @@ export function NotificationsPage({
           )}
         </CardContent>
       </Card>
-    </div>
+    </>
   );
 }

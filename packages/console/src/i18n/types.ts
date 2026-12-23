@@ -489,6 +489,9 @@ export interface Messages {
   readonly cacheCleaned: string;
   readonly notifyWebhook: string;
   readonly notifications: string;
+  readonly accountSettings: string;
+  readonly role: string;
+  readonly accountPasswordNote: string;
   readonly loadMore: string;
   readonly navGroupWorkspace: string;
   readonly navGroupAccess: string;

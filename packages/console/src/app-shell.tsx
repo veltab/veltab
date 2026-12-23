@@ -265,44 +265,51 @@ export function AppShell({
         )}
 
         <DropdownMenuSeparator />
-        <div className="px-3 pt-2.5 pb-1 text-[11px] font-medium text-muted-foreground">
-          {t.theme}
-        </div>
         {themeMode && onThemeModeChange ? (
-          <div
-            role="group"
-            aria-label={t.theme}
-            className="mx-2.5 grid grid-cols-3 gap-0.5 rounded-md border border-border bg-muted p-0.5"
-          >
-            {themeOptions.map(({ value, label, icon: Icon }) => (
-              <Button
-                key={value}
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label={label}
-                title={label}
-                aria-pressed={themeMode === value}
-                className={cn(
-                  "h-6 rounded-sm px-2",
-                  themeMode === value
-                    ? "bg-popover text-foreground shadow-sm hover:bg-popover"
-                    : "text-muted-foreground",
-                )}
-                onClick={() => onThemeModeChange(value)}
+          <div className="p-1">
+            <div className="flex items-center gap-1.5 px-1.5 py-1">
+              <span className="text-sm">{t.theme}</span>
+              <div
+                role="group"
+                aria-label={t.theme}
+                className="ml-auto flex gap-0.5 rounded-md border border-border bg-muted p-0.5"
               >
-                <Icon />
-              </Button>
-            ))}
+                {themeOptions.map(({ value, label, icon: Icon }) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={themeMode === value}
+                    className={cn(
+                      "h-6 rounded-sm px-1.5",
+                      themeMode === value
+                        ? "bg-popover text-foreground shadow-sm hover:bg-popover"
+                        : "text-muted-foreground",
+                    )}
+                    onClick={() => onThemeModeChange(value)}
+                  >
+                    <Icon />
+                  </Button>
+                ))}
+              </div>
+            </div>
           </div>
         ) : (
-          <div className="p-1">
-            <DropdownMenuItem
-              onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}
-            >
-              {theme === "dark" ? <Sun /> : <Moon />} {t.theme}
-            </DropdownMenuItem>
-          </div>
+          <>
+            <div className="px-3 pt-2.5 pb-1 text-[11px] font-medium text-muted-foreground">
+              {t.theme}
+            </div>
+            <div className="p-1">
+              <DropdownMenuItem
+                onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}
+              >
+                {theme === "dark" ? <Sun /> : <Moon />} {t.theme}
+              </DropdownMenuItem>
+            </div>
+          </>
         )}
 
         <div className="p-1">

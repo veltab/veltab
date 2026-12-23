@@ -435,6 +435,10 @@ export const ko: Messages = {
   cacheCleaned: "캐시가 정리되었습니다",
   notifyWebhook: "알림 웹훅",
   notifications: "알림",
+  accountSettings: "계정 설정",
+  role: "역할",
+  accountPasswordNote:
+    "로그인 비밀번호는 호스트의 ADMIN_PASSWORD 환경 변수로 설정됩니다. 변경하려면 변수를 업데이트하고 서버를 다시 시작하세요.",
   loadMore: "더 보기",
   navGroupWorkspace: "워크스페이스",
   navGroupAccess: "연결",

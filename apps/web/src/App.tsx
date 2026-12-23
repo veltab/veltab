@@ -1,4 +1,4 @@
-import { Bell, Globe, KeyRound, Lock, Network, Palette as PaletteIcon, Shield } from "lucide-react";
+import { Bell, Globe, KeyRound, Lock, Network, Palette as PaletteIcon, Settings, Shield } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandBlock } from "@/components/brand";
 import { FirstPaint, LazyFallback } from "@/components/first-paint";
@@ -48,6 +48,11 @@ const ApiKeysPage = lazy(() =>
 const NotificationsPage = lazy(() =>
   import("@/pages/notifications-page").then((m) => ({
     default: m.NotificationsPage,
+  })),
+);
+const AccountPage = lazy(() =>
+  import("@/pages/account-page").then((m) => ({
+    default: m.AccountPage,
   })),
 );
 const VaultPage = lazy(() =>
@@ -228,6 +233,12 @@ export default function App() {
         onNavigate={navigate}
         userMenuItems={[
           {
+            key: "account",
+            label: messages(locale).accountSettings,
+            icon: Settings,
+            onSelect: () => navigate("account"),
+          },
+          {
             key: "notifications",
             label: messages(locale).notifications,
             icon: Bell,
@@ -347,6 +358,18 @@ export default function App() {
                 },
               ]
             : []),
+          ...(visited.account
+            ? [
+                {
+                  key: "account",
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <AccountHost />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
       <Toast state={toastState} onDismiss={dismissToast} theme={theme} />
@@ -384,6 +407,12 @@ function ApiKeysHost() {
 function NotificationsHost() {
   const { locale, toast, canOperate } = useConsoleApp();
   return <NotificationsPage locale={locale} toast={toast} canOperate={canOperate} />;
+}
+
+/** Account settings page driven by the ConsoleApp context. */
+function AccountHost() {
+  const { locale, toast, canOperate } = useConsoleApp();
+  return <AccountPage locale={locale} toast={toast} canOperate={canOperate} />;
 }
 
 /** Secure store page driven by the ConsoleApp context. */

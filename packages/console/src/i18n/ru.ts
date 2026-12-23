@@ -440,6 +440,10 @@ export const ru: Messages = {
   cacheCleaned: "Кэш очищен",
   notifyWebhook: "Вебхук уведомлений",
   notifications: "Уведомления",
+  accountSettings: "Настройки аккаунта",
+  role: "Роль",
+  accountPasswordNote:
+    "Пароль для входа задаётся переменной окружения ADMIN_PASSWORD на хосте. Чтобы изменить его, обновите переменную и перезапустите сервер.",
   loadMore: "Загрузить ещё",
   navGroupWorkspace: "Рабочее пространство",
   navGroupAccess: "Доступ",
