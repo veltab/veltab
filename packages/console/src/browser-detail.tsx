@@ -30,9 +30,11 @@ import {
 } from "@veltab/ui/components/ui/tooltip";
 import {
   ArrowLeft,
+  Bot,
   Camera,
   Check,
   ChevronRight,
+  Clock,
   Copy,
   ExternalLink,
   Eye,
@@ -221,7 +223,7 @@ function LeaseCountdown({
   const clock = useLeaseClock(expiresAt);
   if (!clock) return null;
   return (
-    <span className="font-mono text-xs tabular-nums text-[var(--vt-status-warn)]">
+    <span className="flex h-6 items-center rounded-md border border-warning/40 bg-warning-muted px-1.5 font-mono text-[11px] tabular-nums text-warning-muted-foreground">
       {format(clock)}
     </span>
   );
@@ -2274,96 +2276,88 @@ export function BrowserDetail({
             ? t.running
             : t.stopped;
 
-  const liveToolbarActions = (
-    <>
-      {otherHolds ? (
-        <span className="flex min-w-0 items-center gap-2 text-[11px]">
-          <span className="max-w-40 truncate font-medium">
-            {lease?.holder
-              ? t.humanTakingOver(lease.holder)
-              : t.humanTakeover}
-          </span>
-          {leaseExpiresAt && (
-            <LeaseCountdown
-              expiresAt={leaseExpiresAt}
-              format={t.leaseLeft}
-            />
-          )}
-        </span>
-      ) : live && live.mode === "control" ? (
-        <span className="flex min-w-0 items-center gap-2 text-[11px]">
-          <span className="truncate font-medium">{t.humanTakeover}</span>
-          {leaseExpiresAt && (
-            <LeaseCountdown
-              expiresAt={leaseExpiresAt}
-              format={t.leaseLeft}
-            />
-          )}
-        </span>
-      ) : null}
-      {otherHolds ? (
-        canOperate && (
+  // The player's left (status) cluster: who holds the lease
+  // and how long is left, plus Extend in control mode — the
+  // countdown is what makes Extend meaningful. The mode label
+  // itself ("Human takeover") is the player's own indicator.
+  const liveToolbarStatus = otherHolds ? (
+    <span className="flex min-w-0 items-center gap-2 text-[11px]">
+      <span className="max-w-40 truncate font-medium">
+        {lease?.holder ? t.humanTakingOver(lease.holder) : t.humanTakeover}
+      </span>
+      {leaseExpiresAt && (
+        <LeaseCountdown expiresAt={leaseExpiresAt} format={t.leaseLeft} />
+      )}
+    </span>
+  ) : live && live.mode === "control" ? (
+    <span className="flex min-w-0 items-center gap-1">
+      {leaseExpiresAt && (
+        <LeaseCountdown expiresAt={leaseExpiresAt} format={t.leaseLeft} />
+      )}
+      <Tooltip>
+        <TooltipTrigger asChild>
           <Button
             type="button"
             size="sm"
+            variant="outline"
             disabled={locked}
-            className="h-7 gap-1 px-2.5 text-[11px] font-medium"
-            onClick={() => setConfirmForce(true)}
+            className="h-8 gap-1 rounded-md px-2.5 text-[11px] font-medium"
+            onClick={() =>
+              void act(async () => {
+                await adapter.lease(profileId, "acquire");
+              }, "renew")
+            }
           >
-            <Hand className="size-3.5" /> {t.forceTakeover}
+            <Clock className="size-4" /> {t.extendLease}
           </Button>
-        )
-      ) : live && live.mode === "watch" ? (
-        canOperate && (
-          <Button
-            type="button"
-            size="sm"
-            disabled={locked}
-            className="h-7 gap-1 px-2.5 text-[11px] font-medium"
-            onClick={() => void startLive("control")}
-          >
-            <Hand className="size-3.5" /> {t.takeover}
-          </Button>
-        )
-      ) : live && live.mode === "control" ? (
-        <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={locked}
-                className="h-7 px-2.5 text-[11px] font-medium"
-                onClick={() =>
-                  void act(async () => {
-                    await adapter.lease(profileId, "acquire");
-                  }, "renew")
-                }
-              >
-                {t.extendLease}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t.extendLeaseTip}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                size="sm"
-                disabled={locked}
-                className="h-7 gap-1 px-2.5 text-[11px] font-medium"
-                onClick={() => void returnControl()}
-              >
-                {t.returnToAi}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t.returnToAiTip}</TooltipContent>
-          </Tooltip>
-        </>
-      ) : null}
-    </>
-  );
+        </TooltipTrigger>
+        <TooltipContent>{t.extendLeaseTip}</TooltipContent>
+      </Tooltip>
+    </span>
+  ) : null;
+
+  // The player's primary slot: one action per mode in the
+  // same place — Take over in watch, Return to AI in control.
+  const liveToolbarPrimaryAction = otherHolds ? (
+    canOperate && (
+      <Button
+        type="button"
+        size="sm"
+        disabled={locked}
+        className="h-8 gap-1 rounded-md px-2.5 text-[11px] font-medium"
+        onClick={() => setConfirmForce(true)}
+      >
+        <Hand className="size-4" /> {t.forceTakeover}
+      </Button>
+    )
+  ) : live && live.mode === "watch" ? (
+    canOperate && (
+      <Button
+        type="button"
+        size="sm"
+        disabled={locked}
+        className="h-8 gap-1 rounded-md px-2.5 text-[11px] font-medium"
+        onClick={() => void startLive("control")}
+      >
+        <Hand className="size-4" /> {t.takeover}
+      </Button>
+    )
+  ) : live && live.mode === "control" ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          size="sm"
+          disabled={locked}
+          className="h-8 gap-1 rounded-md px-2.5 text-[11px] font-medium"
+          onClick={() => void returnControl()}
+        >
+          <Bot className="size-4" /> {t.returnToAi}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{t.returnToAiTip}</TooltipContent>
+    </Tooltip>
+  ) : null;
 
   return (
     <TooltipProvider>
@@ -2423,26 +2417,26 @@ export function BrowserDetail({
               />
             )}
             <span className="min-w-0 flex-1" />
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-1">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 gap-1 px-2.5 text-[11px] font-medium"
+                className="h-8 gap-1 rounded-md px-2.5 text-[11px] font-medium"
                 disabled={locked}
                 onClick={() => setDialog("snapshots")}
               >
-                <Camera className="size-3.5" /> {t.snapshots}
+                <Camera className="size-4" /> {t.snapshots}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 gap-1 px-2.5 text-[11px] font-medium"
+                className="h-8 gap-1 rounded-md px-2.5 text-[11px] font-medium"
                 disabled={!canOperate || locked || !running}
                 onClick={() => void restart()}
               >
-                <RefreshCw className="size-3.5" /> {t.restart}
+                <RefreshCw className="size-4" /> {t.restart}
               </Button>
               {detailUrl && (
                 <Tooltip>
@@ -2451,7 +2445,7 @@ export function BrowserDetail({
                       asChild
                       variant="outline"
                       size="icon-sm"
-                      className="hidden sm:inline-flex size-7"
+                      className="hidden sm:inline-flex size-8 rounded-md"
                     >
                       <a
                         href={live ? liveUrl(detailUrl, live.mode) : detailUrl}
@@ -2471,7 +2465,7 @@ export function BrowserDetail({
                 variant={running ? "outline" : "default"}
                 size="sm"
                 className={cn(
-                  "h-7 gap-1 px-2.5 text-[11px] font-medium",
+                  "h-8 gap-1 rounded-md px-2.5 text-[11px] font-medium",
                   running &&
                     "border-destructive/40 text-destructive hover:bg-destructive-muted/40 hover:text-destructive",
                 )}
@@ -2500,11 +2494,11 @@ export function BrowserDetail({
                 }}
               >
                 {busy ? (
-                  <Loader2 className="size-3.5 animate-spin" />
+                  <Loader2 className="size-4 animate-spin" />
                 ) : running ? (
-                  <Square className="size-3.5" />
+                  <Square className="size-4" />
                 ) : (
-                  <Play className="size-3.5" />
+                  <Play className="size-4" />
                 )}
                 {running ? t.stop : t.start}
               </Button>
@@ -2588,7 +2582,8 @@ export function BrowserDetail({
                         setNotice(t.playerLeaseExpired);
                       });
                     }}
-                    toolbarActions={liveToolbarActions}
+                    toolbarStatus={liveToolbarStatus}
+                    toolbarPrimaryAction={liveToolbarPrimaryAction}
                   />
                 ) : (
                   <>

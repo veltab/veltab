@@ -50,16 +50,18 @@ import { cn } from "@veltab/ui/lib/utils";
 import {
   ClipboardPaste,
   Eye,
+  Gauge,
   Hand,
   Loader2,
   Lock,
   Maximize,
   Minimize,
   RefreshCw,
+  Scaling,
+  Unplug,
   Users,
   Video,
   VideoOff,
-  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BrowserAdapter, RemoteSession } from "./adapter";
@@ -117,7 +119,8 @@ export function RemotePlayer({
   onDisconnect,
   onReconnectSession,
   onLeaseExpired,
-  toolbarActions,
+  toolbarStatus,
+  toolbarPrimaryAction,
 }: {
   adapter: BrowserAdapter;
   profileId: string;
@@ -147,8 +150,20 @@ export function RemotePlayer({
   onReconnectSession?: () => Promise<RemoteSession>;
   /** Fired once when the control lease countdown reaches zero. */
   onLeaseExpired?: () => void;
-  /** Detail-level watch/takeover/lease actions rendered in the player toolbar. */
-  toolbarActions?: ReactNode;
+  /**
+   * Detail-level lease status rendered in the toolbar's left
+   * (status) cluster, next to the mode indicator: the holder
+   * label and lease countdown, plus the Extend action in
+   * control mode.
+   */
+  toolbarStatus?: ReactNode;
+  /**
+   * Detail-level primary mode action rendered in the
+   * toolbar's primary slot, left of Disconnect: Take over in
+   * watch mode, Return to AI in control mode — one slot, so
+   * the bar never reshuffles between modes.
+   */
+  toolbarPrimaryAction?: ReactNode;
 }) {
   const t = messages(locale);
   const openUpgrade = useUpgradeGate();
@@ -483,55 +498,65 @@ export function RemotePlayer({
           desktop density is unchanged. */}
       <div
         className={cn(
-          "flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2",
+          "flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-card px-3 py-2",
           isFullscreen &&
             "absolute inset-x-4 bottom-4 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-full border bg-card/95 px-4 py-2 shadow-lg backdrop-blur",
         )}
       >
-        {mode === "watch" && (
-          <Badge
-            variant="outline"
-            className="h-5 gap-1 border-border px-2 text-[11px] font-normal text-muted-foreground"
-          >
-            <Eye /> {t.watchingReadOnly}
-          </Badge>
-        )}
-        {heldBySelf && mode === "watch" && (
-          <>
-            <Badge variant="outline">{t.playerHeldBySelf}</Badge>
-            {onTakeOverHere && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={onTakeOverHere}
-              >
-                <Hand /> {t.playerTakeOverHere}
-              </Button>
-            )}
-          </>
-        )}
-        <span className="flex items-center gap-1.5 text-[11px] leading-4 font-medium text-foreground">
-          <span
-            aria-hidden
-            className={
-              status === "connected"
-                ? "size-2 shrink-0 rounded-full bg-success"
-                : status === "error"
-                  ? "size-2 shrink-0 rounded-full bg-destructive"
-                  : "size-2 shrink-0 rounded-full bg-muted-foreground/50"
-            }
-          />
-          {statusLabel}
-        </span>
-        {viewerCount != null && (
-          <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-            <Users className="size-3.5" />
-            {t.playerViewers(viewerCount)}
+        {/* Left cluster: status, not actions — connection,
+            mode, the host's lease status, viewers. The right
+            side is grouped controls: view options, mode
+            actions, then the primary mode action and
+            Disconnect behind a divider. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] leading-4 font-medium text-foreground">
+            <span
+              aria-hidden
+              className={
+                status === "connected"
+                  ? "size-2 shrink-0 rounded-full bg-success"
+                  : status === "error"
+                    ? "size-2 shrink-0 rounded-full bg-destructive"
+                    : "size-2 shrink-0 rounded-full bg-muted-foreground/50"
+              }
+            />
+            {statusLabel}
           </span>
-        )}
+          {mode === "watch" ? (
+            <span className="flex h-6 items-center gap-1 rounded-full border border-border px-2 text-[11px] font-normal text-muted-foreground">
+              <Eye className="size-3.5" /> {t.watchingReadOnly}
+            </span>
+          ) : (
+            <span className="flex h-6 items-center gap-1 rounded-full border border-warning/40 bg-warning-muted px-2 text-[11px] font-medium text-warning-muted-foreground">
+              <Hand className="size-3.5" /> {t.humanTakeover}
+            </span>
+          )}
+          {toolbarStatus}
+          {heldBySelf && mode === "watch" && (
+            <>
+              <Badge variant="outline">{t.playerHeldBySelf}</Badge>
+              {onTakeOverHere && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 rounded-md max-sm:min-h-9"
+                  onClick={onTakeOverHere}
+                >
+                  <Hand className="size-4" /> {t.playerTakeOverHere}
+                </Button>
+              )}
+            </>
+          )}
+          {viewerCount != null && (
+            <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              <Users className="size-3.5" />
+              {t.playerViewers(viewerCount)}
+            </span>
+          )}
+        </div>
         <span className="flex-1" />
-        {toolbarActions}
+        <div className="flex items-center gap-1">
         <Select
           value={quality}
           onValueChange={(value) => changeQuality(value as PlayerQuality)}
@@ -539,10 +564,10 @@ export function RemotePlayer({
           <Tooltip>
             <TooltipTrigger asChild>
               <SelectTrigger
-                size="sm"
                 aria-label={t.playerQuality}
-                className="h-7 w-20 rounded-md bg-sidebar text-[11px] max-sm:min-h-9"
+                className="w-auto min-w-24 rounded-md bg-sidebar text-xs max-sm:min-h-9"
               >
+                <Gauge className="size-4 text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
             </TooltipTrigger>
@@ -577,10 +602,10 @@ export function RemotePlayer({
           <Tooltip>
             <TooltipTrigger asChild>
               <SelectTrigger
-                size="sm"
                 aria-label={t.playerScale}
-                className="h-7 w-20 rounded-md bg-sidebar text-[11px] max-sm:min-h-9"
+                className="w-auto min-w-28 rounded-md bg-sidebar text-xs max-sm:min-h-9"
               >
+                <Scaling className="size-4 text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
             </TooltipTrigger>
@@ -592,57 +617,80 @@ export function RemotePlayer({
             <SelectItem value="stretch">{t.playerScaleStretch}</SelectItem>
           </SelectContent>
         </Select>
-        {mode === "control" && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="max-sm:min-h-9"
-                disabled={controlsDisabled}
-                onClick={pasteFromClipboard}
-              >
-                <ClipboardPaste /> {t.playerPaste}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t.playerPasteTip}</TooltipContent>
-          </Tooltip>
-        )}
-        {cameraChannelVisible(session) && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                size="sm"
-                variant={cameraOn ? "default" : "outline"}
-                className="max-sm:min-h-9"
-                aria-pressed={cameraOn}
-                onClick={toggleCamera}
-              >
-                {cameraOn ? <Video /> : <VideoOff />} {t.playerCamera}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t.playerCameraTip}</TooltipContent>
-          </Tooltip>
-        )}
-        {cameraError && (
-          <span className="text-[13px] text-destructive">{cameraError}</span>
+        </div>
+        {(mode === "control" || cameraChannelVisible(session)) && (
+          <div className="flex items-center gap-1">
+            {mode === "control" && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 rounded-md max-sm:min-h-9"
+                    disabled={controlsDisabled}
+                    onClick={pasteFromClipboard}
+                  >
+                    <ClipboardPaste className="size-4" /> {t.playerPaste}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t.playerPasteTip}</TooltipContent>
+              </Tooltip>
+            )}
+            {cameraChannelVisible(session) && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={cameraOn ? "default" : "outline"}
+                    className="h-8 rounded-md max-sm:min-h-9"
+                    aria-pressed={cameraOn}
+                    onClick={toggleCamera}
+                  >
+                    {cameraOn ? (
+                      <Video className="size-4" />
+                    ) : (
+                      <VideoOff className="size-4" />
+                    )}{" "}
+                    {t.playerCamera}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t.playerCameraTip}</TooltipContent>
+              </Tooltip>
+            )}
+            {cameraError && (
+              <span className="text-[13px] text-destructive">
+                {cameraError}
+              </span>
+            )}
+          </div>
         )}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               type="button"
-              size="sm"
+              size="icon"
               variant="outline"
-              className="max-sm:min-h-9"
+              className="rounded-md max-sm:min-h-9"
+              aria-label={t.playerFullscreen}
               onClick={toggleFullscreen}
             >
-              {isFullscreen ? <Minimize /> : <Maximize />} {t.playerFullscreen}
+              {isFullscreen ? (
+                <Minimize className="size-4" />
+              ) : (
+                <Maximize className="size-4" />
+              )}
             </Button>
           </TooltipTrigger>
           <TooltipContent>{t.playerFullscreenTip}</TooltipContent>
         </Tooltip>
+        {toolbarPrimaryAction && (
+          <>
+            <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
+            {toolbarPrimaryAction}
+          </>
+        )}
         {(status === "reconnecting" ||
           status === "error" ||
           status === "disconnected") && (
@@ -651,10 +699,10 @@ export function RemotePlayer({
               <Button
                 type="button"
                 size="sm"
-                className="max-sm:min-h-9"
+                className="h-8 rounded-md max-sm:min-h-9"
                 onClick={manualReconnect}
               >
-                <RefreshCw /> {t.playerReconnect}
+                <RefreshCw className="size-4" /> {t.playerReconnect}
               </Button>
             </TooltipTrigger>
             <TooltipContent>{t.playerReconnectTip}</TooltipContent>
@@ -666,10 +714,10 @@ export function RemotePlayer({
               type="button"
               size="sm"
               variant="ghost"
-              className="max-sm:min-h-9"
+              className="h-8 rounded-md text-muted-foreground max-sm:min-h-9 hover:bg-destructive/10 hover:text-destructive"
               onClick={disconnect}
             >
-              <X /> {t.playerDisconnect}
+              <Unplug className="size-4" /> {t.playerDisconnect}
             </Button>
           </TooltipTrigger>
           <TooltipContent>{t.playerDisconnectTip}</TooltipContent>
