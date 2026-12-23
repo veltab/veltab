@@ -99,6 +99,7 @@ export interface ProfileRouteDeps {
    * re-reads the profile and publishes the upsert.
    */
   profileChanged?(profileId: string): void;
+  /**
    * Profile operation stream (edition store); omit where absent.
    * When present, :verb commands are recorded and the operations /
    * metrics routes are served.
