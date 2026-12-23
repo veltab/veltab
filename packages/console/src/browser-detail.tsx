@@ -107,9 +107,15 @@ import {
 } from "./proxy-uri";
 import { RemotePlayer } from "./remote-player";
 import {
+  modeAfterControlExit,
   nextNullLeasePolls,
+  reconnectDelayMs,
+  reissueFallbackMode,
+  reissueMode,
   restoreLiveMode,
   shouldExitControlView,
+  shouldHoldLiveSession,
+  type ControlExitReason,
 } from "./remote-player-logic";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
@@ -1259,6 +1265,24 @@ export function BrowserDetail({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmForce, setConfirmForce] = useState(false);
   const [live, setLive] = useState<RemoteSession | null>(null);
+  // Explicit Disconnect latch (ADR-0042): the only settled
+  // no-live state while the profile runs. Set by the player's
+  // Disconnect, cleared by a manual re-entry (startLive) and
+  // on profile switch.
+  const [liveDisconnected, setLiveDisconnected] = useState(false);
+  // Latched by every control-view exit (Return to AI, lease
+  // expiry, the stale-view backstop, Disconnect): afterwards
+  // a reconnect may never re-issue a control session in this
+  // mount — issuance re-acquires the lease and would undo
+  // the exit (ADR-0014). Cleared when the user explicitly
+  // takes over again.
+  const controlExitRef = useRef(false);
+  // A live-entry attempt (cold-mount restore, a control-exit
+  // landing, the keeper below) is in flight; entries never
+  // race each other.
+  const liveEntryInFlightRef = useRef(false);
+  const liveEntryAttemptRef = useRef(0);
+  const [liveEntryTick, setLiveEntryTick] = useState(0);
   const [selfcheck, setSelfcheck] = useState<SelfcheckItem[] | null>(null);
   const [proxyResult, setProxyResult] = useState<ProxyCheckResult | null>(
     null,
@@ -1419,6 +1443,10 @@ export function BrowserDetail({
     liveRestoredRef.current = false;
     liveIntentRef.current = false;
     hadLiveRef.current = false;
+    setLiveDisconnected(false);
+    controlExitRef.current = false;
+    liveEntryInFlightRef.current = false;
+    liveEntryAttemptRef.current = 0;
     prevLiveModeRef.current = null;
     staleExitFiredRef.current = false;
     nullLeasePollsRef.current = 0;
@@ -1609,18 +1637,93 @@ export function BrowserDetail({
     prevLiveModeRef.current = liveMode;
   }, [liveMode]);
 
+  // The landing for every control exit (ADR-0042): enter the
+  // watch view on the same page. A transient issuance failure
+  // is not a landing at all — the keeper below retries the
+  // entry with backoff while the profile keeps running, and
+  // the panel shows the reconnecting state meanwhile.
+  const enterWatch = useCallback(
+    async (reason: ControlExitReason) => {
+      liveEntryInFlightRef.current = true;
+      try {
+        const session = await adapter.remoteSession(
+          profileId,
+          modeAfterControlExit(reason),
+        );
+        liveEntryAttemptRef.current = 0;
+        setLive(session);
+      } catch {
+        // The keeper retries the entry.
+      } finally {
+        liveEntryInFlightRef.current = false;
+      }
+    },
+    [adapter, profileId],
+  );
+
+  // Live-entry keeper (ADR-0042): while the page is open on a
+  // running profile with no live session — and no explicit
+  // Disconnect — the page owes the user a live view. Once the
+  // cold-mount restore has settled, any remaining absence is
+  // retried here as watch (never control: a retry loop must
+  // not resurrect a lease, ADR-0014) with backoff, until the
+  // entry lands, the profile stops, or the user disconnects
+  // or enters manually.
+  const detailState = detail?.state;
+  useEffect(() => {
+    if (!hydrated || busy) return;
+    if (!liveRestoredRef.current) return;
+    if (liveEntryInFlightRef.current) return;
+    if (
+      !shouldHoldLiveSession({
+        hasLiveSession: live != null,
+        profileRunning: detailState === "running",
+        explicitDisconnect: liveDisconnected,
+      })
+    )
+      return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      liveEntryInFlightRef.current = true;
+      void (async () => {
+        try {
+          const session = await adapter.remoteSession(profileId, "watch");
+          if (cancelled) return;
+          liveEntryAttemptRef.current = 0;
+          setLive(session);
+        } catch {
+          if (cancelled) return;
+          liveEntryAttemptRef.current += 1;
+          setLiveEntryTick((n) => n + 1);
+        } finally {
+          liveEntryInFlightRef.current = false;
+        }
+      })();
+    }, reconnectDelayMs(liveEntryAttemptRef.current));
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    live,
+    detailState,
+    hydrated,
+    busy,
+    liveDisconnected,
+    adapter,
+    profileId,
+    liveEntryTick,
+  ]);
+
   // Drop the control view and re-enter as a watcher — the same
   // landing as Return to AI. The control view is dropped first so
-  // nothing keeps claiming control once leaving it. If the profile
-  // stopped meanwhile the watch session fails and we stay out.
+  // nothing keeps claiming control once leaving it; the exit is
+  // latched so a reconnect can never resurrect control behind it.
   const exitControlView = useCallback(async () => {
+    controlExitRef.current = true;
     setLive(null);
-    try {
-      setLive(await adapter.remoteSession(profileId, "watch"));
-    } catch {
-      // Stay on the idle view.
-    }
-  }, [adapter, profileId]);
+    await enterWatch("lease-lost");
+  }, [enterWatch]);
 
   // Truth backstop: when consecutive polls agree there is no lease
   // at all, leave the control view (shouldExitControlView requires
@@ -1731,6 +1834,11 @@ export function BrowserDetail({
 
   const startLive = (mode: "watch" | "control") =>
     act(async () => {
+      // A manual entry is the way back from every latched
+      // exit: it clears the Disconnect latch, and an explicit
+      // takeover also clears the control-exit latch.
+      setLiveDisconnected(false);
+      if (mode === "control") controlExitRef.current = false;
       const session = await adapter.remoteSession(profileId, mode);
       setLive(session);
     });
@@ -1740,8 +1848,9 @@ export function BrowserDetail({
   // first (ADR-0041). A human lease still held on the server means
   // this user was controlling — silently re-enter control; an
   // explicit ?live= mode wins; otherwise enter watch. Cold mounts
-  // only (ADR-0014): once a live session has existed, dropping it
-  // is a deliberate exit and nothing auto re-enters.
+  // only (ADR-0014): this restore never re-enters once a live
+  // session has existed in the mount — later re-entries are the
+  // keeper's, and they only ever enter watch (ADR-0042).
   useEffect(() => {
     if (live) hadLiveRef.current = true;
   }, [live]);
@@ -1760,12 +1869,17 @@ export function BrowserDetail({
     });
     if (!mode) return;
     liveRestoredRef.current = true;
+    liveEntryInFlightRef.current = true;
     void (async () => {
       try {
         const session = await adapter.remoteSession(profileId, mode);
         setLive(session);
       } catch {
-        // Not our lease / not running: stay on the idle view.
+        // A failed entry is transient under the state model:
+        // the keeper retries it as watch while the profile
+        // runs (ADR-0042).
+      } finally {
+        liveEntryInFlightRef.current = false;
       }
     })();
   }, [detail, live, adapter, profileId, hydrated]);
@@ -1802,24 +1916,27 @@ export function BrowserDetail({
     if (ok) setProxyNeedsRestart(false);
   };
 
+  // Return to AI: release the control lease, then land back in
+  // the watch view on the same page (ADR-0042) — never on the
+  // idle panel. The exit is latched first, so no reconnect can
+  // re-issue a control session behind the release (ADR-0014).
   const returnControl = () =>
     act(async () => {
+      controlExitRef.current = true;
       stopRemoteHeartbeat(profileId);
       setLive(null);
       await adapter.lease(profileId, "release");
       const next = await adapter.get(profileId);
       setDetail(next);
       // Release only works for the holder; if a lease is still
-      // there it belongs to someone else and expires on its own.
+      // there it belongs to someone else (or to the automation
+      // that just resumed) and expires on its own. Watch never
+      // touches the lease, so the landing is watch either way —
+      // the notice just keeps the lease situation visible.
       if (next.lease && next.lease.holderType !== "unknown") {
         setNotice(t.leaseStillHeld);
-        return;
       }
-      try {
-        setLive(await adapter.remoteSession(profileId, "watch"));
-      } catch {
-        // Stay on the idle view.
-      }
+      await enterWatch("return-to-ai");
     });
 
   const calibrate = async () => {
@@ -2426,22 +2543,48 @@ export function BrowserDetail({
                     onTakeOverHere={
                       canOperate ? () => void startLive("control") : undefined
                     }
-                    onDisconnect={() => setLive(null)}
+                    onDisconnect={() => {
+                      // The one settled no-live state (ADR-0042):
+                      // latch it so neither the keeper nor a
+                      // reconnect re-enters behind the click.
+                      setLiveDisconnected(true);
+                      controlExitRef.current = true;
+                      setLive(null);
+                    }}
                     onReconnectSession={async () => {
-                      const session = await adapter.remoteSession(
-                        profileId,
-                        live.mode,
-                      );
-                      setLive(session);
-                      return session;
+                      // Re-issue in the session's own mode —
+                      // unless a deliberate control exit latched
+                      // it off (ADR-0014), and degrade a failed
+                      // control re-issuance to watch instead of
+                      // giving up the picture (ADR-0042).
+                      const wanted = reissueMode({
+                        currentMode: live.mode,
+                        deliberateControlExit: controlExitRef.current,
+                      });
+                      try {
+                        const session = await adapter.remoteSession(
+                          profileId,
+                          wanted,
+                        );
+                        setLive(session);
+                        return session;
+                      } catch (error) {
+                        const fallback = reissueFallbackMode(wanted);
+                        if (!fallback) throw error;
+                        const session = await adapter.remoteSession(
+                          profileId,
+                          fallback,
+                        );
+                        setLive(session);
+                        return session;
+                      }
                     }}
                     onLeaseExpired={() => {
                       void act(async () => {
+                        controlExitRef.current = true;
                         setLive(null);
                         await adapter.lease(profileId, "release");
-                        setLive(
-                          await adapter.remoteSession(profileId, "watch"),
-                        );
+                        await enterWatch("lease-expired");
                         setNotice(t.playerLeaseExpired);
                       });
                     }}
@@ -2474,7 +2617,17 @@ export function BrowserDetail({
                         {metaStrip}
                       </span>
                       <span className="flex-1" />
-                      {running ? (
+                      {running && !liveDisconnected ? (
+                        // No live session yet, but the page owes
+                        // one (ADR-0042): the cold-mount entry or
+                        // the keeper is (re)trying — a transient
+                        // state, not a dead end, so no Watch /
+                        // Take over buttons to settle on.
+                        <span className="flex items-center gap-1.5 text-[11px] leading-4 font-medium text-foreground">
+                          <Loader2 className="size-3.5 animate-spin" />
+                          {t.playerReconnecting}
+                        </span>
+                      ) : running ? (
                         <>
                           <Button
                             type="button"
@@ -3382,6 +3535,8 @@ export function BrowserDetail({
             setConfirmForce(false);
             void act(async () => {
               await adapter.lease(profileId, "acquire", true);
+              setLiveDisconnected(false);
+              controlExitRef.current = false;
               const session = await adapter.remoteSession(profileId, "control");
               setLive(session);
             }, "takeover");

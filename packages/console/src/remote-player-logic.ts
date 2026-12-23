@@ -185,6 +185,109 @@ export function restoreLiveMode(input: {
   return input.leaseHolderType === "human" ? "control" : "watch";
 }
 
+/**
+ * The live-session state model (ADR-0042): while the detail
+ * page is open on a running profile the live view is
+ * effectively always on — watch by default, control during a
+ * takeover. There is no settled disconnected state: the only
+ * paths to no-live are an explicit Disconnect (latched until
+ * the user re-enters manually), the profile stopping, and
+ * leaving the page. The decisions below pin the transitions
+ * that keep every other exit connected.
+ */
+
+/** Why the control view is being left. */
+export type ControlExitReason =
+  | "return-to-ai"
+  | "lease-expired"
+  | "lease-lost";
+
+/**
+ * The mode the live view lands in after the control view is
+ * left, for every exit reason: Return to AI hands the profile
+ * back, lease expiry ends control by timeout, and the
+ * stale-view backstop found the lease already gone. All three
+ * land in watch — the view stays connected, watch never
+ * touches the lease, and ADR-0014 forbids re-issuing a
+ * control session on the back of a release or expiry, because
+ * control issuance re-acquires the lease and would silently
+ * undo the exit.
+ */
+export function modeAfterControlExit(
+  _reason: ControlExitReason,
+): "watch" {
+  return "watch";
+}
+
+/**
+ * The mode a reconnect may re-issue for the current session.
+ * A dropped control session may be re-issued as control only
+ * while control was never deliberately exited in this mount:
+ * Return to AI, lease expiry, the stale-view exit and
+ * Disconnect all latch the deliberate exit, and re-issuing
+ * control afterwards would re-acquire the lease and undo the
+ * exit (ADR-0014). Anything else degrades to watch, which is
+ * always safe — it never touches the lease.
+ */
+export function reissueMode(input: {
+  currentMode: "watch" | "control";
+  deliberateControlExit: boolean;
+}): "watch" | "control" {
+  if (input.deliberateControlExit) return "watch";
+  return input.currentMode;
+}
+
+/**
+ * The fallback after a failed session re-issuance: control
+ * degrades to watch (the lease may have moved to another
+ * holder meanwhile; watch needs no lease and keeps the user
+ * looking at the screen). Watch has no further fallback —
+ * the caller keeps retrying instead of disconnecting.
+ */
+export function reissueFallbackMode(
+  attempted: "watch" | "control",
+): "watch" | null {
+  return attempted === "control" ? "watch" : null;
+}
+
+/**
+ * Whether reconnect attempt `attempt` (the 1-based count of
+ * consecutive failures) escalates to a fresh session issued
+ * through the host instead of remounting the frame with the
+ * same session. Session tokens are short-lived: remounting a
+ * stale session forever could never recover from an outage
+ * that outlasts the token, so every MAX_RECONNECT_ATTEMPTS-th
+ * failure escalates. Attempts otherwise keep retrying with
+ * backoff — a drop never settles into a dead end while the
+ * page stays open. Without a host there is nothing to
+ * escalate to.
+ */
+export function reconnectAttemptReissues(
+  attempt: number,
+  hasHost: boolean,
+): boolean {
+  return hasHost && attempt > 0 && attempt % MAX_RECONNECT_ATTEMPTS === 0;
+}
+
+/**
+ * Whether the detail page should be trying to hold a live
+ * session right now (ADR-0042). The only settled no-live
+ * states while the page is open are an explicit Disconnect
+ * and a profile that is not running; every other absence of
+ * a live session is a transient the page retries out of.
+ */
+export function shouldHoldLiveSession(input: {
+  hasLiveSession: boolean;
+  profileRunning: boolean;
+  explicitDisconnect: boolean;
+}): boolean {
+  return (
+    !input.hasLiveSession &&
+    input.profileRunning &&
+    !input.explicitDisconnect
+  );
+}
+
 /** Whether the clear option is unlocked for this session. */
 export function clearEntitled(session: RemoteSession): boolean {
   if (typeof session.clearQualityEntitled === "boolean") {
