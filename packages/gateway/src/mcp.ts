@@ -12,6 +12,7 @@ import { MCP_TOOLS } from "@veltab/contract";
 import type { BrowserHost } from "@veltab/host";
 import { BridgeClient, cdpClosePage, cdpCreatePage, cdpDialPage, cdpListPages, connectSidecarData, type CdpSession, type Channel } from "@veltab/host";
 import type { BrowserService, ProfileRecord } from "@veltab/browser";
+import { profileAllowed } from "./scope";
 import type { GatewayIdentity } from "./index";
 import type { VaultCaller } from "./vault";
 
@@ -153,6 +154,15 @@ async function handleRpc(
   }
 }
 
+/** Tools whose `id` argument is not a profile id (or that take none). */
+const UNSCOPED_TOOLS = new Set([
+  "veltab_list_profiles",
+  "veltab_create_profile",
+  "veltab_geo",
+  "veltab_list_vault_entries",
+  "veltab_reveal_vault_entry",
+]);
+
 async function callTool(
   name: string,
   args: Record<string, unknown>,
@@ -169,6 +179,9 @@ async function callTool(
     viaApiKey: true,
   };
   const id = String(args["id"] ?? "");
+  if (!UNSCOPED_TOOLS.has(name) && id && !profileAllowed(identity, id)) {
+    throw new Error("This API key is not scoped to that browser.");
+  }
   const str = (key: string): string => String(args[key] ?? "");
   const num = (key: string): number | undefined =>
     args[key] === undefined ? undefined : Number(args[key]);
@@ -222,14 +235,16 @@ async function callTool(
     case "veltab_list_profiles": {
       const statuses = await service.statuses();
       return textResult(
-        statuses.map((status) => ({
+        statuses
+          .filter((status) => profileAllowed(identity, status.record.id))
+          .map((status) => ({
           id: status.record.id,
           name: status.record.displayName,
           running: status.running,
           ready: status.ready,
           controller: status.lease.controller,
           engine: status.record.engine === "" ? "chromium" : status.record.engine,
-        })),
+          })),
       );
     }
     case "veltab_create_profile": {

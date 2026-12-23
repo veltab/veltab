@@ -317,6 +317,14 @@
         "status": "planned",
         "reason": "Only the firefox engine passes Google's sign-in checks (stage 1 spike: three personas passed, zero rejected); the chromium engine is rejected by Google sign-in and is not supported for it."
       }
+    },
+    {
+      "id": "api-keys",
+      "name": "Managed API keys (multiple keys, role and browser scope, expiry, revocation, last-used and 24h usage stats)",
+      "oss": {
+        "status": "done",
+        "evidence": "/v1/apiKeys"
+      }
     }
   ]
 }

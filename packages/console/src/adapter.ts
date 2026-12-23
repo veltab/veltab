@@ -190,6 +190,12 @@ export interface BrowserCapabilities {
    * hosting placement, detail shows hosting fact.
    */
   nodes?: boolean;
+  /**
+   * Adapter implements managed API keys (apiKeys client below):
+   * the host shows the API keys page. Default false when omitted
+   * so editions without /v1/apiKeys never link to it.
+   */
+  apiKeys?: boolean;
 }
 
 /** One secure store entry as the detail page may show it — never a password. */
@@ -482,6 +488,69 @@ export interface BackupResult {
   skipped: number;
 }
 
+/** API key permission scope: read (viewer), write (operator), manage (admin). */
+export type ApiKeyScope = "read" | "write" | "manage";
+
+/** One managed API key as the keys page shows it — never the secret. */
+export interface ApiKeyInfo {
+  /** Resource name, "apiKeys/<id>". */
+  name: string;
+  displayName: string;
+  role?: string;
+  scope?: ApiKeyScope;
+  /** Plaintext prefix ("vtb_" + 8 chars), for recognition only. */
+  prefix: string;
+  /** Browser scope; empty or omitted = every browser. */
+  profileIds?: string[];
+  expiresAt?: string | null;
+  lastUsedAt?: string | null;
+  revokeTime?: string;
+  createTime: string;
+  calls24h?: number;
+  successRate?: number | null;
+  state?: "active" | "expired" | "revoked";
+}
+
+/** Account-wide key statistics for the keys page header cards. */
+export interface ApiKeyStats {
+  totalKeys: number;
+  activeKeys: number;
+  expiringKeys: number;
+  calls24h: number;
+  errors24h: number;
+  successRate: number | null;
+  recentSource: string | null;
+  recentSourceAt: string | null;
+}
+
+export interface ApiKeyCreateInput {
+  displayName: string;
+  scope: ApiKeyScope;
+  /** Days until expiry; omitted = never expires. */
+  expiresInDays?: number;
+  profileIds?: string[];
+}
+
+export interface ApiKeyUpdateInput {
+  displayName?: string;
+  scope?: ApiKeyScope;
+  /** Days from now, or null to clear the expiry. */
+  expiresInDays?: number | null;
+  profileIds?: string[];
+}
+
+/** Managed API key operations (capability: apiKeys). */
+export interface ApiKeysClient {
+  list(options?: {
+    includeRevoked?: boolean;
+  }): Promise<{ apiKeys: ApiKeyInfo[]; stats?: ApiKeyStats }>;
+  /** The response carries the plaintext key, shown once. */
+  create(input: ApiKeyCreateInput): Promise<ApiKeyInfo & { key: string }>;
+  update(id: string, input: ApiKeyUpdateInput): Promise<ApiKeyInfo>;
+  /** Revoke a key; purge=true permanently deletes a revoked key. */
+  remove(id: string, purge?: boolean): Promise<void>;
+}
+
 /**
  * One remote-viewing session: pageUrl is the KasmVNC client page
  * the embedded player frames inside its own shell (wsUrl is the
@@ -615,6 +684,8 @@ export interface BrowserAdapter {
    */
   revealVaultPassword?(entryId: string): Promise<string>;
   usage?(): Promise<UsageSummary>;
+  /** Managed API keys (capability: apiKeys). */
+  apiKeys?: ApiKeysClient;
   backup?: {
     export(password: string): Promise<Blob | void>;
     import(file: File, password: string, overwrite: boolean): Promise<BackupResult>;

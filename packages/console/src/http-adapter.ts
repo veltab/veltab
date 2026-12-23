@@ -14,6 +14,8 @@ import type {
   UpdateProfileRequest,
 } from "@veltab/contract";
 import type {
+  ApiKeyInfo,
+  ApiKeyStats,
   AuditEntry,
   BackupResult,
   BatchResult,
@@ -579,6 +581,26 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       ).then((body) => body.password),
 
     usage: () => json<UsageSummary>("/v1/usage"),
+
+    apiKeys: {
+      list: (options) =>
+        json<{ apiKeys: ApiKeyInfo[]; stats?: ApiKeyStats }>(
+          `/v1/apiKeys${options?.includeRevoked ? "?include_revoked=1" : ""}`,
+        ),
+      create: (input) => post<ApiKeyInfo & { key: string }>("/v1/apiKeys", input),
+      update: (id, input) =>
+        json<ApiKeyInfo>(`/v1/apiKeys/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(input),
+        }),
+      remove: async (id, purge) => {
+        await request(
+          `/v1/apiKeys/${encodeURIComponent(id)}${purge ? "?purge=1" : ""}`,
+          { method: "DELETE" },
+        );
+      },
+    },
 
     backup: {
       export: async (password: string) => {

@@ -16,6 +16,7 @@ import { proxyRoutes } from "./proxies";
 import { vaultRoutes } from "./vault-routes";
 import type { VaultService } from "./vault";
 export { mcpRoutes, type McpDeps } from "./mcp";
+export { assertProfileAllowed, profileAllowed } from "./scope";
 export {
   proxyRoutes,
   resolveLibraryProxyUri,
@@ -59,6 +60,13 @@ export interface GatewayIdentity {
   actor: string;
   /** True when the caller may mutate (operator and above). */
   canOperate: boolean;
+  /**
+   * Browser scope of a managed API key: the profile ids it may
+   * read or operate. Empty or absent = every browser (session
+   * callers, the bootstrap key, unscoped keys). Routes enforce it
+   * through assertProfileAllowed; see scope.ts.
+   */
+  profileIds?: string[];
   /**
    * True when the caller authenticated with an API key (an
    * agent channel). Secure store "ask" entries refuse these

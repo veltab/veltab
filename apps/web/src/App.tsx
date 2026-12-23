@@ -1,4 +1,4 @@
-import { Bell, Globe, Lock, Network, Palette as PaletteIcon, Shield } from "lucide-react";
+import { Bell, Globe, KeyRound, Lock, Network, Palette as PaletteIcon, Shield } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandBlock } from "@/components/brand";
 import { FirstPaint, LazyFallback } from "@/components/first-paint";
@@ -37,6 +37,12 @@ const AuditPage = lazy(() =>
 const ProxiesPage = lazy(() =>
   import("@veltab/console/proxies-page").then((m) => ({
     default: m.ProxiesPage,
+  })),
+);
+const ApiKeysPage = lazy(() =>
+  import("@veltab/console/api-keys-page").then((m) => ({
+    default: m.ApiKeysPage,
+
   })),
 );
 const NotificationsPage = lazy(() =>
@@ -143,7 +149,10 @@ export default function App() {
           },
           {
             label: t.navGroupAccess,
-            items: [{ key: "vault", label: t.vault, icon: Lock }],
+            items: [
+              { key: "vault", label: t.vault, icon: Lock },
+              ...(isAdmin ? [{ key: "api-keys", label: t.apiKeys, icon: KeyRound }] : []),
+            ],
           },
           ...(isAdmin
             ? [
@@ -215,6 +224,18 @@ export default function App() {
                   node: (
                     <Suspense fallback={<LazyFallback />}>
                       <ProxiesHost />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
+          ...(visited["api-keys"] && isAdmin
+            ? [
+                {
+                  key: "api-keys",
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <ApiKeysHost />
                     </Suspense>
                   ),
                 },
@@ -297,6 +318,12 @@ function ProxiesHost() {
       onBindingsChange={bumpReload}
     />
   );
+}
+
+/** API keys page driven by the ConsoleApp context. */
+function ApiKeysHost() {
+  const { adapter, locale, toast } = useConsoleApp();
+  return <ApiKeysPage adapter={adapter} locale={locale} toast={toast} />;
 }
 
 /** Notifications page driven by the ConsoleApp context. */

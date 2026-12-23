@@ -20,6 +20,7 @@
     "./adapter": "./src/adapter.ts",
     "./activity-center": "./src/activity-center.tsx",
     "./api-error": "./src/api-error.ts",
+    "./api-keys-page": "./src/api-keys-page.tsx",
     "./app-shell": "./src/app-shell.tsx",
     "./audit-page": "./src/audit-page.tsx",
     "./backup-dialog": "./src/backup-dialog.tsx",
