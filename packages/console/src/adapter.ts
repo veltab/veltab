@@ -9,13 +9,7 @@
 
 import type { EngineId } from "@veltab/contract";
 
-export type BrowserState =
-  | "running"
-  | "starting"
-  | "stopped"
-  | "stopping"
-  | "failed"
-  | "unknown";
+export type BrowserState = "running" | "starting" | "stopped" | "stopping" | "failed" | "unknown";
 
 export type BrowserController = "idle" | "automation" | "human" | "unknown";
 
@@ -78,7 +72,7 @@ export interface BrowserProfile {
    * Undefined on editions without resident slots.
    */
   resident?: boolean;
-  /** Cloud only: user pin marker (pinned profiles sort first). */
+  /** User pin marker (pinned profiles sort first). */
   pinned?: boolean;
   /**
    * Camera passthrough: when true the browser launches with a
@@ -156,14 +150,14 @@ export interface BrowserCapabilities {
   /**
    * Adapter supports pinning profiles to the top of the list and
    * detail rail via update(id, { pinned }) (default false when
-   * omitted: self-hosted does not persist pinned state yet).
+   * omitted). Both editions persist pinned state.
    */
   pin?: boolean;
   /**
-   * Adapter exposes the account credential vault: the detail page
-   * lists entries linked to the browser and can copy a password
-   * via a reveal call. Default false when omitted: self-hosted
-   * has no vault.
+   * Adapter exposes the secure store: the detail page lists
+   * entries linked to the browser and can copy a password via a
+   * reveal call, and the secure store page manages all entries.
+   * Default false when omitted.
    */
   vault?: boolean;
   /**
@@ -196,13 +190,57 @@ export interface BrowserCapabilities {
   apiKeys?: boolean;
 }
 
-/** One vault entry as the detail page may show it — never a password. */
+/** One secure store entry as the detail page may show it — never a password. */
 export interface VaultEntrySummary {
   id: string;
   site: string;
   username: string;
-  /** How the agent may use this credential (Cloud exposes it; optional). */
+  /** How the agent may use this credential (optional). */
   agentPermission?: "auto" | "ask" | null;
+}
+
+export type VaultCategory = "ecommerce" | "payment" | "social" | "general";
+export type VaultAgentPermission = "auto" | "ask";
+
+/** A full secure store entry: metadata plus the note, never the password. */
+export interface VaultEntry {
+  id: string;
+  site: string;
+  username: string;
+  displayName: string | null;
+  category: VaultCategory;
+  agentPermission: VaultAgentPermission;
+  profileId: string | null;
+  profileIds: string[];
+  totpConfigured: boolean;
+  note?: string;
+  createTime: string;
+  updateTime: string;
+}
+
+/**
+ * Create/update payload for a secure store entry. On update,
+ * omitting a secret field (password, note, totpSecret) leaves
+ * that part of the sealed payload unchanged.
+ */
+export interface VaultEntryInput {
+  site?: string;
+  username?: string;
+  displayName?: string | null;
+  category?: VaultCategory;
+  agentPermission?: VaultAgentPermission;
+  profileId?: string | null;
+  profileIds?: string[];
+  password?: string;
+  note?: string;
+  totpSecret?: string;
+}
+
+/** A live TOTP code for an entry with a configured secret. */
+export interface VaultTotpCode {
+  code: string;
+  remainingSeconds: number;
+  period: number;
 }
 
 export interface BrowserListParams {
@@ -500,22 +538,13 @@ export interface BrowserAdapter {
   stop(id: string): Promise<unknown>;
   remove(id: string): Promise<unknown>;
   /** ids omitted = every browser (stop-all). */
-  batch(
-    action: "start" | "stop" | "delete",
-    ids?: string[],
-  ): Promise<BatchResult>;
+  batch(action: "start" | "stop" | "delete", ids?: string[]): Promise<BatchResult>;
   clone(id: string, name?: string): Promise<unknown>;
   /** Screenshot URL for a running browser, or null when unavailable. */
   screenshotUrl(id: string, tick: number): string | null;
-  remoteUrl(
-    id: string,
-    mode: "watch" | "control",
-  ): Promise<{ url: string }>;
+  remoteUrl(id: string, mode: "watch" | "control"): Promise<{ url: string }>;
   /** Session for the embedded player; remoteUrl stays for pop-out. */
-  remoteSession(
-    id: string,
-    mode: "watch" | "control",
-  ): Promise<RemoteSession>;
+  remoteSession(id: string, mode: "watch" | "control"): Promise<RemoteSession>;
   lease(
     id: string,
     action: "acquire" | "release" | "heartbeat" | "watch",
@@ -530,9 +559,7 @@ export interface BrowserAdapter {
     watcherId?: string,
   ): Promise<unknown>;
   proxyCheck(id: string): Promise<ProxyCheckResult>;
-  calibrate(
-    id: string,
-  ): Promise<{ changed: boolean; geo?: ProxyCheckResult["geo"] }>;
+  calibrate(id: string): Promise<{ changed: boolean; geo?: ProxyCheckResult["geo"] }>;
   selfcheck(id: string): Promise<{ checks: SelfcheckItem[] }>;
   listSnapshots(id: string): Promise<BrowserSnapshot[]>;
   createSnapshot(id: string, label: string): Promise<unknown>;
@@ -560,13 +587,25 @@ export interface BrowserAdapter {
    * default.
    */
   platformDefaultEngine?(): Promise<ProfileEngineId>;
-  /** Vault entries linked to one browser (capability: vault). */
+  /** Secure store entries linked to one browser (capability: vault). */
   listVaultEntries?(profileId: string): Promise<VaultEntrySummary[]>;
+  /** All secure store entries, optionally searched (capability: vault). */
+  listAllVaultEntries?(params?: { q?: string }): Promise<VaultEntry[]>;
+  /** One secure store entry including its note (capability: vault). */
+  getVaultEntry?(entryId: string): Promise<VaultEntry>;
+  createVaultEntry?(input: VaultEntryInput): Promise<VaultEntry>;
+  updateVaultEntry?(
+    entryId: string,
+    input: VaultEntryInput,
+  ): Promise<VaultEntry>;
+  deleteVaultEntry?(entryId: string): Promise<void>;
+  /** Live TOTP code for an entry with a configured secret (capability: vault). */
+  revealVaultTotp?(entryId: string): Promise<VaultTotpCode>;
   /** Placeable hosting nodes for the create dialog (capability: nodes). */
   listPlaceableNodes?(): Promise<PlaceableNode[]>;
   /**
-   * Reveals one vault entry's password for a copy action. Every
-   * call is audit-logged server-side; never cache the result.
+   * Reveals one secure store entry's password for a copy action.
+   * Every call is audit-logged server-side; never cache the result.
    */
   revealVaultPassword?(entryId: string): Promise<string>;
   usage?(): Promise<UsageSummary>;
@@ -574,10 +613,6 @@ export interface BrowserAdapter {
   apiKeys?: ApiKeysClient;
   backup?: {
     export(password: string): Promise<Blob | void>;
-    import(
-      file: File,
-      password: string,
-      overwrite: boolean,
-    ): Promise<BackupResult>;
+    import(file: File, password: string, overwrite: boolean): Promise<BackupResult>;
   };
 }

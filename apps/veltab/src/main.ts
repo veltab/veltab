@@ -21,6 +21,7 @@ import { NODELINK_PROTOCOL_VERSION, type NodeLinkHelloPayload } from "@veltab/co
 import { DefaultBrowserService, type ProfileRecord, type ProfileStatus } from "@veltab/browser";
 import {
   ApiError,
+  VaultService,
   cdpContainerPath,
   createBrowserGateway,
   kasmControlAuth,
@@ -31,14 +32,13 @@ import {
 } from "@veltab/gateway";
 import { cdpDialPage, type BrowserHost, type SocketChannel } from "@veltab/host";
 import { createDockerHost, type DockerRuntime } from "./host/docker/docker-runtime";
-import {
-  configFromEnv,
-  isCloudMode,
-  validateConfig,
-  type ServerConfig,
-} from "./local/config";
+import { configFromEnv, isCloudMode, validateConfig, type ServerConfig } from "./local/config";
 import { JsonProfileStore } from "./local/store";
+import { JsonVaultStore } from "./local/vault-store";
+import { resolveVaultMasterKey } from "./local/vault-key";
 import { JsonlAuditLog } from "./local/audit";
+import { JsonlOperationLog } from "./local/operations";
+import { fpb1BackupCodec } from "./local/backup-codec";
 import { LocalAuth, randomToken } from "./local/auth";
 import { ApiKeyStore } from "./local/api-keys";
 import { apiKeyRoutes, apiKeyUsageMiddleware } from "./local/api-key-routes";
@@ -48,11 +48,7 @@ import { createDataPlaneHandlers, createStreamTokenVerifier } from "./nodelink/d
 import { EventStore } from "./nodelink/events";
 import { DataRelay } from "./nodelink/data-relay";
 import { CommandExecutor } from "./nodelink/executor";
-import {
-  loadOrCreateNodeKey,
-  loadRegistration,
-  trustedPlatformKeys,
-} from "./nodelink/identity";
+import { loadOrCreateNodeKey, loadRegistration, trustedPlatformKeys } from "./nodelink/identity";
 import { archOf } from "./nodelink/register";
 
 const VERSION = "2.0.0";
@@ -104,6 +100,23 @@ function main(): void {
   });
   service.runTicks();
 
+  const operations = new JsonlOperationLog(config.dataDir);
+
+  // Secure store: shared VaultService over the local JSON store.
+  // The master key is resolved once at startup (env override, or
+  // the generated DATA_DIR/vault.key); null keeps every secure
+  // store endpoint UNAVAILABLE rather than plaintext.
+  const vaultMasterKey = resolveVaultMasterKey({
+    envValue: config.vaultMasterKey,
+    dataDir: config.dataDir,
+  });
+  const vault = new VaultService({
+    store: new JsonVaultStore(config.dataDir),
+    masterKey: () => vaultMasterKey,
+    profileExists: async (id) => (await repo.get(id)) !== null,
+    audit,
+  });
+
   const signer = new TokenSigner(`${config.adminPassword}:${config.apiKey}:${config.dataDir}`);
   const webDist = process.env.VELTAB_WEB_DIST ?? "";
   const { app, identify } = buildApp({
@@ -113,20 +126,19 @@ function main(): void {
     auth,
     apiKeys,
     audit,
+    operations,
     geo,
     signer,
     webDist,
+    vault,
   });
 
   const address = config.listenAddr.split(":").slice(0, -1).join(":") || "0.0.0.0";
   const port = Number(config.listenAddr.split(":").pop() ?? 8080);
   const hostname = address === "0.0.0.0" ? undefined : address;
-  const server = nodeServe(
-    { fetch: app.fetch, hostname, port },
-    (info) => {
-      console.log(`veltab ${VERSION} listening on ${info?.address}:${info?.port}`);
-    },
-  );
+  const server = nodeServe({ fetch: app.fetch, hostname, port }, (info) => {
+    console.log(`veltab ${VERSION} listening on ${info?.address}:${info?.port}`);
+  });
   server.on("upgrade", (request, socket, head) => {
     void routeUpgrade({
       request,
@@ -304,14 +316,12 @@ function startCloud(config: ServerConfig): void {
     },
   });
 
-  void client
-    .whenRegistered()
-    .then((registration) => {
-      if (!registration) return;
-      console.log(
-        `veltab ${VERSION} cloud mode enabled: node ${registration.nodeId} (${registration.hostname})`,
-      );
-    });
+  void client.whenRegistered().then((registration) => {
+    if (!registration) return;
+    console.log(
+      `veltab ${VERSION} cloud mode enabled: node ${registration.nodeId} (${registration.hostname})`,
+    );
+  });
   // Restore per-profile SNAPSHOT_TOKEN registrations from running
   // containers after an agent restart/redeploy; never block startup.
   void (async () => {
@@ -332,9 +342,7 @@ function startCloud(config: ServerConfig): void {
   })();
 
   void client.start().catch((error: unknown) => {
-    console.error(
-      `veltab nodelink: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    console.error(`veltab nodelink: ${error instanceof Error ? error.message : String(error)}`);
   });
 
   const streamVerifier = createStreamTokenVerifier({
@@ -383,11 +391,7 @@ function startCloud(config: ServerConfig): void {
     },
   );
   server.on("upgrade", (request, socket, head) => {
-    void dataPlane.upgrade(
-      request as IncomingMessage,
-      socket as import("node:net").Socket,
-      head,
-    );
+    void dataPlane.upgrade(request as IncomingMessage, socket as import("node:net").Socket, head);
   });
 }
 
@@ -451,16 +455,18 @@ interface AppParts {
   auth: LocalAuth;
   apiKeys: ApiKeyStore;
   audit: JsonlAuditLog;
+  operations: JsonlOperationLog;
   geo: LocalGeoProbe;
   signer: TokenSigner;
   webDist: string;
+  vault: VaultService;
 }
 
 function buildApp(parts: AppParts): {
   app: Hono;
-  identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean }>;
+  identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean; viaApiKey: boolean; profileIds?: string[] }>;
 } {
-  const { config, service, host, auth, apiKeys, audit, geo, signer, webDist } = parts;
+  const { config, service, host, auth, apiKeys, audit, operations, geo, signer, webDist, vault } = parts;
 
   const app = new Hono();
   app.onError((error, context) => {
@@ -520,6 +526,7 @@ function buildApp(parts: AppParts): {
       role: identity.role,
       actor: identity.username,
       canOperate: identity.role !== "viewer",
+      viaApiKey: identity.viaApiKey,
       ...(identity.profileIds ? { profileIds: identity.profileIds } : {}),
     };
   };
@@ -541,6 +548,7 @@ function buildApp(parts: AppParts): {
     createBrowserGateway({
       service,
       identify,
+      vault,
       toResource,
       takeoverUrl: async (record, _identity, mode) => {
         const token = signer.sign(record.id, mode);
@@ -580,6 +588,11 @@ function buildApp(parts: AppParts): {
         }
       },
       geoDetect: async (proxy, force) => geo.detect({ proxyUri: proxy, force }),
+      backupCodec: fpb1BackupCodec,
+      operations,
+      // No metricsResources: the local server caps CPU and memory
+      // per container but has no disk quota, and the metrics shape
+      // is all-or-nothing — null keeps unknown values unknown.
       platformDefaultEngine: async () => "chromium",
       listAudit: async (pageToken) => {
         void pageToken;
@@ -601,6 +614,17 @@ function buildApp(parts: AppParts): {
       takeoverUrl: async (record, mode) =>
         `/takeover/${record.id}/${mode}/${signer.sign(record.id, mode)}/`,
       geoDetect: async (proxy) => geo.detect({ proxyUri: proxy, force: false }),
+      vault: {
+        listEntries: async (caller, q) =>
+          (await vault.list({ q })).entries.map((entry) => ({
+            id: entry.id,
+            site: entry.site,
+            username: entry.username,
+            agentPermission: entry.agentPermission,
+          })),
+        revealPassword: async (caller, entryId) =>
+          (await vault.reveal(caller, entryId)).password,
+      },
     }),
   );
 
@@ -739,16 +763,17 @@ async function pipeUpgrade(
   try {
     const channel = await parts.runtime.connect(`fp-${profileId}`, service);
     const headers: Record<string, string> = { ...extraHeaders };
-    for (const key of ["sec-websocket-key", "sec-websocket-protocol", "sec-websocket-version", "sec-websocket-extensions"]) {
+    for (const key of [
+      "sec-websocket-key",
+      "sec-websocket-protocol",
+      "sec-websocket-version",
+      "sec-websocket-extensions",
+    ]) {
       const value = request.headers[key];
       if (typeof value === "string") headers[key] = value;
     }
     headers.host = request.headers.host ?? "localhost";
-    const upstream: SocketChannel = await openUpstreamUpgrade(
-      channel,
-      containerPath,
-      headers,
-    );
+    const upstream: SocketChannel = await openUpstreamUpgrade(channel, containerPath, headers);
     const web = Duplex.toWeb(socket) as import("@veltab/host").SocketChannel;
     // Head bytes Node buffered before the upgrade event.
     const parts_head = parts.head;
@@ -793,24 +818,17 @@ function toResource(record: ProfileRecord, status?: ProfileStatus) {
     screenSize: record.screenOverride ?? undefined,
     cameraPassthrough: record.cameraPassthrough,
     idleStopMinutes: record.idleStopMinutes,
+    autoSnapshotHours: record.autoSnapshotHours ?? null,
     engine,
     pinned: record.pinned,
     state: status?.running ? ("running" as const) : ("stopped" as const),
-    controller: (status?.lease.controller ?? "idle") as
-      | "idle"
-      | "automation"
-      | "human"
-      | "unknown",
+    controller: (status?.lease.controller ?? "idle") as "idle" | "automation" | "human" | "unknown",
     lease: status
       ? {
           holderType:
-            status.lease.controller === "human"
-              ? ("human" as const)
-              : ("automation" as const),
+            status.lease.controller === "human" ? ("human" as const) : ("automation" as const),
           holder: status.lease.holder ?? null,
-          expiresAt: status.lease.expiresAt
-            ? new Date(status.lease.expiresAt).toISOString()
-            : null,
+          expiresAt: status.lease.expiresAt ? new Date(status.lease.expiresAt).toISOString() : null,
         }
       : null,
     chromeVersion: status?.chromeVersion ?? null,

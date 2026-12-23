@@ -14,6 +14,7 @@ import { BridgeClient, cdpClosePage, cdpCreatePage, cdpDialPage, cdpListPages, c
 import type { BrowserService, ProfileRecord } from "@veltab/browser";
 import { profileAllowed } from "./scope";
 import type { GatewayIdentity } from "./index";
+import type { VaultCaller } from "./vault";
 
 export interface McpDeps {
   service: BrowserService;
@@ -36,12 +37,17 @@ export interface McpDeps {
     timezone?: string;
     lang?: string;
   }>;
-  /** Cloud-only vault tools. */
+  /**
+   * Secure store tools (both editions). The implementation is
+   * the shared VaultService (or an adapter onto it): the ask
+   * gate and reveal auditing are enforced inside, with MCP
+   * callers always treated as agent-channel callers.
+   */
   vault?: {
-    listEntries(q?: string): Promise<
+    listEntries(caller: VaultCaller, q?: string): Promise<
       { id: string; site: string; username: string; agentPermission?: "auto" | "ask" | null }[]
     >;
-    revealPassword(entryId: string): Promise<string>;
+    revealPassword(caller: VaultCaller, entryId: string): Promise<string>;
   };
 }
 
@@ -165,6 +171,13 @@ async function callTool(
 ): Promise<ReturnType<typeof textResult>> {
   const { service } = deps;
   const holder = identity.actor;
+  // MCP is an agent channel: secure store callers are always
+  // API-key class, so "ask" entries refuse reveal here.
+  const vaultCaller: VaultCaller = {
+    actor: identity.actor,
+    canOperate: identity.canOperate,
+    viaApiKey: true,
+  };
   const id = String(args["id"] ?? "");
   if (!UNSCOPED_TOOLS.has(name) && id && !profileAllowed(identity, id)) {
     throw new Error("This API key is not scoped to that browser.");
@@ -402,14 +415,17 @@ async function callTool(
       );
     }
     case "veltab_list_vault_entries": {
-      if (!deps.vault) return textResult("the vault is cloud-only", true);
+      if (!deps.vault) return textResult("the secure store is not available on this server", true);
       return textResult({
-        entries: await deps.vault.listEntries(args["q"] !== undefined ? str("q") : undefined),
+        entries: await deps.vault.listEntries(
+          vaultCaller,
+          args["q"] !== undefined ? str("q") : undefined,
+        ),
       });
     }
     case "veltab_reveal_vault_entry": {
-      if (!deps.vault) return textResult("the vault is cloud-only", true);
-      return textResult({ password: await deps.vault.revealPassword(str("id")) });
+      if (!deps.vault) return textResult("the secure store is not available on this server", true);
+      return textResult({ password: await deps.vault.revealPassword(vaultCaller, str("id")) });
     }
     default:
       throw new Error(`unknown tool ${name}`);

@@ -35,7 +35,10 @@ import type {
   SelfcheckItem,
   UpdateBrowserInput,
   UsageSummary,
+  VaultEntry,
+  VaultEntryInput,
   VaultEntrySummary,
+  VaultTotpCode,
 } from "./adapter";
 import type { ConsoleEvent } from "./browser-shared";
 
@@ -475,8 +478,39 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
 
     listVaultEntries: (profileId) =>
       json<{ entries?: VaultEntrySummary[]; vaultEntries?: VaultEntrySummary[] }>(
-        `/v1/vaultEntries?profileId=${encodeURIComponent(profileId)}`,
+        `/v1/vaultEntries?profile_id=${encodeURIComponent(profileId)}`,
       ).then((body) => body.entries ?? body.vaultEntries ?? []),
+
+    listAllVaultEntries: (params) => {
+      const query = params?.q ? `?q=${encodeURIComponent(params.q)}` : "";
+      return json<{ entries?: VaultEntry[]; vaultEntries?: VaultEntry[] }>(
+        `/v1/vaultEntries${query}`,
+      ).then((body) => body.vaultEntries ?? body.entries ?? []);
+    },
+
+    getVaultEntry: (entryId) =>
+      json<VaultEntry>(`/v1/vaultEntries/${encodeURIComponent(entryId)}`),
+
+    createVaultEntry: (input: VaultEntryInput) =>
+      post<VaultEntry>("/v1/vaultEntries", input),
+
+    updateVaultEntry: (entryId, input: VaultEntryInput) =>
+      json<VaultEntry>(`/v1/vaultEntries/${encodeURIComponent(entryId)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(input),
+      }),
+
+    deleteVaultEntry: async (entryId) => {
+      await request(`/v1/vaultEntries/${encodeURIComponent(entryId)}`, {
+        method: "DELETE",
+      });
+    },
+
+    revealVaultTotp: (entryId) =>
+      post<VaultTotpCode>(
+        `/v1/vaultEntries/${encodeURIComponent(entryId)}:totp`,
+      ),
 
     listPlaceableNodes: async (): Promise<PlaceableNode[]> => {
       try {

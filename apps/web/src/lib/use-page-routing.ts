@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type Page = "browsers" | "api-keys" | "audit" | "design-system";
+export type Page = "browsers" | "vault" | "api-keys" | "audit" | "design-system";
 
 export function pageFromHash(): Page {
   return window.location.hash.replace(/^#\/?/, "") === "design-system"
@@ -50,6 +50,7 @@ export function usePageRouting() {
   const [page, setPageState] = useState<Page>(() => pageFromHash());
   const [visited, setVisited] = useState<Record<Page, boolean>>(() => ({
     browsers: true,
+    vault: false,
     "api-keys": false,
     audit: false,
     "design-system": pageFromHash() === "design-system",

@@ -1,4 +1,4 @@
-import { Globe, KeyRound, Palette as PaletteIcon, Shield } from "lucide-react";
+import { Globe, KeyRound, Lock, Palette as PaletteIcon, Shield } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandBlock } from "@/components/brand";
 import { FirstPaint, LazyFallback } from "@/components/first-paint";
@@ -37,6 +37,11 @@ const AuditPage = lazy(() =>
 const ApiKeysPage = lazy(() =>
   import("@veltab/console/api-keys-page").then((m) => ({
     default: m.ApiKeysPage,
+  })),
+);
+const VaultPage = lazy(() =>
+  import("@veltab/console/vault-page").then((m) => ({
+    default: m.VaultPage,
   })),
 );
 
@@ -122,15 +127,26 @@ export default function App() {
     <>
       <ConsoleApp
         adapter={browserAdapter}
-        nav={[
-          { key: "browsers", label: t.browsers, icon: Globe },
+        navGroups={[
+          {
+            label: t.navGroupWorkspace,
+            items: [{ key: "browsers", label: t.browsers, icon: Globe }],
+          },
+          {
+            label: t.navGroupAccess,
+            items: [
+              { key: "vault", label: t.vault, icon: Lock },
+              ...(isAdmin ? [{ key: "api-keys", label: t.apiKeys, icon: KeyRound }] : []),
+            ],
+          },
           ...(isAdmin
             ? [
-                { key: "api-keys", label: t.apiKeys, icon: KeyRound },
-                { key: "audit", label: t.audit, icon: Shield },
+                {
+                  label: t.navGroupAccount,
+                  items: [{ key: "audit", label: t.audit, icon: Shield }],
+                },
               ]
             : []),
-          { key: "design-system", label: t.designSystem, icon: PaletteIcon },
         ]}
         brand={<BrandBlock />}
         user={{ name: user.username, detail: user.role }}
@@ -185,6 +201,13 @@ export default function App() {
                   node: (
                     <Suspense fallback={<LazyFallback />}>
                       <ApiKeysHost />
+          ...(visited.vault
+            ? [
+                {
+                  key: "vault",
+                  node: (
+                    <Suspense fallback={<LazyFallback />}>
+                      <VaultHost />
                     </Suspense>
                   ),
                 },
@@ -235,5 +258,10 @@ function AuditHost() {
 function ApiKeysHost() {
   const { adapter, locale, toast } = useConsoleApp();
   return <ApiKeysPage adapter={adapter} locale={locale} toast={toast} />;
+
+/** Secure store page driven by the ConsoleApp context. */
+function VaultHost() {
+  const { adapter, locale, toast } = useConsoleApp();
+  return <VaultPage adapter={adapter} locale={locale} toast={toast} />;
 }
 

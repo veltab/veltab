@@ -41,6 +41,8 @@ export interface LocalIdentity {
   keyId?: string;
   /** Managed key browser scope (empty = every browser). */
   profileIds?: string[];
+  /** True when authenticated with an API key (bootstrap or managed). */
+  viaApiKey: boolean;
 }
 
 export class LocalAuth {
@@ -158,17 +160,18 @@ export class LocalAuth {
    * then any managed key from the ApiKeyStore.
    */
   identify(headers: Headers): LocalIdentity | null {
+
     const cookie = headers.get("cookie") ?? "";
     const match = /(?:^|;\s*)fp_session=([^;]+)/.exec(cookie);
     if (match) {
       const username = this.verifySession(match[1]!);
-      if (username) return { username, role: this.roleOf(username) };
+      if (username) return { username, role: this.roleOf(username), viaApiKey: false };
     }
     const authorization = headers.get("authorization") ?? "";
     if (authorization.startsWith("Bearer ")) {
       const candidate = authorization.slice(7).trim();
       if (this.apiKey && safeEqual(candidate, this.apiKey)) {
-        return { username: "api-key", role: "admin" };
+        return { username: "api-key", role: "admin", viaApiKey: true };
       }
       const managed = this.apiKeys?.resolve(candidate);
       if (managed) {
@@ -177,6 +180,7 @@ export class LocalAuth {
           role: managed.role,
           keyId: managed.id,
           profileIds: managed.profileIds,
+          viaApiKey: true,
         };
       }
     }
