@@ -65,6 +65,24 @@ import { archOf } from "./nodelink/register";
 
 const VERSION = "2.0.0";
 
+/**
+ * Set up the profile network in the background. A Docker outage
+ * at boot must not take the server down with it: the failure is
+ * logged once, the HTTP surface still starts, and Docker calls
+ * fail per-request until Docker is reachable (a restart retries
+ * this). Letting the rejection escape would kill the process —
+ * an unreachable socket made the whole server exit at startup.
+ */
+function ensureNetworkInBackground(runtime: DockerRuntime): void {
+  void runtime.ensureNetwork().catch((error: unknown) => {
+    console.error(
+      "veltab: Docker profile network setup failed; browser " +
+        "profiles cannot start until Docker is reachable: " +
+        (error instanceof Error ? error.message : String(error)),
+    );
+  });
+}
+
 function main(): void {
   const config = configFromEnv();
   const cloudMode = isCloudMode(config, config.dataDir);
@@ -101,7 +119,7 @@ function main(): void {
     pidsLimit: config.containerPidsLimit,
     platform: config.browserPlatform || undefined,
   });
-  void host.runtime.ensureNetwork();
+  ensureNetworkInBackground(host.runtime);
   // Browser images are mutable tags: re-pull them in the
   // background so this install picks up fixed browser builds
   // instead of staying on the digest its first pull fetched.
@@ -229,7 +247,7 @@ function startCloud(config: ServerConfig): void {
     pidsLimit: config.containerPidsLimit,
     platform: config.browserPlatform || undefined,
   });
-  void host.runtime.ensureNetwork();
+  ensureNetworkInBackground(host.runtime);
 
   const service = new DefaultBrowserService({
     host,
