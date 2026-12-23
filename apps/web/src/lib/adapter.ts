@@ -1,6 +1,10 @@
 /**
  * The edition adapter: the shared http-adapter over /v1 with this
  * edition's capability flags. No hand-written adapter anymore.
+ * Every flag below is backed by the local server: the gateway
+ * serves search/pagination, camera, insights, and pinning, and the
+ * service persists platform/screen, idle-stop, and auto-snapshot
+ * settings (see the parity ledger in the private workspace).
  */
 import { createHttpAdapter } from "@veltab/console/http-adapter";
 import type { BrowserAdapter } from "@veltab/console/adapter";
@@ -11,6 +15,13 @@ export const browserAdapter: BrowserAdapter = createHttpAdapter({
     backup: true,
     audit: true,
     cleanCache: true,
-    platform: true,
+    platformScreen: true,
+    serverSearch: true,
+    pagination: true,
+    cameraPassthrough: true,
+    idleAutoSnapshot: true,
+    pin: true,
+    proxyWhileRunning: true,
+    insights: true,
   },
 });

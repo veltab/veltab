@@ -9,13 +9,7 @@
 
 import type { EngineId } from "@veltab/contract";
 
-export type BrowserState =
-  | "running"
-  | "starting"
-  | "stopped"
-  | "stopping"
-  | "failed"
-  | "unknown";
+export type BrowserState = "running" | "starting" | "stopped" | "stopping" | "failed" | "unknown";
 
 export type BrowserController = "idle" | "automation" | "human" | "unknown";
 
@@ -78,7 +72,7 @@ export interface BrowserProfile {
    * Undefined on editions without resident slots.
    */
   resident?: boolean;
-  /** Cloud only: user pin marker (pinned profiles sort first). */
+  /** User pin marker (pinned profiles sort first). */
   pinned?: boolean;
   /**
    * Camera passthrough: when true the browser launches with a
@@ -156,7 +150,7 @@ export interface BrowserCapabilities {
   /**
    * Adapter supports pinning profiles to the top of the list and
    * detail rail via update(id, { pinned }) (default false when
-   * omitted: self-hosted does not persist pinned state yet).
+   * omitted). Both editions persist pinned state.
    */
   pin?: boolean;
   /**
@@ -431,22 +425,13 @@ export interface BrowserAdapter {
   stop(id: string): Promise<unknown>;
   remove(id: string): Promise<unknown>;
   /** ids omitted = every browser (stop-all). */
-  batch(
-    action: "start" | "stop" | "delete",
-    ids?: string[],
-  ): Promise<BatchResult>;
+  batch(action: "start" | "stop" | "delete", ids?: string[]): Promise<BatchResult>;
   clone(id: string, name?: string): Promise<unknown>;
   /** Screenshot URL for a running browser, or null when unavailable. */
   screenshotUrl(id: string, tick: number): string | null;
-  remoteUrl(
-    id: string,
-    mode: "watch" | "control",
-  ): Promise<{ url: string }>;
+  remoteUrl(id: string, mode: "watch" | "control"): Promise<{ url: string }>;
   /** Session for the embedded player; remoteUrl stays for pop-out. */
-  remoteSession(
-    id: string,
-    mode: "watch" | "control",
-  ): Promise<RemoteSession>;
+  remoteSession(id: string, mode: "watch" | "control"): Promise<RemoteSession>;
   lease(
     id: string,
     action: "acquire" | "release" | "heartbeat" | "watch",
@@ -461,9 +446,7 @@ export interface BrowserAdapter {
     watcherId?: string,
   ): Promise<unknown>;
   proxyCheck(id: string): Promise<ProxyCheckResult>;
-  calibrate(
-    id: string,
-  ): Promise<{ changed: boolean; geo?: ProxyCheckResult["geo"] }>;
+  calibrate(id: string): Promise<{ changed: boolean; geo?: ProxyCheckResult["geo"] }>;
   selfcheck(id: string): Promise<{ checks: SelfcheckItem[] }>;
   listSnapshots(id: string): Promise<BrowserSnapshot[]>;
   createSnapshot(id: string, label: string): Promise<unknown>;
@@ -503,10 +486,6 @@ export interface BrowserAdapter {
   usage?(): Promise<UsageSummary>;
   backup?: {
     export(password: string): Promise<Blob | void>;
-    import(
-      file: File,
-      password: string,
-      overwrite: boolean,
-    ): Promise<BackupResult>;
+    import(file: File, password: string, overwrite: boolean): Promise<BackupResult>;
   };
 }
