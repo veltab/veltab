@@ -25,6 +25,7 @@ describe("LocalAuth with managed keys", () => {
     expect(auth.identify(bearer(BOOTSTRAP_KEY))).toEqual({
       username: "api-key",
       role: "admin",
+      viaApiKey: true,
     });
     expect(auth.identify(bearer("wrong"))).toBeNull();
   });
