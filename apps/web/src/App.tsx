@@ -201,6 +201,11 @@ export default function App() {
                   node: (
                     <Suspense fallback={<LazyFallback />}>
                       <ApiKeysHost />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
           ...(visited.vault
             ? [
                 {
