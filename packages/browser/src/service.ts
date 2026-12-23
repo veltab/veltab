@@ -450,6 +450,7 @@ export class DefaultBrowserService implements BrowserService {
     }
     await this.waitReady(record, descriptor.readinessService);
     await this.audit("profile_started", { profile: record.displayName });
+    await this.emit("profile-upserted", record.id);
   }
 
   async stop(id: string): Promise<void> {
@@ -464,6 +465,7 @@ export class DefaultBrowserService implements BrowserService {
     await this.host.runtime.stop(ref);
     this.snapshotTokens.delete(ref);
     await this.audit("profile_stopped", { profile: record.displayName });
+    await this.emit("profile-upserted", record.id);
   }
 
   /** Data access hook persistent runtimes override for stopped instances. */
