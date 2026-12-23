@@ -205,6 +205,10 @@ export function kasmResizeMode(scale: PlayerScale): string {
  * and set the client settings the shell owns. `show_control_bar`
  * is deliberately never set — the Kasm client hides its control
  * bar when the parameter is absent, so the shell is the only UI.
+ * `show_dot` follows the session mode: a watch session receives a
+ * fully transparent server cursor, so the client's dot-cursor
+ * fallback is the only pointer the watcher sees; a control
+ * session receives the real cursor and pins the fallback off.
  */
 /**
  * Kasm client locale code for a console locale. The client's
@@ -230,6 +234,7 @@ export function buildKasmEmbedUrl(
     url.searchParams.set("lang", kasmLang(locale));
   }
   url.searchParams.set("view_only", session.mode === "watch" ? "true" : "false");
+  url.searchParams.set("show_dot", session.mode === "watch" ? "true" : "false");
   url.searchParams.set("resize", kasmResizeMode(scale));
   url.searchParams.set("quality", String(preset.quality));
   url.searchParams.set(
