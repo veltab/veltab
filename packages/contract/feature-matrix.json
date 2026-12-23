@@ -113,6 +113,14 @@
       }
     },
     {
+      "id": "playwright-juggler-endpoint",
+      "name": "Playwright (Juggler) endpoint for firefox",
+      "oss": {
+        "status": "done",
+        "evidence": "/playwright/"
+      }
+    },
+    {
       "id": "mcp-tools",
       "name": "MCP 25 tools",
       "oss": {

@@ -32,7 +32,7 @@ function makeClock(): Clock {
   };
 }
 
-function makeMcpApp(role = "admin") {
+function makeMcpApp(role = "admin", opts: { playwrightUrl?: boolean } = {}) {
   const host = createFakeHost();
   const service = new DefaultBrowserService({
     host,
@@ -52,6 +52,9 @@ function makeMcpApp(role = "admin") {
       baseUrl: "https://veltab.local",
       identify: async () => ({ role, actor: "admin", canOperate: role !== "viewer" }),
       takeoverUrl: async (record, mode) => `https://veltab.local/takeover/${record.id}?mode=${mode}`,
+      ...(opts.playwrightUrl
+        ? { playwrightUrl: async (id: string) => `ws://veltab.local/playwright/${id}` }
+        : {}),
     }),
   );
   const rpc = async (body: unknown) => {
@@ -123,6 +126,67 @@ describe("MCP endpoint", () => {
     const { rpc } = makeMcpApp("viewer");
     const response = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     expect(response.status).toBe(403);
+  });
+});
+
+describe("veltab_playwright_url", () => {
+  const call = async (
+    rpc: (body: unknown) => Promise<{ status: number; body: unknown }>,
+    name: string,
+    args: Record<string, unknown>,
+  ) => {
+    const response = await rpc({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name, arguments: args },
+    });
+    return (
+      response.body as { result: { content: { text: string }[]; isError?: boolean } }
+    ).result;
+  };
+
+  const createWithEngine = async (
+    rpc: (body: unknown) => Promise<{ status: number; body: unknown }>,
+    name: string,
+    engine?: string,
+  ): Promise<string> => {
+    const created = await call(rpc, "veltab_create_profile", {
+      name,
+      timezone: "UTC",
+      language: "en",
+      ...(engine ? { engine } : {}),
+    });
+    return (JSON.parse(created.content[0]!.text) as { id: string }).id;
+  };
+
+  test("firefox profile returns the edition endpoint + usage note", async () => {
+    const { rpc } = makeMcpApp("admin", { playwrightUrl: true });
+    const id = await createWithEngine(rpc, "pw-ff", "firefox");
+    const result = await call(rpc, "veltab_playwright_url", { id });
+    expect(result.isError).toBeUndefined();
+    const payload = JSON.parse(result.content[0]!.text) as { url: string; note: string };
+    expect(payload.url).toBe(`ws://veltab.local/playwright/${id}`);
+    expect(payload.note).toContain("One client at a time");
+    expect(payload.note).toContain("Patched Playwright (< 1.63) only");
+  });
+
+  test("chromium profile is pointed at the CDP endpoint instead", async () => {
+    const { rpc } = makeMcpApp("admin", { playwrightUrl: true });
+    const id = await createWithEngine(rpc, "pw-cr");
+    const result = await call(rpc, "veltab_playwright_url", { id });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain("does not run the firefox engine");
+    expect(result.content[0]!.text).toContain("veltab_cdp_url");
+  });
+
+  test("without an edition endpoint the answer is not 'cloud-only'", async () => {
+    const { rpc } = makeMcpApp();
+    const id = await createWithEngine(rpc, "pw-none", "firefox");
+    const result = await call(rpc, "veltab_playwright_url", { id });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain("does not serve a Playwright endpoint");
+    expect(result.content[0]!.text).not.toContain("cloud-only");
   });
 });
 

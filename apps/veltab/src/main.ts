@@ -1,13 +1,14 @@
 /**
  * The Veltab self-hosted server: the shared gateway + MCP mounted
  * on Node's http server, the local edition ports wired in, and the
- * three stream proxies (KasmVNC takeover, CDP relay, camera)
- * implemented over Node upgrades and the runtime Channel — the
- * edition code the gateway's pure rules anticipate (ADR-0030).
+ * stream proxies (KasmVNC takeover, CDP relay, camera, Playwright
+ * relay) implemented over Node upgrades and the runtime Channel —
+ * the edition code the gateway's pure rules anticipate (ADR-0030).
  *
  * Stream-proxy auth: takeover/CDP/camera accept either an
  * authenticated session/API-key identity or a signed, expiring
- * per-profile token (the same token the takeover URLs carry).
+ * per-profile token (the same token the takeover URLs carry). The
+ * Playwright relay accepts an authenticated identity only (ADR-0039).
  */
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
@@ -46,6 +47,11 @@ import { LocalEventBus } from "./local/event-bus";
 import { AccountEventHub } from "./local/event-hub";
 import { NotifyConfigError, NotifyWebhook, type NotifySettingsPatch } from "./local/notify";
 import { LocalGeoProbe } from "./local/geo";
+import {
+  PlaywrightRelayRegistry,
+  playwrightRefusal,
+  type PlaywrightRefusal,
+} from "./local/playwright-relay";
 import { NodeLinkClient } from "./nodelink/client";
 import { createDataPlaneHandlers, createStreamTokenVerifier } from "./nodelink/data-plane";
 import { EventStore } from "./nodelink/events";
@@ -168,6 +174,7 @@ function main(): void {
       service,
       runtime: host.runtime,
       auth,
+      audit,
       signer,
       config,
       eventHub,
@@ -759,12 +766,39 @@ function buildApp(parts: AppParts): {
     }),
   );
 
+  // Playwright (Juggler) relay, plain-HTTP face: the channel itself
+  // is a WebSocket upgrade handled in routeUpgrade; a non-upgrade
+  // request is a client error (the cloud route's response shape),
+  // not the SPA fallback.
+  app.get("/playwright/:id", (context) => {
+    const identity = auth.identify(context.req.raw.headers);
+    if (!identity) {
+      return context.json(
+        { error: { code: 401, message: "unauthenticated", status: "UNAUTHENTICATED" } },
+        401,
+      );
+    }
+    return context.json(
+      {
+        error: {
+          code: 400,
+          message: "The Playwright channel requires a WebSocket upgrade.",
+          status: "INVALID_ARGUMENT",
+        },
+      },
+      400,
+    );
+  });
+
   app.route(
     "/",
     mcpRoutes({
       service,
       host,
       baseUrl: "http://localhost:8080",
+      // Playwright (Juggler) relay for firefox profiles, served by
+      // this process at /playwright/:id (see routeUpgrade, ADR-0039).
+      playwrightUrl: async (id) => `ws://localhost:8080/playwright/${id}`,
       identify,
       takeoverUrl: async (record, mode) =>
         `/takeover/${record.id}/${mode}/${signer.sign(record.id, mode)}/`,
@@ -816,7 +850,7 @@ function buildApp(parts: AppParts): {
 }
 
 // ----------------------------------------------------------------
-// Stream proxies (takeover / CDP / camera), over Node upgrades.
+// Stream proxies (takeover / CDP / camera / Playwright), over Node upgrades.
 
 interface UpgradeParts {
   request: IncomingMessage;
@@ -825,6 +859,7 @@ interface UpgradeParts {
   service: DefaultBrowserService;
   runtime: DockerRuntime;
   auth: LocalAuth;
+  audit: JsonlAuditLog;
   signer: TokenSigner;
   config: ServerConfig;
   eventHub: AccountEventHub;
@@ -892,6 +927,13 @@ async function routeUpgrade(parts: UpgradeParts): Promise<void> {
     return;
   }
 
+  const playwrightMatch = /^\/playwright\/([^/]+)\/?$/.exec(url);
+  if (playwrightMatch) {
+    const [, profileId] = playwrightMatch as unknown as [string, string];
+    await playwrightUpgrade(parts, profileId);
+    return;
+  }
+
   const cameraMatch = /^\/camera\/([^/?]+)(\?token=([^&]+))?/.exec(url);
   if (cameraMatch) {
     const [, profileId, , token] = cameraMatch as unknown as [
@@ -921,13 +963,81 @@ async function authorizedFor(parts: UpgradeParts, profileId: string): Promise<bo
   return valid !== null && valid.profileId === profileId;
 }
 
+/** Live Playwright (Juggler) relays in this process (ADR-0039). */
+const playwrightRelays = new PlaywrightRelayRegistry();
+
+/** Answer a refused upgrade with a plain HTTP error, then close. */
+function rejectUpgrade(
+  socket: import("node:net").Socket,
+  refusal: PlaywrightRefusal,
+): void {
+  const body = JSON.stringify({ error: refusal.message, reason: refusal.reason });
+  socket.write(
+    `HTTP/1.1 ${refusal.status} ${refusal.statusText}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
+    () => socket.destroy(),
+  );
+}
+
+/**
+ * The Playwright (Juggler) relay for firefox profiles (ADR-0039):
+ * the cloud gateway's pre-checks and single-connection rule (see
+ * local/playwright-relay.ts), then a raw pipe to the in-container
+ * bridge's Playwright server (bridgeWs, port 9334, path "/").
+ * Connect and disconnect land in the audit log; the slot frees on
+ * socket close, which also covers the profile stopping mid-session
+ * (the runtime channel dies with the container and the pipe tears
+ * down with it).
+ */
+async function playwrightUpgrade(parts: UpgradeParts, profileId: string): Promise<void> {
+  const { request, socket } = parts;
+  const identity = parts.auth.identify(new Headers(requestHeaders(request)));
+  if (!identity) {
+    rejectUpgrade(socket, {
+      status: 401,
+      statusText: "Unauthorized",
+      reason: "UNAUTHENTICATED",
+      message: "unauthenticated",
+    });
+    return;
+  }
+  const record = await parts.service.get(profileId);
+  const status = record ? await parts.service.status(profileId) : null;
+  const refusal = playwrightRefusal({
+    identity,
+    record,
+    running: status?.running ?? false,
+    controller: status?.lease.controller ?? "idle",
+    alreadyConnected: playwrightRelays.has(profileId),
+  });
+  if (refusal) {
+    rejectUpgrade(socket, refusal);
+    return;
+  }
+  playwrightRelays.acquire(profileId);
+  parts.service.leases.automationSeen(profileId);
+  void parts.audit.record({
+    actor: identity.username,
+    action: "playwright_connect",
+    detail: JSON.stringify({ profileId, userAgent: request.headers["user-agent"] ?? null }),
+  });
+  socket.once("close", () => {
+    playwrightRelays.release(profileId);
+    void parts.audit.record({
+      actor: identity.username,
+      action: "playwright_disconnect",
+      detail: JSON.stringify({ profileId }),
+    });
+  });
+  await pipeUpgrade(request, socket, parts, profileId, "bridgeWs", "/", {});
+}
+
 /** Pipe a Node upgrade through the runtime channel's raw socket. */
 async function pipeUpgrade(
   request: IncomingMessage,
   socket: import("node:net").Socket,
   parts: UpgradeParts,
   profileId: string,
-  service: "kasmvnc" | "cdp" | "camera",
+  service: "kasmvnc" | "cdp" | "camera" | "bridgeWs",
   containerPath: string,
   extraHeaders: Record<string, string>,
 ): Promise<void> {

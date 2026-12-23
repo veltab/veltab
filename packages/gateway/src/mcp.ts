@@ -26,7 +26,7 @@ export interface McpDeps {
   takeoverUrl(record: ProfileRecord, mode: "watch" | "control"): Promise<string>;
   /** Edition-proxied CDP endpoint (defaults to {baseUrl}/cdp/{id}). */
   cdpUrl?(recordId: string): Promise<string>;
-  /** Cloud-only: the audited Playwright (Juggler) endpoint. */
+  /** Edition-served Playwright (Juggler) endpoint URL (firefox). */
   playwrightUrl?(recordId: string): Promise<string>;
   /** Arbitrary-proxy exit detection (open-source surface). */
   geoDetect?(proxy: string | null): Promise<{
@@ -207,7 +207,7 @@ async function callTool(
     const { engine, channel } = await automation();
     if (engine === "firefox") {
       throw new Error(
-        "firefox profiles expose no CDP endpoint; use veltab_playwright_url (cloud) or the bridge-driven page tools",
+        "firefox profiles expose no CDP endpoint; use veltab_playwright_url or the bridge-driven page tools",
       );
     }
     const session = await cdpDialPage(channel, args["tab_id"] !== undefined ? str("tab_id") : "");
@@ -289,7 +289,7 @@ async function callTool(
       const record = await requireProfile();
       if ((record.engine === "" ? "chromium" : record.engine) === "firefox") {
         return textResult(
-          "firefox profiles expose no CDP endpoint; use veltab_playwright_url (cloud) or the MCP page tools",
+          "firefox profiles expose no CDP endpoint; use veltab_playwright_url or the MCP page tools",
           true,
         );
       }
@@ -297,8 +297,20 @@ async function callTool(
       return textResult({ url });
     }
     case "veltab_playwright_url": {
-      if (!deps.playwrightUrl) return textResult("the Playwright endpoint is cloud-only", true);
-      return textResult({ url: await deps.playwrightUrl(id) });
+      const record = await requireProfile();
+      if ((record.engine === "" ? "chromium" : record.engine) !== "firefox") {
+        return textResult(
+          "This profile does not run the firefox engine, so it has no Playwright (Juggler) endpoint. Use veltab_cdp_url for its CDP endpoint instead.",
+          true,
+        );
+      }
+      if (!deps.playwrightUrl) {
+        return textResult("this edition does not serve a Playwright endpoint", true);
+      }
+      return textResult({
+        url: await deps.playwrightUrl(id),
+        note: 'Patched Playwright (< 1.63) only: firefox.connect(url, { headers: { Authorization: "Bearer <API key>" } }). One client at a time; the browser must be running. Anyone with this URL and your API key fully controls this browser and can export its sign-ins — revoke the key at once if it leaks.',
+      });
     }
     case "veltab_lease": {
       const action = str("action");
