@@ -58,7 +58,12 @@ const VaultPage = lazy(() =>
 );
 
 export default function App() {
-  const { theme, setTheme } = useTheme();
+  const {
+    theme,
+    setTheme,
+    mode: themeMode,
+    setMode: setThemeMode,
+  } = useTheme();
   const [locale, setLocale] = useState<Locale>(() => initialLocale());
   const routing = usePageRouting();
   const { page, visited, navigating } = routing;
@@ -217,6 +222,8 @@ export default function App() {
         onLocaleChange={setLocale}
         theme={theme}
         onThemeChange={setTheme}
+        themeMode={themeMode}
+        onThemeModeChange={setThemeMode}
         activeKey={page}
         onNavigate={navigate}
         userMenuItems={[

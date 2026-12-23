@@ -14,6 +14,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@veltab/ui/components/ui/dropdown-menu";
 import {
@@ -40,6 +43,7 @@ import {
   ChevronsUpDown,
   Globe,
   LogOut,
+  Monitor,
   Moon,
   Sun,
   type LucideIcon,
@@ -192,11 +196,17 @@ export function AppShell({
     </Avatar>
   );
 
-  const themeOptions: readonly (readonly [ShellThemeMode, string])[] = [
-    ["auto", t.themeAuto],
-    ["light", t.themeLight],
-    ["dark", t.themeDark],
+  const themeOptions: ReadonlyArray<{
+    value: ShellThemeMode;
+    label: string;
+    icon: LucideIcon;
+  }> = [
+    { value: "auto", label: t.themeAuto, icon: Monitor },
+    { value: "light", label: t.themeLight, icon: Sun },
+    { value: "dark", label: t.themeDark, icon: Moon },
   ];
+  const currentLocaleLabel =
+    LOCALE_OPTIONS.find((opt) => opt.code === locale)?.label ?? locale;
 
   // The sidebar and the mobile top bar each render an instance of
   // this menu; each instance owns its open state. Sharing one state
@@ -264,22 +274,24 @@ export function AppShell({
             aria-label={t.theme}
             className="mx-2.5 grid grid-cols-3 gap-0.5 rounded-md border border-border bg-muted p-0.5"
           >
-            {themeOptions.map(([value, label]) => (
+            {themeOptions.map(({ value, label, icon: Icon }) => (
               <Button
                 key={value}
                 type="button"
                 size="sm"
                 variant="ghost"
+                aria-label={label}
+                title={label}
                 aria-pressed={themeMode === value}
                 className={cn(
-                  "h-6 rounded-sm px-2 text-[11px] font-medium",
+                  "h-6 rounded-sm px-2",
                   themeMode === value
                     ? "bg-popover text-foreground shadow-sm hover:bg-popover"
                     : "text-muted-foreground",
                 )}
                 onClick={() => onThemeModeChange(value)}
               >
-                {label}
+                <Icon />
               </Button>
             ))}
           </div>
@@ -293,29 +305,28 @@ export function AppShell({
           </div>
         )}
 
-        <div className="px-3 pt-2.5 pb-1 text-[11px] font-medium text-muted-foreground">
-          {t.switchLanguageLabel}
-        </div>
-        <div className="grid grid-cols-2 gap-0.5 px-2 pb-2">
-          {LOCALE_OPTIONS.map((opt) => (
-            <Button
-              key={opt.code}
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-pressed={opt.code === locale}
-              className={cn(
-                "h-7 justify-between gap-1 rounded-sm px-2 text-[11px] font-normal",
-                opt.code === locale
-                  ? "bg-muted font-medium text-foreground hover:bg-muted"
-                  : "text-muted-foreground",
-              )}
-              onClick={() => onLocaleChange(opt.code)}
-            >
-              <span className="truncate">{opt.label}</span>
-              {opt.code === locale && <Check className="text-brand" />}
-            </Button>
-          ))}
+        <div className="p-1">
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Globe /> {t.switchLanguageLabel}
+              <span className="ml-auto pr-1 text-xs text-muted-foreground">
+                {currentLocaleLabel}
+              </span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="min-w-36">
+              {LOCALE_OPTIONS.map((opt) => (
+                <DropdownMenuItem
+                  key={opt.code}
+                  onClick={() => onLocaleChange(opt.code)}
+                >
+                  {opt.label}
+                  {opt.code === locale && (
+                    <Check className="ml-auto text-brand" />
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
         </div>
 
         <DropdownMenuSeparator />
