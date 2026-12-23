@@ -102,6 +102,26 @@ function main(): void {
     platform: config.browserPlatform || undefined,
   });
   void host.runtime.ensureNetwork();
+  // Browser images are mutable tags: re-pull them in the
+  // background so this install picks up fixed browser builds
+  // instead of staying on the digest its first pull fetched.
+  // start() recreates a profile container whose image ID has
+  // drifted from the tag, so a moved tag lands on the profile's
+  // next start; running containers are untouched and a failed
+  // pull only logs.
+  void host.runtime
+    .refreshImages([config.images.chromium, config.images.firefox])
+    .then((results) => {
+      for (const result of results) {
+        if (result.error) {
+          console.error(
+            `veltab: browser image refresh failed (${result.image}): ${result.error}`,
+          );
+        } else if (result.updated) {
+          console.log(`veltab: browser image updated: ${result.image}`);
+        }
+      }
+    });
 
   const service = new DefaultBrowserService({
     host,
