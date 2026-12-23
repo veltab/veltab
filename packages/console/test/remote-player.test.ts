@@ -203,9 +203,53 @@ describe("stale control view detection", () => {
     ).toBe("watch");
     expect(
       restoreLiveMode({
+        wanted: "control",
+        leaseHolderType: null,
+        hadLiveSession: false,
+        restoreAttempted: false,
+      }),
+    ).toBe("control");
+  });
+
+  test("cold mount without a human lease enters watch (ADR-0041)", () => {
+    // Opening the detail page of a running profile shows the
+    // picture directly; watch is view-only, so an automation lease
+    // or no lease at all both land in watch.
+    expect(
+      restoreLiveMode({
         wanted: null,
         leaseHolderType: "automation",
         hadLiveSession: false,
+        restoreAttempted: false,
+      }),
+    ).toBe("watch");
+    expect(
+      restoreLiveMode({
+        wanted: null,
+        leaseHolderType: null,
+        hadLiveSession: false,
+        restoreAttempted: false,
+      }),
+    ).toBe("watch");
+    expect(
+      restoreLiveMode({
+        wanted: null,
+        leaseHolderType: undefined,
+        hadLiveSession: false,
+        restoreAttempted: false,
+      }),
+    ).toBe("watch");
+  });
+
+  test("the watch fallback never undoes a deliberate exit", () => {
+    // Disconnect drops the live session mid-mount; the fallback
+    // must not re-enter watch on the next poll (ADR-0014 guards
+    // cover the fallback too, not just the control restore).
+    expect(
+      restoreLiveMode({
+        wanted: null,
+        leaseHolderType: null,
+        hadLiveSession: true,
         restoreAttempted: false,
       }),
     ).toBeNull();
@@ -214,7 +258,7 @@ describe("stale control view detection", () => {
         wanted: null,
         leaseHolderType: null,
         hadLiveSession: false,
-        restoreAttempted: false,
+        restoreAttempted: true,
       }),
     ).toBeNull();
   });
