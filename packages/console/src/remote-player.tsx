@@ -13,7 +13,12 @@
  * The shell owns: status bar, control-lease countdown, viewer
  * count, quality presets, scaling, fullscreen, clipboard paste,
  * backoff auto-reconnect with a manual retry, and a 15s connect
- * timeout into a one-line error state. In watch mode a 20s lease
+ * timeout that feeds the same reconnect loop. The reconnect
+ * never settles while the player is mounted (ADR-0042): frame
+ * remounts retry the same session first, every
+ * MAX_RECONNECT_ATTEMPTS failures the host re-issues a fresh
+ * session, and the status stays "reconnecting" — a transient,
+ * not a dead end — until the stream is back. In watch mode a 20s lease
  * "watch" heartbeat registers this viewer with the server under
  * a per-instance watcher id (drives the viewer count; Cloud
  * meters watch minutes per watcher from the same heartbeat).
@@ -74,6 +79,7 @@ import {
   MAX_RECONNECT_ATTEMPTS,
   newWatcherId,
   nextNullLeasePolls,
+  reconnectAttemptReissues,
   reconnectDelayMs,
   shouldExitControlView,
   STALE_CONTROL_NULL_LEASE_POLLS,
@@ -91,6 +97,7 @@ export {
   MAX_RECONNECT_ATTEMPTS,
   newWatcherId,
   nextNullLeasePolls,
+  reconnectAttemptReissues,
   reconnectDelayMs,
   shouldExitControlView,
   STALE_CONTROL_NULL_LEASE_POLLS,
@@ -133,7 +140,13 @@ export function RemotePlayer({
   /** Pull this account's own lease into this window. */
   onTakeOverHere?: () => void;
   onDisconnect?: () => void;
-  /** Fresh session for manual reconnect (tokens are short-lived). */
+  /**
+   * Fresh session for a reconnect (tokens are short-lived):
+   * used by the manual retry and by the auto-reconnect
+   * escalation every MAX_RECONNECT_ATTEMPTS failures. The
+   * host owns the mode decision (reissueMode /
+   * reissueFallbackMode) and swaps the session in.
+   */
   onReconnectSession?: () => Promise<RemoteSession>;
   /** Fired once when the control lease countdown reaches zero. */
   onLeaseExpired?: () => void;
@@ -160,11 +173,12 @@ export function RemotePlayer({
   const frameRef = useRef<HTMLIFrameElement>(null);
   const sessionRef = useRef(session);
   sessionRef.current = session;
+  const onReconnectSessionRef = useRef(onReconnectSession);
+  onReconnectSessionRef.current = onReconnectSession;
   const intentionalRef = useRef(false);
   const attemptRef = useRef(0);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const [status, setStatus] = useState<PlayerStatus>("connecting");
-  const [errorText, setErrorText] = useState("");
   const [quality, setQuality] = useState<PlayerQuality>(
     entitled ? "clear" : "smooth",
   );
@@ -200,34 +214,54 @@ export function RemotePlayer({
     frameRef.current?.contentWindow?.postMessage(message, "*");
   }, []);
 
+  // One failed attempt: show the reconnecting state and retry
+  // after the backoff delay. Retries never run out while the
+  // player is mounted (ADR-0042) — the first ones remount the
+  // frame with the same session, every MAX_RECONNECT_ATTEMPTS-th
+  // failure escalates to a fresh session issued by the host
+  // (its token may have expired), and a failed escalation just
+  // schedules the next attempt.
   const scheduleReconnect = useCallback(() => {
     if (intentionalRef.current) return;
-    if (attemptRef.current >= MAX_RECONNECT_ATTEMPTS) {
-      setStatus("error");
-      setErrorText(t.playerConnectFailed);
-      return;
-    }
     setStatus("reconnecting");
-    const delay = reconnectDelayMs(attemptRef.current);
     attemptRef.current += 1;
+    const attempt = attemptRef.current;
+    const delay = reconnectDelayMs(attempt - 1);
     later(() => {
-      intentionalRef.current = false;
+      if (intentionalRef.current) return;
+      // The framed client's own reconnect may have recovered
+      // while this timer was pending; never tear down a
+      // healthy stream in order to retry.
+      if (statusRef.current === "connected") return;
+      if (
+        reconnectAttemptReissues(attempt, !!onReconnectSessionRef.current)
+      ) {
+        void onReconnectSessionRef
+          .current?.()
+          .then((fresh) => {
+            sessionRef.current = fresh;
+            setStatus("connecting");
+            setFrameKey((key) => key + 1);
+          })
+          .catch(() => scheduleReconnect());
+        return;
+      }
       setStatus("connecting");
       setFrameKey((key) => key + 1);
     }, delay);
-  }, [later, t]);
+  }, [later]);
 
   // (Re)arm the connect timeout whenever a fresh frame mounts.
+  // A frame that never connects is a failed attempt like any
+  // other: it feeds the reconnect loop instead of settling
+  // into a dead-end error.
   useEffect(() => {
     if (status !== "connecting") return;
     const timer = setTimeout(() => {
-      if (statusRef.current === "connecting") {
-        setStatus("error");
-        setErrorText(t.playerTimeout);
-      }
+      if (statusRef.current === "connecting") scheduleReconnect();
     }, CONNECT_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [frameKey, status, t]);
+  }, [frameKey, status, scheduleReconnect]);
 
   // Client -> shell messages from the framed KasmVNC client.
   useEffect(() => {
@@ -380,6 +414,10 @@ export function RemotePlayer({
     postToFrame({ action: "resize", value: kasmResizeMode(next) });
   };
 
+  // Retry now, from inside the reconnecting state: reset the
+  // backoff and try a fresh host-issued session immediately.
+  // A failure is not a dead end either — it re-enters the
+  // auto-reconnect loop.
   const manualReconnect = () => {
     attemptRef.current = 0;
     clearTimers();
@@ -391,10 +429,7 @@ export function RemotePlayer({
           sessionRef.current = fresh;
           setFrameKey((key) => key + 1);
         })
-        .catch(() => {
-          setStatus("error");
-          setErrorText(t.playerConnectFailed);
-        });
+        .catch(() => scheduleReconnect());
     } else {
       setFrameKey((key) => key + 1);
     }
@@ -721,6 +756,9 @@ export function RemotePlayer({
               <Loader2 className="size-4 animate-spin" />
               {t.playerReconnecting}
             </span>
+            <Button type="button" onClick={manualReconnect}>
+              <RefreshCw /> {t.playerReconnect}
+            </Button>
           </div>
         )}
         {status === "disconnected" && (
@@ -732,9 +770,12 @@ export function RemotePlayer({
           </div>
         )}
         {status === "error" && (
+          // Retained for the PlayerStatus union; drops and
+          // connect timeouts no longer settle here (ADR-0042) —
+          // they stay in the reconnecting loop above.
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
             <p className="text-[15px] font-medium">
-              {errorText || t.playerConnectFailed}
+              {t.playerConnectFailed}
             </p>
             <Button type="button" onClick={manualReconnect}>
               <RefreshCw /> {t.playerReconnect}

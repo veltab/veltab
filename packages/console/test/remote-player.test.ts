@@ -4,12 +4,18 @@ import {
   clearEntitled,
   formatLeaseClock,
   kasmQualityMessage,
+  MAX_RECONNECT_ATTEMPTS,
+  modeAfterControlExit,
   newWatcherId,
   nextNullLeasePolls,
   QUALITY_PRESETS,
+  reconnectAttemptReissues,
   reconnectDelayMs,
+  reissueFallbackMode,
+  reissueMode,
   restoreLiveMode,
   shouldExitControlView,
+  shouldHoldLiveSession,
   STALE_CONTROL_NULL_LEASE_POLLS,
   statusFromKasmState,
   WATCH_HEARTBEAT_MS,
@@ -309,6 +315,108 @@ describe("stale control view detection", () => {
         restoreAttempted: true,
       }),
     ).toBeNull();
+  });
+});
+
+describe("live session state model (ADR-0042)", () => {
+  test("every control exit lands in watch, never in a disconnect", () => {
+    // Return to AI, lease expiry and the stale-view exit all
+    // keep the user looking at the screen: the landing is a
+    // watch session on the same live view.
+    for (const reason of [
+      "return-to-ai",
+      "lease-expired",
+      "lease-lost",
+    ] as const) {
+      expect(modeAfterControlExit(reason)).toBe("watch");
+    }
+  });
+
+  test("a dropped session re-issues in its own mode", () => {
+    expect(
+      reissueMode({ currentMode: "watch", deliberateControlExit: false }),
+    ).toBe("watch");
+    expect(
+      reissueMode({ currentMode: "control", deliberateControlExit: false }),
+    ).toBe("control");
+  });
+
+  test("a deliberate control exit is never resurrected by a reconnect", () => {
+    // ADR-0014: after Return to AI / expiry / Disconnect,
+    // re-issuing a control session would re-acquire the lease
+    // and silently undo the exit. The reconnect degrades to
+    // watch instead.
+    expect(
+      reissueMode({ currentMode: "control", deliberateControlExit: true }),
+    ).toBe("watch");
+    expect(
+      reissueMode({ currentMode: "watch", deliberateControlExit: true }),
+    ).toBe("watch");
+  });
+
+  test("a failed control re-issuance falls back to watch", () => {
+    // The lease may have moved to another holder while the
+    // connection was down; watch needs no lease, so the
+    // fallback keeps the picture instead of disconnecting.
+    expect(reissueFallbackMode("control")).toBe("watch");
+    expect(reissueFallbackMode("watch")).toBeNull();
+  });
+
+  test("reconnect escalates to a fresh host-issued session periodically", () => {
+    // Same-session frame remounts come first; every
+    // MAX_RECONNECT_ATTEMPTS-th failure re-issues through the
+    // host so a stale token cannot loop forever. Attempts
+    // never run out — there is no settled error state.
+    expect(reconnectAttemptReissues(1, true)).toBe(false);
+    expect(reconnectAttemptReissues(MAX_RECONNECT_ATTEMPTS - 1, true)).toBe(
+      false,
+    );
+    expect(reconnectAttemptReissues(MAX_RECONNECT_ATTEMPTS, true)).toBe(true);
+    expect(reconnectAttemptReissues(2 * MAX_RECONNECT_ATTEMPTS, true)).toBe(
+      true,
+    );
+    expect(reconnectAttemptReissues(0, true)).toBe(false);
+    // Without a host there is nothing to escalate to.
+    expect(reconnectAttemptReissues(MAX_RECONNECT_ATTEMPTS, false)).toBe(
+      false,
+    );
+  });
+
+  test("the page holds a live session while a running profile is open", () => {
+    expect(
+      shouldHoldLiveSession({
+        hasLiveSession: false,
+        profileRunning: true,
+        explicitDisconnect: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldHoldLiveSession({
+        hasLiveSession: true,
+        profileRunning: true,
+        explicitDisconnect: false,
+      }),
+    ).toBe(false);
+  });
+
+  test("explicit Disconnect is a settled no-live state", () => {
+    expect(
+      shouldHoldLiveSession({
+        hasLiveSession: false,
+        profileRunning: true,
+        explicitDisconnect: true,
+      }),
+    ).toBe(false);
+  });
+
+  test("a profile that is not running holds no live session", () => {
+    expect(
+      shouldHoldLiveSession({
+        hasLiveSession: false,
+        profileRunning: false,
+        explicitDisconnect: false,
+      }),
+    ).toBe(false);
   });
 });
 
