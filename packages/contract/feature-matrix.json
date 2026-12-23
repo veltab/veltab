@@ -1,101 +1,145 @@
 {
-  "version": 2,
-  "$comment": "Feature matrix: every user-facing feature of the open-source edition, registered with its status in this edition only: done | na (reason required) | planned (reason required). Evidence strings must appear in this repo's code when status=done; packages/contract/scripts/check.ts enforces this plus MCP tool and i18n alignment. The open-source control plane is being rebuilt in TypeScript; its server-backed features read planned until the S2/S4 port lands, then flip to done with new evidence.",
+  "version": 3,
+  "$comment": "Feature matrix: every user-facing feature of either edition, registered with its status per edition: done | na (reason required) | planned (reason required). Evidence strings must appear in that edition's code when status=done (verified whenever that edition's tree is checked). The parity gate in packages/contract/scripts/check.ts enforces: (1) a feature delivered in the hosted edition (cloud=done) must be done in the open-source edition too, unless it carries an exemption (commercial service, decided date + reason required) with oss=na; (2) the self-hosted console adapter's capability flags must agree with the open-source status of the feature each capability gates. The open-source edition is the complete product base; the hosted edition only adds commercial services (see exemption entries, decided 2026-12-23).",
   "features": [
     {
       "id": "profiles-crud",
       "name": "Profile create/list/get/update/delete",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/profiles"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "/v1/profiles"
       }
     },
     {
       "id": "profile-name-uniqueness",
       "name": "Profile name uniqueness (409 ALREADY_EXISTS)",
+      "cloud": {
+        "status": "done",
+        "evidence": "ALREADY_EXISTS"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "ALREADY_EXISTS"
       }
     },
     {
       "id": "seed-validation",
       "name": "Seed range [1,2^31) validation",
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: seed validation moves into @veltab/browser with the domain port"
+        "status": "done",
+        "evidence": "validateSeed"
       }
     },
     {
       "id": "profile-start-stop",
       "name": "Start/stop profile",
+      "cloud": {
+        "status": "done",
+        "evidence": "\"start\""
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "\"start\""
       }
     },
     {
       "id": "profile-clone",
       "name": "Clone profile",
+      "cloud": {
+        "status": "done",
+        "evidence": "\"clone\""
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: clone moves into @veltab/browser with the domain port"
+        "status": "done",
+        "evidence": "\"clone\""
       }
     },
     {
       "id": "profile-batch",
       "name": "Batch start/stop/delete",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/profiles:batch"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "/v1/profiles:batch"
       }
     },
     {
       "id": "geo-calibrate",
       "name": "Geo calibrate timezone/language",
+      "cloud": {
+        "status": "done",
+        "evidence": "calibrate"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "\"calibrate\""
       }
     },
     {
       "id": "geo-detect",
       "name": "Exit IP geo detection",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/geo"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "/v1/geo"
       }
     },
     {
       "id": "proxy-check",
       "name": "Proxy check",
+      "cloud": {
+        "status": "done",
+        "evidence": "proxyCheck"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "\"proxyCheck\""
       }
     },
     {
       "id": "takeover-watch",
       "name": "Takeover watch (view-only, default)",
+      "cloud": {
+        "status": "done",
+        "evidence": "takeoverUrl"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "\"takeoverUrl\""
       }
     },
     {
       "id": "takeover-control-lease",
       "name": "Takeover control lease (10 min)",
+      "cloud": {
+        "status": "done",
+        "evidence": "\"lease\""
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "lease.acquire"
       }
     },
     {
       "id": "lease-force-release",
       "name": "Lease force takeover / release rules",
+      "cloud": {
+        "status": "done",
+        "evidence": "lease_force_acquired"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "lease_force_acquired"
       }
     },
     {
@@ -107,14 +151,22 @@
           "reason": "The firefox engine does not expose direct CDP access; external automation uses its Playwright/Juggler channel (see playwright-juggler-endpoint) or the MCP page tools."
         }
       },
+      "cloud": {
+        "status": "done",
+        "evidence": "/cdp/"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "cdpContainerPath"
       }
     },
     {
       "id": "playwright-juggler-endpoint",
       "name": "Playwright (Juggler) endpoint for firefox",
+      "cloud": {
+        "status": "done",
+        "evidence": "/playwright/"
+      },
       "oss": {
         "status": "done",
         "evidence": "/playwright/"
@@ -123,70 +175,118 @@
     {
       "id": "mcp-tools",
       "name": "MCP 25 tools",
+      "cloud": {
+        "status": "done",
+        "evidence": "MCP_TOOLS"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "MCP_TOOLS"
       }
     },
     {
       "id": "page-ops",
       "name": "Page ops snapshot/click/type/scroll/wait/tabs/navigate/evaluate/page_text",
+      "cloud": {
+        "status": "done",
+        "evidence": "veltab_page_text"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "veltab_page_text"
       }
     },
     {
       "id": "downloads-upload",
       "name": "Downloads list/fetch + upload",
+      "cloud": {
+        "status": "done",
+        "evidence": "veltab_downloads"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "veltab_downloads"
       }
     },
     {
       "id": "screenshot",
       "name": "Screenshot (JPEG q55)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/profiles/:id/screenshot"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "/v1/profiles/:id/screenshot"
       }
     },
     {
       "id": "extensions",
       "name": "Extensions install/list/remove",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/profiles/:id/extensions"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: extensions move into the ProfileData port with the domain port"
+        "status": "done",
+        "evidence": "/v1/profiles/:id/extensions"
       }
     },
     {
       "id": "backup-export-import",
       "name": "Backup export/import with manifest",
+      "cloud": {
+        "status": "done",
+        "evidence": "backup:export"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "/v1/backup:export"
+      }
+    },
+    {
+      "id": "backup-password-encryption",
+      "name": "Backup export/import with password encryption (FPB1)",
+      "cloud": {
+        "status": "done",
+        "evidence": "encryptBackup"
+      },
+      "oss": {
+        "status": "done",
+        "evidence": "FPB1"
       }
     },
     {
       "id": "snapshots",
       "name": "Profile snapshots + restore (max 10 per profile, oldest pruned, prune audited)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/profiles/:id/snapshots"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: snapshots move into the ProfileData port with the domain port"
+        "status": "done",
+        "evidence": "/v1/profiles/:id/snapshots"
       }
     },
     {
       "id": "audit-log",
       "name": "Audit log",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/audit"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "/v1/audit"
       }
     },
     {
       "id": "notify-webhook",
       "name": "Notify webhook",
+      "cloud": {
+        "status": "done",
+        "evidence": "x-veltab-signature"
+      },
       "oss": {
         "status": "done",
         "evidence": "x-veltab-signature"
@@ -195,6 +295,10 @@
     {
       "id": "account-events",
       "name": "Account event stream (live profile updates)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/account/events"
+      },
       "oss": {
         "status": "done",
         "evidence": "/v1/account/events"
@@ -203,62 +307,90 @@
     {
       "id": "health-selfcheck",
       "name": "Engine health / selfcheck + restart",
+      "cloud": {
+        "status": "done",
+        "evidence": "selfcheck"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "\"selfcheck\""
       }
     },
     {
       "id": "clean-cache",
       "name": "Clean cache",
+      "cloud": {
+        "status": "done",
+        "evidence": "cleanCache"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "\"cleanCache\""
       }
     },
     {
       "id": "logs-disk",
       "name": "Profile logs + disk usage",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/profiles/:id/logs"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "/v1/profiles/:id/logs"
       }
     },
     {
       "id": "thumbnails",
       "name": "Profile thumbnails",
+      "cloud": {
+        "status": "done",
+        "evidence": "thumbnail"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "thumbnail"
       }
     },
     {
       "id": "idle-stop-config",
-      "name": "Idle auto-stop (default 30 min)",
+      "name": "Idle auto-stop (default 30 min) + scheduled auto-snapshots",
+      "cloud": {
+        "status": "done",
+        "evidence": "idleStopMinutes"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: idle policy moves into @veltab/browser with the domain port"
+        "status": "done",
+        "evidence": "idleStopMinutes"
       }
     },
     {
       "id": "local-docker",
       "name": "Local Docker runtime",
+      "cloud": {
+        "status": "na",
+        "reason": "The hosted edition runs on the platform container runtime; a local Docker host adapter is specific to self-hosting."
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: DockerHost lands with the host adapter port"
+        "status": "done",
+        "evidence": "DockerHost"
       }
     },
     {
       "id": "orphan-container-reaping",
       "name": "Orphan container reaping (the watchdog removes managed containers whose profile no longer exists; 1h grace, per-sweep cap, audited)",
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: watchdog policies move into @veltab/browser with the domain port"
+        "status": "done",
+        "evidence": "orphan_instance_removed"
       }
     },
     {
       "id": "i18n",
       "name": "Console i18n (shared @veltab/console)",
+      "cloud": {
+        "status": "done",
+        "evidence": "LOCALE_OPTIONS"
+      },
       "oss": {
         "status": "done",
         "evidence": "LOCALE_OPTIONS"
@@ -275,9 +407,13 @@
     {
       "id": "error-shape-aip193",
       "name": "AIP-193 error shape",
+      "cloud": {
+        "status": "done",
+        "evidence": "AIP-193"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the TypeScript control plane lands with the gateway port"
+        "status": "done",
+        "evidence": "AIP-193"
       }
     },
     {
@@ -291,9 +427,13 @@
     {
       "id": "profile-pin",
       "name": "Profile pinning (pinned profiles sort first)",
+      "cloud": {
+        "status": "done",
+        "evidence": "pinned"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "console gates pin controls on the adapter capability; self-hosted persistence lands with the TS store port"
+        "status": "done",
+        "evidence": "pinned"
       }
     },
     {
@@ -305,17 +445,25 @@
           "reason": "Camera passthrough is available only on chromium; the firefox engine has no fake-camera ingest path."
         }
       },
+      "cloud": {
+        "status": "done",
+        "evidence": "cameraPassthrough"
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the camera ingest channel lands with the image-sidecar port"
+        "status": "done",
+        "evidence": "cameraPassthrough"
       }
     },
     {
       "id": "profile-engine",
       "name": "Per-profile fingerprint engine (chromium | firefox, pinned at creation; this edition defaults to chromium; any user chooses the engine at creation)",
+      "cloud": {
+        "status": "done",
+        "evidence": "\"engine\""
+      },
       "oss": {
-        "status": "planned",
-        "reason": "rebuild in progress: the engine catalog ships in @veltab/contract and the runtime selection lands with the domain port"
+        "status": "done",
+        "evidence": "body[\"engine\"]"
       }
     },
     {
@@ -329,9 +477,217 @@
     {
       "id": "api-keys",
       "name": "Managed API keys (multiple keys, role and browser scope, expiry, revocation, last-used and 24h usage stats)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/apiKeys"
+      },
       "oss": {
         "status": "done",
         "evidence": "/v1/apiKeys"
+      }
+    },
+    {
+      "id": "secure-store",
+      "name": "Secure store (credential entries, profile linking, reveal, TOTP, MCP access)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/vaultEntries"
+      },
+      "oss": {
+        "status": "done",
+        "evidence": "/v1/vaultEntries"
+      }
+    },
+    {
+      "id": "proxy-library",
+      "name": "Proxy library (saved proxies, connectivity tests, batch tests, profile binding)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/proxies"
+      },
+      "oss": {
+        "status": "done",
+        "evidence": "/v1/proxies"
+      }
+    },
+    {
+      "id": "runtime-insights",
+      "name": "Runtime insights (per-profile operation stream and metrics)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/profiles/:id/operations"
+      },
+      "oss": {
+        "status": "done",
+        "evidence": "/v1/profiles/:id/operations"
+      }
+    },
+    {
+      "id": "list-search-pagination",
+      "name": "Browser list server-side search and pagination",
+      "cloud": {
+        "status": "done",
+        "evidence": "serverSearch"
+      },
+      "oss": {
+        "status": "done",
+        "evidence": "serverSearch"
+      }
+    },
+    {
+      "id": "platform-screen",
+      "name": "Platform selection and screen size settings",
+      "cloud": {
+        "status": "done",
+        "evidence": "platformScreen"
+      },
+      "oss": {
+        "status": "done",
+        "evidence": "platformScreen"
+      }
+    },
+    {
+      "id": "proxy-while-running",
+      "name": "Proxy edit while running (saved now, applies at next start, restartRequired)",
+      "cloud": {
+        "status": "done",
+        "evidence": "restartRequired"
+      },
+      "oss": {
+        "status": "done",
+        "evidence": "restartRequired"
+      }
+    },
+    {
+      "id": "role-gating",
+      "name": "Role-based gating (admin / operator / viewer write boundaries)",
+      "oss": {
+        "status": "done",
+        "evidence": "canOperate"
+      }
+    },
+    {
+      "id": "plan-quota-usage",
+      "name": "Plan quota and usage page (plan browser/concurrency/hour allowances, trial window, overage progress)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/usage"
+      },
+      "oss": {
+        "status": "na",
+        "reason": "Plan entitlements and billing presentation are a hosted commercial service; the self-hosted edition has no plans."
+      },
+      "exemption": {
+        "decided": "2026-12-23",
+        "reason": "Commercial service (plans and quotas). Decided 2026-12-23: the open-source edition is the complete product base; the hosted edition only adds commercial services on top."
+      }
+    },
+    {
+      "id": "subscriptions-payments",
+      "name": "Subscriptions and payments (checkout, customer portal, wallet top-up and ledger, hour packs, overage billing and caps, Stripe webhooks)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/stripe/webhook"
+      },
+      "oss": {
+        "status": "na",
+        "reason": "Billing is a hosted commercial service; the self-hosted edition takes no payments."
+      },
+      "exemption": {
+        "decided": "2026-12-23",
+        "reason": "Commercial service (subscriptions and payments). Decided 2026-12-23: the open-source edition is the complete product base; the hosted edition only adds commercial services on top."
+      }
+    },
+    {
+      "id": "resident-slots",
+      "name": "Resident slot entitlements (plan-included and add-on slots, per-slot metering; includes the resident policy itself)",
+      "cloud": {
+        "status": "done",
+        "evidence": ":residentSlots"
+      },
+      "oss": {
+        "status": "na",
+        "reason": "Resident capacity is sold as plan entitlement in the hosted edition; the self-hosted edition has no slot accounting."
+      },
+      "exemption": {
+        "decided": "2026-12-23",
+        "reason": "Commercial service (resident slot entitlements). Decided 2026-12-23: resident entitlements stay in the hosted edition."
+      }
+    },
+    {
+      "id": "platform-admin",
+      "name": "Platform admin console (site overview, user management, cross-account browsers, cost, health, announcements, maintenance mode, platform settings)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/admin"
+      },
+      "oss": {
+        "status": "na",
+        "reason": "Multi-tenant platform operations are a hosted service; the self-hosted edition is single-admin and has no platform operations surface."
+      },
+      "exemption": {
+        "decided": "2026-12-23",
+        "reason": "Commercial service (platform administration). Decided 2026-12-23: the open-source edition keeps a single-admin model."
+      }
+    },
+    {
+      "id": "hosted-accounts",
+      "name": "Hosted account system (sign-up, email verification, email OTP, Google/GitHub sign-in, password recovery, Turnstile, trial provisioning)",
+      "cloud": {
+        "status": "done",
+        "evidence": "emailOTP"
+      },
+      "oss": {
+        "status": "na",
+        "reason": "Hosted identity operations are a hosted service; the self-hosted edition signs in with its local admin account."
+      },
+      "exemption": {
+        "decided": "2026-12-23",
+        "reason": "Commercial service (hosted account system). Decided 2026-12-23: the open-source edition keeps a single-admin model."
+      }
+    },
+    {
+      "id": "local-user-management",
+      "name": "Local user and role management UI (create/delete local users, assign roles, change own password and display name)",
+      "cloud": {
+        "status": "done",
+        "evidence": "changePassword"
+      },
+      "oss": {
+        "status": "na",
+        "reason": "Decided 2026-12-23: the self-hosted edition keeps a single-admin model; local multi-user management is not part of it."
+      },
+      "exemption": {
+        "decided": "2026-12-23",
+        "reason": "Decided 2026-12-23: the open-source edition keeps a single-admin model; user and role management stays in the hosted edition."
+      }
+    },
+    {
+      "id": "node-control-plane",
+      "name": "Node placement, migration and automatic failover (placement picker, hosting facts, cross-placement migration, failover after node loss)",
+      "cloud": {
+        "status": "done",
+        "evidence": "/v1/nodes"
+      },
+      "oss": {
+        "status": "na",
+        "reason": "Decided 2026-12-23: multi-node control plane stays in the hosted edition; the open-source binary's NodeLink mode is the node-side agent, not a local control plane."
+      },
+      "exemption": {
+        "decided": "2026-12-23",
+        "reason": "Decided 2026-12-23: multi-node placement, migration and failover stay in the hosted edition."
+      }
+    },
+    {
+      "id": "cloud-phones",
+      "name": "Cloud phone instance types (Android)",
+      "cloud": {
+        "status": "planned",
+        "reason": "Console shows a placeholder tab only; no cloud phone can be created or run yet."
+      },
+      "oss": {
+        "status": "na",
+        "reason": "Not delivered in the hosted edition either (placeholder tab only), so there is nothing to align yet."
       }
     }
   ]
