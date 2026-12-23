@@ -110,19 +110,8 @@ function main(): void {
   });
   service.runTicks();
 
-<<<<<<< HEAD
-  const eventHub = new AccountEventHub({
-    events,
-    loadProfile: async (profileId) => {
-      const record = await service.get(profileId);
-      if (!record) return null;
-      return toResource(record, await service.status(profileId));
-    },
-  });
-  const eventWss = new WebSocketServer({ noServer: true });
+  const operations = new JsonlOperationLog(config.dataDir);
 
-=======
-<<<<<<< HEAD
   // Secure store: shared VaultService over the local JSON store.
   // The master key is resolved once at startup (env override, or
   // the generated DATA_DIR/vault.key); null keeps every secure
@@ -138,10 +127,16 @@ function main(): void {
     audit,
   });
 
-=======
-  const operations = new JsonlOperationLog(config.dataDir);
->>>>>>> origin/main
->>>>>>> origin/main
+  const eventHub = new AccountEventHub({
+    events,
+    loadProfile: async (profileId) => {
+      const record = await service.get(profileId);
+      if (!record) return null;
+      return toResource(record, await service.status(profileId));
+    },
+  });
+  const eventWss = new WebSocketServer({ noServer: true });
+
   const signer = new TokenSigner(`${config.adminPassword}:${config.apiKey}:${config.dataDir}`);
   const webDist = process.env.VELTAB_WEB_DIST ?? "";
   const { app, identify } = buildApp({
@@ -154,12 +149,9 @@ function main(): void {
     geo,
     signer,
     webDist,
-<<<<<<< HEAD
+    vault,
     notify,
     eventHub,
-=======
-    vault,
->>>>>>> origin/main
   });
 
   const address = config.listenAddr.split(":").slice(0, -1).join(":") || "0.0.0.0";
@@ -489,27 +481,16 @@ interface AppParts {
   geo: LocalGeoProbe;
   signer: TokenSigner;
   webDist: string;
-<<<<<<< HEAD
+  vault: VaultService;
   notify: NotifyWebhook;
   eventHub: AccountEventHub;
-=======
-  vault: VaultService;
->>>>>>> origin/main
 }
 
 function buildApp(parts: AppParts): {
   app: Hono;
   identify: (request: Request) => Promise<{ role: string; actor: string; canOperate: boolean; viaApiKey: boolean }>;
 } {
-<<<<<<< HEAD
-  const { config, service, host, auth, audit, geo, signer, webDist, notify, eventHub } = parts;
-=======
-<<<<<<< HEAD
-  const { config, service, host, auth, audit, geo, signer, webDist, vault } = parts;
-=======
-  const { config, service, host, auth, audit, operations, geo, signer, webDist } = parts;
->>>>>>> origin/main
->>>>>>> origin/main
+  const { config, service, host, auth, audit, operations, geo, signer, webDist, vault, notify, eventHub } = parts;
 
   const app = new Hono();
   app.onError((error, context) => {

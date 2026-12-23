@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-import { Bell, Globe, Palette as PaletteIcon, Shield } from "lucide-react";
-=======
-import { Globe, Lock, Palette as PaletteIcon, Shield } from "lucide-react";
->>>>>>> origin/main
+import { Bell, Globe, Lock, Palette as PaletteIcon, Shield } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrandBlock } from "@/components/brand";
 import { FirstPaint, LazyFallback } from "@/components/first-paint";
@@ -38,15 +34,14 @@ const AuditPage = lazy(() =>
     default: m.AuditPage,
   })),
 );
-<<<<<<< HEAD
 const NotificationsPage = lazy(() =>
   import("@/pages/notifications-page").then((m) => ({
     default: m.NotificationsPage,
-=======
+  })),
+);
 const VaultPage = lazy(() =>
   import("@veltab/console/vault-page").then((m) => ({
     default: m.VaultPage,
->>>>>>> origin/main
   })),
 );
 
@@ -269,16 +264,15 @@ function AuditHost() {
   return <AuditPage adapter={adapter} locale={locale} toast={toast} />;
 }
 
-<<<<<<< HEAD
 /** Notifications page driven by the ConsoleApp context. */
 function NotificationsHost() {
   const { locale, toast, canOperate } = useConsoleApp();
   return <NotificationsPage locale={locale} toast={toast} canOperate={canOperate} />;
-=======
+}
+
 /** Secure store page driven by the ConsoleApp context. */
 function VaultHost() {
   const { adapter, locale, toast } = useConsoleApp();
   return <VaultPage adapter={adapter} locale={locale} toast={toast} />;
->>>>>>> origin/main
 }
 

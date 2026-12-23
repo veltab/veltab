@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-<<<<<<< HEAD
-export type Page = "browsers" | "audit" | "design-system" | "notifications";
-=======
-export type Page = "browsers" | "vault" | "audit" | "design-system";
->>>>>>> origin/main
+export type Page = "browsers" | "vault" | "audit" | "design-system" | "notifications";
 
 export function pageFromHash(): Page {
   return window.location.hash.replace(/^#\/?/, "") === "design-system"

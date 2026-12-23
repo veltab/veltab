@@ -15,10 +15,6 @@ export const browserAdapter: BrowserAdapter = createHttpAdapter({
     backup: true,
     audit: true,
     cleanCache: true,
-<<<<<<< HEAD
-    platform: true,
-    vault: true,
-=======
     platformScreen: true,
     serverSearch: true,
     pagination: true,
@@ -27,7 +23,7 @@ export const browserAdapter: BrowserAdapter = createHttpAdapter({
     pin: true,
     proxyWhileRunning: true,
     insights: true,
->>>>>>> origin/main
+    vault: true,
   },
   // The local server serves /v1/account/events: passing the
   // WebSocket factory turns on the adapter's subscribeEvents, so
