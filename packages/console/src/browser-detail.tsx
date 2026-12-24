@@ -79,6 +79,13 @@ import {
   mergeProfileEvent,
   subscribeConsoleEvents,
 } from "./browser-detail-workbench";
+import {
+  closeDetailDialog,
+  initialDetailDialogState,
+  openDetailDialog,
+  resolveDetailDialog,
+  type DetailDialog,
+} from "./detail-dialog-state";
 import { BrowserRail } from "./browser-rail";
 import {
   chromeVersionLabel,
@@ -1256,23 +1263,40 @@ export function BrowserDetail({
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [busyAction, setBusyAction] = useState("");
-  const [dialog, setDialog] = useState<
-    null | "selfcheck" | "vault" | "extensions" | "logs" | "snapshots" | "clone"
-  >(() => urlDialog ?? null);
+  // Dialog state is derived, not synchronized: the URL names the
+  // dialog (ADR-0045) and resolveDetailDialog layers the user's
+  // hand-opened dialog and dismissal on top of it. No effect
+  // writes this state, so a cold-loaded deep link opens its
+  // dialog on the first render no matter when the profile data
+  // loads, and a dismissed dialog cannot be reopened by a data
+  // refresh. A route or profile change resets both layers: a
+  // dismissal belongs to the URL that named the dialog, a
+  // hand-opened dialog to the profile it was opened on.
+  const [dialogState, setDialogState] = useState(initialDetailDialogState);
+  const [dialogContext, setDialogContext] = useState({ profileId, urlDialog });
+  if (
+    dialogContext.profileId !== profileId ||
+    dialogContext.urlDialog !== urlDialog
+  ) {
+    setDialogContext({ profileId, urlDialog });
+    setDialogState(initialDetailDialogState);
+  }
+  const dialog = resolveDetailDialog(dialogState, urlDialog);
+  const openDialog = (next: DetailDialog) =>
+    setDialogState((state) => openDetailDialog(state, next));
+  const closeDialog = () =>
+    setDialogState((state) => closeDetailDialog(state, urlDialog));
   const [railOpen, setRailOpen] = useState(true);
   const [inspectorTab, setInspectorTab] = useState<
     "runtime" | "fingerprint" | "assets"
   >(() => urlTab ?? "runtime");
-  // URL-driven sub-views (deep links, Back/Forward between detail
-  // URLs): when the host's route segment changes, follow it. A
-  // dialog the user opened or closed by hand is left alone — the
-  // effect only fires when the prop value itself changes.
+  // URL-driven tab sub-views (deep links, Back/Forward between
+  // detail URLs): when the host's route segment changes, follow
+  // it. Unlike the dialogs above, the tab has no second writer,
+  // so a plain prop-change effect is enough here.
   useEffect(() => {
     if (urlTab) setInspectorTab(urlTab);
   }, [urlTab]);
-  useEffect(() => {
-    if (urlDialog !== undefined) setDialog(urlDialog);
-  }, [urlDialog]);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [isDesktop, setIsDesktop] = useState(true);
   const [railReloadKey, setRailReloadKey] = useState(0);
@@ -1324,12 +1348,6 @@ export function BrowserDetail({
   detailRef.current = detail;
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
-  // Latest URL-named dialog, mirrored for the profile-reset
-  // effect below: that effect's deps are [load, profileId], and
-  // it must reseed the dialog from the URL rather than clearing
-  // it (see the effect for why).
-  const urlDialogRef = useRef(urlDialog);
-  urlDialogRef.current = urlDialog;
   const hydratedRef = useRef(false);
   const loadSeqRef = useRef(0);
   const nullLeasePollsRef = useRef(0);
@@ -1457,17 +1475,11 @@ export function BrowserDetail({
     setSelfcheck(null);
     setProxyResult(null);
     setProxyNeedsRestart(false);
-    // Reseed the dialog from the URL, not a blanket clear: this
-    // effect also runs on mount, after the URL-sync effect
-    // above, so clearing here silently undid the initial
-    // urlDialog seed and a cold-loaded dialog sub-view
-    // (/browsers/<id>/snapshots, /vault, /extensions, /logs)
-    // never opened — the sync effect only refires when the
-    // prop changes, which a cold load never does again. The
-    // inspector tab survived because this effect never resets
-    // it. On a profile switch the host has already nulled the
-    // route view, so the reseed still lands on null there.
-    setDialog(urlDialogRef.current ?? null);
+    // Dialog state is deliberately not reset here: it derives
+    // from the route (see the dialog state block above), so this
+    // effect running on mount or on a load-identity change can
+    // neither clear a URL-named dialog nor reopen a dismissed
+    // one.
     setConfirmDelete(false);
     setConfirmForce(false);
     liveRestoredRef.current = false;
@@ -2483,7 +2495,7 @@ export function BrowserDetail({
                 size="sm"
                 className="h-8 gap-1 rounded-md px-2.5 text-[11px] font-medium"
                 disabled={locked}
-                onClick={() => setDialog("snapshots")}
+                onClick={() => openDialog("snapshots")}
               >
                 <Camera className="size-4" /> {t.snapshots}
               </Button>
@@ -3319,7 +3331,7 @@ export function BrowserDetail({
                           variant="ghost"
                           aria-label={t.detail}
                           disabled={locked}
-                          onClick={() => setDialog("selfcheck")}
+                          onClick={() => openDialog("selfcheck")}
                         >
                           <ChevronRight />
                         </Button>
@@ -3353,7 +3365,7 @@ export function BrowserDetail({
                             variant="ghost"
                             aria-label={t.vaultCredentials}
                             disabled={locked}
-                            onClick={() => setDialog("vault")}
+                            onClick={() => openDialog("vault")}
                           >
                             <ChevronRight />
                           </Button>
@@ -3381,7 +3393,7 @@ export function BrowserDetail({
                           variant="ghost"
                           aria-label={t.extensions}
                           disabled={locked}
-                          onClick={() => setDialog("extensions")}
+                          onClick={() => openDialog("extensions")}
                         >
                           <ChevronRight />
                         </Button>
@@ -3410,7 +3422,7 @@ export function BrowserDetail({
                           variant="ghost"
                           aria-label={t.snapshots}
                           disabled={locked}
-                          onClick={() => setDialog("snapshots")}
+                          onClick={() => openDialog("snapshots")}
                         >
                           <ChevronRight />
                         </Button>
@@ -3491,7 +3503,7 @@ export function BrowserDetail({
                           variant="ghost"
                           aria-label={t.logsDisk}
                           disabled={locked}
-                          onClick={() => setDialog("logs")}
+                          onClick={() => openDialog("logs")}
                         >
                           <ChevronRight />
                         </Button>
@@ -3548,7 +3560,7 @@ export function BrowserDetail({
                     size="sm"
                     className="h-7 flex-1 gap-1 px-2 text-[11px] font-medium"
                     disabled={locked}
-                    onClick={() => setDialog("clone")}
+                    onClick={() => openDialog("clone")}
                   >
                     {t.clone}
                   </Button>
@@ -3616,7 +3628,7 @@ export function BrowserDetail({
             locale={locale}
             items={selfcheck}
             running={running}
-            onClose={() => setDialog(null)}
+            onClose={() => closeDialog()}
           />
         )}
         {dialog === "vault" && caps.vault && adapter.listVaultEntries && (
@@ -3624,7 +3636,7 @@ export function BrowserDetail({
             adapter={adapter}
             profileId={profileId}
             locale={locale}
-            onClose={() => setDialog(null)}
+            onClose={() => closeDialog()}
           />
         )}
         {dialog === "extensions" && (
@@ -3638,7 +3650,7 @@ export function BrowserDetail({
             toast={toast}
             onRestart={() => restart()}
             onCountChange={setExtensionsCount}
-            onClose={() => setDialog(null)}
+            onClose={() => closeDialog()}
           />
         )}
         {dialog === "logs" && (
@@ -3649,7 +3661,7 @@ export function BrowserDetail({
             canOperate={canOperate}
             toast={toast}
             onDiskChange={setDiskSummary}
-            onClose={() => setDialog(null)}
+            onClose={() => closeDialog()}
           />
         )}
         {dialog === "snapshots" && (
@@ -3661,7 +3673,7 @@ export function BrowserDetail({
             canOperate={canOperate}
             toast={toast}
             snapshotsUrl={viewUrl("snapshots")}
-            onClose={() => setDialog(null)}
+            onClose={() => closeDialog()}
             onChanged={async () => {
               await load();
               try {
@@ -3690,7 +3702,7 @@ export function BrowserDetail({
             source={detail}
             open
             toast={toast}
-            onClose={() => setDialog(null)}
+            onClose={() => closeDialog()}
             onCloned={async () => {
               setRailReloadKey((n) => n + 1);
               await onChanged?.();
