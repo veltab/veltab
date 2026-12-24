@@ -7,6 +7,11 @@
  * lease that drops CDP connections and pauses MCP page operations
  * until released or expired.
  *
+ * A lease holder is one of two kinds (ADR-0044): a human, or an
+ * operator (the built-in challenge-handling agent). Operator
+ * leases are short and heartbeat-renewed, never displace anyone,
+ * and are revoked the moment a human takes control.
+ *
  * The state objects here are plain data so editions can persist
  * them (the cloud keeps per-profile lease state in its Durable
  * Object storage); the in-memory `LeaseManager` is the self-hosted
@@ -19,9 +24,38 @@ import { DEFAULTS } from "@veltab/contract";
 /** Who currently drives a profile. */
 export type Controller = "idle" | "automation" | "human";
 
+/** The kind of a lease holder (ADR-0044). */
+export type HolderKind = "human" | "operator";
+
+/**
+ * Operator lease lifetime: 2 minutes. The operator heartbeats far
+ * more often than this (OPERATOR_HEARTBEAT_MS), so the TTL only
+ * bounds how long a dead operator can block a profile.
+ */
+export const OPERATOR_LEASE_TTL_MS = 2 * 60 * 1000;
+
+/**
+ * Expected operator heartbeat cadence: one beat every 20s while
+ * the operator works, so the 2-minute TTL tolerates five missed
+ * beats before the lease lapses.
+ */
+export const OPERATOR_HEARTBEAT_MS = 20 * 1000;
+
+/** Lease lifetime for a holder kind; operator leases ignore leaseMinutes. */
+export function leaseTtlMs(kind: HolderKind, leaseMinutes?: number): number {
+  if (kind === "operator") return OPERATOR_LEASE_TTL_MS;
+  return (leaseMinutes ?? DEFAULTS.leaseMinutes) * 60_000;
+}
+
 /** Persistable lease/presence state for one profile. */
 export interface LeaseEntryState {
   holder: string;
+  /**
+   * Kind of the current holder. Optional because states stored
+   * before ADR-0044 have no field; holderKindOfEntry() reads a
+   * missing field as "human".
+   */
+  holderKind?: HolderKind;
   /** Epoch ms when the current lease expires; 0 = none. */
   expiresAt: number;
   /** Connection-tracked viewers (open KasmVNC streams). */
@@ -39,6 +73,7 @@ export interface LeaseEntryState {
 export function emptyLeaseEntry(now: number): LeaseEntryState {
   return {
     holder: "",
+    holderKind: "human",
     expiresAt: 0,
     viewers: 0,
     cdpConns: 0,
@@ -48,10 +83,17 @@ export function emptyLeaseEntry(now: number): LeaseEntryState {
   };
 }
 
+/** The kind of an entry's holder; a missing field reads as "human". */
+export function holderKindOfEntry(entry: LeaseEntryState): HolderKind {
+  return entry.holderKind ?? "human";
+}
+
 /** The presence snapshot the wire carries for one profile. */
 export interface LeaseSnapshot {
   controller: Controller;
   holder?: string;
+  /** Kind of the active holder, when a lease is held (ADR-0044). */
+  holderKind?: HolderKind;
   /** Epoch ms when the current lease expires. */
   expiresAt?: number;
   heldBySelf?: boolean;
@@ -80,34 +122,97 @@ export interface AcquireResult {
   /** Holder now on the lease; the previous holder when refused. */
   holder: string;
   acquired: boolean;
+  /** True when this acquire revoked an active operator lease. */
+  preemptedOperator: boolean;
+}
+
+/** The lease occupancy an acquire decision is made against. */
+export interface LeaseOccupancy {
+  holder: string;
+  holderKind: HolderKind;
+  /** Epoch ms when the current lease expires; 0 = none. */
+  expiresAt: number;
+}
+
+export interface AcquireDecision {
+  allowed: boolean;
+  /** True when an active operator lease is revoked by a human. */
+  preemptedOperator: boolean;
 }
 
 /**
- * Attempt to take the human control lease. An active lease held by
- * someone else is refused unless `force`.
+ * The mutual-exclusion / preemption rules (ADR-0044), shared by
+ * both lease state shapes:
+ *
+ * - A free or expired lease, and the current holder itself,
+ *   always acquire (a renewal).
+ * - An operator never displaces anyone: not a human, not another
+ *   operator, and the force flag does not change that.
+ * - A human preempts an active operator lease unconditionally —
+ *   no force flag needed; the operator lease is revoked.
+ * - Human over human keeps the pre-ADR-0044 rule: refused unless
+ *   `force`.
+ */
+export function acquireDecision(
+  current: LeaseOccupancy,
+  input: { holder: string; kind: HolderKind; force: boolean; now: number },
+): AcquireDecision {
+  const active = current.holder !== "" && input.now < current.expiresAt;
+  if (!active || current.holder === input.holder) {
+    return { allowed: true, preemptedOperator: false };
+  }
+  if (input.kind === "operator") {
+    return { allowed: false, preemptedOperator: false };
+  }
+  if (current.holderKind === "operator") {
+    return { allowed: true, preemptedOperator: true };
+  }
+  return { allowed: input.force, preemptedOperator: false };
+}
+
+/**
+ * Attempt to take the control lease for a holder of `kind`
+ * (default "human"). An active lease held by someone else is
+ * refused per acquireDecision().
  */
 export function tryAcquire(
   entry: LeaseEntryState,
-  input: { holder: string; force: boolean; now: number; leaseMinutes?: number },
+  input: {
+    holder: string;
+    force: boolean;
+    now: number;
+    leaseMinutes?: number;
+    kind?: HolderKind;
+  },
 ): AcquireResult {
-  const minutes = input.leaseMinutes ?? DEFAULTS.leaseMinutes;
-  if (
-    !input.force &&
-    entry.holder !== "" &&
-    entry.holder !== input.holder &&
-    input.now < entry.expiresAt
-  ) {
-    return { entry, holder: entry.holder, acquired: false };
+  const kind = input.kind ?? "human";
+  const decision = acquireDecision(
+    {
+      holder: entry.holder,
+      holderKind: holderKindOfEntry(entry),
+      expiresAt: entry.expiresAt,
+    },
+    { holder: input.holder, kind, force: input.force, now: input.now },
+  );
+  if (!decision.allowed) {
+    return {
+      entry,
+      holder: entry.holder,
+      acquired: false,
+      preemptedOperator: false,
+    };
   }
   return {
     entry: {
       ...entry,
       holder: input.holder,
-      expiresAt: input.now + minutes * 60_000,
+      holderKind: kind,
+      expiresAt: input.now + leaseTtlMs(kind, input.leaseMinutes),
       lastActivityAt: input.now,
     },
     holder: input.holder,
     acquired: true,
+    preemptedOperator: decision.preemptedOperator,
   };
 }
 
@@ -117,8 +222,8 @@ export function heartbeatLease(
   input: { holder: string; now: number; leaseMinutes?: number },
 ): LeaseEntryState {
   if (entry.holder !== input.holder) return entry;
-  const minutes = input.leaseMinutes ?? DEFAULTS.leaseMinutes;
-  return { ...entry, expiresAt: input.now + minutes * 60_000 };
+  const ttl = leaseTtlMs(holderKindOfEntry(entry), input.leaseMinutes);
+  return { ...entry, expiresAt: input.now + ttl };
 }
 
 /** Drop the lease when the holder matches or force is set. */
@@ -197,6 +302,7 @@ export function leaseSnapshot(entry: LeaseEntryState, now: number): LeaseSnapsho
   if (holder !== "") {
     snapshot.controller = "human";
     snapshot.holder = holder;
+    snapshot.holderKind = holderKindOfEntry(entry);
     snapshot.expiresAt = entry.expiresAt;
   } else if (entry.cdpConns > 0 || now - entry.lastAutomationAt < 60_000) {
     snapshot.controller = "automation";
@@ -207,11 +313,14 @@ export function leaseSnapshot(entry: LeaseEntryState, now: number): LeaseSnapsho
 /**
  * In-memory manager over the pure transitions, mirroring the Go
  * agent's `lease.Manager`. `onHumanAcquire` lets the server drop
- * automation connections when a human takes control.
+ * automation connections when a human takes control;
+ * `onOperatorPreempted` lets it stop the operator's work when a
+ * human acquire revokes the operator's lease (ADR-0044).
  */
 export class LeaseManager {
   readonly entries = new Map<string, LeaseEntryState>();
   onHumanAcquire: ((profileId: string) => void) | null = null;
+  onOperatorPreempted: ((profileId: string) => void) | null = null;
 
   private entryFor(id: string): LeaseEntryState {
     let entry = this.entries.get(id);
@@ -233,7 +342,29 @@ export class LeaseManager {
       now: Date.now(),
     });
     this.entries.set(id, result.entry);
-    if (result.acquired) this.onHumanAcquire?.(id);
+    if (result.acquired) {
+      this.onHumanAcquire?.(id);
+      if (result.preemptedOperator) this.onOperatorPreempted?.(id);
+    }
+    return { holder: result.holder, acquired: result.acquired };
+  }
+
+  /**
+   * Take the operator lease (ADR-0044). Never forced: an active
+   * lease of either kind held by someone else refuses the
+   * operator, with the current holder reported back.
+   */
+  tryAcquireOperator(
+    id: string,
+    holder: string,
+  ): { holder: string; acquired: boolean } {
+    const result = tryAcquire(this.entryFor(id), {
+      holder,
+      force: false,
+      now: Date.now(),
+      kind: "operator",
+    });
+    this.entries.set(id, result.entry);
     return { holder: result.holder, acquired: result.acquired };
   }
 
@@ -319,6 +450,12 @@ export const AUTOMATION_ACTIVE_MS = 60 * 1000;
 
 export interface LeaseState {
   holder: string | null;
+  /**
+   * Kind of the current holder (ADR-0044). Optional because
+   * states stored before it landed have no field; holderKindOf()
+   * reads a missing field as "human".
+   */
+  holderKind?: HolderKind;
   expiresAt: number;
   /**
    * When the current holder acquired the lease, epoch ms. Optional
@@ -339,11 +476,17 @@ export interface LeaseState {
 export function emptyLease(): LeaseState {
   return {
     holder: null,
+    holderKind: "human",
     expiresAt: 0,
     automationAt: 0,
     watchers: {},
     watcherSince: {},
   };
+}
+
+/** The kind of a state's holder; a missing field reads as "human". */
+export function holderKindOf(state: LeaseState): HolderKind {
+  return state.holderKind ?? "human";
 }
 
 /**
@@ -387,26 +530,69 @@ export function controller(state: LeaseState, now: number): Controller {
   return "idle";
 }
 
+/**
+ * Acquire the lease for a holder of `kind`, under the same
+ * acquireDecision() rules as the self-hosted shape (ADR-0044).
+ * The cloud acquire path has no force flag, so a human takes an
+ * operator's lease by preemption and every other held lease
+ * refuses. A continuing holder keeps the original holderSince
+ * (and its emitted flag); a fresh lease — including a preemption —
+ * starts a new metering span.
+ */
+export function acquireWithKind(
+  state: LeaseState,
+  holder: string,
+  kind: HolderKind,
+  now: number,
+): { ok: boolean; state: LeaseState; preemptedOperator: boolean } {
+  const current = activeHolder(state, now);
+  if (current && current !== holder) {
+    const decision = acquireDecision(
+      {
+        holder: current,
+        holderKind: holderKindOf(state),
+        expiresAt: state.expiresAt,
+      },
+      { holder, kind, force: false, now },
+    );
+    if (!decision.allowed) {
+      return { ok: false, state, preemptedOperator: false };
+    }
+    return {
+      ok: true,
+      preemptedOperator: decision.preemptedOperator,
+      state: {
+        ...state,
+        holder,
+        holderKind: kind,
+        expiresAt: now + leaseTtlMs(kind),
+        holderSince: now,
+        takeoverEmitted: false,
+      },
+    };
+  }
+  const continuing = current === holder;
+  return {
+    ok: true,
+    preemptedOperator: false,
+    state: {
+      ...state,
+      holder,
+      holderKind: kind,
+      expiresAt: now + leaseTtlMs(kind),
+      holderSince: continuing ? holderSinceOf(state) : now,
+      takeoverEmitted: continuing ? state.takeoverEmitted : false,
+    },
+  };
+}
+
 export function acquire(
   state: LeaseState,
   holder: string,
   now: number,
 ): { ok: boolean; state: LeaseState } {
-  const current = activeHolder(state, now);
-  if (current && current !== holder) return { ok: false, state };
-  // A continuing holder keeps the original holderSince (and its
-  // emitted flag); a fresh lease starts a new metering span.
-  const continuing = current === holder;
-  return {
-    ok: true,
-    state: {
-      ...state,
-      holder,
-      expiresAt: now + LEASE_TTL_MS,
-      holderSince: continuing ? holderSinceOf(state) : now,
-      takeoverEmitted: continuing ? state.takeoverEmitted : false,
-    },
-  };
+  const { ok, state: next } = acquireWithKind(state, holder, "human", now);
+  return { ok, state: next };
 }
 
 export function heartbeat(
@@ -419,7 +605,7 @@ export function heartbeat(
     ok: true,
     state: {
       ...state,
-      expiresAt: now + LEASE_TTL_MS,
+      expiresAt: now + leaseTtlMs(holderKindOf(state)),
       holderSince: holderSinceOf(state),
     },
   };
