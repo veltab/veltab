@@ -79,8 +79,12 @@ python3 - <<PYEOF
 import hashlib, json, os
 
 # Chromium profile prefs: persist downloads into /data/Downloads,
-# never prompt, open PDFs externally, auto-accept multiple
-# downloads. Camera passthrough pre-allows the fake device so
+# never prompt, auto-accept multiple downloads. PDFs are NOT
+# forced external: plugins.always_open_pdf_externally disables
+# the built-in PDF viewer, which empties navigator.plugins — a
+# headless/automation tell that gets logins rejected (the launch
+# normalization below strips the key from existing profiles).
+# Camera passthrough pre-allows the fake device so
 # sites do not block on a permission prompt (only written in that
 # mode; otherwise prefs are exactly as before).
 path = "/data/Default/Preferences"
@@ -95,7 +99,6 @@ download = prefs.setdefault("download", {})
 download["default_directory"] = "/data/Downloads"
 download["prompt_for_download"] = False
 download["directory_upgrade"] = True
-prefs.setdefault("plugins", {})["always_open_pdf_externally"] = True
 profile = prefs.setdefault("profile", {})
 profile.setdefault("default_content_setting_values", {})[
     "automatic_downloads"
@@ -558,21 +561,34 @@ done
 # data cannot reintroduce them.
 rm -f /data/SingletonLock /data/SingletonCookie /data/SingletonSocket
 
-# Normalize the persisted window placement, the Chromium
-# counterpart of the Firefox xulstore seed above. Chromium stores
-# the last session's window bounds in Default/Preferences
-# (browser.window_placement) and restores them on the next launch,
-# where the restored bounds win over the --window-position /
-# --window-size / --start-maximized flags: a profile whose earlier
-# session ran at the persona screen size reopens at those old
-# bounds, floating on the bigger desktop, instead of filling it.
-# Rewriting the placement to the full desktop with maximized=true
-# makes every launch deterministic. Placement is display state,
-# not fingerprint — the persona screen values are untouched. A
-# missing or unparseable Preferences, or one without a placement
-# object (fresh profile), is skipped silently: the launch flags
-# cover that case. No Chromium of this profile can be running
-# yet, so writing the file here is safe.
+# Normalize the persisted Preferences before launch. Two fixes:
+#
+# 1. Window placement, the Chromium counterpart of the Firefox
+# xulstore seed above. Chromium stores the last session's window
+# bounds in Default/Preferences (browser.window_placement) and
+# restores them on the next launch, where the restored bounds
+# win over the --window-position / --window-size /
+# --start-maximized flags: a profile whose earlier session ran
+# at the persona screen size reopens at those old bounds,
+# floating on the bigger desktop, instead of filling it.
+# Rewriting the placement to the full desktop with
+# maximized=true makes every launch deterministic. Placement
+# is display state, not fingerprint — the persona screen
+# values are untouched. A Preferences without a placement
+# object (fresh profile) needs no rewrite here: the launch
+# flags cover that case.
+#
+# 2. Strip plugins.always_open_pdf_externally. Older images
+# pre-wrote it into every profile; it disables the built-in
+# PDF viewer, leaving navigator.plugins empty and
+# pdfViewerEnabled=false — a headless/automation tell that
+# login risk checks (Google's, among others) reject on.
+# Removing the key restores the stock plugin list on the next
+# launch. Every other key is preserved exactly.
+#
+# A missing or unparseable Preferences is skipped silently.
+# No Chromium of this profile can be running yet, so writing
+# the file here is safe.
 SCREEN_W="$SCREEN_W" SCREEN_H="$SCREEN_H" \
   CHROME_PROFILE_DIR="/data/Default" python3 - <<'PYEOF'
 import json, os
@@ -583,27 +599,32 @@ try:
         prefs = json.load(handle)
 except (OSError, ValueError):
     prefs = None
-placement = None
+changed = False
 if isinstance(prefs, dict):
     browser = prefs.get("browser")
     if isinstance(browser, dict):
-        candidate = browser.get("window_placement")
-        if isinstance(candidate, dict):
-            placement = candidate
-if placement is not None:
-    width = int(os.environ["SCREEN_W"])
-    height = int(os.environ["SCREEN_H"])
-    placement.update({
-        "left": 0,
-        "top": 0,
-        "right": width,
-        "bottom": height,
-        "maximized": True,
-        "work_area_left": 0,
-        "work_area_top": 0,
-        "work_area_right": width,
-        "work_area_bottom": height,
-    })
+        placement = browser.get("window_placement")
+        if isinstance(placement, dict):
+            width = int(os.environ["SCREEN_W"])
+            height = int(os.environ["SCREEN_H"])
+            placement.update({
+                "left": 0,
+                "top": 0,
+                "right": width,
+                "bottom": height,
+                "maximized": True,
+                "work_area_left": 0,
+                "work_area_top": 0,
+                "work_area_right": width,
+                "work_area_bottom": height,
+            })
+            changed = True
+    plugins = prefs.get("plugins")
+    if isinstance(plugins, dict) and \
+            "always_open_pdf_externally" in plugins:
+        del plugins["always_open_pdf_externally"]
+        changed = True
+if changed:
     tmp = path + ".tmp"
     with open(tmp, "w") as handle:
         json.dump(prefs, handle)
