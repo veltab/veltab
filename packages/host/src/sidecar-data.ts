@@ -138,6 +138,13 @@ export function sidecarProfileData(
  * client. Callers invoke this per operation while the instance is
  * running; persistent runtimes use their stopped-data variant when
  * it is not.
+ *
+ * The sidecar bearer-checks every route but /health against the
+ * per-start snapshot token, so a caller that does not pass one
+ * explicitly gets it resolved from the runtime (the same fallback
+ * BrowserService.dataAccess performs before host.data()) — an
+ * explicit token always wins, and runtimes without
+ * snapshotTokenOf keep the previous unauthenticated behavior.
  */
 export async function connectSidecarData(
   runtime: Runtime,
@@ -145,7 +152,11 @@ export async function connectSidecarData(
   opts: SidecarOptions = {},
 ): Promise<ProfileData> {
   const channel = await runtime.connect(ref, "sidecar");
-  return sidecarProfileData(channel, opts);
+  let snapshotToken = opts.snapshotToken;
+  if (snapshotToken === undefined) {
+    snapshotToken = await runtime.snapshotTokenOf?.(ref);
+  }
+  return sidecarProfileData(channel, { ...opts, snapshotToken });
 }
 
 /**

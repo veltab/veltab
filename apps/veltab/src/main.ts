@@ -85,6 +85,7 @@ import { upstreamUpgradeHeaders } from "./upgrade-headers";
 import { proxyTakeoverHttp } from "./takeover-http";
 import { kasmSocketPath, takeoverPageUrl } from "./takeover-url";
 import { captureProfileScreenshot } from "./profile-screenshot";
+import { dataFailureDetail } from "./selfcheck-data";
 
 const VERSION = "2.0.0";
 
@@ -1251,7 +1252,7 @@ async function selfcheck(
           }
         : { name: "control", status: "fail", detail: "browser not ready" },
     );
-    // Sidecar reachable?
+    // Sidecar data plane: disk usage through ProfileData.
     try {
       const data = await host_data(runtime, record);
       const disk = await data.diskUsage();
@@ -1260,8 +1261,12 @@ async function selfcheck(
         status: "pass",
         detail: `${disk.totalMb} MB`,
       });
-    } catch {
-      checks.push({ name: "data", status: "fail", detail: "sidecar unreachable" });
+    } catch (error) {
+      checks.push({
+        name: "data",
+        status: "fail",
+        detail: dataFailureDetail(error),
+      });
     }
     // Fingerprint assertions (chromium only; the firefox channel
     // has no CDP page to probe).

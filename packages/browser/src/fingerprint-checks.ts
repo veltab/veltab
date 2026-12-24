@@ -9,8 +9,10 @@
  *     extensions named (route (a) item A3 — detection only; the
  *     gap is in the binary's TLS stack and no launch flag or
  *     persona value can close it).
- *   - Version triad: UA-CH full version == binary version == UA
- *     string version (A1's hard assertion).
+ *   - Version triad: UA-CH full version == binary version,
+ *     exactly (A1's hard assertion); the UA string is either the
+ *     same full version or stock Chrome's reduced <major>.0.0.0
+ *     form of it.
  *   - Fonts and WebGL: per-persona minimum measurable core-font
  *     count (A4) and the GPU string/caps pair check (A5).
  */
@@ -191,12 +193,19 @@ export interface VersionTriad {
 }
 
 /**
- * Hard assertion: the three version readings of a profile agree.
- * The fingerprint engine historically drew the UA-CH full version
- * from a seed table that never matched the binary; the entrypoint
- * now derives the brand-version flag from the binary itself, and
- * this check fails the selfcheck if the readings ever drift
- * apart again.
+ * The version readings of a profile, asserted at the strength
+ * each reading actually carries. The fingerprint engine
+ * historically drew the UA-CH full version from a seed table that
+ * never matched the binary; the entrypoint now derives the
+ * brand-version flag from the binary itself, and the UA-CH full
+ * version must still equal the binary version exactly — that is
+ * the drift this check exists to catch.
+ *
+ * The UA string is asserted more loosely: stock Chrome reduces
+ * it to <major>.0.0.0, so a UA reading passes when it is either
+ * the binary's full version or the reduced form of the same
+ * major. A full-length UA version that differs from the binary
+ * (the seed-table failure shape) still fails.
  */
 export function checkVersionTriad(triad: VersionTriad): SelfcheckResult {
   const { binary, uaChFullVersion, uaVersion } = triad;
@@ -208,14 +217,32 @@ export function checkVersionTriad(triad: VersionTriad): SelfcheckResult {
         `UA-CH "${uaChFullVersion}", UA "${uaVersion}")`,
     };
   }
-  if (binary === uaChFullVersion && binary === uaVersion) {
-    return { status: "pass", detail: `all version readings ${binary}` };
+  const problems: string[] = [];
+  if (uaChFullVersion !== binary) {
+    problems.push(
+      `UA-CH full version ${uaChFullVersion} != binary ${binary}`,
+    );
+  }
+  const reducedUa = `${majorVersion(binary)}.0.0.0`;
+  if (uaVersion !== binary && uaVersion !== reducedUa) {
+    problems.push(
+      `UA version ${uaVersion} != binary ${binary} ` +
+        `or its reduced form ${reducedUa}`,
+    );
+  }
+  if (problems.length > 0) {
+    return {
+      status: "fail",
+      detail: `version mismatch: ${problems.join("; ")}`,
+    };
   }
   return {
-    status: "fail",
+    status: "pass",
     detail:
-      `version mismatch: binary ${binary}, UA-CH full version ` +
-      `${uaChFullVersion}, UA ${uaVersion}`,
+      uaVersion === binary
+        ? `all version readings ${binary}`
+        : `UA-CH full version ${binary}; UA string reduced ` +
+          `to ${uaVersion}`,
   };
 }
 

@@ -85,6 +85,46 @@ describe("version triad (A1)", () => {
     expect(result.detail).toContain("150.0.7871.125");
   });
 
+  test("passes with stock Chrome's reduced UA string", () => {
+    // UA reduction: the UA string reads <major>.0.0.0 while the
+    // UA-CH full version carries the binary's exact version.
+    const result = checkVersionTriad({
+      binary: "151.0.7922.108",
+      uaChFullVersion: "151.0.7922.108",
+      uaVersion: "151.0.0.0",
+    });
+    expect(result.status).toBe("pass");
+  });
+
+  test("fails when the UA-CH full version drifts from the binary", () => {
+    const result = checkVersionTriad({
+      binary: "151.0.7922.108",
+      uaChFullVersion: "151.0.7922.109",
+      uaVersion: "151.0.0.0",
+    });
+    expect(result.status).toBe("fail");
+    expect(result.detail).toContain("151.0.7922.109");
+  });
+
+  test("fails on a full-length UA version that is not the binary's", () => {
+    const result = checkVersionTriad({
+      binary: "151.0.7922.108",
+      uaChFullVersion: "151.0.7922.108",
+      uaVersion: "151.0.7922.109",
+    });
+    expect(result.status).toBe("fail");
+    expect(result.detail).toContain("151.0.7922.109");
+  });
+
+  test("fails on a reduced UA string of the wrong major", () => {
+    const result = checkVersionTriad({
+      binary: "151.0.7922.108",
+      uaChFullVersion: "151.0.7922.108",
+      uaVersion: "150.0.0.0",
+    });
+    expect(result.status).toBe("fail");
+  });
+
   test("incomplete readings warn instead of failing", () => {
     const result = checkVersionTriad({
       binary: "151.0.7922.108",
