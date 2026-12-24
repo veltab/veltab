@@ -112,8 +112,8 @@ function corpus(root: string): string {
   return chunks.join("\n");
 }
 const corpora: Record<string, string> = {};
-if (ossRoot) corpora.oss = corpus(ossRoot);
-if (cloudRoot) corpora.cloud = corpus(cloudRoot);
+if (ossRoot) corpora["oss"] = corpus(ossRoot);
+if (cloudRoot) corpora["cloud"] = corpus(cloudRoot);
 
 // 1. Feature matrix.
 const ids = new Set<string>();
@@ -355,7 +355,9 @@ if (!cloudOnly) {
   // The event stream is not a capabilities flag: the adapter turns
   // it on by passing its WebSocket factory to createHttpAdapter.
   const factoryCall = localAdapter.match(/createHttpAdapter\(\{([\s\S]*)\}\);/);
-  capsValues.accountEvents = factoryCall ? /\bWebSocket\b/.test(factoryCall[1]!) : false;
+  capsValues["accountEvents"] = factoryCall
+    ? /\bWebSocket\b/.test(factoryCall[1]!)
+    : false;
 
   const featureById = new Map(matrix.features.map((f) => [f.id, f]));
   const checkFlag = (flag: string, featureId: string, unless: boolean, actual: boolean) => {
@@ -383,7 +385,7 @@ if (!cloudOnly) {
     "accountEvents (WebSocket)",
     "account-events",
     false,
-    capsValues.accountEvents ?? false,
+    capsValues["accountEvents"] ?? false,
   );
   if (!adapterFailures) ok(`adapter capabilities (${interfaceFlags.length} flags + event stream)`);
 }

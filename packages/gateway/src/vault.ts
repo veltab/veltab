@@ -280,20 +280,22 @@ export class VaultService {
   async create(caller: VaultCaller, body: Record<string, unknown>): Promise<VaultEntryResource> {
     this.requireOperate(caller);
     const key = this.masterKey();
-    const site = validSite(body.site);
-    const username = validUsername(body.username);
-    const displayName = validDisplayName(body.displayName);
-    const category = validCategory(body.category);
-    const agentPermission = validAgentPermission(body.agentPermission);
-    const password = validPassword(body.password);
-    const note = validNote(body.note);
-    const totpSecret = validTotpSecret(body.totpSecret);
+    const site = validSite(body["site"]);
+    const username = validUsername(body["username"]);
+    const displayName = validDisplayName(body["displayName"]);
+    const category = validCategory(body["category"]);
+    const agentPermission = validAgentPermission(body["agentPermission"]);
+    const password = validPassword(body["password"]);
+    const note = validNote(body["note"]);
+    const totpSecret = validTotpSecret(body["totpSecret"]);
     let profileIds: string[];
-    if (body.profileIds !== undefined) {
-      profileIds = await this.validProfileIds(body.profileIds);
+    if (body["profileIds"] !== undefined) {
+      profileIds = await this.validProfileIds(body["profileIds"]);
     } else {
       profileIds = await this.validProfileIds(
-        body.profileId === undefined || body.profileId === null ? [] : [body.profileId],
+        body["profileId"] === undefined || body["profileId"] === null
+          ? []
+          : [body["profileId"]],
       );
     }
     const now = (this.deps.now?.() ?? new Date()).toISOString();
@@ -366,33 +368,44 @@ export class VaultService {
     const key = this.masterKey();
     const record = await this.requireEntry(id);
     const next: VaultEntryRecord = { ...record };
-    if (body.site !== undefined) next.site = validSite(body.site);
-    if (body.username !== undefined) next.username = validUsername(body.username);
-    if (body.displayName !== undefined) {
-      next.displayName = validDisplayName(body.displayName);
+    if (body["site"] !== undefined) next.site = validSite(body["site"]);
+    if (body["username"] !== undefined) next.username = validUsername(body["username"]);
+    if (body["displayName"] !== undefined) {
+      next.displayName = validDisplayName(body["displayName"]);
     }
-    if (body.category !== undefined) next.category = validCategory(body.category);
-    if (body.agentPermission !== undefined) {
-      next.agentPermission = validAgentPermission(body.agentPermission);
+    if (body["category"] !== undefined) next.category = validCategory(body["category"]);
+    if (body["agentPermission"] !== undefined) {
+      next.agentPermission = validAgentPermission(body["agentPermission"]);
     }
-    if (body.profileIds !== undefined) {
-      const ids = await this.validProfileIds(body.profileIds);
+    if (body["profileIds"] !== undefined) {
+      const ids = await this.validProfileIds(body["profileIds"]);
       next.profileIds = ids;
       next.profileId = ids[0] ?? null;
-    } else if (body.profileId !== undefined) {
-      const ids = await this.validProfileIds(body.profileId === null ? [] : [body.profileId]);
+    } else if (body["profileId"] !== undefined) {
+      const ids = await this.validProfileIds(
+        body["profileId"] === null ? [] : [body["profileId"]],
+      );
       next.profileIds = ids;
       next.profileId = ids[0] ?? null;
     }
-    if (body.password !== undefined || body.note !== undefined || body.totpSecret !== undefined) {
+    if (
+      body["password"] !== undefined ||
+      body["note"] !== undefined ||
+      body["totpSecret"] !== undefined
+    ) {
       // Re-seal with a fresh data key, preserving whichever part
       // of the payload the caller did not send.
       const current = await this.unseal(key, record);
       const payload: VaultSecretPayload = {
-        password: body.password !== undefined ? validPassword(body.password) : current.password,
-        note: body.note !== undefined ? validNote(body.note) : current.note,
+        password:
+          body["password"] !== undefined
+            ? validPassword(body["password"])
+            : current.password,
+        note: body["note"] !== undefined ? validNote(body["note"]) : current.note,
         totpSecret:
-          body.totpSecret !== undefined ? validTotpSecret(body.totpSecret) : current.totpSecret,
+          body["totpSecret"] !== undefined
+            ? validTotpSecret(body["totpSecret"])
+            : current.totpSecret,
       };
       next.sealedPayload = await sealVaultPayload(key, JSON.stringify(payload));
       next.totpConfigured = Boolean(payload.totpSecret);
