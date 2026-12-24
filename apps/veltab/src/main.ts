@@ -813,6 +813,7 @@ function buildApp(parts: AppParts): {
             status: (id) => service.status(id),
             connect: (ref, serviceName) =>
               host.runtime.connect(ref, serviceName),
+            snapshotTokenOf: (ref) => host.runtime.snapshotTokenOf?.(ref),
           },
           record,
         ),

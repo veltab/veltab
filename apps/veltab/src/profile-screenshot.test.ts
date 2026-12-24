@@ -6,29 +6,35 @@ import {
 } from "./profile-screenshot";
 
 const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
-const jpegBase64 = Buffer.from(jpegBytes).toString("base64");
+const TOKEN = "per-start-token";
 
-/** A channel answering bridge /op calls with a fixed envelope. */
-function bridgeChannel(envelope: unknown): {
-  channel: Channel;
-  bodies: unknown[];
-} {
-  const bodies: unknown[] = [];
-  const channel: Channel = {
+/**
+ * A channel behaving like the real sidecar's data plane: every
+ * route 401s unless the request carries the per-start token as
+ * x-snapshot-token; GET /screenshot serves the desktop JPEG.
+ */
+function sidecarChannel(seen: Request[]): Channel {
+  return {
     fetch: async (request) => {
-      bodies.push(await request.json());
-      return new Response(JSON.stringify(envelope), {
-        headers: { "content-type": "application/json" },
-      });
+      seen.push(request);
+      if (request.headers.get("x-snapshot-token") !== TOKEN) {
+        return new Response("unauthorized", { status: 401 });
+      }
+      const url = new URL(request.url);
+      if (url.pathname === "/screenshot") {
+        return new Response(jpegBytes, {
+          headers: { "content-type": "image/jpeg" },
+        });
+      }
+      return new Response("not found", { status: 404 });
     },
     socket: async () => {
       throw new Error("fake channel has no socket");
     },
   };
-  return { channel, bodies };
 }
 
-/** A channel with no WebSocket support: any CDP dial fails fast. */
+/** A channel whose fetch always fails (container unreachable). */
 function deadChannel(): Channel {
   return {
     fetch: async () => {
@@ -44,6 +50,7 @@ function depsOf(options: {
   running: boolean;
   ready: boolean;
   channel: Channel;
+  withToken?: boolean;
 }): { deps: ProfileScreenshotDeps; connects: [string, string][] } {
   const connects: [string, string][] = [];
   return {
@@ -57,63 +64,51 @@ function depsOf(options: {
         connects.push([ref, service]);
         return options.channel;
       },
+      ...(options.withToken === false
+        ? {}
+        : { snapshotTokenOf: async () => TOKEN }),
     },
   };
 }
 
 describe("captureProfileScreenshot", () => {
-  test("firefox captures through the bridge screenshot op", async () => {
-    const { channel, bodies } = bridgeChannel({
-      value: { imageBase64: jpegBase64, mimeType: "image/jpeg" },
-    });
-    const { deps, connects } = depsOf({
+  test("both engines capture the desktop through the sidecar", async () => {
+    for (const id of ["p1", "p2"]) {
+      const seen: Request[] = [];
+      const { deps, connects } = depsOf({
+        running: true,
+        ready: true,
+        channel: sidecarChannel(seen),
+      });
+      const bytes = await captureProfileScreenshot(deps, { id });
+      expect(bytes).toEqual(jpegBytes);
+      expect(connects).toEqual([[`fp-${id}`, "sidecar"]]);
+      expect(seen).toHaveLength(1);
+      expect(new URL(seen[0]!.url).pathname).toBe("/screenshot");
+      expect(seen[0]!.headers.get("x-snapshot-token")).toBe(TOKEN);
+    }
+  });
+
+  test("sidecar rejection (bad token) yields null, not a bogus image", async () => {
+    const seen: Request[] = [];
+    const { deps } = depsOf({
       running: true,
       ready: true,
-      channel,
+      channel: sidecarChannel(seen),
+      withToken: false,
     });
-    const bytes = await captureProfileScreenshot(deps, {
-      id: "p1",
-      engine: "firefox",
-    });
-    expect(bytes).toEqual(jpegBytes);
-    expect(connects).toEqual([["fp-p1", "bridgeHttp"]]);
-    expect(bodies).toEqual([{ op: "screenshot", args: {} }]);
-  });
-
-  test("firefox bridge failure yields null, not a bogus image", async () => {
-    const { channel } = bridgeChannel({ error: "no page open" });
-    const { deps } = depsOf({ running: true, ready: true, channel });
-    const bytes = await captureProfileScreenshot(deps, {
-      id: "p1",
-      engine: "firefox",
-    });
+    const bytes = await captureProfileScreenshot(deps, { id: "p1" });
     expect(bytes).toBeNull();
   });
 
-  test("firefox bridge value without image data yields null", async () => {
-    const { channel } = bridgeChannel({ value: {} });
-    const { deps } = depsOf({ running: true, ready: true, channel });
-    const bytes = await captureProfileScreenshot(deps, {
-      id: "p1",
-      engine: "firefox",
-    });
-    expect(bytes).toBeNull();
-  });
-
-  test("chromium routes to the CDP channel, never the bridge", async () => {
-    const { deps, connects } = depsOf({
+  test("unreachable sidecar yields null", async () => {
+    const { deps } = depsOf({
       running: true,
       ready: true,
       channel: deadChannel(),
     });
-    const bytes = await captureProfileScreenshot(deps, {
-      id: "p2",
-      engine: "chromium",
-    });
-    // The dead channel cannot serve CDP, so the capture fails to
-    // null — what matters is the routing: cdp was dialed.
+    const bytes = await captureProfileScreenshot(deps, { id: "p1" });
     expect(bytes).toBeNull();
-    expect(connects).toEqual([["fp-p2", "cdp"]]);
   });
 
   test("stopped profile yields null without connecting", async () => {
@@ -122,10 +117,18 @@ describe("captureProfileScreenshot", () => {
       ready: false,
       channel: deadChannel(),
     });
-    const bytes = await captureProfileScreenshot(deps, {
-      id: "p1",
-      engine: "firefox",
+    const bytes = await captureProfileScreenshot(deps, { id: "p1" });
+    expect(bytes).toBeNull();
+    expect(connects).toEqual([]);
+  });
+
+  test("running but not ready yields null without connecting", async () => {
+    const { deps, connects } = depsOf({
+      running: true,
+      ready: false,
+      channel: deadChannel(),
     });
+    const bytes = await captureProfileScreenshot(deps, { id: "p1" });
     expect(bytes).toBeNull();
     expect(connects).toEqual([]);
   });

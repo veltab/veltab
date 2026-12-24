@@ -5,8 +5,8 @@
  * @veltab/contract guest.ts):
  *
  *   HTTP  9777  profile data plane (snapshot/restore/extensions/
- *               downloads/disk/logs/tls-probe), bearer-checked by
- *               x-snapshot-token except /health
+ *               downloads/disk/logs/tls-probe/desktop screenshot),
+ *               bearer-checked by x-snapshot-token except /health
  *   TCP   9222  CDP relay to Chromium's loopback-only 9223
  *   WS    6902  camera ingest (one binary JPEG per message) into
  *               the fixed-slot Y4M file (only when
@@ -16,10 +16,12 @@
  * RESTORE_HOLD waits on before launching the browser.
  */
 import { createServer } from "node:http";
+import { execFileSync } from "node:child_process";
 import { connect, createServer as createTcpServer } from "node:net";
 import {
   mkdirSync,
   openSync,
+  readFileSync,
   readSync,
   writeSync,
   writeFileSync,
@@ -502,6 +504,31 @@ function armTlsProbe() {
   });
 }
 
+/**
+ * JPEG of the X desktop (the root window of the KasmVNC display) —
+ * the same frame the takeover player streams, browser chrome and
+ * all. scrot ships in the image for this one call. The capture env
+ * is pinned explicitly: the sidecar's own process env carries
+ * neither DISPLAY nor the browser user's Xauthority path.
+ */
+function desktopScreenshotBytes() {
+  const target = `/tmp/sidecar-shot-${process.pid}.jpg`;
+  try {
+    execFileSync("scrot", ["-q", "80", target], {
+      env: {
+        ...process.env,
+        DISPLAY: process.env.DISPLAY || ":99",
+        XAUTHORITY: process.env.XAUTHORITY || "/home/chrome/.Xauthority",
+      },
+      timeout: 10000,
+      stdio: "ignore",
+    });
+    return readFileSync(target);
+  } finally {
+    rmSync(target, { force: true });
+  }
+}
+
 async function handleDataRequest(req, res) {
   const url = new URL(req.url, "http://sidecar");
   const path = url.pathname;
@@ -614,6 +641,9 @@ async function handleDataRequest(req, res) {
     }
     if (req.method === "GET" && path === "/logs") {
       return reply(res, 200, collectLogs());
+    }
+    if (req.method === "GET" && path === "/screenshot") {
+      return reply(res, 200, desktopScreenshotBytes(), "image/jpeg");
     }
     if (req.method === "POST" && path === "/tls-probe") {
       const port = await armTlsProbe();

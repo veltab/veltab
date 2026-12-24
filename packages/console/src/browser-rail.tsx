@@ -693,7 +693,7 @@ export function BrowserRail({
                       <img
                         src={shotUrl}
                         alt={p.displayName}
-                        className="h-full w-full object-cover object-top"
+                        className="h-full w-full object-contain"
                         onError={() =>
                           setShotErrors((prev) => ({ ...prev, [p.id]: true }))
                         }
