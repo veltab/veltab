@@ -81,3 +81,11 @@ jobs:
             -d '{"displayName":"smoke-2"}' http://127.0.0.1:8080/v1/profiles/$id | grep -q smoke-2
           curl -fs -b "$jar" -X DELETE http://127.0.0.1:8080/v1/profiles/$id
           curl -fs -b "$jar" http://127.0.0.1:8080/v1/mcp -o /dev/null -w '%{http_code}\n' | grep -q 403 || true
+      # The unit harness renders with renderToString (no DOM, no
+      # effects), so dialog deep links get their only behavioral
+      # coverage here: headless Chrome against the server serving
+      # the dist built above, the server image's own boot path.
+      - name: dialog deep-link smoke (headless Chrome, built dist)
+        env:
+          ADMIN_PASSWORD: ci-admin-password-123456
+        run: bun scripts/deep-link-smoke.ts

@@ -115,23 +115,24 @@ describe("detail sync wiring (source)", () => {
     expect(detail).not.toContain("saveSectionState");
   });
 
-  test("profile reset reseeds the dialog from the URL, never a blanket clear", () => {
-    // Regression: the profile-reset effect runs on mount too,
-    // after the URL-sync effect. An unconditional setDialog(null)
-    // there undid the urlDialog seed, so a cold-loaded dialog
-    // sub-view URL (/browsers/<id>/snapshots, /vault,
-    // /extensions, /logs) never opened its dialog — the sync
-    // effect only refires when the prop changes. Tab sub-views
-    // were unaffected because the reset never touches the tab.
+  test("profile reset never writes dialog state; the dialog derives from the URL", () => {
+    // Regression: dialog state used to be written by three paths
+    // — a useState seed from urlDialog, a URL-sync effect, and
+    // this reset effect (a blanket setDialog(null) at first,
+    // later a reseed through a urlDialogRef mirror). Any slip in
+    // that chain silently dropped a cold-loaded dialog sub-view
+    // (/browsers/<id>/snapshots, /vault, /extensions, /logs).
+    // The dialog now derives from the route during render via
+    // resolveDetailDialog (detail-dialog-state.ts), so no effect
+    // may write dialog state at all.
     const start = detail.indexOf("initialRef.current?.id === profileId");
     const block = detail.slice(
       start,
       detail.indexOf("}, [load, profileId]);", start),
     );
-    expect(block).toContain("setDialog(urlDialogRef.current ?? null)");
-    expect(block).not.toContain("setDialog(null)");
-    expect(detail).toContain("urlDialogRef.current = urlDialog");
-    expect(detail).toContain("() => urlDialog ?? null");
+    expect(block).not.toContain("setDialog");
+    expect(detail).toContain("resolveDetailDialog(dialogState, urlDialog)");
+    expect(detail).not.toContain("urlDialogRef");
   });
 
   test("insights keeps last good data on a failed refresh and offers retry", () => {
