@@ -72,6 +72,7 @@ import { useUpgradeGate } from "./upgrade-gate";
 import {
   buildKasmEmbedUrl,
   clearEntitled,
+  clipboardRequestAnswer,
   CONNECT_TIMEOUT_MS,
   directPasteMessage,
   formatLeaseClock,
@@ -294,6 +295,26 @@ export function RemotePlayer({
             void navigator.clipboard?.writeText(data.value).catch(() => {});
           }
           return;
+        case "clipboardreq": {
+          // The client intercepted a Ctrl+V inside the frame
+          // and is holding the keystroke for this answer (the
+          // keydown handler below never sees frame keydowns).
+          // Always answer: the local clipboard text in control
+          // mode; an empty string outside control mode or when
+          // the read rejects — an empty answer releases the
+          // held keystroke as a plain Ctrl+V against the
+          // remote clipboard, and no answer would stall it for
+          // the client's full wait window.
+          if (sessionRef.current.mode !== "control") {
+            postToFrame(clipboardRequestAnswer(null));
+            return;
+          }
+          void navigator.clipboard
+            ?.readText()
+            .then((text) => postToFrame(clipboardRequestAnswer(text)))
+            .catch(() => postToFrame(clipboardRequestAnswer(null)));
+          return;
+        }
         case "fullscreen":
           if (document.fullscreenElement) {
             void document.exitFullscreen().catch(() => {});
@@ -307,17 +328,28 @@ export function RemotePlayer({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [scheduleReconnect]);
+  }, [postToFrame, scheduleReconnect]);
 
-  // Direct paste: Ctrl+V over the player (control mode only)
-  // reads the local clipboard under the keydown's user gesture
-  // and posts "clipboardpaste" — the client sets the remote
-  // clipboard and injects the Ctrl+V keystroke itself, so the
-  // text lands in the focused remote field in one step. A
-  // rejected or empty read posts nothing: the keystroke keeps
-  // its plain meaning, a Ctrl+V against the remote session's
-  // own clipboard. The toolbar Paste button remains the
-  // fallback for touch devices and denied permissions.
+  // Direct paste, parent-document posture: Ctrl+V over the
+  // player (control mode only) reads the local clipboard under
+  // the keydown's user gesture and posts "clipboardpaste" —
+  // the client sets the remote clipboard and injects the
+  // Ctrl+V keystroke itself, so the text lands in the focused
+  // remote field in one step. A rejected or empty read posts
+  // nothing: the keystroke keeps its plain meaning, a Ctrl+V
+  // against the remote session's own clipboard. The toolbar
+  // Paste button remains the fallback for touch devices and
+  // denied permissions.
+  //
+  // This handler only ever fires while focus is in the parent
+  // document (the shell chrome around the frame). Once the
+  // user clicks into the remote screen, focus and keydowns
+  // live in the framed client's document, which this document
+  // never sees — that posture is covered by the client's own
+  // interception and the "clipboardreq" answer above. A
+  // physical Ctrl+V lands in exactly one document, the one
+  // holding focus, so the two paths can never both fire for
+  // one keypress and double-paste.
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;

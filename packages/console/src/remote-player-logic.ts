@@ -13,9 +13,10 @@
  *  - postMessage parent -> client: "setvideoquality"
  *    ({qualityLevel, frameRate}), "resize" ({value}),
  *    "clipboardsnd" ({value}), "clipboardpaste" ({value}),
- *    "terminate".
+ *    "clipboardres" ({value}), "terminate".
  *  - postMessage client -> parent: "connection_state",
- *    "clipboardrx", "fullscreen", "disconnectrx".
+ *    "clipboardrx", "clipboardreq", "fullscreen",
+ *    "disconnectrx".
  *
  * Server-side enforcement is separate and stronger: watch
  * sessions are proxied to the read-only Kasm user, and a smooth
@@ -418,6 +419,25 @@ export function directPasteMessage(
 ): { action: string; value: string } | null {
   if (typeof text !== "string" || text.length === 0) return null;
   return kasmClipboardPasteMessage(text);
+}
+
+/**
+ * The answer to the framed client's "clipboardreq": the
+ * client intercepted a Ctrl+V inside the frame — where the
+ * shell's keydown handler cannot see it — and is holding the
+ * keystroke until the shell reports the local clipboard. The
+ * answer always posts, even when there is nothing to paste:
+ * the text when the read produced one, an empty string when
+ * it produced nothing or was rejected (null). The client
+ * treats an empty answer as "release the held keystroke as a
+ * plain Ctrl+V against the remote clipboard", so not
+ * answering would only stall the key for the client's full
+ * wait window.
+ */
+export function clipboardRequestAnswer(
+  text: string | null,
+): { action: string; value: string } {
+  return { action: "clipboardres", value: text ?? "" };
 }
 
 /** postMessage payload switching quality on the live client. */
