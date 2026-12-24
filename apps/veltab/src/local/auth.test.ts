@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalAuth } from "./auth";
@@ -63,5 +63,67 @@ describe("LocalAuth with managed keys", () => {
     expect(login?.role).toBe("admin");
     const headers = new Headers({ cookie: `fp_session=${login!.token}` });
     expect(auth.identify(headers)).toEqual({ username: "admin", role: "admin", viaApiKey: false });
+  });
+});
+
+describe("LocalAuth ADMIN_PASSWORD rotation", () => {
+  const ROTATED_PASSWORD = "rotated-password-456";
+
+  function seededDir(): string {
+    const dir = mkdtempSync(join(tmpdir(), "veltab-auth-rotate-"));
+    new LocalAuth(dir, ADMIN_PASSWORD, BOOTSTRAP_KEY);
+    return dir;
+  }
+
+  function usersFile(dir: string): string {
+    return readFileSync(join(dir, "users.json"), "utf8");
+  }
+
+  function logSpy() {
+    const lines: string[] = [];
+    const spy = spyOn(console, "log").mockImplementation((line: unknown) => {
+      lines.push(String(line));
+    });
+    return { lines, spy };
+  }
+
+  test("boot with the same password leaves the stored hash untouched and logs nothing", () => {
+    const dir = seededDir();
+    const before = usersFile(dir);
+    const { lines, spy } = logSpy();
+    try {
+      const auth = new LocalAuth(dir, ADMIN_PASSWORD, BOOTSTRAP_KEY);
+      expect(auth.login("admin", ADMIN_PASSWORD)?.role).toBe("admin");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(usersFile(dir)).toBe(before);
+    expect(lines).toEqual([]);
+  });
+
+  test("boot with a rotated ADMIN_PASSWORD replaces the stored credential", () => {
+    const dir = seededDir();
+    const before = usersFile(dir);
+    const { lines, spy } = logSpy();
+    let auth: LocalAuth;
+    try {
+      auth = new LocalAuth(dir, ROTATED_PASSWORD, BOOTSTRAP_KEY);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(usersFile(dir)).not.toBe(before);
+    expect(lines).toEqual(["veltab: admin password updated from ADMIN_PASSWORD"]);
+    expect(auth!.login("admin", ROTATED_PASSWORD)?.role).toBe("admin");
+    expect(() => auth!.login("admin", ADMIN_PASSWORD)).toThrow(
+      "wrong username or password",
+    );
+  });
+
+  test("boot with ADMIN_PASSWORD unset leaves the stored credential untouched", () => {
+    const dir = seededDir();
+    const before = usersFile(dir);
+    const auth = new LocalAuth(dir, "", BOOTSTRAP_KEY);
+    expect(usersFile(dir)).toBe(before);
+    expect(auth.login("admin", ADMIN_PASSWORD)?.role).toBe("admin");
   });
 });
