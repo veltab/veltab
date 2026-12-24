@@ -1,6 +1,6 @@
 {
   "name": "@veltab/host",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.tsbuildinfo"
   },
   "dependencies": {
-    "@veltab/contract": "^0.0.11"
+    "@veltab/contract": "^0.0.12"
   },
   "description": "Veltab container-capability abstraction: Runtime, Channel, ProfileData ports, the shared profile-data sidecar client, FakeHost, and the host contract test suite.",
   "license": "AGPL-3.0-only",

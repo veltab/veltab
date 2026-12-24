@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.tsbuildinfo"
   },
   "type": "module",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "description": "Shared Veltab wire contract: profile resource, engines, guest (image) contract, MCP tools, feature matrix, conformance cases.",
   "license": "AGPL-3.0-only",
   "repository": {
