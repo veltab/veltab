@@ -23,7 +23,16 @@ import {
   TooltipTrigger,
 } from "@veltab/ui/components/ui/tooltip";
 import { cn } from "@veltab/ui/lib/utils";
-import { Globe, House, LayoutGrid, Pin, Rows3, Search, X } from "lucide-react";
+import {
+  ExternalLink,
+  Globe,
+  House,
+  LayoutGrid,
+  Pin,
+  Rows3,
+  Search,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BrowserAdapter, BrowserProfile } from "./adapter";
 import { errorReason } from "./api-error";
@@ -108,6 +117,7 @@ export function BrowserRail({
   onSelect,
   onClose,
   reloadKey = 0,
+  detailUrlFor,
 }: {
   adapter: BrowserAdapter;
   locale: Locale;
@@ -115,6 +125,9 @@ export function BrowserRail({
   onSelect: (id: string) => void;
   onClose?: () => void;
   reloadKey?: number;
+  /** Builds a profile's detail URL for the open-in-new-tab
+   * action on each rail entry, when the host routes details. */
+  detailUrlFor?: (profileId: string) => string;
 }) {
   const t = messages(locale);
   const caps = adapter.capabilities;
@@ -287,6 +300,39 @@ export function BrowserRail({
   const selectItem = (id: string) => {
     onSelect(id);
     onClose?.();
+  };
+
+  /** Real anchor to the entry's detail URL: opens that profile
+   * in a new tab without disturbing the one being viewed. */
+  const newTabButton = (p: BrowserProfile) => {
+    if (!detailUrlFor) return null;
+    return (
+      <span
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              asChild
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <a
+                href={detailUrlFor(p.id)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={t.openInNewTab}
+              >
+                <ExternalLink className="size-3.5" />
+              </a>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t.openInNewTab}</TooltipContent>
+        </Tooltip>
+      </span>
+    );
   };
 
   const counts: Record<Filter, number> = {
@@ -595,6 +641,7 @@ export function BrowserRail({
                         status.dot,
                       )}
                     />
+                    {newTabButton(p)}
                   </div>
                   <div className="flex min-w-0 items-center gap-1 pl-[1.375rem]">
                     <span
@@ -676,6 +723,7 @@ export function BrowserRail({
                       aria-hidden
                       className={cn("size-1.5 shrink-0 rounded-full", status.dot)}
                     />
+                    {newTabButton(p)}
                   </div>
                 </div>
               );

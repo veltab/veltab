@@ -40,6 +40,7 @@ export type BackupDialogState =
  */
 export function BrowsersPage({
   selectedId,
+  detailView,
   backupDialog,
   active = true,
   onOpen,
@@ -48,6 +49,8 @@ export function BrowsersPage({
   onCloseBackup,
 }: {
   selectedId: string | null;
+  /** Sub-view from the detail URL's third segment, if any. */
+  detailView?: import("@/lib/use-page-routing").DetailView | null;
   backupDialog: BackupDialogState;
   active?: boolean;
   onOpen: (profile: BrowserProfile) => void;
@@ -70,9 +73,7 @@ export function BrowsersPage({
           onOpen={onOpen}
           onProfilesChange={onProfilesChange}
           onLoadError={onLoadError}
-          detailUrl={(p) =>
-            `${location.origin}${location.pathname}#/browsers/${p.id}`
-          }
+          detailUrl={(p) => `${location.origin}/browsers/${p.id}`}
         />
       </div>
       {selectedId && (
@@ -96,7 +97,22 @@ export function BrowsersPage({
                   .catch(() => {});
               }
             }}
-            detailUrl={`${location.origin}${location.pathname}#/browsers/${selectedId}`}
+            detailUrlFor={(id) => `${location.origin}/browsers/${id}`}
+            urlTab={
+              detailView === "assets" || detailView === "fingerprint"
+                ? detailView
+                : undefined
+            }
+            urlDialog={
+              detailView === "snapshots" ||
+              detailView === "vault" ||
+              detailView === "extensions" ||
+              detailView === "logs"
+                ? detailView
+                : detailView === null
+                  ? null
+                  : undefined
+            }
           />
         </Suspense>
       )}

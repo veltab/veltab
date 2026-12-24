@@ -11,7 +11,12 @@ import {
   DialogTitle,
 } from "@veltab/ui/components/ui/dialog";
 import { Input } from "@veltab/ui/components/ui/input";
-import { Camera, Loader2, Trash2 } from "lucide-react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@veltab/ui/components/ui/tooltip";
+import { Camera, ExternalLink, Loader2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { BrowserAdapter, BrowserSnapshot } from "./adapter";
 import { apiErrorText } from "./api-error";
@@ -27,6 +32,7 @@ export function SnapshotsDialog({
   profileName,
   canOperate = true,
   toast,
+  snapshotsUrl,
   onClose,
   onChanged,
 }: {
@@ -36,6 +42,9 @@ export function SnapshotsDialog({
   profileName: string;
   canOperate?: boolean;
   toast?: ToastFn;
+  /** This panel's own URL (/browsers/<id>/snapshots) for the
+   * per-entry open-in-new-tab action, when the host routes it. */
+  snapshotsUrl?: string;
   onClose: () => void;
   onChanged?: () => Promise<void> | void;
 }) {
@@ -147,6 +156,27 @@ export function SnapshotsDialog({
                   ` · ${(snapshot.sizeBytes / 1024 / 1024).toFixed(1)} MB`}
               </span>
               <span className="flex-1" />
+              {snapshotsUrl && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      asChild
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t.openInNewTab}
+                    >
+                      <a
+                        href={snapshotsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <ExternalLink />
+                      </a>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t.openInNewTab}</TooltipContent>
+                </Tooltip>
+              )}
               {canOperate && (
                 <>
                   <Button

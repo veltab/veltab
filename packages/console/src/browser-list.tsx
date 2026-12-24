@@ -40,6 +40,7 @@ import { cn } from "@veltab/ui/lib/utils";
 import {
   Camera,
   Copy,
+  ExternalLink,
   Eye,
   Globe,
   Hand,
@@ -1371,6 +1372,148 @@ export function BrowserList({
     return right ? `${left} · ${right}` : left;
   };
 
+  /**
+   * Open-in-new-tab affordance: a real anchor to the profile's
+   * detail URL (host-supplied via `detailUrl`), so Cmd/middle
+   * click and the context menu behave as on any link. The card
+   * and row surfaces themselves stay state-driven open actions —
+   * they carry nested interactive controls (select checkbox,
+   * inline rename, menus) that cannot nest inside an anchor.
+   * On cards it sits in the header corner cluster, right of the
+   * pin toggle; on rows it sits in the action area, same order.
+   */
+  const newTabButton = (p: BrowserProfile) => {
+    if (!detailUrl) return null;
+    return (
+      <span
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              asChild
+              size="icon-sm"
+              variant="outline"
+              className="size-8 rounded-md border-border bg-card text-muted-foreground hover:text-foreground"
+            >
+              <a
+                href={detailUrl(p)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={t.openInNewTab}
+              >
+                <ExternalLink />
+              </a>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t.openInNewTab}</TooltipContent>
+        </Tooltip>
+      </span>
+    );
+  };
+
+  /** Pin toggle for the card header cluster / row action area:
+   * filled brand glyph when pinned, same action as the menu item. */
+  const pinButton = (p: BrowserProfile) => {
+    if (!canOperate || !caps.pin) return null;
+    return (
+      <span
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="outline"
+              aria-label={p.pinned ? t.unpin : t.pinToTop}
+              aria-pressed={Boolean(p.pinned)}
+              disabled={Boolean(busy[p.id])}
+              className={cn(
+                "size-8 rounded-md border-border bg-card hover:text-foreground",
+                p.pinned
+                  ? "text-foreground"
+                  : "text-muted-foreground",
+              )}
+              onClick={() =>
+                void act(p, "pin", () =>
+                  adapter.update(p.id, { pinned: !p.pinned }),
+                )
+              }
+            >
+              <Pin className={cn(p.pinned && "fill-current")} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {p.pinned ? t.unpin : t.pinToTop}
+          </TooltipContent>
+        </Tooltip>
+      </span>
+    );
+  };
+
+  /** Restart / Stop icon shortcuts, running profiles only. The
+   * ⋮ menu keeps both items; these are shortcuts, not replacements. */
+  const runStateButtons = (p: BrowserProfile) => {
+    if (!canOperate || p.state !== "running") return null;
+    const rowBusy = Boolean(busy[p.id]);
+    const iconClass =
+      "size-8 rounded-md border-border bg-card text-muted-foreground hover:text-foreground";
+    return (
+      <>
+        <span
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label={t.restart}
+                disabled={rowBusy}
+                className={iconClass}
+                onClick={() =>
+                  void act(p, "restart", async () => {
+                    await adapter.stop(p.id);
+                    await adapter.start(p.id);
+                  })
+                }
+              >
+                <RefreshCw />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t.restart}</TooltipContent>
+          </Tooltip>
+        </span>
+        <span
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label={t.stop}
+                disabled={rowBusy}
+                className={iconClass}
+                onClick={() => void stopRow(p.id)}
+              >
+                <Square />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t.stop}</TooltipContent>
+          </Tooltip>
+        </span>
+      </>
+    );
+  };
+
   const primaryAction = (p: BrowserProfile) => {
     const pending = pendingState[p.id];
     const controller = controllerOf(p);
@@ -1673,7 +1816,7 @@ export function BrowserList({
                   onRename={(name) => renameRow(p, name)}
                   hidePinnedMark
                 />
-                {p.pinned && (
+                {p.pinned && !(canOperate && caps.pin) && (
                   <Pin
                     aria-label={t.pinToTop}
                     className="size-3.5 shrink-0 fill-current text-foreground"
@@ -1694,12 +1837,16 @@ export function BrowserList({
               </p>
             </div>
           </div>
-          <StatusPill
-            t={t}
-            profile={pillProfile}
-            pending={pending}
-            className="shrink-0"
-          />
+          <div className="flex shrink-0 items-start gap-1">
+            {pinButton(p)}
+            {newTabButton(p)}
+            <StatusPill
+              t={t}
+              profile={pillProfile}
+              pending={pending}
+              className="shrink-0"
+            />
+          </div>
         </div>
         {renderRowError(p, rowError, "px-3 pb-1")}
         <div className="mx-3 mb-2 flex aspect-video flex-col overflow-hidden rounded-md border border-border bg-sidebar">
@@ -1745,7 +1892,10 @@ export function BrowserList({
         </div>
         <div className="flex items-center justify-between gap-2 rounded-b-lg border-t border-border bg-sidebar px-3 py-2">
           {primaryAction(p) ?? <span />}
-          {moreMenu(p)}
+          <div className="flex items-center gap-1.5">
+            {runStateButtons(p)}
+            {moreMenu(p)}
+          </div>
         </div>
       </div>
     );
@@ -1862,6 +2012,9 @@ export function BrowserList({
             onKeyDown={(e) => e.stopPropagation()}
           >
             {primaryAction(p)}
+            {pinButton(p)}
+            {newTabButton(p)}
+            {runStateButtons(p)}
             {moreMenu(p)}
           </div>
         </TableCell>
@@ -2346,6 +2499,11 @@ export function BrowserList({
             profileName={snapshotsFor.displayName}
             canOperate={canOperate}
             toast={toast}
+            snapshotsUrl={
+              detailUrl
+                ? `${detailUrl(snapshotsFor)}/snapshots`
+                : undefined
+            }
             onClose={() => setSnapshotsFor(null)}
             onChanged={load}
           />
