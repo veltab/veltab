@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
   buildKasmEmbedUrl,
   clearEntitled,
+  directPasteMessage,
   formatLeaseClock,
+  isDirectPasteKey,
+  kasmClipboardPasteMessage,
   kasmQualityMessage,
   MAX_RECONNECT_ATTEMPTS,
   modeAfterControlExit,
@@ -128,6 +131,61 @@ describe("remote player helpers", () => {
       frameRate: 15,
     });
     expect(kasmQualityMessage("clear").qualityLevel).toBe(3);
+  });
+
+  test("direct paste message carries the text for the client", () => {
+    expect(kasmClipboardPasteMessage("hello")).toEqual({
+      action: "clipboardpaste",
+      value: "hello",
+    });
+  });
+
+  test("direct paste shortcut is Ctrl+V in control mode only", () => {
+    const key = { key: "v", ctrlKey: true, metaKey: false };
+    expect(isDirectPasteKey({ mode: "control", ...key })).toBe(true);
+    // Caps/shift spelling of the same key still counts.
+    expect(
+      isDirectPasteKey({ mode: "control", ...key, key: "V" }),
+    ).toBe(true);
+    // Watch mode never intercepts: no input goes up from a
+    // watcher.
+    expect(isDirectPasteKey({ mode: "watch", ...key })).toBe(false);
+    // Cmd+V is left alone — the remote is driven with Ctrl
+    // shortcuts, and a local Cmd+V keeps its local meaning.
+    expect(
+      isDirectPasteKey({
+        mode: "control",
+        key: "v",
+        ctrlKey: false,
+        metaKey: true,
+      }),
+    ).toBe(false);
+    expect(
+      isDirectPasteKey({ mode: "control", ...key, metaKey: true }),
+    ).toBe(false);
+    // Plain V and other Ctrl chords are not the shortcut.
+    expect(
+      isDirectPasteKey({
+        mode: "control",
+        key: "v",
+        ctrlKey: false,
+        metaKey: false,
+      }),
+    ).toBe(false);
+    expect(
+      isDirectPasteKey({ mode: "control", ...key, key: "c" }),
+    ).toBe(false);
+  });
+
+  test("direct paste posts only for a non-empty clipboard read", () => {
+    expect(directPasteMessage("copied text")).toEqual({
+      action: "clipboardpaste",
+      value: "copied text",
+    });
+    // Empty read and rejected read (null) fall through: no
+    // message, the keystroke stays a plain remote Ctrl+V.
+    expect(directPasteMessage("")).toBeNull();
+    expect(directPasteMessage(null)).toBeNull();
   });
 
   test("kasm connection states map to shell statuses", () => {

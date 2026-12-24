@@ -12,7 +12,8 @@
  *    hides the client's own control bar entirely.
  *  - postMessage parent -> client: "setvideoquality"
  *    ({qualityLevel, frameRate}), "resize" ({value}),
- *    "clipboardsnd" ({value}), "terminate".
+ *    "clipboardsnd" ({value}), "clipboardpaste" ({value}),
+ *    "terminate".
  *  - postMessage client -> parent: "connection_state",
  *    "clipboardrx", "fullscreen", "disconnectrx".
  *
@@ -366,6 +367,57 @@ export function buildKasmEmbedUrl(
   url.searchParams.delete("show_control_bar");
   url.searchParams.delete("viewOnly");
   return url.pathname + url.search;
+}
+
+/**
+ * postMessage payload for a direct paste: the client sets the
+ * remote clipboard from the text and then injects the Ctrl+V
+ * keystroke into the session, so the text lands in the focused
+ * remote field in one step. The toolbar Paste button keeps
+ * using "clipboardsnd" (transfer only, insertion left to the
+ * user's own Ctrl+V) as the fallback for touch devices and
+ * denied clipboard permissions.
+ */
+export function kasmClipboardPasteMessage(text: string): {
+  action: string;
+  value: string;
+} {
+  return { action: "clipboardpaste", value: text };
+}
+
+/**
+ * Whether a keydown over the player is the shell's direct-paste
+ * shortcut: Ctrl+V in control mode. Cmd+V is deliberately not
+ * intercepted — the remote is a desktop browser driven with
+ * Ctrl shortcuts, and a local Cmd+V keeps its local meaning.
+ * Watch mode never intercepts: no input goes up from a watcher.
+ */
+export function isDirectPasteKey(input: {
+  mode: "watch" | "control";
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+}): boolean {
+  return (
+    input.mode === "control" &&
+    input.ctrlKey &&
+    !input.metaKey &&
+    (input.key === "v" || input.key === "V")
+  );
+}
+
+/**
+ * The message to post once the local clipboard read settles:
+ * a non-empty string becomes a direct paste; an empty read or
+ * a rejection (null) posts nothing, so the keystroke keeps the
+ * meaning it would have had without the shell — a plain Ctrl+V
+ * against the remote session's own clipboard.
+ */
+export function directPasteMessage(
+  text: string | null,
+): { action: string; value: string } | null {
+  if (typeof text !== "string" || text.length === 0) return null;
+  return kasmClipboardPasteMessage(text);
 }
 
 /** postMessage payload switching quality on the live client. */

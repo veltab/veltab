@@ -73,7 +73,9 @@ import {
   buildKasmEmbedUrl,
   clearEntitled,
   CONNECT_TIMEOUT_MS,
+  directPasteMessage,
   formatLeaseClock,
+  isDirectPasteKey,
   kasmQualityMessage,
   kasmResizeMode,
   MAX_RECONNECT_ATTEMPTS,
@@ -306,6 +308,43 @@ export function RemotePlayer({
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [scheduleReconnect]);
+
+  // Direct paste: Ctrl+V over the player (control mode only)
+  // reads the local clipboard under the keydown's user gesture
+  // and posts "clipboardpaste" — the client sets the remote
+  // clipboard and injects the Ctrl+V keystroke itself, so the
+  // text lands in the focused remote field in one step. A
+  // rejected or empty read posts nothing: the keystroke keeps
+  // its plain meaning, a Ctrl+V against the remote session's
+  // own clipboard. The toolbar Paste button remains the
+  // fallback for touch devices and denied permissions.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        !isDirectPasteKey({
+          mode: sessionRef.current.mode,
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+        })
+      )
+        return;
+      event.preventDefault();
+      void navigator.clipboard
+        ?.readText()
+        .then((text) => {
+          const message = directPasteMessage(text);
+          if (message) postToFrame(message);
+        })
+        .catch(() => {
+          // Clipboard permission denied: silent fall-through.
+        });
+    };
+    wrap.addEventListener("keydown", onKeyDown);
+    return () => wrap.removeEventListener("keydown", onKeyDown);
+  }, [postToFrame]);
 
   // A new session object (mode switch, fresh token) restarts the
   // stream by remounting the frame.
