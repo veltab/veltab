@@ -16,6 +16,8 @@ import { describe, expect, test } from "bun:test";
 import {
   connectSidecarData,
   sidecarDesktopScreenshot,
+  sidecarInvalidateScreenshot,
+  sidecarScreenshotVersion,
   SidecarError,
 } from "../src/sidecar-data";
 import type { Channel, Runtime } from "../src/ports";
@@ -150,5 +152,73 @@ describe("sidecarDesktopScreenshot", () => {
     expect((error as Error).message).toContain(
       "sidecar GET /screenshot: 401",
     );
+  });
+
+  test("thumb variant asks the sidecar for the downscaled frame", async () => {
+    const seen: Request[] = [];
+    const bytes = await sidecarDesktopScreenshot(screenshotChannel(seen), {
+      snapshotToken: TOKEN,
+      thumb: true,
+    });
+    expect(bytes).toEqual(jpegBytes);
+    const url = new URL(seen[0]!.url);
+    expect(url.pathname).toBe("/screenshot");
+    expect(url.searchParams.get("thumb")).toBe("1");
+  });
+});
+
+describe("sidecar frame version", () => {
+  function frameChannel(seen: Request[]): Channel {
+    return {
+      async fetch(request: Request): Promise<Response> {
+        seen.push(request);
+        if (request.headers.get("x-snapshot-token") !== TOKEN) {
+          return new Response("unauthorized", { status: 401 });
+        }
+        const url = new URL(request.url);
+        if (url.pathname === "/screenshot/version") {
+          return Response.json({
+            version: "boot42.7",
+            width: 1920,
+            height: 1080,
+          });
+        }
+        if (url.pathname === "/screenshot/invalidate") {
+          return Response.json({ version: "boot42.8" });
+        }
+        return new Response("not found", { status: 404 });
+      },
+      async socket(): Promise<never> {
+        throw new Error("no socket on the data channel");
+      },
+    };
+  }
+
+  test("reads the version + geometry with the token header", async () => {
+    const seen: Request[] = [];
+    const frame = await sidecarScreenshotVersion(frameChannel(seen), {
+      snapshotToken: TOKEN,
+    });
+    expect(frame).toEqual({ version: "boot42.7", width: 1920, height: 1080 });
+    expect(new URL(seen[0]!.url).pathname).toBe("/screenshot/version");
+    expect(seen[0]!.headers.get("x-snapshot-token")).toBe(TOKEN);
+  });
+
+  test("invalidate posts and returns the new version", async () => {
+    const seen: Request[] = [];
+    const version = await sidecarInvalidateScreenshot(frameChannel(seen), {
+      snapshotToken: TOKEN,
+    });
+    expect(version).toBe("boot42.8");
+    expect(seen[0]!.method).toBe("POST");
+    expect(new URL(seen[0]!.url).pathname).toBe("/screenshot/invalidate");
+  });
+
+  test("surfaces the sidecar's 401 as a SidecarError without a token", async () => {
+    const error = await sidecarScreenshotVersion(frameChannel([])).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(SidecarError);
+    expect((error as SidecarError).status).toBe(401);
   });
 });

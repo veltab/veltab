@@ -133,34 +133,118 @@ export function sidecarProfileData(
   };
 }
 
+/** One authorized sidecar call outside the ProfileData surface. */
+async function sidecarCall(
+  channel: Channel,
+  opts: SidecarOptions,
+  method: string,
+  path: string,
+): Promise<Response> {
+  const headers = new Headers();
+  if (opts.snapshotToken) {
+    headers.set("x-snapshot-token", opts.snapshotToken);
+  }
+  const response = await channel.fetch(
+    new Request(`http://sidecar${path}`, { method, headers }),
+  );
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    const suffix = detail ? `: ${detail.slice(0, 200)}` : "";
+    throw new SidecarError(
+      response.status,
+      `sidecar ${method} ${path}: ${response.status}${suffix}`,
+    );
+  }
+  return response;
+}
+
 /**
  * Fetch the sidecar's desktop screenshot (GET /screenshot): a JPEG
  * of the guest X display's root window — the frame the takeover
  * player streams, browser chrome and all. This is the capture the
  * console's profile preview serves; the per-engine page captures
  * (CDP / Playwright) frame only the page viewport and can never
- * match what opening the profile shows. Throws SidecarError on a
+ * match what opening the profile shows. With `thumb`, the sidecar
+ * serves the same frame downscaled to 960px wide — the preview
+ * variant card/rail thumbnails display. Throws SidecarError on a
  * non-200 response, like the ProfileData client above.
  */
 export async function sidecarDesktopScreenshot(
   channel: Channel,
-  opts: SidecarOptions = {},
+  opts: SidecarOptions & { thumb?: boolean } = {},
 ): Promise<Uint8Array> {
-  const headers = new Headers();
-  if (opts.snapshotToken) {
-    headers.set("x-snapshot-token", opts.snapshotToken);
-  }
-  const response = await channel.fetch(
-    new Request("http://sidecar/screenshot", { method: "GET", headers }),
+  const response = await sidecarCall(
+    channel,
+    opts,
+    "GET",
+    opts.thumb ? "/screenshot?thumb=1" : "/screenshot",
   );
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/** The sidecar's frame version (GET /screenshot/version). */
+export interface SidecarFrameVersion {
+  /** Opaque version token; changes only when the frame changed. */
+  version: string;
+  /** Display size once the probe has seen the display, else null. */
+  width: number | null;
+  height: number | null;
+}
+
+/**
+ * Read the sidecar's frame version: the change-driven preview's
+ * cheap probe. The sidecar watches the display itself and advances
+ * the version only on real frame changes, so callers poll this
+ * tiny JSON and fetch screenshot bytes only when it moves. Throws
+ * SidecarError on a non-200 response.
+ */
+export async function sidecarScreenshotVersion(
+  channel: Channel,
+  opts: SidecarOptions = {},
+): Promise<SidecarFrameVersion> {
+  const response = await sidecarCall(
+    channel,
+    opts,
+    "GET",
+    "/screenshot/version",
+  );
+  const body = (await response.json()) as Partial<SidecarFrameVersion>;
+  if (typeof body.version !== "string") {
+    throw new SidecarError(502, "sidecar GET /screenshot/version: no version");
+  }
+  return {
+    version: body.version,
+    width: typeof body.width === "number" ? body.width : null,
+    height: typeof body.height === "number" ? body.height : null,
+  };
+}
+
+/**
+ * Force the sidecar's frame version to advance (POST
+ * /screenshot/invalidate) — the lifecycle hook: after a start or
+ * restart completes, the server invalidates so every console
+ * refetches a fresh frame even if the new desktop happens to hash
+ * like the old one. Returns the new version. Throws SidecarError
+ * on a non-200 response.
+ */
+export async function sidecarInvalidateScreenshot(
+  channel: Channel,
+  opts: SidecarOptions = {},
+): Promise<string> {
+  const response = await sidecarCall(
+    channel,
+    opts,
+    "POST",
+    "/screenshot/invalidate",
+  );
+  const body = (await response.json()) as { version?: unknown };
+  if (typeof body.version !== "string") {
     throw new SidecarError(
-      response.status,
-      `sidecar GET /screenshot: ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+      502,
+      "sidecar POST /screenshot/invalidate: no version",
     );
   }
-  return new Uint8Array(await response.arrayBuffer());
+  return body.version;
 }
 
 /**

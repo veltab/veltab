@@ -84,7 +84,13 @@ import { archOf } from "./nodelink/register";
 import { upstreamUpgradeHeaders } from "./upgrade-headers";
 import { proxyTakeoverHttp } from "./takeover-http";
 import { kasmSocketPath, takeoverPageUrl } from "./takeover-url";
-import { captureProfileScreenshot } from "./profile-screenshot";
+import {
+  captureProfileScreenshot,
+  captureProfileThumb,
+  invalidateProfileScreenshot,
+  profileScreenshotVersion,
+  type ProfileScreenshotDeps,
+} from "./profile-screenshot";
 import { dataFailureDetail } from "./selfcheck-data";
 
 const VERSION = "2.0.0";
@@ -776,6 +782,13 @@ function buildApp(parts: AppParts): {
     };
   };
 
+  /** The screenshot family's shared deps (profile-screenshot.ts). */
+  const screenshotDeps = (): ProfileScreenshotDeps => ({
+    status: (id) => service.status(id),
+    connect: (ref, serviceName) => host.runtime.connect(ref, serviceName),
+    snapshotTokenOf: (ref) => host.runtime.snapshotTokenOf?.(ref),
+  });
+
   app.route(
     "/",
     apiKeyRoutes({
@@ -808,15 +821,11 @@ function buildApp(parts: AppParts): {
         };
       },
       screenshot: (record) =>
-        captureProfileScreenshot(
-          {
-            status: (id) => service.status(id),
-            connect: (ref, serviceName) =>
-              host.runtime.connect(ref, serviceName),
-            snapshotTokenOf: (ref) => host.runtime.snapshotTokenOf?.(ref),
-          },
-          record,
-        ),
+        captureProfileScreenshot(screenshotDeps(), record),
+      screenshotVersion: (record) =>
+        profileScreenshotVersion(screenshotDeps(), record),
+      screenshotThumb: (record) =>
+        captureProfileThumb(screenshotDeps(), record),
       selfcheck: async (record) => selfcheck(service, host.runtime, record),
       proxyCheck: async (record) => {
         const started = Date.now();
@@ -846,6 +855,22 @@ function buildApp(parts: AppParts): {
       platformDefaultEngine: async () => "chromium",
       notify: (event, record) => {
         void notify.fire(event, { id: record.id, displayName: record.displayName });
+        if (event === "profile_started") {
+          // Lifecycle hook for the change-driven preview: force
+          // the guest's frame version forward so open consoles
+          // refetch a fresh frame instead of keeping the
+          // pre-stop one. The instance may still be starting —
+          // retry briefly; the sidecar's own boot-scoped version
+          // covers the recreate case when this never lands.
+          void (async () => {
+            for (let attempt = 0; attempt < 20; attempt++) {
+              if (await invalidateProfileScreenshot(screenshotDeps(), record)) {
+                return;
+              }
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+            }
+          })();
+        }
       },
       profileChanged: (profileId) => {
         void eventHub.publishProfileChanged(profileId);

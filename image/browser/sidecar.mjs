@@ -5,8 +5,9 @@
  * @veltab/contract guest.ts):
  *
  *   HTTP  9777  profile data plane (snapshot/restore/extensions/
- *               downloads/disk/logs/tls-probe/desktop screenshot),
- *               bearer-checked by x-snapshot-token except /health
+ *               downloads/disk/logs/tls-probe/desktop screenshot
+ *               + frame-change probe), bearer-checked by
+ *               x-snapshot-token except /health
  *   TCP   9222  CDP relay to Chromium's loopback-only 9223
  *   WS    6902  camera ingest (one binary JPEG per message) into
  *               the fixed-slot Y4M file (only when
@@ -16,7 +17,7 @@
  * RESTORE_HOLD waits on before launching the browser.
  */
 import { createServer } from "node:http";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { connect, createServer as createTcpServer } from "node:net";
 import {
   mkdirSync,
@@ -36,7 +37,7 @@ import {
 import { join, basename, dirname, resolve } from "node:path";
 import { gzipSync, gunzipSync, inflateRawSync } from "node:zlib";
 import { WebSocketServer } from "ws";
-import { decode as decodeJpeg } from "jpeg-js";
+import { decode as decodeJpeg, encode as encodeJpeg } from "jpeg-js";
 
 const DATA = process.env.DATA_DIR || "/data";
 const TOKEN = process.env.SNAPSHOT_TOKEN || "";
@@ -504,22 +505,27 @@ function armTlsProbe() {
   });
 }
 
+/** Capture env for scrot: pinned explicitly, because the sidecar's
+ * own process env carries neither DISPLAY nor the browser user's
+ * Xauthority path. */
+function scrotEnv() {
+  return {
+    ...process.env,
+    DISPLAY: process.env.DISPLAY || ":99",
+    XAUTHORITY: process.env.XAUTHORITY || "/home/chrome/.Xauthority",
+  };
+}
+
 /**
  * JPEG of the X desktop (the root window of the KasmVNC display) —
  * the same frame the takeover player streams, browser chrome and
- * all. scrot ships in the image for this one call. The capture env
- * is pinned explicitly: the sidecar's own process env carries
- * neither DISPLAY nor the browser user's Xauthority path.
+ * all. scrot ships in the image for this one call.
  */
 function desktopScreenshotBytes() {
   const target = `/tmp/sidecar-shot-${process.pid}.jpg`;
   try {
     execFileSync("scrot", ["-q", "80", target], {
-      env: {
-        ...process.env,
-        DISPLAY: process.env.DISPLAY || ":99",
-        XAUTHORITY: process.env.XAUTHORITY || "/home/chrome/.Xauthority",
-      },
+      env: scrotEnv(),
       timeout: 10000,
       stdio: "ignore",
     });
@@ -527,6 +533,263 @@ function desktopScreenshotBytes() {
   } finally {
     rmSync(target, { force: true });
   }
+}
+
+// ----------------------------------------------------------------
+// Frame probe: change detection behind the console card preview.
+//
+// The console used to re-download the full desktop JPEG on a blind
+// 60s timer per visible card. Instead the sidecar watches the
+// display itself: every PROBE_INTERVAL_MS it captures a grid of
+// small sample tiles (scrot -a), reduces each to quantized
+// per-block luminance means, and compares against the baseline
+// grid. The
+// frame version (<boot>.<counter>) bumps only when the share of
+// blocks that moved by at least PROBE_BLOCK_DELTA quantized steps
+// exceeds PROBE_CHANGE_FRACTION — a blinking cursor or a ticking
+// seconds clock moves a handful of blocks and never bumps, a
+// navigation or scroll moves most of them. The boot segment makes
+// the version unique per sidecar start, so a container recreate
+// (start/restart) invalidates every client's cached frame without
+// any explicit signal; POST /screenshot/invalidate covers the
+// in-container transitions. Clients poll the tiny version JSON and
+// download a frame only when the version moved.
+
+const PROBE_INTERVAL_MS = 2000;
+const PROBE_BLOCK_DELTA = 2;
+const PROBE_CHANGE_FRACTION = 0.03;
+const PROBE_TILE_BLOCKS_X = 20;
+const PROBE_TILE_BLOCKS_Y = 12;
+const THUMB_WIDTH = 960;
+const FRAME_BOOT = Math.random().toString(36).slice(2, 8);
+
+const frameState = {
+  counter: 0,
+  width: 0,
+  height: 0,
+  /** Quantized block grid of the last accepted frame. */
+  baseline: null,
+  /** True while the display is unreachable (or not yet seen). */
+  down: true,
+  probing: false,
+  /** {version, bytes} — thumbnail cached per frame version. */
+  thumbCache: null,
+};
+
+function frameVersion() {
+  return `${FRAME_BOOT}.${frameState.counter}`;
+}
+
+function bumpFrameVersion() {
+  frameState.counter += 1;
+  frameState.thumbCache = null;
+}
+
+/**
+ * Sample tiles on a 4x3 grid spread over the whole display. The
+ * grid shape matters: an earlier five-tile layout (quadrant
+ * centers only) systematically missed the corners and edges —
+ * live validation caught a page whose text sat outside every
+ * tile and scrolled without ever bumping the version. Twelve
+ * smaller tiles at the same total pixel count cover the screen
+ * evenly; a navigation or scroll moves most of them, while a
+ * clock or caret still only touches a block or two.
+ */
+function probeTiles(width, height) {
+  const tileW = Math.max(128, Math.min(400, Math.round(width / 7)));
+  const tileH = Math.max(
+    72,
+    Math.min(225, Math.round((tileW * 9) / 16)),
+  );
+  const tiles = [];
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      const cx = ((col + 0.5) / 4) * width;
+      const cy = ((row + 0.5) / 3) * height;
+      tiles.push({
+        x: Math.min(
+          width - tileW,
+          Math.max(0, Math.round(cx - tileW / 2)),
+        ),
+        y: Math.min(
+          height - tileH,
+          Math.max(0, Math.round(cy - tileH / 2)),
+        ),
+        w: tileW,
+        h: tileH,
+      });
+    }
+  }
+  return tiles;
+}
+
+/** One scrot region capture, async so the CDP relay keeps breathing
+ * between tiles. */
+function scrotRegionJpeg(tile) {
+  const target = `/tmp/sidecar-probe-${process.pid}.jpg`;
+  return new Promise((resolvePromise, rejectPromise) => {
+    execFile(
+      "scrot",
+      ["-a", `${tile.x},${tile.y},${tile.w},${tile.h}`, "-q", "60", target],
+      { env: scrotEnv(), timeout: 10000 },
+      (error) => {
+        if (error) {
+          rmSync(target, { force: true });
+          rejectPromise(error);
+          return;
+        }
+        try {
+          resolvePromise(readFileSync(target));
+        } catch (readError) {
+          rejectPromise(readError);
+        } finally {
+          rmSync(target, { force: true });
+        }
+      },
+    );
+  });
+}
+
+/** Reduce one tile JPEG to quantized per-block luminance means. */
+function tileBlocks(jpeg) {
+  const decoded = decodeJpeg(jpeg, { useTArray: true });
+  const { data, width, height } = decoded;
+  const blocks = new Uint8Array(PROBE_TILE_BLOCKS_X * PROBE_TILE_BLOCKS_Y);
+  const blockW = width / PROBE_TILE_BLOCKS_X;
+  const blockH = height / PROBE_TILE_BLOCKS_Y;
+  for (let by = 0; by < PROBE_TILE_BLOCKS_Y; by++) {
+    for (let bx = 0; bx < PROBE_TILE_BLOCKS_X; bx++) {
+      const x0 = Math.floor(bx * blockW);
+      const x1 = Math.max(x0 + 1, Math.floor((bx + 1) * blockW));
+      const y0 = Math.floor(by * blockH);
+      const y1 = Math.max(y0 + 1, Math.floor((by + 1) * blockH));
+      let sum = 0;
+      let count = 0;
+      for (let y = y0; y < y1; y++) {
+        let offset = (y * width + x0) * 4;
+        for (let x = x0; x < x1; x++) {
+          sum += (data[offset] + data[offset + 1] + data[offset + 2]) / 3;
+          offset += 4;
+          count++;
+        }
+      }
+      blocks[by * PROBE_TILE_BLOCKS_X + bx] = (sum / count) >> 4;
+    }
+  }
+  return blocks;
+}
+
+async function probeFrame() {
+  if (frameState.probing) return;
+  frameState.probing = true;
+  try {
+    if (!frameState.width) {
+      // First contact: one full capture fixes the display geometry.
+      const full = decodeJpeg(desktopScreenshotBytes(), {
+        useTArray: true,
+      });
+      frameState.width = full.width;
+      frameState.height = full.height;
+    }
+    const parts = [];
+    for (const tile of probeTiles(frameState.width, frameState.height)) {
+      parts.push(tileBlocks(await scrotRegionJpeg(tile)));
+    }
+    const current = new Uint8Array(
+      PROBE_TILE_BLOCKS_X * PROBE_TILE_BLOCKS_Y * parts.length,
+    );
+    parts.forEach((part, index) => current.set(part, index * part.length));
+    if (frameState.down || !frameState.baseline) {
+      // The display (re)appeared: whatever it shows is a new frame.
+      frameState.down = false;
+      frameState.baseline = current;
+      bumpFrameVersion();
+      return;
+    }
+    let changed = 0;
+    for (let i = 0; i < current.length; i++) {
+      if (
+        Math.abs(current[i] - frameState.baseline[i]) >= PROBE_BLOCK_DELTA
+      ) {
+        changed++;
+      }
+    }
+    if (changed / current.length > PROBE_CHANGE_FRACTION) {
+      frameState.baseline = current;
+      bumpFrameVersion();
+    }
+  } catch {
+    // Display unreachable (browser down / X restarting). The next
+    // successful probe bumps the version via the down transition.
+    frameState.down = true;
+  } finally {
+    frameState.probing = false;
+  }
+}
+
+function startFrameProbe() {
+  const timer = setInterval(() => {
+    void probeFrame();
+  }, PROBE_INTERVAL_MS);
+  timer.unref();
+  void probeFrame();
+}
+
+/** Box-downscale a desktop JPEG to THUMB_WIDTH for card/rail use;
+ * frames already that narrow pass through untouched. Cached per
+ * frame version by thumbScreenshotBytes. */
+function downscaleJpeg(jpeg) {
+  const decoded = decodeJpeg(jpeg, { useTArray: true });
+  const { data, width, height } = decoded;
+  if (width <= THUMB_WIDTH) return jpeg;
+  const targetW = THUMB_WIDTH;
+  const targetH = Math.max(1, Math.round((height * THUMB_WIDTH) / width));
+  const out = new Uint8Array(targetW * targetH * 4);
+  const scaleX = width / targetW;
+  const scaleY = height / targetH;
+  for (let ty = 0; ty < targetH; ty++) {
+    const y0 = Math.floor(ty * scaleY);
+    const y1 = Math.max(y0 + 1, Math.floor((ty + 1) * scaleY));
+    for (let tx = 0; tx < targetW; tx++) {
+      const x0 = Math.floor(tx * scaleX);
+      const x1 = Math.max(x0 + 1, Math.floor((tx + 1) * scaleX));
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let count = 0;
+      for (let y = y0; y < y1; y++) {
+        let offset = (y * width + x0) * 4;
+        for (let x = x0; x < x1; x++) {
+          r += data[offset];
+          g += data[offset + 1];
+          b += data[offset + 2];
+          offset += 4;
+          count++;
+        }
+      }
+      const target = (ty * targetW + tx) * 4;
+      out[target] = r / count;
+      out[target + 1] = g / count;
+      out[target + 2] = b / count;
+      out[target + 3] = 255;
+    }
+  }
+  const encoded = encodeJpeg(
+    { data: out, width: targetW, height: targetH },
+    72,
+  );
+  return Buffer.from(encoded.data);
+}
+
+/** Desktop JPEG downscaled for previews; one capture per version. */
+function thumbScreenshotBytes() {
+  const version = frameVersion();
+  if (frameState.thumbCache?.version === version) {
+    return frameState.thumbCache.bytes;
+  }
+  const bytes = downscaleJpeg(desktopScreenshotBytes());
+  frameState.thumbCache = { version, bytes };
+  return bytes;
 }
 
 async function handleDataRequest(req, res) {
@@ -643,7 +906,21 @@ async function handleDataRequest(req, res) {
       return reply(res, 200, collectLogs());
     }
     if (req.method === "GET" && path === "/screenshot") {
+      if (url.searchParams.get("thumb") === "1") {
+        return reply(res, 200, thumbScreenshotBytes(), "image/jpeg");
+      }
       return reply(res, 200, desktopScreenshotBytes(), "image/jpeg");
+    }
+    if (req.method === "GET" && path === "/screenshot/version") {
+      return replyJson(res, 200, {
+        version: frameVersion(),
+        width: frameState.width || null,
+        height: frameState.height || null,
+      });
+    }
+    if (req.method === "POST" && path === "/screenshot/invalidate") {
+      bumpFrameVersion();
+      return replyJson(res, 200, { version: frameVersion() });
     }
     if (req.method === "POST" && path === "/tls-probe") {
       const port = await armTlsProbe();
@@ -780,6 +1057,7 @@ function main() {
     void handleDataRequest(req, res);
   });
   dataServer.listen(9777, "0.0.0.0");
+  startFrameProbe();
   startCdpRelay();
   if (CAMERA_ENABLED) startCamera();
   process.on("SIGTERM", () => {
