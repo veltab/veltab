@@ -1,16 +1,24 @@
 /**
  * The MCP endpoint (Streamable HTTP), identical tool surface in
  * both editions (contract MCP_TOOLS). Lifecycle tools dispatch to
- * the shared BrowserService; page operations ride the engine's
- * automation channel — CDP for chromium, the in-image bridge for
- * firefox. While a human lease is held, page operations are
- * refused (the lease semantics), naming the holder class only.
+ * the shared BrowserService; page operations go through the
+ * engine's PageDriver (CDP for chromium, the in-image bridge for
+ * firefox), so every page tool works on both engines and input
+ * always takes the driver's trusted path. While a human lease
+ * is held, page operations are refused (the lease semantics),
+ * naming the holder class only.
  */
 
 import { Hono } from "hono";
 import { MCP_TOOLS } from "@veltab/contract";
 import type { BrowserHost } from "@veltab/host";
-import { BridgeClient, cdpClosePage, cdpCreatePage, cdpDialPage, cdpListPages, connectSidecarData, type CdpSession, type Channel } from "@veltab/host";
+import {
+  bridgePageDriver,
+  cdpPageDriver,
+  connectSidecarData,
+  type Channel,
+  type PageDriver,
+} from "@veltab/host";
 import type { BrowserService, ProfileRecord } from "@veltab/browser";
 import { profileAllowed } from "./scope";
 import type { GatewayIdentity } from "./index";
@@ -29,6 +37,17 @@ export interface McpDeps {
   cdpUrl?(recordId: string): Promise<string>;
   /** Edition-served Playwright (Juggler) endpoint URL (firefox). */
   playwrightUrl?(recordId: string): Promise<string>;
+  /**
+   * Page-driver factory seam: binds a PageDriver to a profile's
+   * live automation channel. Defaults to the per-engine host
+   * factories (cdpPageDriver for chromium, bridgePageDriver for
+   * firefox); tests substitute recording fakes per engine.
+   */
+  pageDriver?(
+    engine: "chromium" | "firefox",
+    channel: Channel,
+    tabId: string,
+  ): Promise<PageDriver>;
   /** Arbitrary-proxy exit detection (open-source surface). */
   geoDetect?(proxy: string | null): Promise<{
     ip?: string;
@@ -214,20 +233,27 @@ async function callTool(
     return { engine, channel: await deps.host.runtime.connect(`fp-${record.id}`, serviceName) };
   };
 
-  const withCdp = async <T>(
-    fn: (session: CdpSession, channel: Channel) => Promise<T>,
+  /**
+   * Bind a PageDriver to the profile's page (tab_id selects the
+   * target) and run fn against it; the driver is closed either
+   * way. Engine selection happens here and only here: chromium
+   * rides CDP, firefox the in-image bridge — the page tools
+   * below are engine-neutral and return identical shapes.
+   */
+  const withDriver = async <T>(
+    fn: (driver: PageDriver) => Promise<T>,
   ): Promise<T> => {
     const { engine, channel } = await automation();
-    if (engine === "firefox") {
-      throw new Error(
-        "firefox profiles expose no CDP endpoint; use veltab_playwright_url or the bridge-driven page tools",
-      );
-    }
-    const session = await cdpDialPage(channel, args["tab_id"] !== undefined ? str("tab_id") : "");
+    const tabId = args["tab_id"] !== undefined ? str("tab_id") : "";
+    const driver = deps.pageDriver
+      ? await deps.pageDriver(engine, channel, tabId)
+      : engine === "firefox"
+        ? bridgePageDriver(channel, tabId)
+        : await cdpPageDriver(channel, tabId);
     try {
-      return await fn(session, channel);
+      return await fn(driver);
     } finally {
-      session.close();
+      driver.close();
     }
   };
 
@@ -333,67 +359,76 @@ async function callTool(
       return textResult(service.lease.snapshot(id));
     }
     case "veltab_screenshot": {
-      const bytes = await withCdp((session) => session.screenshot());
+      const bytes = await withDriver((driver) => driver.screenshot());
       return textResult({ jpeg_base64: toBase64(bytes) });
     }
     case "veltab_snapshot": {
-      return withCdp((session) => session.evaluate(WALKER).then((elements) => textResult(elements)));
+      return withDriver(async (driver) =>
+        textResult(await driver.snapshot()),
+      );
     }
     case "veltab_click": {
-      return withCdp(async (session) => {
+      return withDriver(async (driver) => {
         if (args["ref"] !== undefined) {
-          await actOnRef(session, Number(args["ref"]), (x, y) => clickAtScript(x, y));
-          return textResult({ clicked: true });
+          await driver.click({ ref: Number(args["ref"]) });
+        } else if (args["selector"] !== undefined && str("selector")) {
+          await driver.click({ selector: str("selector") });
+        } else if (args["x"] !== undefined && args["y"] !== undefined) {
+          await driver.click({ x: num("x")!, y: num("y")! });
+        } else {
+          throw new Error("click needs ref, selector, or x/y");
         }
-        if (args["selector"] !== undefined && str("selector")) {
-          await session.evaluate(clickSelectorScript(str("selector")));
-          return textResult({ clicked: true });
-        }
-        if (args["x"] !== undefined && args["y"] !== undefined) {
-          await session.evaluate(clickAtScript(num("x")!, num("y")!));
-          return textResult({ clicked: true });
-        }
-        throw new Error("click needs ref, selector, or x/y");
+        return textResult({ clicked: true });
       });
     }
     case "veltab_type": {
-      return withCdp(async (session) => {
+      return withDriver(async (driver) => {
         const submit = Boolean(args["submit"]);
         if (args["ref"] !== undefined) {
-          await actOnRef(session, Number(args["ref"]), (x, y) => typeAtScript(x, y, str("text"), submit));
-          return textResult({ typed: true });
+          await driver.type({ ref: Number(args["ref"]) }, str("text"), {
+            submit,
+          });
+        } else if (args["selector"] !== undefined && str("selector")) {
+          await driver.type({ selector: str("selector") }, str("text"), {
+            clear:
+              args["clear"] === undefined ? undefined : Boolean(args["clear"]),
+            submit,
+          });
+        } else {
+          throw new Error("type needs ref or selector");
         }
-        if (args["selector"] !== undefined && str("selector")) {
-          await session.evaluate(typeSelectorScript(str("selector"), str("text"), args["clear"], submit));
-          return textResult({ typed: true });
-        }
-        throw new Error("type needs ref or selector");
+        return textResult({ typed: true });
       });
     }
     case "veltab_scroll": {
-      return withCdp((session) =>
-        session.evaluate(scrollScript(num("dy") ?? 400)).then(() => textResult({ scrolled: true })),
-      );
+      return withDriver(async (driver) => {
+        await driver.scroll(num("dy") ?? 400);
+        return textResult({ scrolled: true });
+      });
     }
     case "veltab_wait_for": {
-      return withCdp((session) =>
-        session
-          .evaluate(waitForScript(str("text"), str("selector"), Math.min(60_000, num("timeout_ms") ?? 10_000)))
-          .then(() => textResult({ found: true })),
-      );
+      return withDriver(async (driver) => {
+        await driver.waitFor({
+          text: str("text"),
+          selector: str("selector"),
+          timeoutMs: Math.min(60_000, num("timeout_ms") ?? 10_000),
+        });
+        return textResult({ found: true });
+      });
     }
     case "veltab_tabs": {
-      return withCdp(async (_session, channel) => {
+      return withDriver(async (driver) => {
         const action = str("action") || "list";
-        if (action === "list") return textResult(await cdpListPages(channel));
-        if (action === "new") return textResult(await cdpCreatePage(channel, str("url") || "about:blank"));
+        if (action === "list") return textResult(await driver.listTabs());
+        if (action === "new") {
+          return textResult(await driver.openTab(str("url") || "about:blank"));
+        }
         if (action === "close") {
-          await cdpClosePage(channel, str("tab_id"));
+          await driver.closeTab(str("tab_id"));
           return textResult({ closed: true });
         }
         if (action === "activate") {
-          const session = await cdpDialPage(channel, str("tab_id"));
-          session.close();
+          await driver.activateTab(str("tab_id"));
           return textResult({ activated: true });
         }
         throw new Error(`unknown tabs action ${action}`);
@@ -411,19 +446,19 @@ async function callTool(
       return textResult({ uploaded: true });
     }
     case "veltab_navigate": {
-      return withCdp(async (session) => {
-        await session.navigate(str("url"));
+      return withDriver(async (driver) => {
+        await driver.navigate(str("url"));
         return textResult({ navigated: true });
       });
     }
     case "veltab_evaluate": {
-      return withCdp((session) => session.evaluate(str("expression")).then((value) => textResult({ value })));
+      return withDriver(async (driver) =>
+        textResult({ value: await driver.evaluate(str("expression")) }),
+      );
     }
     case "veltab_page_text": {
-      return withCdp((session) =>
-        session
-          .evaluate(`document.body ? document.body.innerText.slice(0, ${num("max_chars") ?? 10_000}) : ""`)
-          .then((text) => textResult({ text })),
+      return withDriver(async (driver) =>
+        textResult({ text: await driver.pageText(num("max_chars") ?? 10_000) }),
       );
     }
     case "veltab_list_vault_entries": {
@@ -442,110 +477,6 @@ async function callTool(
     default:
       throw new Error(`unknown tool ${name}`);
   }
-}
-
-// ----------------------------------------------------------------
-// Page-operation scripts. Refs come from the same walker in DOM
-// order, so snapshot -> click/type round-trips stably.
-
-const WALKER = `(() => {
-  const nodes = document.querySelectorAll(
-    'a, button, input, select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="textbox"], [onclick], [tabindex]'
-  );
-  return Array.from(nodes).filter((el) => {
-    const style = getComputedStyle(el);
-    return style.visibility !== 'hidden' && style.display !== 'none' && el.getClientRects().length > 0;
-  }).map((el, index) => {
-    const rect = el.getBoundingClientRect();
-    return {
-      ref: index + 1,
-      tag: el.tagName.toLowerCase(),
-      type: el.getAttribute('type') || '',
-      text: (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 120),
-      x: Math.round(rect.x + rect.width / 2),
-      y: Math.round(rect.y + rect.height / 2),
-    };
-  });
-})()`;
-
-/** Run an action against the element a snapshot ref points at. */
-async function actOnRef(
-  session: CdpSession,
-  ref: number,
-  buildScript: (x: number, y: number) => string,
-): Promise<void> {
-  const elements = (await session.evaluate(WALKER)) as { ref: number; x: number; y: number }[];
-  const target = elements.find((element) => element.ref === ref);
-  if (!target) throw new Error(`ref ${ref} not found; run snapshot first`);
-  await session.evaluate(buildScript(target.x, target.y));
-}
-
-function clickAtScript(x: number, y: number): string {
-  return `(() => {
-    const el = document.elementFromPoint(${x}, ${y});
-    if (!el) throw new Error('no element at point');
-    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: ${x}, clientY: ${y} }));
-    el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: ${x}, clientY: ${y} }));
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: ${x}, clientY: ${y} }));
-  })()`;
-}
-
-function clickSelectorScript(selector: string): string {
-  return `(() => {
-    const el = document.querySelector(${JSON.stringify(selector)});
-    if (!el) throw new Error('selector not found');
-    el.click();
-  })()`;
-}
-
-function typeAtScript(x: number, y: number, text: string, submit: boolean): string {
-  return `(() => {
-    const el = document.elementFromPoint(${x}, ${y});
-    if (!el) throw new Error('no element at point');
-    el.focus();
-    if ('value' in el) {
-      el.value = ${JSON.stringify(text)};
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    } else {
-      document.execCommand('insertText', false, ${JSON.stringify(text)});
-    }
-    ${submit ? `const form = el.closest && el.closest('form'); if (form) form.requestSubmit ? form.requestSubmit() : form.submit();` : ""}
-  })()`;
-}
-
-function typeSelectorScript(selector: string, text: string, clear: unknown, submit: boolean): string {
-  return `(() => {
-    const el = document.querySelector(${JSON.stringify(selector)});
-    if (!el) throw new Error('element not found');
-    el.focus();
-    if (${clear === undefined ? "true" : clear ? "true" : "false"} && 'value' in el) el.value = '';
-    if ('value' in el) {
-      el.value = ${JSON.stringify(text)};
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    } else {
-      document.execCommand('insertText', false, ${JSON.stringify(text)});
-    }
-    ${submit ? `const form = el.closest && el.closest('form'); if (form) form.requestSubmit ? form.requestSubmit() : form.submit();` : ""}
-  })()`;
-}
-
-function scrollScript(dy: number): string {
-  return `window.scrollBy(0, ${dy}); window.scrollY`;
-}
-
-function waitForScript(text: string, selector: string, timeoutMs: number): string {
-  return `new Promise((resolve, reject) => {
-    const started = Date.now();
-    const check = () => {
-      const hit = ${JSON.stringify(text)}
-        ? (document.body && document.body.innerText.includes(${JSON.stringify(text)}))
-        : Boolean(document.querySelector(${JSON.stringify(selector)}));
-      if (hit) return resolve(true);
-      if (Date.now() - started > ${timeoutMs}) return reject(new Error('wait_for timeout'));
-      setTimeout(check, 200);
-    };
-    check();
-  })`;
 }
 
 function toBase64(bytes: Uint8Array): string {
