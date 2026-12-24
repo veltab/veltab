@@ -124,6 +124,8 @@ export interface GpuCaps {
  *                             extension list; returns {port}
  *   GET    /tls-probe/result  {state: "pending" | "captured" |
  *                             "timeout", extensions?: number[]}
+ *   GET    /screenshot        JPEG of the X desktop root window —
+ *                             the frame the takeover player streams
  */
 export const SIDECAR_ROUTES = [
   "/health",
@@ -139,6 +141,7 @@ export const SIDECAR_ROUTES = [
   "/logs",
   "/tls-probe",
   "/tls-probe/result",
+  "/screenshot",
 ] as const;
 
 /** Hostile-input bounds the sidecar enforces (mirror of its code). */

@@ -134,6 +134,36 @@ export function sidecarProfileData(
 }
 
 /**
+ * Fetch the sidecar's desktop screenshot (GET /screenshot): a JPEG
+ * of the guest X display's root window — the frame the takeover
+ * player streams, browser chrome and all. This is the capture the
+ * console's profile preview serves; the per-engine page captures
+ * (CDP / Playwright) frame only the page viewport and can never
+ * match what opening the profile shows. Throws SidecarError on a
+ * non-200 response, like the ProfileData client above.
+ */
+export async function sidecarDesktopScreenshot(
+  channel: Channel,
+  opts: SidecarOptions = {},
+): Promise<Uint8Array> {
+  const headers = new Headers();
+  if (opts.snapshotToken) {
+    headers.set("x-snapshot-token", opts.snapshotToken);
+  }
+  const response = await channel.fetch(
+    new Request("http://sidecar/screenshot", { method: "GET", headers }),
+  );
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new SidecarError(
+      response.status,
+      `sidecar GET /screenshot: ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+    );
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/**
  * Connect to an instance's sidecar and return its ProfileData
  * client. Callers invoke this per operation while the instance is
  * running; persistent runtimes use their stopped-data variant when

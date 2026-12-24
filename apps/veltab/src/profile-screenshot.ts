@@ -2,26 +2,34 @@
  * Profile screenshot capture for the local server, backing the
  * gateway's `GET /v1/profiles/:id/screenshot` dependency.
  *
- * Chromium profiles are captured over CDP. Firefox profiles expose
- * no CDP endpoint, so they are captured through the in-container
- * automation bridge's screenshot op (the bridgeHttp channel)
- * instead. Returns null when the profile is not running/ready or
- * the capture fails — the gateway maps null to 412
- * PROFILE_NOT_RUNNING, so a stopped profile still 412s and only a
- * live capture produces bytes.
+ * The capture is the guest DESKTOP — the X display's root window,
+ * served by the in-image sidecar's GET /screenshot — for both
+ * engines: the same frame the takeover player streams. The
+ * previous per-engine captures framed only the page viewport
+ * (CDP Page.captureScreenshot for Chromium, the bridge's
+ * Playwright screenshot for Firefox), so the console preview
+ * could never match what opening the profile shows: no browser
+ * chrome, no desktop, and a viewport aspect the card then
+ * cropped to 16:9. Returns null when the profile is not
+ * running/ready or the capture fails — the gateway maps null to
+ * 412 PROFILE_NOT_RUNNING, so a stopped profile still 412s and
+ * only a live capture produces bytes.
  */
 
 import type { ProfileRecord, ProfileStatus } from "@veltab/browser";
-import type { ServiceName } from "@veltab/contract";
-import { BridgeClient, cdpDialPage, type Channel } from "@veltab/host";
+import { sidecarDesktopScreenshot, type Channel } from "@veltab/host";
 
 export interface ProfileScreenshotDeps {
   status(id: string): Promise<Pick<ProfileStatus, "running" | "ready">>;
-  connect(ref: string, service: ServiceName): Promise<Channel>;
+  connect(ref: string, service: "sidecar"): Promise<Channel>;
+  /** Per-start sidecar token source (the runtime's, when it has one). */
+  snapshotTokenOf?(
+    ref: string,
+  ): Promise<string | undefined> | string | undefined;
 }
 
 /** The fields of a profile record the capture routing reads. */
-export type ScreenshotRecord = Pick<ProfileRecord, "id" | "engine">;
+export type ScreenshotRecord = Pick<ProfileRecord, "id">;
 
 export async function captureProfileScreenshot(
   deps: ProfileScreenshotDeps,
@@ -30,23 +38,10 @@ export async function captureProfileScreenshot(
   const status = await deps.status(record.id);
   if (!status.running || !status.ready) return null;
   try {
-    if (record.engine === "firefox") {
-      const channel = await deps.connect(`fp-${record.id}`, "bridgeHttp");
-      const value = await new BridgeClient(channel).op("screenshot");
-      const imageBase64 = (value as { imageBase64?: unknown } | null)
-        ?.imageBase64;
-      if (typeof imageBase64 !== "string" || imageBase64 === "") {
-        return null;
-      }
-      return new Uint8Array(Buffer.from(imageBase64, "base64"));
-    }
-    const channel = await deps.connect(`fp-${record.id}`, "cdp");
-    const session = await cdpDialPage(channel);
-    try {
-      return await session.screenshot();
-    } finally {
-      session.close();
-    }
+    const ref = `fp-${record.id}`;
+    const channel = await deps.connect(ref, "sidecar");
+    const snapshotToken = await deps.snapshotTokenOf?.(ref);
+    return await sidecarDesktopScreenshot(channel, { snapshotToken });
   } catch {
     return null;
   }

@@ -358,7 +358,7 @@ function ProfileThumb({
         <img
           src={shownSrc}
           alt={p.displayName}
-          className="absolute inset-0 h-full w-full animate-in object-cover object-top fade-in duration-300"
+          className="absolute inset-0 h-full w-full animate-in object-contain fade-in duration-300"
         />
       )}
       {preload}

@@ -13,7 +13,11 @@
  * always performed before calling host.data().
  */
 import { describe, expect, test } from "bun:test";
-import { connectSidecarData, SidecarError } from "../src/sidecar-data";
+import {
+  connectSidecarData,
+  sidecarDesktopScreenshot,
+  SidecarError,
+} from "../src/sidecar-data";
 import type { Channel, Runtime } from "../src/ports";
 
 const TOKEN = "per-start-token";
@@ -100,5 +104,51 @@ describe("connectSidecarData", () => {
     const runtime = fakeRuntime(channel, async () => TOKEN);
     const data = await connectSidecarData(runtime, "fp-pr_1");
     await expect(data.diskUsage()).rejects.toThrow("connect ECONNREFUSED");
+  });
+});
+
+describe("sidecarDesktopScreenshot", () => {
+  const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 8, 9]);
+
+  function screenshotChannel(seen: Request[]): Channel {
+    return {
+      async fetch(request: Request): Promise<Response> {
+        seen.push(request);
+        if (request.headers.get("x-snapshot-token") !== TOKEN) {
+          return new Response("unauthorized", { status: 401 });
+        }
+        if (new URL(request.url).pathname === "/screenshot") {
+          return new Response(jpegBytes, {
+            headers: { "content-type": "image/jpeg" },
+          });
+        }
+        return new Response("not found", { status: 404 });
+      },
+      async socket(): Promise<never> {
+        throw new Error("no socket on the data channel");
+      },
+    };
+  }
+
+  test("fetches the desktop JPEG with the token header", async () => {
+    const seen: Request[] = [];
+    const bytes = await sidecarDesktopScreenshot(screenshotChannel(seen), {
+      snapshotToken: TOKEN,
+    });
+    expect(bytes).toEqual(jpegBytes);
+    expect(seen).toHaveLength(1);
+    expect(new URL(seen[0]!.url).pathname).toBe("/screenshot");
+    expect(seen[0]!.headers.get("x-snapshot-token")).toBe(TOKEN);
+  });
+
+  test("surfaces the sidecar's 401 as a SidecarError without a token", async () => {
+    const error = await sidecarDesktopScreenshot(
+      screenshotChannel([]),
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SidecarError);
+    expect((error as SidecarError).status).toBe(401);
+    expect((error as Error).message).toContain(
+      "sidecar GET /screenshot: 401",
+    );
   });
 });
