@@ -82,9 +82,9 @@
     "**/*.css"
   ],
   "type": "module",
-  "version": "0.0.14",
+  "version": "0.0.15",
   "dependencies": {
-    "@veltab/contract": "^0.0.14",
-    "@veltab/ui": "^0.0.14"
+    "@veltab/contract": "^0.0.15",
+    "@veltab/ui": "^0.0.15"
   }
 }

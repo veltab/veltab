@@ -1,6 +1,6 @@
 {
   "name": "@veltab/ui",
-  "version": "0.0.14",
+  "version": "0.0.15",
   "type": "module",
   "exports": {
     "./globals.css": "./src/globals.css",
