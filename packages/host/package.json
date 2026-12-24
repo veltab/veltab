@@ -8,6 +8,7 @@
     "./sidecar-data": "./src/sidecar-data.ts",
     "./tarball": "./src/tarball.ts",
     "./cdp": "./src/cdp.ts",
+    "./page-driver": "./src/page-driver.ts",
     "./bridge": "./src/bridge.ts",
     "./fake": "./src/fake-host.ts",
     "./host-contract-tests": "./src/host-contract-tests.ts"
