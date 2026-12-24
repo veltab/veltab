@@ -9,7 +9,12 @@ import { join } from "node:path";
 export interface ServerConfig {
   listenAddr: string;
   dataDir: string;
-  /** Admin console password (scrypt-hashed at startup). */
+  /**
+   * Admin console password (scrypt-hashed at startup).
+   * Authoritative on every boot: when it no longer matches the
+   * stored admin credential, the stored credential is replaced
+   * (see LocalAuth), so editing it in .env rotates the password.
+   */
   adminPassword: string;
   /** Bearer API key (empty disables the key path). */
   apiKey: string;

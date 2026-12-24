@@ -63,7 +63,8 @@ export class LocalAuth {
       .update(`${adminPassword}:${apiKey}:${dataDir}`)
       .digest();
     this.load();
-    if (!this.users.some((user) => user.username === "admin")) {
+    const admin = this.users.find((user) => user.username === "admin");
+    if (!admin) {
       this.users = [
         {
           username: "admin",
@@ -73,6 +74,18 @@ export class LocalAuth {
         ...this.users,
       ];
       this.save();
+    } else if (
+      adminPassword !== "" &&
+      !verifyPassword(admin.passwordHash, adminPassword)
+    ) {
+      // The environment is the operator's source of truth for
+      // the single-admin local edition: a rotated ADMIN_PASSWORD
+      // takes effect on this boot. Without this, the seeded
+      // credential in users.json silently wins forever and the
+      // operator believes the password changed when it has not.
+      admin.passwordHash = hashPassword(adminPassword);
+      this.save();
+      console.log("veltab: admin password updated from ADMIN_PASSWORD");
     }
   }
 

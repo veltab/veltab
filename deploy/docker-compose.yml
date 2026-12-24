@@ -12,6 +12,10 @@ services:
       LISTEN_ADDR: 0.0.0.0:8080
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD (>= 12 chars) in .env}
       API_KEY: ${API_KEY:-}
+      # ADMIN_PASSWORD is authoritative on every boot, not just
+      # the first: change it here and recreate the container to
+      # rotate the admin password. It overrides any password set
+      # through the console on the next restart.
       DATA_DIR: /data
       DOCKER_SOCKET: /var/run/docker.sock
       DOCKER_NETWORK: fp-net
