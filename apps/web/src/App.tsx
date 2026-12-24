@@ -73,9 +73,11 @@ export default function App() {
   const routing = usePageRouting();
   const { page, visited, navigating } = routing;
   const { user, setUser, meError, loadMe } = useSession(locale, routing.pulseNavigating);
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => routing.initialBrowserId,
-  );
+  // The open browser is routing state: it lives in the URL
+  // (/browsers/<id>[/<view>]) so deep links, Back and Forward
+  // restore it exactly.
+  const selectedId = routing.browserId;
+  const setSelectedId = routing.setBrowserId;
   const [backupDialog, setBackupDialog] = useState<BackupDialogState>(null);
   const restoreRef = useRef<HTMLInputElement>(null);
   const { toast, toastState, dismissToast } = useToast();
@@ -137,7 +139,6 @@ export default function App() {
       if (!selectedId && page === "browsers") {
         routing.listScrollRef.current = window.scrollY;
       }
-      routing.setPage("browsers");
       setSelectedId(profile.id);
       routing.restoreScroll(0);
     },
@@ -155,7 +156,6 @@ export default function App() {
       routing.pageScrollRef.current[page] = window.scrollY;
     }
     if (!visited[next]) routing.pulseNavigating();
-    setSelectedId(null);
     routing.setPage(next);
     routing.restoreScroll(
       page === next && !selectedId
@@ -271,6 +271,7 @@ export default function App() {
             node: (
               <BrowsersPage
                 selectedId={selectedId}
+                detailView={routing.detailView}
                 backupDialog={backupDialog}
                 active={page === "browsers" && !selectedId}
                 onOpen={onOpenBrowser}

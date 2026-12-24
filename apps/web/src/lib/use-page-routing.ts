@@ -2,9 +2,31 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Page = "browsers" | "proxies" | "vault" | "api-keys" | "audit" | "design-system" | "notifications" | "account";
 
-export function pageFromHash(): Page {
-  const hash = window.location.hash.replace(/^#\/?/, "");
-  switch (hash) {
+/**
+ * Addressable sub-view of a profile detail, carried as the third
+ * path segment: /browsers/<id>/<view>. "fingerprint" and "assets"
+ * select the inspector tab; the rest open the matching dialog.
+ */
+export type DetailView =
+  | "fingerprint"
+  | "assets"
+  | "snapshots"
+  | "vault"
+  | "extensions"
+  | "logs";
+
+const DETAIL_VIEWS: readonly string[] = [
+  "fingerprint",
+  "assets",
+  "snapshots",
+  "vault",
+  "extensions",
+  "logs",
+];
+
+export function pageFromPath(pathname = window.location.pathname): Page {
+  const segment = pathname.split("/").filter(Boolean)[0] ?? "";
+  switch (segment) {
     case "proxies":
     case "vault":
     case "api-keys":
@@ -12,26 +34,53 @@ export function pageFromHash(): Page {
     case "design-system":
     case "notifications":
     case "account":
-      return hash;
+      return segment;
     default:
       return "browsers";
   }
 }
 
-export function browserIdFromHash(hash = window.location.hash): string | null {
-  const match = /^browsers\/(.+)$/.exec(hash.replace(/^#\/?/, ""));
-  if (!match) return null;
+export interface BrowserRoute {
+  id: string;
+  view: DetailView | null;
+}
+
+export function browserRouteFromPath(
+  pathname = window.location.pathname,
+): BrowserRoute | null {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments[0] !== "browsers" || !segments[1]) return null;
+  let id = segments[1];
   try {
-    return decodeURIComponent(match[1]!);
+    id = decodeURIComponent(id);
   } catch {
-    return match[1]!;
+    // Not valid percent-encoding; keep the raw segment.
   }
+  const view =
+    segments[2] && DETAIL_VIEWS.includes(segments[2])
+      ? (segments[2] as DetailView)
+      : null;
+  return { id, view };
+}
+
+export function pagePath(page: Page): string {
+  return page === "browsers" ? "/browsers" : `/${page}`;
+}
+
+export function browserPath(id: string, view?: DetailView | null): string {
+  const base = `/browsers/${encodeURIComponent(id)}`;
+  return view ? `${base}/${view}` : base;
 }
 
 /**
- * State routing with keep-alive visited flags, the design-system
- * hash mirror, per-page window-scroll memory and the top progress
- * pulse for transitions that actually load.
+ * Path routing (History API) with keep-alive visited flags,
+ * per-page window-scroll memory and the top progress pulse for
+ * transitions that actually load. The URL is the source of truth:
+ * in-app navigation pushes entries, popstate re-derives the page,
+ * the open browser and its sub-view from the path, so Back and
+ * Forward walk the same states the app navigated through. There
+ * is deliberately no hash fallback — an old `#/...` link simply
+ * lands on the browsers page like any other unmatched route.
  */
 export function usePageRouting() {
   // Scroll is window-level; keep-alive pages stay mounted but
@@ -56,10 +105,15 @@ export function usePageRouting() {
     },
     [],
   );
-  const [initialBrowserId] = useState<string | null>(() => browserIdFromHash());
-  const [page, setPageState] = useState<Page>(() => pageFromHash());
+  const [page, setPageState] = useState<Page>(() => pageFromPath());
+  const [browserId, setBrowserIdState] = useState<string | null>(
+    () => browserRouteFromPath()?.id ?? null,
+  );
+  const [detailView, setDetailViewState] = useState<DetailView | null>(
+    () => browserRouteFromPath()?.view ?? null,
+  );
   const [visited, setVisited] = useState<Record<Page, boolean>>(() => {
-    const initial = pageFromHash();
+    const initial = pageFromPath();
     return {
       browsers: true,
       proxies: initial === "proxies",
@@ -71,24 +125,57 @@ export function usePageRouting() {
       account: initial === "account",
     };
   });
-  const setPage = useCallback((next: Page) => {
-    setPageState(next);
+
+  const markVisited = useCallback((next: Page) => {
     setVisited((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
-    const hash = next === "browsers" ? "" : `#/${next}`;
-    if (window.location.hash !== hash) {
-      history.replaceState(
-        null,
-        "",
-        hash || window.location.pathname + window.location.search,
-      );
+  }, []);
+
+  const pushPath = useCallback((path: string) => {
+    if (window.location.pathname !== path) {
+      history.pushState(null, "", path);
     }
   }, []);
 
+  const setPage = useCallback(
+    (next: Page) => {
+      setPageState(next);
+      markVisited(next);
+      setBrowserIdState(null);
+      setDetailViewState(null);
+      pushPath(pagePath(next));
+    },
+    [markVisited, pushPath],
+  );
+
+  const setBrowserId = useCallback(
+    (id: string | null) => {
+      if (id === null) {
+        setBrowserIdState(null);
+        setDetailViewState(null);
+        pushPath(pagePath("browsers"));
+        return;
+      }
+      setPageState("browsers");
+      markVisited("browsers");
+      setBrowserIdState(id);
+      setDetailViewState(null);
+      pushPath(browserPath(id));
+    },
+    [markVisited, pushPath],
+  );
+
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, [setPage]);
+    const onPopState = () => {
+      const next = pageFromPath();
+      const route = browserRouteFromPath();
+      setPageState(next);
+      markVisited(next);
+      setBrowserIdState(route?.id ?? null);
+      setDetailViewState(route?.view ?? null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [markVisited]);
 
   const restoreScroll = useCallback(
     (y: number) => requestAnimationFrame(() => window.scrollTo(0, y)),
@@ -97,8 +184,10 @@ export function usePageRouting() {
 
   return {
     page,
-    initialBrowserId,
+    browserId,
+    detailView,
     setPage,
+    setBrowserId,
     visited,
     navigating,
     pulseNavigating,

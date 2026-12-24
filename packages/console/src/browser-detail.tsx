@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@veltab/ui/components/ui/select";
+import { Separator } from "@veltab/ui/components/ui/separator";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import { Switch } from "@veltab/ui/components/ui/switch";
 import {
@@ -174,14 +175,6 @@ function formatRuntime(t: Messages, seconds: number): string {
   const m = Math.floor(s / 60);
   if (m < 60) return t.minutesShort(m);
   return t.hoursShort((s / 3600).toFixed(1));
-}
-
-function liveUrl(base: string, mode: "watch" | "control"): string {
-  const hashIndex = base.indexOf("#");
-  const path = hashIndex >= 0 ? base.slice(0, hashIndex) : base;
-  const hash = hashIndex >= 0 ? base.slice(hashIndex) : "";
-  const sep = path.includes("?") ? "&" : "?";
-  return `${path}${sep}live=${mode}${hash}`;
 }
 
 /** Skeleton blocks reserve their final size from the first paint
@@ -1214,7 +1207,9 @@ export function BrowserDetail({
   profileId,
   initialProfile,
   canOperate = true,
-  detailUrl,
+  detailUrlFor,
+  urlTab,
+  urlDialog,
   toast,
   onBack,
   onChanged,
@@ -1230,8 +1225,15 @@ export function BrowserDetail({
    * browser never flashes a skeleton. */
   initialProfile?: BrowserProfile | null;
   canOperate?: boolean;
-  /** This detail page URL, used by the open-in-new-tab action. */
-  detailUrl?: string;
+  /** Builds a profile's bare detail URL (/browsers/<id>); the
+   * console appends /<view> segments for the open-in-new-tab
+   * actions on the rail and the inspector entries. */
+  detailUrlFor?: (profileId: string) => string;
+  /** Inspector tab named by the detail URL (/browsers/<id>/assets). */
+  urlTab?: "fingerprint" | "assets";
+  /** Dialog named by the detail URL (/browsers/<id>/snapshots);
+   * null means the URL names no dialog (Back to the bare detail). */
+  urlDialog?: "snapshots" | "vault" | "extensions" | "logs" | null;
   toast?: ToastFn;
   onBack: () => void;
   onChanged?: () => Promise<void> | void;
@@ -1256,11 +1258,21 @@ export function BrowserDetail({
   const [busyAction, setBusyAction] = useState("");
   const [dialog, setDialog] = useState<
     null | "selfcheck" | "vault" | "extensions" | "logs" | "snapshots" | "clone"
-  >(null);
+  >(() => urlDialog ?? null);
   const [railOpen, setRailOpen] = useState(true);
   const [inspectorTab, setInspectorTab] = useState<
     "runtime" | "fingerprint" | "assets"
-  >("runtime");
+  >(() => urlTab ?? "runtime");
+  // URL-driven sub-views (deep links, Back/Forward between detail
+  // URLs): when the host's route segment changes, follow it. A
+  // dialog the user opened or closed by hand is left alone — the
+  // effect only fires when the prop value itself changes.
+  useEffect(() => {
+    if (urlTab) setInspectorTab(urlTab);
+  }, [urlTab]);
+  useEffect(() => {
+    if (urlDialog !== undefined) setDialog(urlDialog);
+  }, [urlDialog]);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [isDesktop, setIsDesktop] = useState(true);
   const [railReloadKey, setRailReloadKey] = useState(0);
@@ -1913,6 +1925,34 @@ export function BrowserDetail({
       await adapter.start(profileId);
     }, "restart");
 
+  /** URL of one of this profile's addressable sub-views. */
+  const viewUrl = (view: string) =>
+    detailUrlFor ? `${detailUrlFor(profileId)}/${view}` : undefined;
+
+  /** Open-in-new-tab action for an inspector entry whose view
+   * has a URL: a real anchor, same conventions as the list. */
+  const newTabAction = (view: string) => {
+    const href = viewUrl(view);
+    if (!href) return null;
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            asChild
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t.openInNewTab}
+          >
+            <a href={href} target="_blank" rel="noreferrer">
+              <ExternalLink />
+            </a>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{t.openInNewTab}</TooltipContent>
+      </Tooltip>
+    );
+  };
+
   const saveAndRestart = async () => {
     const ok = await restart();
     if (ok) setProxyNeedsRestart(false);
@@ -1998,6 +2038,7 @@ export function BrowserDetail({
             locale={locale}
             currentId={profileId}
             reloadKey={railReloadKey}
+            detailUrlFor={detailUrlFor}
             onSelect={(id) => {
               if (id !== profileId) onSelectProfile(id);
             }}
@@ -2048,6 +2089,7 @@ export function BrowserDetail({
               locale={locale}
               currentId={profileId}
               reloadKey={railReloadKey}
+              detailUrlFor={detailUrlFor}
               onSelect={(id) => {
                 closeMobileRail();
                 if (id !== profileId) onSelectProfile(id);
@@ -2418,6 +2460,7 @@ export function BrowserDetail({
             )}
             <span className="min-w-0 flex-1" />
             <div className="flex shrink-0 flex-wrap items-center gap-1">
+              <ActivityCenter />
               <Button
                 type="button"
                 variant="outline"
@@ -2438,28 +2481,10 @@ export function BrowserDetail({
               >
                 <RefreshCw className="size-4" /> {t.restart}
               </Button>
-              {detailUrl && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      asChild
-                      variant="outline"
-                      size="icon-sm"
-                      className="hidden sm:inline-flex size-8 rounded-md"
-                    >
-                      <a
-                        href={live ? liveUrl(detailUrl, live.mode) : detailUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={t.openInNewTab}
-                      >
-                        <ExternalLink />
-                      </a>
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{t.openInNewTab}</TooltipContent>
-                </Tooltip>
-              )}
+              <Separator
+                orientation="vertical"
+                className="mx-1 h-5 shrink-0"
+              />
               <Button
                 type="button"
                 variant={running ? "outline" : "default"}
@@ -2502,7 +2527,6 @@ export function BrowserDetail({
                 )}
                 {running ? t.stop : t.start}
               </Button>
-              <ActivityCenter />
             </div>
           </header>
 
@@ -3303,21 +3327,24 @@ export function BrowserDetail({
                 <Row
                   label={t.vaultCredentials}
                   action={
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t.vaultCredentials}
-                          disabled={locked}
-                          onClick={() => setDialog("vault")}
-                        >
-                          <ChevronRight />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t.vaultCredentials}</TooltipContent>
-                    </Tooltip>
+                    <>
+                      {newTabAction("vault")}
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={t.vaultCredentials}
+                            disabled={locked}
+                            onClick={() => setDialog("vault")}
+                          >
+                            <ChevronRight />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t.vaultCredentials}</TooltipContent>
+                      </Tooltip>
+                    </>
                   }
                 >
                   <span className="block truncate">
@@ -3328,21 +3355,24 @@ export function BrowserDetail({
               <Row
                 label={t.extensions}
                 action={
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t.extensions}
-                        disabled={locked}
-                        onClick={() => setDialog("extensions")}
-                      >
-                        <ChevronRight />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t.extensions}</TooltipContent>
-                  </Tooltip>
+                  <>
+                    {newTabAction("extensions")}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t.extensions}
+                          disabled={locked}
+                          onClick={() => setDialog("extensions")}
+                        >
+                          <ChevronRight />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t.extensions}</TooltipContent>
+                    </Tooltip>
+                  </>
                 }
               >
                 <span className="block truncate">
@@ -3354,21 +3384,24 @@ export function BrowserDetail({
               <Row
                 label={t.snapshots}
                 action={
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t.snapshots}
-                        disabled={locked}
-                        onClick={() => setDialog("snapshots")}
-                      >
-                        <ChevronRight />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t.snapshots}</TooltipContent>
-                  </Tooltip>
+                  <>
+                    {newTabAction("snapshots")}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t.snapshots}
+                          disabled={locked}
+                          onClick={() => setDialog("snapshots")}
+                        >
+                          <ChevronRight />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t.snapshots}</TooltipContent>
+                    </Tooltip>
+                  </>
                 }
               >
                 <span className="block truncate font-mono text-xs">
@@ -3432,21 +3465,24 @@ export function BrowserDetail({
               <Row
                 label={t.logsDisk}
                 action={
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t.logsDisk}
-                        disabled={locked}
-                        onClick={() => setDialog("logs")}
-                      >
-                        <ChevronRight />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t.logsDisk}</TooltipContent>
-                  </Tooltip>
+                  <>
+                    {newTabAction("logs")}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t.logsDisk}
+                          disabled={locked}
+                          onClick={() => setDialog("logs")}
+                        >
+                          <ChevronRight />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t.logsDisk}</TooltipContent>
+                    </Tooltip>
+                  </>
                 }
               >
                 <span className="block truncate font-mono text-xs">
@@ -3608,6 +3644,7 @@ export function BrowserDetail({
             profileName={detail.displayName}
             canOperate={canOperate}
             toast={toast}
+            snapshotsUrl={viewUrl("snapshots")}
             onClose={() => setDialog(null)}
             onChanged={async () => {
               await load();

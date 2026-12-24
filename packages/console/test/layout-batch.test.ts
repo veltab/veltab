@@ -215,7 +215,12 @@ describe("layout batch wiring & i18n", () => {
     // The top bar no longer carries a pin toggle: pinning lives on
     // the cards' picture corner (browser-list / browser-rail).
     expect(detail).not.toContain("pinToTop");
-    expect(detail).toContain("hidden sm:inline-flex");
+    // The header pop-out (open this detail in a new tab) is gone:
+    // the detail page already is the full view. New-tab actions
+    // live on the list, the rail and the inspector entries, all
+    // built from detailUrlFor.
+    expect(detail).not.toContain("liveUrl");
+    expect(detail).toContain("detailUrlFor");
   });
 
   test("pin and resident live in the list overflow menu and rail card corners", () => {
