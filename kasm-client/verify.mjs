@@ -90,6 +90,7 @@ check(
 const ui = read("app/ui.js");
 for (const action of [
   "clipboardsnd",
+  "clipboardpaste",
   "clipboardrx",
   "setvideoquality",
   "connection_state",

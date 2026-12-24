@@ -2418,6 +2418,20 @@ const UI = {
                         UI.rfb.clipboardPasteFrom(event.data.value);
                     }
                     break;
+                case 'clipboardpaste':
+                    if (UI.rfb && UI.rfb.clipboardUp) {
+                        // Set the remote clipboard first, then
+                        // inject the Ctrl+V keystroke: the
+                        // clipboard frame is written to the socket
+                        // synchronously inside clipboardPasteFrom,
+                        // so the key events queued after it can
+                        // only observe the new clipboard.
+                        UI.rfb.clipboardPasteFrom(event.data.value);
+                        UI.rfb.sendKey(KeyTable.XK_Control_L, "ControlLeft", true);
+                        UI.rfb.sendKey(KeyTable.XK_v, "KeyV");
+                        UI.rfb.sendKey(KeyTable.XK_Control_L, "ControlLeft", false);
+                    }
+                    break;
                 case 'setvideoquality':
                     let value;
 
