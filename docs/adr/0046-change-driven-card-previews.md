@@ -64,7 +64,7 @@ JSON per visible card and needs no new wire contract.
 - Idle running profile: zero image captures/transfers per hour
   (was ~60 full frames). The only steady cost is the in-guest
   probe (twelve small region captures + a block reduction every
-  2s; measured ≈1.5% of one core).
+  2s; measured ≈72ms of work per round, ≈3% of one core).
 - Active profile: a navigation shows in the card within a few
   seconds (probe ≤2s + version poll ≤4s + one thumbnail
   download), instead of up to 60s.
