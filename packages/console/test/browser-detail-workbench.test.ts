@@ -115,6 +115,25 @@ describe("detail sync wiring (source)", () => {
     expect(detail).not.toContain("saveSectionState");
   });
 
+  test("profile reset reseeds the dialog from the URL, never a blanket clear", () => {
+    // Regression: the profile-reset effect runs on mount too,
+    // after the URL-sync effect. An unconditional setDialog(null)
+    // there undid the urlDialog seed, so a cold-loaded dialog
+    // sub-view URL (/browsers/<id>/snapshots, /vault,
+    // /extensions, /logs) never opened its dialog — the sync
+    // effect only refires when the prop changes. Tab sub-views
+    // were unaffected because the reset never touches the tab.
+    const start = detail.indexOf("initialRef.current?.id === profileId");
+    const block = detail.slice(
+      start,
+      detail.indexOf("}, [load, profileId]);", start),
+    );
+    expect(block).toContain("setDialog(urlDialogRef.current ?? null)");
+    expect(block).not.toContain("setDialog(null)");
+    expect(detail).toContain("urlDialogRef.current = urlDialog");
+    expect(detail).toContain("() => urlDialog ?? null");
+  });
+
   test("insights keeps last good data on a failed refresh and offers retry", () => {
     // Regression: allSettled used to map a rejected operations fetch
     // to [] so one flaky poll rendered "No recent operations".

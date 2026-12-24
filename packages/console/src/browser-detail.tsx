@@ -1324,6 +1324,12 @@ export function BrowserDetail({
   detailRef.current = detail;
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
+  // Latest URL-named dialog, mirrored for the profile-reset
+  // effect below: that effect's deps are [load, profileId], and
+  // it must reseed the dialog from the URL rather than clearing
+  // it (see the effect for why).
+  const urlDialogRef = useRef(urlDialog);
+  urlDialogRef.current = urlDialog;
   const hydratedRef = useRef(false);
   const loadSeqRef = useRef(0);
   const nullLeasePollsRef = useRef(0);
@@ -1451,7 +1457,17 @@ export function BrowserDetail({
     setSelfcheck(null);
     setProxyResult(null);
     setProxyNeedsRestart(false);
-    setDialog(null);
+    // Reseed the dialog from the URL, not a blanket clear: this
+    // effect also runs on mount, after the URL-sync effect
+    // above, so clearing here silently undid the initial
+    // urlDialog seed and a cold-loaded dialog sub-view
+    // (/browsers/<id>/snapshots, /vault, /extensions, /logs)
+    // never opened — the sync effect only refires when the
+    // prop changes, which a cold load never does again. The
+    // inspector tab survived because this effect never resets
+    // it. On a profile switch the host has already nulled the
+    // route view, so the reseed still lands on null there.
+    setDialog(urlDialogRef.current ?? null);
     setConfirmDelete(false);
     setConfirmForce(false);
     liveRestoredRef.current = false;
