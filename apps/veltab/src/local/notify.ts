@@ -18,10 +18,19 @@
  *   list (null = every event).
  *
  * The signing secret is encrypted at rest (AES-256-GCM under a
- * key the server derives from its own credentials) and never
- * leaves the server: settings reads expose only
- * notifyWebhookConfigured. It is shown exactly once — in the
- * response of the generate call that rotates it.
+ * data-dir key file, see notify-key.ts) and never leaves the
+ * server: settings reads expose only notifyWebhookConfigured.
+ * It is shown exactly once — in the response of the generate
+ * call that rotates it.
+ *
+ * Secrets sealed before the data-dir key existed sit under the
+ * old credential-derived key; the constructor migrates them
+ * transparently when that legacy key is supplied. A stored
+ * secret that no key can open (credentials rotated before the
+ * migration ran) is an orphan: the constructor logs it, the
+ * settings view flags it (notifyWebhookSecretUnreadable), and
+ * deliveries are refused — a configured secret is never silently
+ * dropped to unsigned sends.
  */
 
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -70,6 +79,13 @@ export interface NotifySettingsView {
   notifyWebhookEnabled: boolean;
   /** Subscribed events; null = every event. */
   notifyWebhookEvents: string[] | null;
+  /**
+   * A secret is stored but no sealing key can decrypt it
+   * (server credentials rotated before the data-dir key
+   * migration). Deliveries are refused until a new secret is
+   * set; the notifications page shows a regenerate notice.
+   */
+  notifyWebhookSecretUnreadable: boolean;
 }
 
 export interface NotifySettingsPatch {
@@ -102,6 +118,12 @@ export interface NotifyWebhookDeps {
   dataDir: string;
   /** 32-byte key sealing the signing secret at rest. */
   secretKey: Buffer;
+  /**
+   * The credential-derived key secrets were sealed under
+   * before the data-dir key existed. Tried once at startup to
+   * re-seal (migrate) a stored secret under secretKey.
+   */
+  legacySecretKey?: Buffer;
   /** Outbound fetch (tests inject a recorder). */
   fetchImpl?: (request: Request) => Promise<Response>;
   /** Retry backoff timer (tests inject a no-op). */
@@ -116,6 +138,8 @@ export class NotifyWebhook {
   private readonly sleepImpl: (ms: number) => Promise<void>;
   private readonly nowIso: () => string;
   private settings: StoredSettings;
+  /** Stored secret exists but no key opens it (see header). */
+  private secretUnreadable: boolean;
 
   constructor(private readonly deps: NotifyWebhookDeps) {
     mkdirSync(deps.dataDir, { recursive: true });
@@ -125,6 +149,7 @@ export class NotifyWebhook {
     this.sleepImpl = deps.sleepImpl ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.nowIso = deps.nowIso ?? (() => new Date().toISOString());
     this.settings = this.load();
+    this.secretUnreadable = this.reconcileSealedSecret();
   }
 
   view(): NotifySettingsView {
@@ -133,7 +158,39 @@ export class NotifyWebhook {
       notifyWebhookConfigured: Boolean(this.settings.secret),
       notifyWebhookEnabled: this.settings.enabled,
       notifyWebhookEvents: this.settings.events,
+      notifyWebhookSecretUnreadable: this.secretUnreadable,
     };
+  }
+
+  /**
+   * Startup check on the stored secret: migrate it off the
+   * legacy credential-derived key when that is what seals it;
+   * flag (and log) the orphan state when no key opens it.
+   * Returns the orphan flag.
+   */
+  private reconcileSealedSecret(): boolean {
+    const sealed = this.settings.secret;
+    if (!sealed) return false;
+    if (this.unseal(sealed) !== null) return false;
+    if (this.deps.legacySecretKey) {
+      const plain = this.unsealWith(this.deps.legacySecretKey, sealed);
+      if (plain !== null) {
+        this.settings = { ...this.settings, secret: this.seal(plain) };
+        this.save();
+        console.log(
+          "veltab: notify webhook secret re-sealed under the data-dir key" +
+            " (credential-derived sealing key retired)",
+        );
+        return false;
+      }
+    }
+    console.error(
+      "veltab: the stored notify webhook signing secret cannot be decrypted" +
+        " — it was sealed under server credentials that have changed." +
+        " Webhook deliveries are refused (never sent unsigned) until a new" +
+        " secret is generated on the notifications page.",
+    );
+    return true;
   }
 
   /** Apply a settings patch (cloud validation rules); returns the new view. */
@@ -155,6 +212,9 @@ export class NotifyWebhook {
         );
       }
       next.secret = patch.notifyWebhookSecret ? this.seal(patch.notifyWebhookSecret) : null;
+      // A fresh secret is sealed under the current key (and a
+      // cleared secret is gone): either way the orphan is over.
+      this.secretUnreadable = false;
     }
     if (patch.notifyWebhookEnabled !== undefined) {
       if (typeof patch.notifyWebhookEnabled !== "boolean") {
@@ -193,6 +253,7 @@ export class NotifyWebhook {
   generateSecret(): { secret: string; view: NotifySettingsView } {
     const secret = randomBytes(32).toString("base64url");
     this.settings = { ...this.settings, secret: this.seal(secret) };
+    this.secretUnreadable = false;
     this.save();
     return { secret, view: this.view() };
   }
@@ -268,6 +329,26 @@ export class NotifyWebhook {
       at: this.nowIso(),
     });
     const secret = this.settings.secret ? this.unseal(this.settings.secret) : null;
+    if (this.settings.secret && secret === null) {
+      // A secret is configured but unreadable: sending unsigned
+      // would silently break every receiver that verifies the
+      // signature. Refuse, and leave the reason in the log.
+      const delivery: NotifyDelivery = {
+        id: randomUUID(),
+        at: this.nowIso(),
+        event,
+        url,
+        status: "failed",
+        attempts: 0,
+        statusCode: null,
+        error:
+          "signing secret cannot be decrypted (server credentials changed);" +
+          " generate a new secret on the notifications page",
+      };
+      this.recordDelivery(delivery);
+      console.error("notify webhook refused", event, delivery.error);
+      return delivery;
+    }
     let statusCode: number | null = null;
     let error: string | null = null;
     let attempts = 0;
@@ -370,24 +451,26 @@ export class NotifyWebhook {
     return `v1.${iv.toString("base64url")}.${tag.toString("base64url")}.${data.toString("base64url")}`;
   }
 
-  /** Plaintext secret, or null when the sealed value no longer opens. */
+  /** Plaintext secret under the current key, or null when it no longer opens. */
   private unseal(sealed: string): string | null {
+    return this.unsealWith(this.deps.secretKey, sealed);
+  }
+
+  /** Plaintext secret under an explicit key, or null when it does not open. */
+  private unsealWith(key: Buffer, sealed: string): string | null {
     try {
       const [version, iv, tag, data] = sealed.split(".");
       if (version !== "v1" || !iv || !tag || !data) return null;
-      const decipher = createDecipheriv(
-        "aes-256-gcm",
-        this.deps.secretKey,
-        Buffer.from(iv, "base64url"),
-      );
+      const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
       decipher.setAuthTag(Buffer.from(tag, "base64url"));
       return Buffer.concat([
         decipher.update(Buffer.from(data, "base64url")),
         decipher.final(),
       ]).toString("utf8");
     } catch {
-      // Key material changed (credential rotation): the secret is
-      // treated as unset rather than failing every delivery.
+      // Sealed under different key material (e.g. credentials
+      // rotated before the data-dir key migration): the caller
+      // decides — startup migration, orphan flag, or refusal.
       return null;
     }
   }

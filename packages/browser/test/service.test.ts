@@ -274,6 +274,101 @@ describe("BrowserService lifecycle", () => {
   });
 });
 
+describe("lifecycle transitional states", () => {
+  /** A one-shot gate a wrapped runtime call waits behind. */
+  function gate() {
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { wait, release };
+  }
+
+  test("status reports starting while the runtime start is in flight", async () => {
+    const { service, host } = makeService();
+    const record = await service.create({
+      displayName: "shop-01",
+      timezone: "UTC",
+      language: "en",
+    });
+    expect((await service.status(record.id)).state).toBe("stopped");
+
+    const hold = gate();
+    const runtime = host.runtime;
+    const innerStart = runtime.start.bind(runtime);
+    runtime.start = async (spec) => {
+      await hold.wait;
+      return innerStart(spec);
+    };
+    const starting = service.start(record.id);
+    // The container does not exist yet, but the start the service
+    // is performing is already the truthful state.
+    const during = await service.status(record.id);
+    expect(during.state).toBe("starting");
+    expect(during.running).toBe(false);
+    hold.release();
+    await starting;
+    const after = await service.status(record.id);
+    expect(after.state).toBe("running");
+    expect(after.running).toBe(true);
+  });
+
+  test("status reports stopping while the runtime stop is in flight", async () => {
+    const { service, host } = makeService();
+    const record = await createStarted(service);
+
+    const hold = gate();
+    const runtime = host.runtime;
+    const innerStop = runtime.stop.bind(runtime);
+    runtime.stop = async (ref) => {
+      await hold.wait;
+      return innerStop(ref);
+    };
+    const stopping = service.stop(record.id);
+    // The container is still up; the in-flight stop is the state.
+    const during = await service.status(record.id);
+    expect(during.state).toBe("stopping");
+    expect(during.running).toBe(true);
+    hold.release();
+    await stopping;
+    expect((await service.status(record.id)).state).toBe("stopped");
+  });
+
+  test("a restart (stop then start) passes through stopping and starting", async () => {
+    const { service, host } = makeService();
+    const record = await createStarted(service);
+    await service.stop(record.id);
+    expect((await service.status(record.id)).state).toBe("stopped");
+
+    const hold = gate();
+    const runtime = host.runtime;
+    const innerStart = runtime.start.bind(runtime);
+    runtime.start = async (spec) => {
+      await hold.wait;
+      return innerStart(spec);
+    };
+    const restarting = service.start(record.id);
+    expect((await service.status(record.id)).state).toBe("starting");
+    hold.release();
+    await restarting;
+    expect((await service.status(record.id)).state).toBe("running");
+  });
+
+  test("a failed start clears the transition instead of sticking", async () => {
+    const { service, host } = makeService();
+    const record = await service.create({
+      displayName: "shop-01",
+      timezone: "UTC",
+      language: "en",
+    });
+    host.runtime.startFailures = 1;
+    await expect(service.start(record.id)).rejects.toThrow("fake start failure");
+    const status = await service.status(record.id);
+    expect(status.state).toBe("stopped");
+    expect(status.running).toBe(false);
+  });
+});
+
 describe("sidecar token access", () => {
   test("dataAccessFor passes the start token to host.data", async () => {
     const { service, host } = makeService();

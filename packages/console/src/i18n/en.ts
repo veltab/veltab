@@ -456,6 +456,7 @@ export const en: Messages = {
   notifyEventTest: "Test",
   notifyGenerateSecret: "Generate new secret",
   notifySecretOnce: "Shown once — copy it now.",
+  notifySecretUnreadable: "The stored signing secret can no longer be decrypted (server credentials changed). Generate a new secret to restore signed deliveries.",
   notifyDeliveries: "Deliveries",
   notifyDeliveriesEmpty: "No deliveries yet.",
   notifyDelivered: "Delivered",

@@ -508,6 +508,7 @@ export interface Messages {
   readonly notifyEventTest: string;
   readonly notifyGenerateSecret: string;
   readonly notifySecretOnce: string;
+  readonly notifySecretUnreadable: string;
   readonly notifyDeliveries: string;
   readonly notifyDeliveriesEmpty: string;
   readonly notifyDelivered: string;

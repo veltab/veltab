@@ -451,6 +451,7 @@ export const zhTW: Messages = {
   notifyEventTest: "測試",
   notifyGenerateSecret: "產生新金鑰",
   notifySecretOnce: "僅顯示一次，請立即複製。",
+  notifySecretUnreadable: "保存的簽名金鑰已無法解密（伺服器憑據已變更），產生新金鑰可恢復簽名投遞。",
   notifyDeliveries: "投遞記錄",
   notifyDeliveriesEmpty: "尚無投遞記錄",
   notifyDelivered: "已送達",

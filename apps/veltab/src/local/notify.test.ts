@@ -52,6 +52,7 @@ describe("NotifyWebhook settings", () => {
       notifyWebhookConfigured: false,
       notifyWebhookEnabled: true,
       notifyWebhookEvents: null,
+      notifyWebhookSecretUnreadable: false,
     });
   });
 
@@ -184,6 +185,91 @@ describe("NotifyWebhook delivery", () => {
     const delivery = await notify.test();
     expect(delivery.event).toBe("test");
     expect(JSON.parse(requests[0]!.body).profile).toBeNull();
+  });
+
+  test("a secret sealed under the legacy key migrates to the current key", async () => {
+    const legacyKey = Buffer.alloc(32, 3);
+    const currentKey = Buffer.alloc(32, 9);
+    const dataDir = mkdtempSync(join(tmpdir(), "veltab-notify-"));
+    const before = new NotifyWebhook({
+      dataDir,
+      secretKey: legacyKey,
+      fetchImpl: recorder().fetchImpl,
+      sleepImpl: async () => {},
+      nowIso: () => "2026-12-23T00:00:00.000Z",
+    });
+    before.update({
+      notifyWebhookUrl: "https://example.com/hook",
+      notifyWebhookSecret: "a-very-secret-value",
+    });
+
+    const { requests, fetchImpl } = recorder();
+    const after = new NotifyWebhook({
+      dataDir,
+      secretKey: currentKey,
+      legacySecretKey: legacyKey,
+      fetchImpl,
+      sleepImpl: async () => {},
+      nowIso: () => "2026-12-23T00:00:00.000Z",
+    });
+    expect(after.view().notifyWebhookConfigured).toBe(true);
+    expect(after.view().notifyWebhookSecretUnreadable).toBe(false);
+    // The migrated secret still signs with the original plaintext.
+    await after.fire("profile_started", { id: "p1", displayName: "Shop" });
+    const request = requests[0]!;
+    const timestamp = request.headers.get("x-veltab-timestamp")!;
+    const expected =
+      "sha256=" +
+      createHmac("sha256", "a-very-secret-value")
+        .update(`${timestamp}.${request.body}`)
+        .digest("hex");
+    expect(request.headers.get("x-veltab-signature")).toBe(expected);
+    // And the on-disk value now opens under the current key alone.
+    const reopened = new NotifyWebhook({
+      dataDir,
+      secretKey: currentKey,
+      fetchImpl,
+      sleepImpl: async () => {},
+    });
+    expect(reopened.view().notifyWebhookSecretUnreadable).toBe(false);
+  });
+
+  test("an orphan secret is flagged and deliveries are refused, never unsigned", async () => {
+    const oldKey = Buffer.alloc(32, 3);
+    const newKey = Buffer.alloc(32, 9);
+    const dataDir = mkdtempSync(join(tmpdir(), "veltab-notify-"));
+    const before = new NotifyWebhook({
+      dataDir,
+      secretKey: oldKey,
+      fetchImpl: recorder().fetchImpl,
+      sleepImpl: async () => {},
+    });
+    before.update({
+      notifyWebhookUrl: "https://example.com/hook",
+      notifyWebhookSecret: "a-very-secret-value",
+    });
+
+    const { requests, fetchImpl, calls } = recorder();
+    const after = new NotifyWebhook({
+      dataDir,
+      secretKey: newKey,
+      fetchImpl,
+      sleepImpl: async () => {},
+      nowIso: () => "2026-12-23T00:00:00.000Z",
+    });
+    expect(after.view().notifyWebhookConfigured).toBe(true);
+    expect(after.view().notifyWebhookSecretUnreadable).toBe(true);
+    const delivery = await after.test();
+    expect(delivery.status).toBe("failed");
+    expect(delivery.error).toContain("cannot be decrypted");
+    expect(calls()).toBe(0);
+    expect(requests.length).toBe(0);
+    // The refusal is in the delivery log for the admin to see.
+    const logged = after.recentDeliveries(5);
+    expect(logged[0]?.error).toContain("cannot be decrypted");
+    // Generating a fresh secret clears the orphan state.
+    const { view } = after.generateSecret();
+    expect(view.notifyWebhookSecretUnreadable).toBe(false);
   });
 
   test("generateSecret returns the secret once and signs with it afterwards", async () => {

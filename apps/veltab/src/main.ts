@@ -58,6 +58,7 @@ import { configFromEnv, isCloudMode, validateConfig, type ServerConfig } from ".
 import { JsonProfileStore } from "./local/store";
 import { JsonProxyStore, ProxyUriCodec } from "./local/proxy-store";
 import { JsonVaultStore } from "./local/vault-store";
+import { resolveNotifyKey } from "./local/notify-key";
 import { resolveVaultMasterKey } from "./local/vault-key";
 import { JsonlAuditLog } from "./local/audit";
 import { JsonlOperationLog } from "./local/operations";
@@ -134,11 +135,25 @@ function main(): void {
   const audit = new JsonlAuditLog(config.dataDir, () => new Date().toISOString());
   const geo = new LocalGeoProbe(config.geoDetectUrl);
   const events = new LocalEventBus();
+  // The notify sealing key lives in the data dir (notify.key),
+  // decoupled from the server credentials: rotating
+  // ADMIN_PASSWORD or the API key must not orphan the stored
+  // webhook secret. The credential-derived key is passed as the
+  // legacy key so a secret sealed under it migrates on boot.
+  const legacyNotifyKey = createHash("sha256")
+    .update(`${config.adminPassword}:${config.apiKey}:${config.dataDir}:notify`)
+    .digest();
+  const notifyKey = resolveNotifyKey({ dataDir: config.dataDir });
+  if (!notifyKey) {
+    console.error(
+      "veltab: could not create or read notify.key in the data dir;" +
+        " the webhook secret stays bound to the current server credentials",
+    );
+  }
   const notify = new NotifyWebhook({
     dataDir: config.dataDir,
-    secretKey: createHash("sha256")
-      .update(`${config.adminPassword}:${config.apiKey}:${config.dataDir}:notify`)
-      .digest(),
+    secretKey: notifyKey ?? legacyNotifyKey,
+    legacySecretKey: legacyNotifyKey,
   });
   const host: BrowserHost & { runtime: DockerRuntime } = createDockerHost({
     socketPath: config.dockerSocket,
@@ -1230,7 +1245,7 @@ function toResource(record: ProfileRecord, status?: ProfileStatus) {
     autoSnapshotHours: record.autoSnapshotHours ?? null,
     engine,
     pinned: record.pinned,
-    state: status?.running ? ("running" as const) : ("stopped" as const),
+    state: status?.state ?? ("stopped" as const),
     controller: (status?.lease.controller ?? "idle") as "idle" | "automation" | "human" | "unknown",
     lease: status
       ? {

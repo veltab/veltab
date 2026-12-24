@@ -115,6 +115,13 @@ export interface ProfileStatus {
   record: ProfileRecord;
   exists: boolean;
   running: boolean;
+  /**
+   * Wire lifecycle state (the contract's ProfileState): the
+   * transitional "starting"/"stopping" while a start/stop the
+   * service is performing is in flight, otherwise "running" or
+   * "stopped" from the runtime's own report.
+   */
+  state: import("@veltab/contract").ProfileState;
   /** Control channel actually reachable, with its version. */
   ready: boolean;
   chromeVersion?: string;
