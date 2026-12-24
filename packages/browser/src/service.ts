@@ -31,6 +31,7 @@ import {
 import { parseProxyUri } from "./proxy";
 import { emptyLeaseEntry, LeaseManager, leaseSnapshot, type LeaseSnapshot } from "./lease";
 import { evaluateSessionPolicy } from "./session-policy";
+import { maximizeFirstWindow } from "./window";
 import { isValidExtensionName, planExtensionInstall } from "./zip";
 import type {
   BrowserService,
@@ -459,6 +460,9 @@ export class DefaultBrowserService implements BrowserService {
       }
     }
     await this.waitReady(record, descriptor.readinessService);
+    if (descriptor.id === "chromium") {
+      await this.maximizeWindow(record);
+    }
     await this.audit("profile_started", { profile: record.displayName });
     await this.emit("profile-upserted", record.id);
   }
@@ -540,6 +544,31 @@ export class DefaultBrowserService implements BrowserService {
       }
     }
     return (await this.blobs.get(BLOB_KEYS.data(record.id))) ?? writeTar([]);
+  }
+
+  /**
+   * Enforce the fill-the-desktop window state on a fresh Chromium
+   * start. The engine sizes its initial window to the persona's
+   * available screen at creation, overriding the launch flags and
+   * the entrypoint's normalized window_placement (see window.ts),
+   * so the state is set on the live browser over CDP once it is
+   * ready. Best-effort: display state must never fail a start, so
+   * every failure is swallowed after a few attempts.
+   */
+  private async maximizeWindow(record: ProfileRecord): Promise<void> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const channel = await this.host.runtime.connect(
+          this.instanceRef(record),
+          "cdp",
+        );
+        if (!channel.webSocket) return;
+        await maximizeFirstWindow(channel);
+        return;
+      } catch {
+        await sleep(300);
+      }
+    }
   }
 
   /** Probe the engine readiness service until it answers or times out. */

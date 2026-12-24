@@ -572,11 +572,15 @@ rm -f /data/SingletonLock /data/SingletonCookie /data/SingletonSocket
 # at the persona screen size reopens at those old bounds,
 # floating on the bigger desktop, instead of filling it.
 # Rewriting the placement to the full desktop with
-# maximized=true makes every launch deterministic. Placement
-# is display state, not fingerprint — the persona screen
-# values are untouched. A Preferences without a placement
-# object (fresh profile) needs no rewrite here: the launch
-# flags cover that case.
+# maximized=true keeps the persisted state correct, but is not
+# sufficient on its own: the engine sizes its initial window to
+# the persona's available screen at creation time regardless of
+# this file, so BrowserService also enforces the maximized
+# window over CDP once the browser is ready (see
+# packages/browser/src/window.ts). Placement is display state,
+# not fingerprint — the persona screen values are untouched. A
+# Preferences without a placement object (fresh profile) needs
+# no rewrite here.
 #
 # 2. Strip plugins.always_open_pdf_externally. Older images
 # pre-wrote it into every profile; it disables the built-in
