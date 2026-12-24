@@ -1394,8 +1394,8 @@ export function BrowserList({
             <Button
               asChild
               size="icon-sm"
-              variant="outline"
-              className="size-8 rounded-md border-border bg-card text-muted-foreground hover:text-foreground"
+              variant="ghost"
+              className="text-muted-foreground"
             >
               <a
                 href={detailUrl(p)}
@@ -1427,14 +1427,13 @@ export function BrowserList({
             <Button
               type="button"
               size="icon-sm"
-              variant="outline"
+              variant="ghost"
               aria-label={p.pinned ? t.unpin : t.pinToTop}
               aria-pressed={Boolean(p.pinned)}
               disabled={Boolean(busy[p.id])}
               className={cn(
-                "size-8 rounded-md border-border bg-card hover:text-foreground",
                 p.pinned
-                  ? "text-foreground"
+                  ? "text-link hover:text-link"
                   : "text-muted-foreground",
               )}
               onClick={() =>
@@ -1459,8 +1458,7 @@ export function BrowserList({
   const runStateButtons = (p: BrowserProfile) => {
     if (!canOperate || p.state !== "running") return null;
     const rowBusy = Boolean(busy[p.id]);
-    const iconClass =
-      "size-8 rounded-md border-border bg-card text-muted-foreground hover:text-foreground";
+    const iconClass = "text-muted-foreground";
     return (
       <>
         <span
@@ -1472,7 +1470,7 @@ export function BrowserList({
               <Button
                 type="button"
                 size="icon-sm"
-                variant="outline"
+                variant="ghost"
                 aria-label={t.restart}
                 disabled={rowBusy}
                 className={iconClass}
@@ -1498,7 +1496,7 @@ export function BrowserList({
               <Button
                 type="button"
                 size="icon-sm"
-                variant="outline"
+                variant="ghost"
                 aria-label={t.stop}
                 disabled={rowBusy}
                 className={iconClass}
