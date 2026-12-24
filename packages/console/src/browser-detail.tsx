@@ -2901,6 +2901,7 @@ export function BrowserDetail({
                       key={value}
                       type="button"
                       role="tab"
+                      data-value={value}
                       variant="ghost"
                       aria-selected={inspectorTab === value}
                       aria-pressed={inspectorTab === value}

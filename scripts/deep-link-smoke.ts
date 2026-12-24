@@ -116,32 +116,70 @@ async function connectCdp(wsUrl: string): Promise<Cdp> {
   return { call, evaluate };
 }
 
-const DIALOG_PROBE = `(() => {
+interface PageProbe {
+  path: string;
+  dialogs: number;
+  dialogText: string;
+  selectedTab: string;
+  settled: boolean;
+}
+
+// One probe for every case. The selected inspector tab is read
+// from its data-value (runtime/fingerprint/assets), never from
+// visible text, so the check is locale-independent; `settled`
+// means the detail inspector has mounted (its tabs carry
+// data-value, unlike any other tablist in the shell).
+const PAGE_PROBE = `(() => {
   const ds = [...document.querySelectorAll('[role="dialog"]')]
     .filter((d) => d.getClientRects().length > 0);
+  const tab = document.querySelector(
+    '[role="tab"][data-value][aria-selected="true"]',
+  );
   return {
-    count: ds.length,
-    text: ds.length ? (ds[0].innerText || "").slice(0, 60) : "",
-    settled: document.body
-      ? document.body.innerText.includes("deeplink-smoke")
-      : false,
+    path: location.pathname,
+    dialogs: ds.length,
+    dialogText: ds.length ? (ds[0].innerText || "").slice(0, 60) : "",
+    selectedTab: tab ? (tab.getAttribute("data-value") || "") : "",
+    settled: document.querySelector('[role="tab"][data-value]') !== null,
   };
 })()`;
 
-async function waitForDialog(
+/**
+ * Poll the page every 100ms until `condition` holds on the
+ * document at `url`, or the timeout expires; returns the last
+ * probe either way so the caller asserts on real state. The
+ * path check comes first: right after Page.navigate an evaluate
+ * can still land on the previous document, whose state says
+ * nothing about the page under test — a one-shot read there is
+ * what let /assets sample an unbooted page and fail on an empty
+ * selected tab.
+ */
+async function waitForPage(
   cdp: Cdp,
-  want: number,
-  timeoutMs: number,
-): Promise<{ count: number; text: string }> {
+  url: string,
+  condition: (probe: PageProbe) => boolean,
+  timeoutMs = 20_000,
+): Promise<PageProbe> {
+  const path = new URL(url).pathname;
   const deadline = Date.now() + timeoutMs;
-  let last = { count: -1, text: "" };
+  let last: PageProbe = {
+    path: "",
+    dialogs: -1,
+    dialogText: "",
+    selectedTab: "",
+    settled: false,
+  };
   while (Date.now() < deadline) {
-    const probe = await cdp.evaluate<{ count: number; text: string }>(
-      DIALOG_PROBE,
-    );
-    last = probe;
-    if (probe.count === want) return probe;
-    await sleep(500);
+    try {
+      const probe = await cdp.evaluate<PageProbe>(PAGE_PROBE);
+      last = probe;
+      if (probe.path === path && probe.settled && condition(probe)) {
+        return probe;
+      }
+    } catch {
+      // Execution context is destroyed mid-navigation; keep polling.
+    }
+    await sleep(100);
   }
   return last;
 }
@@ -191,39 +229,40 @@ async function main(): Promise<void> {
 
     const detail = `${BASE}/browsers/${profileId}`;
     for (const view of ["snapshots", "vault", "extensions", "logs"]) {
-      await cdp.call("Page.navigate", { url: `${detail}/${view}` });
-      const probe = await waitForDialog(cdp, 1, 20_000);
-      if (probe.count === 1) {
-        console.log(`PASS /${view}: dialog open (${probe.text.slice(0, 40)})`);
-      } else {
-        failures.push(
-          `/${view}: expected 1 dialog, got ${probe.count}`,
+      const url = `${detail}/${view}`;
+      await cdp.call("Page.navigate", { url });
+      const probe = await waitForPage(cdp, url, (p) => p.dialogs === 1);
+      if (probe.dialogs === 1) {
+        console.log(
+          `PASS /${view}: dialog open (${probe.dialogText.slice(0, 40)})`,
         );
-        console.log(`FAIL /${view}: dialog count ${probe.count}`);
+      } else {
+        failures.push(`/${view}: expected 1 dialog, got ${probe.dialogs}`);
+        console.log(`FAIL /${view}: dialog count ${probe.dialogs}`);
       }
     }
     await cdp.call("Page.navigate", { url: detail });
-    const bare = await waitForDialog(cdp, 0, 20_000);
-    if (bare.count === 0) console.log("PASS bare detail: no dialog");
+    const bare = await waitForPage(cdp, detail, (p) => p.dialogs === 0);
+    if (bare.dialogs === 0) console.log("PASS bare detail: no dialog");
     else {
-      failures.push(`bare detail: expected 0 dialogs, got ${bare.count}`);
-      console.log(`FAIL bare detail: dialog count ${bare.count}`);
+      failures.push(`bare detail: expected 0 dialogs, got ${bare.dialogs}`);
+      console.log(`FAIL bare detail: dialog count ${bare.dialogs}`);
     }
-    await cdp.call("Page.navigate", { url: `${detail}/assets` });
-    const assets = await waitForDialog(cdp, 0, 20_000);
-    const selectedTab = await cdp.evaluate<string>(
-      `(() => { const t = [...document.querySelectorAll('[role="tab"]')]
-        .find((x) => x.getAttribute('aria-selected') === 'true');
-        return t ? (t.innerText || '') : ''; })()`,
+    const assetsUrl = `${detail}/assets`;
+    await cdp.call("Page.navigate", { url: assetsUrl });
+    const assets = await waitForPage(
+      cdp,
+      assetsUrl,
+      (p) => p.dialogs === 0 && p.selectedTab === "assets",
     );
-    if (assets.count === 0 && selectedTab.includes("Assets")) {
+    if (assets.dialogs === 0 && assets.selectedTab === "assets") {
       console.log("PASS /assets: tab selected, no dialog");
     } else {
       failures.push(
-        `/assets: dialogs=${assets.count} selectedTab=${selectedTab}`,
+        `/assets: dialogs=${assets.dialogs} selectedTab=${assets.selectedTab}`,
       );
       console.log(
-        `FAIL /assets: dialogs=${assets.count} selectedTab=${selectedTab}`,
+        `FAIL /assets: dialogs=${assets.dialogs} selectedTab=${assets.selectedTab}`,
       );
     }
   } finally {
