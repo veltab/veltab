@@ -59,6 +59,7 @@ export function NotificationsSettings({
   const [url, setUrl] = useState("");
   const [secret, setSecret] = useState("");
   const [configured, setConfigured] = useState(false);
+  const [secretUnreadable, setSecretUnreadable] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [events, setEvents] = useState<string[] | null>(null);
   const [revealedSecret, setRevealedSecret] = useState("");
@@ -90,6 +91,7 @@ export function NotificationsSettings({
         const me = await api.me();
         setUrl(me.notifyWebhookUrl ?? "");
         setConfigured(me.notifyWebhookConfigured);
+        setSecretUnreadable(me.notifyWebhookSecretUnreadable);
         setEnabled(me.notifyWebhookEnabled);
         setEvents(me.notifyWebhookEvents);
       } catch {
@@ -123,6 +125,9 @@ export function NotificationsSettings({
   return (
     <>
       {error && <p className="mb-3 text-[13px] text-destructive">{error}</p>}
+      {secretUnreadable && (
+        <p className="mb-3 text-[13px] text-destructive">{t.notifySecretUnreadable}</p>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t.notifyWebhook}</CardTitle>
@@ -197,6 +202,7 @@ export function NotificationsSettings({
                     notifyWebhookEvents: events,
                   });
                   setConfigured(view.notifyWebhookConfigured);
+                  setSecretUnreadable(view.notifyWebhookSecretUnreadable);
                   setSecret("");
                   setRevealedSecret("");
                   toast?.(t.saved);
@@ -226,6 +232,7 @@ export function NotificationsSettings({
                   const result = await api.notifySecret();
                   setRevealedSecret(result.secret);
                   setConfigured(true);
+                  setSecretUnreadable(false);
                 })
               }
             >

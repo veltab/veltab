@@ -460,6 +460,7 @@ export const es: Messages = {
   notifyEventTest: "Prueba",
   notifyGenerateSecret: "Generar un secreto nuevo",
   notifySecretOnce: "Se muestra una sola vez: cópialo ahora.",
+  notifySecretUnreadable: "El secreto de firma guardado ya no se puede descifrar (cambiaron las credenciales del servidor). Genera un secreto nuevo para restaurar las entregas firmadas.",
   notifyDeliveries: "Entregas",
   notifyDeliveriesEmpty: "Aún no hay entregas.",
   notifyDelivered: "Entregado",

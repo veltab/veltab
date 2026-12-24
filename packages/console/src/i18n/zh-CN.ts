@@ -450,6 +450,7 @@ export const zhCN: Messages = {
   notifyEventTest: "测试",
   notifyGenerateSecret: "生成新密钥",
   notifySecretOnce: "仅显示一次，请立即复制。",
+  notifySecretUnreadable: "保存的签名密钥已无法解密（服务器凭据已变更），生成新密钥可恢复签名投递。",
   notifyDeliveries: "投递记录",
   notifyDeliveriesEmpty: "暂无投递记录",
   notifyDelivered: "已送达",

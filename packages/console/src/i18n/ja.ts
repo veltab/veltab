@@ -458,6 +458,7 @@ export const ja: Messages = {
   notifyEventTest: "テスト",
   notifyGenerateSecret: "新しいシークレットを生成",
   notifySecretOnce: "一度だけ表示されます。今すぐコピーしてください。",
+  notifySecretUnreadable: "保存された署名シークレットを復号できません（サーバー資格情報が変更されました）。新しいシークレットを生成すると署名付き配信が復旧します。",
   notifyDeliveries: "配信履歴",
   notifyDeliveriesEmpty: "まだ配信履歴がありません。",
   notifyDelivered: "配信済み",

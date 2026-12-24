@@ -462,6 +462,7 @@ export const de: Messages = {
   notifyEventTest: "Test",
   notifyGenerateSecret: "Neues Geheimnis generieren",
   notifySecretOnce: "Wird nur einmal angezeigt — jetzt kopieren.",
+  notifySecretUnreadable: "Das gespeicherte Signaturgeheimnis kann nicht mehr entschlüsselt werden (Server-Zugangsdaten geändert). Ein neues Geheimnis stellt die signierte Zustellung wieder her.",
   notifyDeliveries: "Zustellungen",
   notifyDeliveriesEmpty: "Noch keine Zustellungen.",
   notifyDelivered: "Zugestellt",

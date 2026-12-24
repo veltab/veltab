@@ -455,6 +455,7 @@ export const ko: Messages = {
   notifyEventTest: "테스트",
   notifyGenerateSecret: "새 시크릿 생성",
   notifySecretOnce: "한 번만 표시됩니다. 지금 복사하세요.",
+  notifySecretUnreadable: "저장된 서명 비밀을 더 이상 복호화할 수 없습니다(서버 자격 증명 변경). 새 비밀을 생성하면 서명 배달이 복원됩니다.",
   notifyDeliveries: "전송 기록",
   notifyDeliveriesEmpty: "아직 전송 기록이 없습니다.",
   notifyDelivered: "전송됨",

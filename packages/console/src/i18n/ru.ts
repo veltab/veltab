@@ -460,6 +460,7 @@ export const ru: Messages = {
   notifyEventTest: "Тест",
   notifyGenerateSecret: "Сгенерировать новый секрет",
   notifySecretOnce: "Показывается один раз — скопируйте сейчас.",
+  notifySecretUnreadable: "Сохранённый секрет подписи больше нельзя расшифровать (учётные данные сервера изменились). Новый секрет восстановит подписанную доставку.",
   notifyDeliveries: "Доставки",
   notifyDeliveriesEmpty: "Доставок пока нет.",
   notifyDelivered: "Доставлено",

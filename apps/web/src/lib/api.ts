@@ -42,6 +42,8 @@ export interface NotifySettings {
   notifyWebhookEnabled: boolean;
   /** Subscribed events; null = every event. */
   notifyWebhookEvents: string[] | null;
+  /** Stored secret exists but can no longer be decrypted. */
+  notifyWebhookSecretUnreadable: boolean;
 }
 
 export interface NotifySettingsPatch {
