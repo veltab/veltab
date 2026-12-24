@@ -19,6 +19,7 @@
  * type unchanged (same walker, same DOM order).
  */
 
+import { BridgeClient } from "./bridge";
 import {
   CdpSession,
   cdpClosePage,
@@ -348,4 +349,247 @@ export async function cdpPageDriver(
 ): Promise<CdpPageDriver> {
   const session = await cdpDialPage(channel, tabId);
   return new CdpPageDriver(session, channel);
+}
+
+/**
+ * The Firefox PageDriver: the same surface over the in-image
+ * bridge (/op calls through BridgeClient). The bridge drives a
+ * real Playwright persistent context, so input dispatched
+ * through it is trusted, same as CDP Input.* on Chromium.
+ *
+ * Where the bridge's own ops define page semantics differently
+ * from this surface, the driver adapts instead of delegating:
+ *
+ * - snapshot() runs PAGE_WALKER_SCRIPT through the evaluate op,
+ *   NOT the bridge's "snapshot" op — that op walks with the
+ *   bridge's own SNAPSHOT_JS and stamps data-fp-ref attributes,
+ *   a different ref scheme. Here refs are walker indices,
+ *   exactly as on the CDP side, and resolvePoint re-runs the
+ *   walker to resolve them.
+ * - click / type / scroll never use the bridge's click / type /
+ *   scroll ops: those resolve the bridge's data-fp-ref refs,
+ *   clear fields by value assignment + a dispatched input
+ *   event, and scroll via window.scrollBy. The driver resolves
+ *   targets itself (walker / rect evaluate, reads only) and
+ *   composes the bridge's generic "input" op — mouse and
+ *   keyboard primitives through Playwright — mirroring the CDP
+ *   driver's focus, select-all, Backspace, insertText sequence.
+ * - waitFor uses the bridge's wait_for op with a single
+ *   criterion, picked with the CDP driver's precedence (text
+ *   wins when non-empty; the op itself prefers the selector
+ *   when both are passed). The op reports {found:false} on
+ *   timeout instead of failing, so the driver throws the same
+ *   "wait_for timeout" the CDP side throws.
+ * - Tab ids are the bridge's tab_id values. The tabs op returns
+ *   the whole list after every action, so openTab diffs the
+ *   before/after lists to find the tab it created.
+ */
+export class BridgePageDriver implements PageDriver {
+  constructor(
+    private readonly client: BridgeClient,
+    private readonly tabId = "",
+  ) {}
+
+  async navigate(url: string): Promise<void> {
+    // The bridge's goto rejects on a navigation error and the
+    // envelope surfaces it as a thrown error — the CDP contract.
+    await this.op("navigate", { url });
+  }
+
+  async evaluate(expression: string): Promise<unknown> {
+    const value = (await this.op("evaluate", { expression })) as
+      | { result?: unknown }
+      | null;
+    return value?.result;
+  }
+
+  async screenshot(): Promise<Uint8Array> {
+    const value = (await this.op("screenshot")) as
+      | { imageBase64?: unknown }
+      | null;
+    const imageBase64 = value?.imageBase64;
+    if (typeof imageBase64 !== "string" || imageBase64 === "") {
+      throw new Error("bridge screenshot: no image in response");
+    }
+    return decodeBase64(imageBase64);
+  }
+
+  async snapshot(): Promise<PageElement[]> {
+    return (await this.evaluate(PAGE_WALKER_SCRIPT)) as PageElement[];
+  }
+
+  async click(target: ClickTarget): Promise<void> {
+    const point = await this.resolvePoint(target, "selector not found");
+    await this.mouseClick(point.x, point.y);
+  }
+
+  async type(
+    target: TypeTarget,
+    text: string,
+    opts: TypeOptions = {},
+  ): Promise<void> {
+    const point = await this.resolvePoint(target, "element not found");
+    // Same clear semantics as the CDP driver: ref targets
+    // always replace, selector targets clear unless told not to.
+    const clear = "ref" in target ? true : (opts.clear ?? true);
+    await this.mouseClick(point.x, point.y);
+    if (clear) {
+      await this.keyPress("Control+a");
+      await this.keyPress("Backspace");
+    }
+    if (text) {
+      await this.op("input", { action: "insert_text", text });
+    }
+    if (opts.submit) {
+      await this.keyPress("Enter");
+    }
+  }
+
+  async scroll(dy: number): Promise<void> {
+    const viewport = (await this.evaluate(
+      "({ w: window.innerWidth, h: window.innerHeight })",
+    )) as { w: number; h: number };
+    const x = Math.round(viewport.w / 2);
+    const y = Math.round(viewport.h / 2);
+    await this.op("input", { action: "mouse_move", x, y });
+    await this.op("input", {
+      action: "mouse_wheel",
+      delta_x: 0,
+      delta_y: dy,
+    });
+  }
+
+  async waitFor(query: WaitForQuery): Promise<void> {
+    const timeoutMs = query.timeoutMs ?? WAIT_DEFAULT_TIMEOUT_MS;
+    const args: Record<string, unknown> = { timeout_ms: timeoutMs };
+    if (query.text) args["text"] = query.text;
+    else if (query.selector) args["selector"] = query.selector;
+    else args["text"] = "";
+    const value = (await this.op("wait_for", args)) as
+      | { found?: unknown }
+      | null;
+    if (value?.found !== true) throw new Error("wait_for timeout");
+  }
+
+  async pageText(maxChars = 10_000): Promise<string> {
+    const value = await this.op("page_text", { max_chars: maxChars });
+    return typeof value === "string" ? value : "";
+  }
+
+  async listTabs(): Promise<PageTab[]> {
+    return toPageTabs(await this.client.op("tabs", { action: "list" }));
+  }
+
+  async openTab(url: string): Promise<PageTab> {
+    const before = new Set(
+      (await this.listTabs()).map((tab) => tab.id),
+    );
+    const after = toPageTabs(
+      await this.client.op("tabs", { action: "new", url }),
+    );
+    const created = after.find((tab) => !before.has(tab.id));
+    if (!created) throw new Error("bridge tabs: new tab not listed");
+    return created;
+  }
+
+  async closeTab(id: string): Promise<void> {
+    await this.client.op("tabs", { action: "close", tab_id: id });
+  }
+
+  async activateTab(id: string): Promise<void> {
+    // The bridge brings the tab to the front and makes it the
+    // active page; an explicitly bound driver keeps addressing
+    // its own tab, as on the CDP side.
+    await this.client.op("tabs", { action: "activate", tab_id: id });
+  }
+
+  close(): void {
+    // No-op by design: the driver holds no session of its own.
+    // The bridge IS the profile's browser process and
+    // BridgeClient.close() would shut that browser down; the
+    // channel belongs to the caller, as on the CDP side.
+  }
+
+  /** One /op call against the bound page (tab_id when bound). */
+  private async op(
+    op: string,
+    args: Record<string, unknown> = {},
+  ): Promise<unknown> {
+    return this.client.op(
+      op,
+      this.tabId ? { ...args, tab_id: this.tabId } : args,
+    );
+  }
+
+  /** Resolve a click/type target to page coordinates. */
+  private async resolvePoint(
+    target: ClickTarget | TypeTarget,
+    selectorError: string,
+  ): Promise<{ x: number; y: number }> {
+    if ("x" in target) return { x: target.x, y: target.y };
+    if ("ref" in target) {
+      const elements = await this.snapshot();
+      const element = elements.find((el) => el.ref === target.ref);
+      if (!element) {
+        throw new Error(`ref ${target.ref} not found; run snapshot first`);
+      }
+      return { x: element.x, y: element.y };
+    }
+    const point = (await this.evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(target.selector)});
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      return {
+        x: Math.round(rect.x + rect.width / 2),
+        y: Math.round(rect.y + rect.height / 2),
+      };
+    })()`)) as { x: number; y: number } | null;
+    if (!point) throw new Error(selectorError);
+    return point;
+  }
+
+  /** One trusted left click through Playwright's mouse. */
+  private async mouseClick(x: number, y: number): Promise<void> {
+    await this.op("input", { action: "mouse_click", x, y });
+  }
+
+  /** One trusted key press through Playwright's keyboard. */
+  private async keyPress(key: string): Promise<void> {
+    await this.op("input", { action: "key_press", key });
+  }
+}
+
+interface BridgeTab {
+  tab_id: string;
+  title: string;
+  url: string;
+}
+
+function toPageTabs(value: unknown): PageTab[] {
+  const tabs =
+    (value as { tabs?: BridgeTab[] } | null)?.tabs ?? [];
+  return tabs.map((tab) => ({
+    id: tab.tab_id,
+    title: tab.title,
+    url: tab.url,
+  }));
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+/**
+ * Bind a driver to a page on the bridge channel (tabId empty =
+ * the bridge's active page) — the PageDriver counterpart of
+ * cdpPageDriver for firefox profiles.
+ */
+export function bridgePageDriver(
+  channel: Channel,
+  tabId = "",
+): BridgePageDriver {
+  return new BridgePageDriver(new BridgeClient(channel), tabId);
 }

@@ -247,6 +247,38 @@ async function runPageOp(op, args = {}) {
       }
       return { ok: true, scrollY: await page.evaluate("window.scrollY") };
     }
+    case "input": {
+      // Generic input primitives for PageDriver-style callers:
+      // no page semantics here (no refs, selectors, or field
+      // logic) — the caller resolves targets and composes the
+      // sequence; the bridge only dispatches through Playwright,
+      // so every event is trusted.
+      const action = String(args.action ?? "");
+      const coord = (v) =>
+        typeof v === "number" && Number.isFinite(v) ? v : NaN;
+      if (action === "mouse_move" || action === "mouse_click") {
+        const x = coord(args.x);
+        const y = coord(args.y);
+        if (Number.isNaN(x) || Number.isNaN(y))
+          throw new Error(`input ${action} needs x/y`);
+        if (action === "mouse_move") await page.mouse.move(x, y);
+        else await page.mouse.click(x, y);
+      } else if (action === "mouse_wheel") {
+        const deltaY = coord(args.delta_y);
+        if (Number.isNaN(deltaY))
+          throw new Error("input mouse_wheel needs delta_y");
+        await page.mouse.wheel(coord(args.delta_x) || 0, deltaY);
+      } else if (action === "key_press") {
+        const key = String(args.key ?? "");
+        if (!key) throw new Error("input key_press needs key");
+        await page.keyboard.press(key);
+      } else if (action === "insert_text") {
+        await page.keyboard.insertText(String(args.text ?? ""));
+      } else {
+        throw new Error(`unknown input action ${action}`);
+      }
+      return { ok: true };
+    }
     case "wait_for": {
       const timeout =
         typeof args.timeout_ms === "number"
