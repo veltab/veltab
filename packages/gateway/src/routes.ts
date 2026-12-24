@@ -45,6 +45,24 @@ export interface ProfileRouteDeps {
   }>;
   /** Screenshot bytes for a ready, running profile (edition channel). */
   screenshot(record: import("@veltab/browser").ProfileRecord): Promise<Uint8Array | null>;
+  /**
+   * Frame version of a running profile's preview (edition channel):
+   * an opaque token that changes only when the guest desktop frame
+   * changed. Null when the profile is not running/ready. Editions
+   * that omit it keep the plain screenshot route without ETag/304
+   * semantics, and the version route answers 412.
+   */
+  screenshotVersion?(
+    record: import("@veltab/browser").ProfileRecord,
+  ): Promise<string | null>;
+  /**
+   * Preview-sized screenshot (the desktop frame downscaled for
+   * card/rail thumbnails). Editions that omit it serve the full
+   * capture for ?variant=thumb as well.
+   */
+  screenshotThumb?(
+    record: import("@veltab/browser").ProfileRecord,
+  ): Promise<Uint8Array | null>;
   /** Self-check for a running profile (edition checks). */
   selfcheck(
     record: import("@veltab/browser").ProfileRecord,
@@ -514,16 +532,54 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
     assertProfileAllowed(identity, context.req.param("id"));
     return context.json(await deps.service.diskUsage(context.req.param("id")!));
   });
+  app.get("/v1/profiles/:id/screenshot/version", async (context) => {
+    const identity = await deps.identify(context.req.raw);
+    const record = await requireRecord(context.req.param("id")!);
+    assertProfileAllowed(identity, context.req.param("id"));
+    const version = deps.screenshotVersion
+      ? await deps.screenshotVersion(record)
+      : null;
+    if (!version)
+      throw new ApiError("FAILED_PRECONDITION", "profile is not running", "PROFILE_NOT_RUNNING");
+    return context.json({ version });
+  });
   app.get("/v1/profiles/:id/screenshot", async (context) => {
     const identity = await deps.identify(context.req.raw);
     const record = await requireRecord(context.req.param("id")!);
     assertProfileAllowed(identity, context.req.param("id"));
-    const bytes = await deps.screenshot(record);
+    // Change-driven delivery: when the edition reports frame
+    // versions, the version doubles as the ETag — a client that
+    // already holds this frame gets a 304 and no bytes move.
+    let version: string | null = null;
+    if (deps.screenshotVersion) {
+      version = await deps.screenshotVersion(record);
+      const ifNoneMatch = context.req.header("if-none-match");
+      if (
+        version &&
+        ifNoneMatch &&
+        ifNoneMatch
+          .split(",")
+          .map((tag) => tag.trim().replace(/^W\//, "").replace(/^"|"$/g, ""))
+          .includes(version)
+      ) {
+        return new Response(null, {
+          status: 304,
+          headers: { etag: `"${version}"` },
+        });
+      }
+    }
+    const bytes =
+      context.req.query("variant") === "thumb" && deps.screenshotThumb
+        ? await deps.screenshotThumb(record)
+        : await deps.screenshot(record);
     if (!bytes)
       throw new ApiError("FAILED_PRECONDITION", "profile is not running", "PROFILE_NOT_RUNNING");
-    return new Response(bytes as unknown as BodyInit, {
-      headers: { "content-type": "image/jpeg" },
-    });
+    const headers: Record<string, string> = { "content-type": "image/jpeg" };
+    if (version) {
+      headers["etag"] = `"${version}"`;
+      headers["cache-control"] = "private, no-cache";
+    }
+    return new Response(bytes as unknown as BodyInit, { headers });
   });
 
   // Runtime insights (edition-provided operation store): the

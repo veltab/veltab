@@ -607,6 +607,20 @@ export interface BrowserAdapter {
   clone(id: string, name?: string): Promise<unknown>;
   /** Screenshot URL for a running browser, or null when unavailable. */
   screenshotUrl(id: string, tick: number): string | null;
+  /**
+   * Current frame version of a running browser's preview, or null
+   * when the profile is not running/ready (or the backend predates
+   * change-driven previews). The token changes only when the guest
+   * desktop frame changed; thumbnails poll this and download a new
+   * frame solely on a change.
+   */
+  screenshotVersion(id: string): Promise<string | null>;
+  /**
+   * URL of the preview-sized (downscaled) screenshot for one frame
+   * version — the version in the query keys the download to the
+   * frame the version poll just reported.
+   */
+  screenshotThumbUrl(id: string, version: string): string | null;
   remoteUrl(id: string, mode: "watch" | "control"): Promise<{ url: string }>;
   /** Session for the embedded player; remoteUrl stays for pop-out. */
   remoteSession(id: string, mode: "watch" | "control"): Promise<RemoteSession>;

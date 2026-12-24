@@ -101,7 +101,16 @@ export type Filter = "all" | "running" | "ai" | "human" | "failed" | "stopped";
 type PendingState = "starting" | "stopping";
 type ListView = "card" | "list";
 
-export const THUMB_MIN_INTERVAL_MS = 60_000;
+/**
+ * Frame-version poll cadence for card thumbnails: while a card is
+ * visible, it asks the server for the profile's frame version
+ * (a tiny JSON) at this interval and downloads a new frame only
+ * when the version moved — the guest sidecar advances the version
+ * only on real desktop changes, so an idle profile costs no image
+ * transfers at all. (The pre-change design re-downloaded the full
+ * frame on a blind 60s timer.)
+ */
+export const THUMB_VERSION_POLL_MS = 4_000;
 const LIST_VIEW_STORAGE_KEY = "veltab.browserList.view";
 
 function readViewPreference(): ListView {
@@ -249,13 +258,14 @@ function ProfileThumb({
   compact?: boolean;
 }) {
   const running = p.state === "running";
-  const [cycle, setCycle] = useState(0);
+  const [frameVersion, setFrameVersion] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [shownSrc, setShownSrc] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const lastBumpRef = useRef<number | undefined>(undefined);
-  const lastFetchRef = useRef(0);
+  const versionRef = useRef<string | null>(null);
+  const checkingRef = useRef(false);
 
   useEffect(() => {
     const node = rootRef.current;
@@ -268,35 +278,55 @@ function ProfileThumb({
     return () => observer.disconnect();
   }, []);
 
-  const request = useCallback(() => {
-    lastFetchRef.current = Date.now();
-    setAttempt(0);
-    setCycle((value) => value + 1);
-  }, []);
+  /** Ask for the frame version; adopt (and so fetch) a new frame
+   * only when it moved since the version this card already shows. */
+  const checkVersion = useCallback(async () => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
+    try {
+      const version = await adapter.screenshotVersion(p.id);
+      if (version && version !== versionRef.current) {
+        versionRef.current = version;
+        setAttempt(0);
+        setFrameVersion(version);
+      }
+    } finally {
+      checkingRef.current = false;
+    }
+  }, [adapter, p.id]);
 
-  useEffect(() => {
-    if (!visible || !running) return;
-    if (Date.now() - lastFetchRef.current < THUMB_MIN_INTERVAL_MS) return;
-    request();
-  }, [visible, running, cycle, request]);
-
+  // Version poll while visible; useVisiblePolling also fires the
+  // callback the moment the document becomes visible again.
   useVisiblePolling(
-    () => request(),
-    THUMB_MIN_INTERVAL_MS,
+    () => void checkVersion(),
+    THUMB_VERSION_POLL_MS,
     running && visible,
   );
 
+  // Entering the viewport checks at once, not on the next tick.
+  useEffect(() => {
+    if (visible && running) void checkVersion();
+  }, [visible, running, checkVersion]);
+
+  // Lifecycle bumps from the list (start/restart actions) re-check
+  // immediately — the guest's version has moved by then
+  // (boot-scoped on recreate, server-invalidated otherwise).
   useEffect(() => {
     if (bumpAt == null) return;
     if (lastBumpRef.current === bumpAt) return;
     lastBumpRef.current = bumpAt;
-    if (visible && running) request();
-  }, [bumpAt, visible, running, request]);
+    if (visible && running) void checkVersion();
+  }, [bumpAt, visible, running, checkVersion]);
 
-  const src =
-    cycle > 0 && attempt < 2
-      ? adapter.screenshotUrl(p.id, cycle * 2 + attempt)
+  const thumbSrc =
+    frameVersion && attempt < 2
+      ? adapter.screenshotThumbUrl(p.id, frameVersion)
       : null;
+  const src = thumbSrc
+    ? attempt > 0
+      ? `${thumbSrc}&r=${attempt}`
+      : thumbSrc
+    : null;
 
   const stopping = pending === "stopping";
   const starting = p.state === "starting" || pending === "starting";
@@ -324,7 +354,12 @@ function ProfileThumb({
         aria-hidden
         className="hidden"
         onLoad={() => setShownSrc(src)}
-        onError={() => setAttempt((value) => value + 1)}
+        onError={() => {
+          // After the retry cap, forget the adopted version so
+          // the next version poll re-adopts it and tries again.
+          if (attempt + 1 >= 2) versionRef.current = null;
+          setAttempt((value) => value + 1);
+        }}
       />
     ) : null;
 

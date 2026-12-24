@@ -99,7 +99,8 @@ beforeAll(async () => {
     ["ws", "export class WebSocketServer {}\n"],
     [
       "jpeg-js",
-      "export function decode() { throw new Error('stub'); }\n",
+      "export function decode() { throw new Error('stub'); }\n" +
+        "export function encode() { throw new Error('stub'); }\n",
     ],
   ] as const) {
     const dir = join(scratch, "node_modules", name);

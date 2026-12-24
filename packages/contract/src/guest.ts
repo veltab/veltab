@@ -125,7 +125,23 @@ export interface GpuCaps {
  *   GET    /tls-probe/result  {state: "pending" | "captured" |
  *                             "timeout", extensions?: number[]}
  *   GET    /screenshot        JPEG of the X desktop root window —
- *                             the frame the takeover player streams
+ *                             the frame the takeover player streams;
+ *                             ?thumb=1 serves the same frame
+ *                             downscaled to 960px wide for previews
+ *   GET    /screenshot/version
+ *                             {version, width, height} — the frame
+ *                             version (<boot>.<counter>) of the
+ *                             change-driven preview: the sidecar
+ *                             probes the display every ~2s and the
+ *                             counter increments only when the
+ *                             frame actually changed (plus on
+ *                             display return and invalidate), so
+ *                             clients poll this tiny JSON and
+ *                             download a frame only on a new version
+ *   POST   /screenshot/invalidate
+ *                             force the frame version to advance
+ *                             (lifecycle transitions); returns
+ *                             {version}
  */
 export const SIDECAR_ROUTES = [
   "/health",
@@ -142,6 +158,8 @@ export const SIDECAR_ROUTES = [
   "/tls-probe",
   "/tls-probe/result",
   "/screenshot",
+  "/screenshot/version",
+  "/screenshot/invalidate",
 ] as const;
 
 /** Hostile-input bounds the sidecar enforces (mirror of its code). */

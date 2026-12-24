@@ -336,6 +336,27 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       return `/v1/profiles/${encodeURIComponent(id)}/screenshot?t=${tick}`;
     },
 
+    screenshotVersion: async (id: string): Promise<string | null> => {
+      try {
+        const body = await json<{ version?: unknown }>(
+          `/v1/profiles/${encodeURIComponent(id)}/screenshot/version`,
+        );
+        return typeof body.version === "string" ? body.version : null;
+      } catch {
+        // 412 (not running) or a backend without frame versions:
+        // no version, the thumbnail keeps its last frame.
+        return null;
+      }
+    },
+
+    screenshotThumbUrl: (id: string, version: string): string | null => {
+      if (!cdpReadyById.get(id)) return null;
+      return (
+        `/v1/profiles/${encodeURIComponent(id)}/screenshot` +
+        `?variant=thumb&v=${encodeURIComponent(version)}`
+      );
+    },
+
     remoteUrl: async (id, mode) => {
       const body = await post<{ url: string }>(
         `/v1/profiles/${encodeURIComponent(id)}:takeoverUrl`,

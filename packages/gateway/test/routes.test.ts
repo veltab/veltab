@@ -237,3 +237,79 @@ describe("gateway notify + profileChanged hooks", () => {
     expect(notified).toEqual(["profile_started", "profile_stopped"]);
   });
 });
+
+describe("gateway screenshot frame versions", () => {
+  type Call = (m: string, p: string, b?: unknown) => Promise<Response>;
+  async function profileId(call: Call) {
+    await call("POST", "/v1/profiles", {
+      displayName: "shot-1",
+      timezone: "UTC",
+      language: "en",
+    });
+    const list = await (await call("GET", "/v1/profiles")).json() as {
+      profiles: { id: string }[];
+    };
+    return list.profiles[0]!.id;
+  }
+
+  test("version route serves the frame version as tiny JSON", async () => {
+    const { call } = makeGateway({
+      screenshotVersion: async () => "boot42.7",
+    });
+    const id = await profileId(call);
+    const response = await call("GET", `/v1/profiles/${id}/screenshot/version`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ version: "boot42.7" });
+  });
+
+  test("version route 412s when the profile reports no version", async () => {
+    const { call } = makeGateway({ screenshotVersion: async () => null });
+    const id = await profileId(call);
+    const response = await call("GET", `/v1/profiles/${id}/screenshot/version`);
+    expect(response.status).toBe(412);
+  });
+
+  test("screenshot answers 304 to a matching If-None-Match, without capturing", async () => {
+    let captures = 0;
+    const { app, call } = makeGateway({
+      screenshotVersion: async () => "boot42.7",
+      screenshot: async () => {
+        captures++;
+        return new Uint8Array([1, 2, 3]);
+      },
+    });
+    const id = await profileId(call);
+    const fresh = await app.fetch(
+      new Request(`http://local/v1/profiles/${id}/screenshot`, {
+        headers: { "if-none-match": "\"boot42.7\"" },
+      }),
+    );
+    expect(fresh.status).toBe(304);
+    expect(captures).toBe(0);
+    const stale = await app.fetch(
+      new Request(`http://local/v1/profiles/${id}/screenshot`, {
+        headers: { "if-none-match": "\"boot42.6\"" },
+      }),
+    );
+    expect(stale.status).toBe(200);
+    expect(stale.headers.get("etag")).toBe("\"boot42.7\"");
+    expect(captures).toBe(1);
+  });
+
+  test("?variant=thumb prefers the thumb dep when the edition has one", async () => {
+    const { call } = makeGateway({
+      screenshotVersion: async () => "boot42.7",
+      screenshotThumb: async () => new Uint8Array([9, 9]),
+    });
+    const id = await profileId(call);
+    const thumb = await call("GET", `/v1/profiles/${id}/screenshot?variant=thumb`);
+    expect(thumb.status).toBe(200);
+    expect(new Uint8Array(await thumb.arrayBuffer())).toEqual(
+      new Uint8Array([9, 9]),
+    );
+    const full = await call("GET", `/v1/profiles/${id}/screenshot`);
+    expect(new Uint8Array(await full.arrayBuffer())).toEqual(
+      new Uint8Array([1, 2, 3]),
+    );
+  });
+});
