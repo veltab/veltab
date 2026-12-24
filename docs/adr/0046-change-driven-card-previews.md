@@ -21,9 +21,9 @@ not the clock.
 Previews are change-driven, in three layers:
 
 1. **The sidecar watches the display.** A probe in
-   `image/browser/sidecar.mjs` samples five screen tiles every
-   ~2s (scrot region captures), reduces each to a grid of
-   quantized per-block luminance means, and advances a frame
+   `image/browser/sidecar.mjs` samples a 4×3 grid of screen
+   tiles every ~2s (scrot region captures), reduces each to a
+   grid of quantized per-block luminance means, and advances a frame
    version (`<boot>.<counter>`) only when the share of blocks
    that moved beyond a noise threshold exceeds a change
    fraction — a blinking cursor or ticking clock never bumps
@@ -63,12 +63,14 @@ JSON per visible card and needs no new wire contract.
 
 - Idle running profile: zero image captures/transfers per hour
   (was ~60 full frames). The only steady cost is the in-guest
-  probe (≈5 small region captures every 2s).
+  probe (twelve small region captures + a block reduction every
+  2s; measured ≈1.5% of one core).
 - Active profile: a navigation shows in the card within a few
   seconds (probe ≤2s + version poll ≤4s + one thumbnail
   download), instead of up to 60s.
 - Thumbnails are ~960px wide instead of full 1920px frames —
-  roughly a quarter of the bytes at card display size.
+  measured 23KB vs 53KB on a real desktop (≈45% of the bytes,
+  content-dependent).
 - Editions wire the new gateway deps (`screenshotVersion`,
   `screenshotThumb`) on their next gateway bump; until then the
   version route 412s and thumbnails keep the legacy behavior of
