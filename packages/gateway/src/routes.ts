@@ -652,7 +652,7 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
       const now = Date.now();
       return context.json({
         profileId: id,
-        state: status?.running ? "running" : "stopped",
+        state: status?.state ?? "stopped",
         startedAt: status?.startedAt ?? null,
         uptimeSeconds:
           status?.running && status.startedAt

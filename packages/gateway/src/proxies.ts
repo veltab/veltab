@@ -287,7 +287,7 @@ export function proxyRoutes(deps: ProxyRouteDeps): Hono {
       list.push({
         id: record.id,
         displayName: record.displayName,
-        state: status.running ? "running" : "stopped",
+        state: status.state,
       });
       map.set(record.proxyId, list);
     }

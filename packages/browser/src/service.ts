@@ -128,6 +128,15 @@ export class DefaultBrowserService implements BrowserService {
   private readonly snapshotTokens = new Map<string, string>();
   /** Rolling-snapshot bookkeeping for the watchdog tick. */
   private readonly lastSnapshotAt = new Map<string, number>();
+  /**
+   * In-flight lifecycle transitions by profile id. start()/stop()
+   * hold an entry for exactly the duration of the runtime work
+   * they perform (container create + readiness, data snapshot +
+   * container stop), so a status read mid-restart reports the
+   * transition the container is actually in — the entry is set
+   * and cleared by the operation itself, never by a timer.
+   */
+  private readonly lifecycleTransitions = new Map<string, "starting" | "stopping">();
   /** Retry pause injection point (tests replace it with a no-op). */
   private dataReadinessWait: (ms: number) => Promise<void> = sleep;
 
@@ -412,6 +421,7 @@ export class DefaultBrowserService implements BrowserService {
       await this.blobs.delete(BLOB_KEYS.data(id));
     }
     this.leases.delete(id);
+    this.lifecycleTransitions.delete(id);
     this.lastSnapshotAt.delete(id);
     await this.deps.repo.remove(id);
     await this.audit("profile_deleted", { profile: record.displayName });
@@ -429,57 +439,67 @@ export class DefaultBrowserService implements BrowserService {
 
   async start(id: string): Promise<void> {
     const record = await this.requireRecord(id);
-    const ref = this.instanceRef(record);
-    const descriptor = engineDescriptor(this.engineOf(record));
-    const persists = this.host.runtime.caps.dataPersistsWhenStopped;
-    const token = this.deps.clock.randomToken(24);
-    this.snapshotTokens.set(ref, token);
-    const env = guestEnv(this.guestSpec(record, token));
-    if (!persists) {
-      // The entrypoint holds browser launch until the sidecar
-      // restore completes (see the guest contract).
-      env["RESTORE_HOLD"] = "1";
-    }
-    const image = descriptor.image();
-    await this.host.runtime.start({
-      ref,
-      image,
-      env,
-      labels: { "veltab.managed-by": MANAGED_LABEL, "veltab.profile": record.id },
-    });
-    this.leases.touch(record.id);
-    const data = await this.dataAccess(record, token);
-    if (!persists) {
-      const blob = await this.blobs.get(BLOB_KEYS.data(record.id));
-      if (blob) {
-        await data.restore(blob, { hold: true });
-        await this.stageExtensions(record, data);
-        await data.skipRestore();
-      } else {
-        await data.skipRestore();
+    this.lifecycleTransitions.set(record.id, "starting");
+    try {
+      const ref = this.instanceRef(record);
+      const descriptor = engineDescriptor(this.engineOf(record));
+      const persists = this.host.runtime.caps.dataPersistsWhenStopped;
+      const token = this.deps.clock.randomToken(24);
+      this.snapshotTokens.set(ref, token);
+      const env = guestEnv(this.guestSpec(record, token));
+      if (!persists) {
+        // The entrypoint holds browser launch until the sidecar
+        // restore completes (see the guest contract).
+        env["RESTORE_HOLD"] = "1";
       }
+      const image = descriptor.image();
+      await this.host.runtime.start({
+        ref,
+        image,
+        env,
+        labels: { "veltab.managed-by": MANAGED_LABEL, "veltab.profile": record.id },
+      });
+      this.leases.touch(record.id);
+      const data = await this.dataAccess(record, token);
+      if (!persists) {
+        const blob = await this.blobs.get(BLOB_KEYS.data(record.id));
+        if (blob) {
+          await data.restore(blob, { hold: true });
+          await this.stageExtensions(record, data);
+          await data.skipRestore();
+        } else {
+          await data.skipRestore();
+        }
+      }
+      await this.waitReady(record, descriptor.readinessService);
+      if (descriptor.id === "chromium") {
+        await this.maximizeWindow(record);
+      }
+      await this.audit("profile_started", { profile: record.displayName });
+      await this.emit("profile-upserted", record.id);
+    } finally {
+      this.lifecycleTransitions.delete(record.id);
     }
-    await this.waitReady(record, descriptor.readinessService);
-    if (descriptor.id === "chromium") {
-      await this.maximizeWindow(record);
-    }
-    await this.audit("profile_started", { profile: record.displayName });
-    await this.emit("profile-upserted", record.id);
   }
 
   async stop(id: string): Promise<void> {
     const record = await this.requireRecord(id);
-    const ref = this.instanceRef(record);
-    if (!this.host.runtime.caps.dataPersistsWhenStopped) {
-      // Snapshot /data before the disk disappears.
-      const data = await this.dataAccess(record, this.snapshotTokens.get(ref));
-      const archive = await data.readAll();
-      await this.blobs.put(BLOB_KEYS.data(record.id), archive);
+    this.lifecycleTransitions.set(record.id, "stopping");
+    try {
+      const ref = this.instanceRef(record);
+      if (!this.host.runtime.caps.dataPersistsWhenStopped) {
+        // Snapshot /data before the disk disappears.
+        const data = await this.dataAccess(record, this.snapshotTokens.get(ref));
+        const archive = await data.readAll();
+        await this.blobs.put(BLOB_KEYS.data(record.id), archive);
+      }
+      await this.host.runtime.stop(ref);
+      this.snapshotTokens.delete(ref);
+      await this.audit("profile_stopped", { profile: record.displayName });
+      await this.emit("profile-upserted", record.id);
+    } finally {
+      this.lifecycleTransitions.delete(record.id);
     }
-    await this.host.runtime.stop(ref);
-    this.snapshotTokens.delete(ref);
-    await this.audit("profile_stopped", { profile: record.displayName });
-    await this.emit("profile-upserted", record.id);
   }
 
   /** Data access hook persistent runtimes override for stopped instances. */
@@ -642,10 +662,12 @@ export class DefaultBrowserService implements BrowserService {
         chromeVersion = version;
       }
     }
+    const transition = this.lifecycleTransitions.get(record.id);
     return {
       record,
       exists: instance != null,
       running,
+      state: transition ?? (running ? "running" : "stopped"),
       ready,
       chromeVersion,
       startedAt: instance?.startedAt ?? null,
