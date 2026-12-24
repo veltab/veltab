@@ -2098,6 +2098,11 @@ const UI = {
             if (window.addEventListener) { // Mozilla, Netscape, Firefox
                 //window.addEventListener('load', WindowLoad, false);
                 window.addEventListener('message', UI.receiveMessage, false);
+                // Capture phase, so a held Ctrl+V is stopped
+                // before the keyboard handler can forward it
+                // (see pasteKeyDown). Re-registering the same
+                // listener on reconnect is a no-op.
+                window.addEventListener('keydown', UI.pasteKeyDown, true);
             } else if (window.attachEvent) { //IE
                 window.attachEvent('onload', WindowLoad);
                 window.attachEvent('message', UI.receiveMessage);
@@ -2420,17 +2425,15 @@ const UI = {
                     break;
                 case 'clipboardpaste':
                     if (UI.rfb && UI.rfb.clipboardUp) {
-                        // Set the remote clipboard first, then
-                        // inject the Ctrl+V keystroke: the
-                        // clipboard frame is written to the socket
-                        // synchronously inside clipboardPasteFrom,
-                        // so the key events queued after it can
-                        // only observe the new clipboard.
-                        UI.rfb.clipboardPasteFrom(event.data.value);
-                        UI.rfb.sendKey(KeyTable.XK_Control_L, "ControlLeft", true);
-                        UI.rfb.sendKey(KeyTable.XK_v, "KeyV");
-                        UI.rfb.sendKey(KeyTable.XK_Control_L, "ControlLeft", false);
+                        UI.injectClipboardPaste(event.data.value);
                     }
+                    break;
+                case 'clipboardres':
+                    // The shell's answer to a 'clipboardreq'
+                    // (see pasteKeyDown): the local clipboard
+                    // text, or an empty value when the shell
+                    // could not or would not read it.
+                    UI.resolveClipboardRequest(event.data.value);
                     break;
                 case 'setvideoquality':
                     let value;
@@ -2617,6 +2620,94 @@ const UI = {
                     break;
 
             }
+        }
+    },
+
+    // Set the remote clipboard from `value` (when it carries
+    // text), then inject the Ctrl+V keystroke. The clipboard
+    // frame is written to the socket synchronously inside
+    // clipboardPasteFrom, so the key events queued after it
+    // can only observe the new clipboard. With no text the
+    // keystroke alone remains: a plain Ctrl+V against whatever
+    // the remote clipboard already holds.
+    injectClipboardPaste(value) {
+        if (typeof value === 'string' && value.length > 0) {
+            UI.rfb.clipboardPasteFrom(value);
+        }
+        UI.rfb.sendKey(KeyTable.XK_Control_L, "ControlLeft", true);
+        UI.rfb.sendKey(KeyTable.XK_v, "KeyV");
+        UI.rfb.sendKey(KeyTable.XK_Control_L, "ControlLeft", false);
+    },
+
+    // Direct paste from inside the frame. The shell's own
+    // Ctrl+V handler only sees keydowns in the parent document;
+    // once the user has clicked into the remote screen, focus —
+    // and every keydown — lives in this frame, so the
+    // interception has to happen here. A plain Ctrl+V in
+    // control mode (clipboard up, not view-only) is held before
+    // the keyboard handler can forward it, the shell is asked
+    // for the local clipboard text ('clipboardreq'), and the
+    // held keystroke resolves in resolveClipboardRequest:
+    // with text it becomes the clipboard-set + Ctrl+V
+    // injection; with an empty answer, a refusal, or no answer
+    // inside the wait window it is released as a plain Ctrl+V
+    // against the remote clipboard — the key is never lost,
+    // only ever delayed by the wait.
+    pasteKeyDown(event) {
+        // Plain Ctrl+V only: no Meta (Cmd+V keeps its local
+        // meaning), no Alt, no Shift (Ctrl+Shift+V is a
+        // different remote gesture), no IME composition.
+        if (!event.ctrlKey || event.metaKey || event.altKey ||
+            event.shiftKey || event.isComposing ||
+            event.keyCode === 229 || event.code !== 'KeyV') {
+            return;
+        }
+        const rfb = UI.rfb;
+        if (!rfb || !rfb.clipboardUp || rfb.viewOnly) {
+            return;
+        }
+        // The client's own editable fields (the clipboard text
+        // box, settings inputs) keep their local paste. The
+        // keyboard's hidden input is the exception: it is the
+        // remote screen's focus target, so its Ctrl+V is the
+        // remote paste this seam exists for.
+        const target = event.target;
+        if (target && target.id !== 'noVNC_keyboardinput' &&
+            (target.tagName === 'INPUT' ||
+             target.tagName === 'TEXTAREA' ||
+             target.isContentEditable)) {
+            return;
+        }
+        // Hold the keystroke. Capture phase plus
+        // stopPropagation keeps it from the keyboard handler,
+        // which would forward it at once and paste the remote
+        // clipboard before the local text lands; the matching
+        // keyup needs no holding — the keyboard handler drops
+        // releases for keys it never saw go down. Key repeats
+        // while a request is outstanding are swallowed the
+        // same way; the outstanding request resolves once.
+        event.preventDefault();
+        event.stopPropagation();
+        if (UI.clipboardRequestTimeout !== undefined) {
+            return;
+        }
+        UI.sendMessage('clipboardreq');
+        UI.clipboardRequestTimeout = setTimeout(() => {
+            UI.resolveClipboardRequest(null);
+        }, 500);
+    },
+
+    // Resolve a held Ctrl+V (see pasteKeyDown) with the
+    // shell's answer, or with null on timeout. A stray answer
+    // with nothing held is ignored.
+    resolveClipboardRequest(value) {
+        if (UI.clipboardRequestTimeout === undefined) {
+            return;
+        }
+        clearTimeout(UI.clipboardRequestTimeout);
+        UI.clipboardRequestTimeout = undefined;
+        if (UI.rfb) {
+            UI.injectClipboardPaste(value);
         }
     },
 

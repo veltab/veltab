@@ -91,6 +91,8 @@ const ui = read("app/ui.js");
 for (const action of [
   "clipboardsnd",
   "clipboardpaste",
+  "clipboardreq",
+  "clipboardres",
   "clipboardrx",
   "setvideoquality",
   "connection_state",

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   buildKasmEmbedUrl,
   clearEntitled,
+  clipboardRequestAnswer,
   directPasteMessage,
   formatLeaseClock,
   isDirectPasteKey,
@@ -186,6 +187,29 @@ describe("remote player helpers", () => {
     // message, the keystroke stays a plain remote Ctrl+V.
     expect(directPasteMessage("")).toBeNull();
     expect(directPasteMessage(null)).toBeNull();
+  });
+
+  test("clipboard request answer always posts, empty without text", () => {
+    // The client is holding a Ctrl+V it intercepted inside
+    // the frame; the answer is what releases it, so unlike
+    // the parent-posture directPasteMessage it never
+    // withholds the message.
+    expect(clipboardRequestAnswer("copied text")).toEqual({
+      action: "clipboardres",
+      value: "copied text",
+    });
+    // An empty read and a rejected read (null) both answer
+    // with an empty value: the client releases the held
+    // keystroke as a plain Ctrl+V against the remote
+    // clipboard instead of waiting out its timeout.
+    expect(clipboardRequestAnswer("")).toEqual({
+      action: "clipboardres",
+      value: "",
+    });
+    expect(clipboardRequestAnswer(null)).toEqual({
+      action: "clipboardres",
+      value: "",
+    });
   });
 
   test("kasm connection states map to shell statuses", () => {
