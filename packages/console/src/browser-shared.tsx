@@ -1,5 +1,5 @@
 /**
- * Shared browser bits (@veltab/console): status pill with controller,
+ * Shared browser bits (@veltab/console): status indicator,
  * card meta lines, copy button, error/skeleton states, and opening a
  * remote watch/takeover window with lease heartbeat. Composed only
  * from @veltab/ui shadcn components.
@@ -9,7 +9,7 @@ import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import { cn } from "@veltab/ui/lib/utils";
-import { Bot, Check, CircleAlert, Copy, Hand, Pin } from "lucide-react";
+import { Check, Copy, Pin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { BrowserAdapter, BrowserProfile } from "./adapter";
 import type { Messages } from "./i18n/index";
@@ -142,9 +142,11 @@ export function statusLabel(
 }
 
 /**
- * Status pill. Lives in the card name row / list status column for
- * every state — never overlaid on the thumbnail — so its position
- * does not jump between running and stopped browsers.
+ * Status indicator: a small dot plus plain colored text, no fill.
+ * Lives in the card name row / list status column for every state —
+ * never overlaid on the thumbnail — so its position does not jump
+ * between running and stopped browsers. The dot and text share the
+ * state's semantic color, matching the detail rail's row status.
  */
 export function StatusPill({
   t,
@@ -166,49 +168,36 @@ export function StatusPill({
   const human = running && profile.controller === "human";
   const automation = running && profile.controller === "automation";
   const idleRunning = running && !human && !automation;
+  const stopped = !running && !stopping && !starting && !error;
   return (
-    <Badge
-      variant="outline"
+    <span
       className={cn(
-        "h-5 shrink-0 gap-1 border-transparent px-2 py-0.5 text-[11px] leading-4 font-medium",
-        idleRunning && "bg-success-muted text-success-muted-foreground",
-        automation && "bg-brand-muted text-brand-muted-foreground",
-        human && "bg-warning-muted text-warning-muted-foreground",
-        stopping && "bg-warning-muted text-warning-muted-foreground",
-        starting && "bg-brand-muted text-brand-muted-foreground",
-        error && "bg-destructive-muted text-destructive-muted-foreground",
-        !running &&
-          !human &&
-          !stopping &&
-          !starting &&
-          !error &&
-          "bg-muted text-muted-foreground",
+        "inline-flex h-5 shrink-0 items-center gap-1.5 text-[11px] leading-4 font-medium",
+        idleRunning && "text-success",
+        automation && "text-brand",
+        human && "text-warning",
+        stopping && "text-warning",
+        starting && "text-brand",
+        error && "text-destructive",
+        stopped && "text-muted-foreground",
         className,
       )}
     >
-      {automation ? (
-        <Bot aria-hidden className="size-3 shrink-0" />
-      ) : human ? (
-        <Hand aria-hidden className="size-3 shrink-0" />
-      ) : error ? (
-        <CircleAlert aria-hidden className="size-3 shrink-0" />
-      ) : (
-        <span
-          aria-hidden
-          className={cn(
-            "size-1.5 shrink-0 rounded-full",
-            idleRunning && "bg-success",
-            stopping && "animate-pulse bg-warning",
-            starting && "animate-pulse bg-brand",
-            !idleRunning &&
-              !stopping &&
-              !starting &&
-              "bg-muted-foreground",
-          )}
-        />
-      )}
+      <span
+        aria-hidden
+        className={cn(
+          "size-1.5 shrink-0 rounded-full",
+          idleRunning && "bg-success",
+          automation && "bg-brand",
+          human && "bg-warning",
+          stopping && "animate-pulse bg-warning",
+          starting && "animate-pulse bg-brand",
+          error && "bg-destructive",
+          stopped && "bg-muted-foreground",
+        )}
+      />
       <span className="truncate">{statusLabel(t, profile, pending)}</span>
-    </Badge>
+    </span>
   );
 }
 
