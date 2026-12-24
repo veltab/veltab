@@ -540,9 +540,10 @@ function desktopScreenshotBytes() {
 //
 // The console used to re-download the full desktop JPEG on a blind
 // 60s timer per visible card. Instead the sidecar watches the
-// display itself: every PROBE_INTERVAL_MS it captures five small
-// tiles (scrot -a), reduces each to a grid of quantized per-block
-// luminance means, and compares against the baseline grid. The
+// display itself: every PROBE_INTERVAL_MS it captures a grid of
+// small sample tiles (scrot -a), reduces each to quantized
+// per-block luminance means, and compares against the baseline
+// grid. The
 // frame version (<boot>.<counter>) bumps only when the share of
 // blocks that moved by at least PROBE_BLOCK_DELTA quantized steps
 // exceeds PROBE_CHANGE_FRACTION — a blinking cursor or a ticking
@@ -584,26 +585,42 @@ function bumpFrameVersion() {
   frameState.thumbCache = null;
 }
 
-/** Five sample tiles: the four quadrant centers + screen center. */
+/**
+ * Sample tiles on a 4x3 grid spread over the whole display. The
+ * grid shape matters: an earlier five-tile layout (quadrant
+ * centers only) systematically missed the corners and edges —
+ * live validation caught a page whose text sat outside every
+ * tile and scrolled without ever bumping the version. Twelve
+ * smaller tiles at the same total pixel count cover the screen
+ * evenly; a navigation or scroll moves most of them, while a
+ * clock or caret still only touches a block or two.
+ */
 function probeTiles(width, height) {
-  const tileW = Math.max(160, Math.min(480, Math.round(width / 5)));
+  const tileW = Math.max(128, Math.min(400, Math.round(width / 7)));
   const tileH = Math.max(
-    90,
-    Math.min(270, Math.round((tileW * 9) / 16)),
+    72,
+    Math.min(225, Math.round((tileW * 9) / 16)),
   );
-  const centers = [
-    [0.25, 0.25],
-    [0.75, 0.25],
-    [0.5, 0.5],
-    [0.25, 0.75],
-    [0.75, 0.75],
-  ];
-  return centers.map(([fx, fy]) => ({
-    x: Math.min(width - tileW, Math.max(0, Math.round(fx * width - tileW / 2))),
-    y: Math.min(height - tileH, Math.max(0, Math.round(fy * height - tileH / 2))),
-    w: tileW,
-    h: tileH,
-  }));
+  const tiles = [];
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      const cx = ((col + 0.5) / 4) * width;
+      const cy = ((row + 0.5) / 3) * height;
+      tiles.push({
+        x: Math.min(
+          width - tileW,
+          Math.max(0, Math.round(cx - tileW / 2)),
+        ),
+        y: Math.min(
+          height - tileH,
+          Math.max(0, Math.round(cy - tileH / 2)),
+        ),
+        w: tileW,
+        h: tileH,
+      });
+    }
+  }
+  return tiles;
 }
 
 /** One scrot region capture, async so the CDP relay keeps breathing
