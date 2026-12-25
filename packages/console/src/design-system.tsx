@@ -35,6 +35,7 @@ import {
   BreadcrumbSeparator,
 } from "@veltab/ui/components/ui/breadcrumb";
 import { Button } from "@veltab/ui/components/ui/button";
+import { Calendar } from "@veltab/ui/components/ui/calendar";
 import {
   Card,
   CardAction,
@@ -44,7 +45,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@veltab/ui/components/ui/card";
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@veltab/ui/components/ui/chart";
 import { Checkbox } from "@veltab/ui/components/ui/checkbox";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@veltab/ui/components/ui/collapsible";
 import {
   Command,
   CommandEmpty,
@@ -214,6 +228,7 @@ import {
 } from "@veltab/ui/components/ui/tooltip";
 import {
   Check,
+  ChevronsUpDown,
   Globe,
   Loader2,
   Monitor,
@@ -225,6 +240,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Area, AreaChart, CartesianGrid, XAxis } from "recharts";
 import { toast } from "sonner";
 import { messages, type Locale } from "./i18n/index";
 import { PageHeader } from "./page-header";
@@ -501,6 +517,10 @@ export function DesignSystemGallery({
   const [checked, setChecked] = useState(true);
   const [switched, setSwitched] = useState(true);
   const [radio, setRadio] = useState("a");
+  const [date, setDate] = useState<Date | undefined>(() => new Date());
+  const [range, setRange] = useState<
+    { from: Date | undefined; to?: Date | undefined } | undefined
+  >(undefined);
 
   const values = useTokenValues(theme);
 
@@ -560,6 +580,19 @@ export function DesignSystemGallery({
     },
     { label: t.stopped, fg: "--vt-status-idle", bg: "--vt-status-idle-bg" },
   ];
+
+  const chartData = [
+    { month: "Jan", running: 8, stopped: 3 },
+    { month: "Feb", running: 11, stopped: 4 },
+    { month: "Mar", running: 10, stopped: 2 },
+    { month: "Apr", running: 14, stopped: 5 },
+    { month: "May", running: 17, stopped: 4 },
+    { month: "Jun", running: 21, stopped: 6 },
+  ];
+  const chartConfig = {
+    running: { label: t.running, color: "var(--chart-1)" },
+    stopped: { label: t.stopped, color: "var(--chart-2)" },
+  } satisfies ChartConfig;
 
   const typeStyles: { label: string; style: CSSProperties }[] = [
     { label: "caption", style: { fontSize: "0.75rem", lineHeight: "1rem" } },
@@ -1155,6 +1188,31 @@ export function DesignSystemGallery({
                       </div>
                     </div>
                   </DemoBox>
+                  <DemoBox title="Calendar" wide>
+                    <div className="flex flex-wrap items-start gap-6">
+                      <Calendar
+                        mode="single"
+                        selected={date}
+                        onSelect={setDate}
+                        className="rounded-lg border border-border"
+                      />
+                      <Calendar
+                        mode="range"
+                        selected={range}
+                        onSelect={setRange}
+                        className="rounded-lg border border-border"
+                      />
+                      <p className="font-mono text-xs text-muted-foreground">
+                        {date ? date.toISOString().slice(0, 10) : "—"}
+                        {" · "}
+                        {range?.from
+                          ? range.from.toISOString().slice(0, 10)
+                          : "—"}
+                        {" → "}
+                        {range?.to ? range.to.toISOString().slice(0, 10) : "—"}
+                      </p>
+                    </div>
+                  </DemoBox>
                 </div>
               </div>
             </Section>
@@ -1254,6 +1312,37 @@ export function DesignSystemGallery({
                         ))}
                       </div>
                     </ScrollArea>
+                  </DemoBox>
+                  <DemoBox title="Chart" wide>
+                    <ChartContainer config={chartConfig} className="h-64 w-full">
+                      <AreaChart data={chartData}>
+                        <CartesianGrid vertical={false} />
+                        <XAxis
+                          dataKey="month"
+                          tickLine={false}
+                          axisLine={false}
+                          tickMargin={8}
+                        />
+                        <ChartTooltip content={<ChartTooltipContent />} />
+                        <ChartLegend content={<ChartLegendContent />} />
+                        <Area
+                          dataKey="running"
+                          type="monotone"
+                          stroke="var(--color-running)"
+                          fill="var(--color-running)"
+                          fillOpacity={0.25}
+                          isAnimationActive={false}
+                        />
+                        <Area
+                          dataKey="stopped"
+                          type="monotone"
+                          stroke="var(--color-stopped)"
+                          fill="var(--color-stopped)"
+                          fillOpacity={0.25}
+                          isAnimationActive={false}
+                        />
+                      </AreaChart>
+                    </ChartContainer>
                   </DemoBox>
                 </div>
               </div>
@@ -1535,6 +1624,26 @@ export function DesignSystemGallery({
                       </TabsList>
                     </Tabs>
                   </div>
+                </DemoBox>
+                <DemoBox title="Collapsible">
+                  <Collapsible defaultOpen className="w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">us-shop-01</span>
+                      <CollapsibleTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t.menu}
+                        >
+                          <ChevronsUpDown />
+                        </Button>
+                      </CollapsibleTrigger>
+                    </div>
+                    <CollapsibleContent className="pt-2 font-mono text-xs text-muted-foreground">
+                      socks5://host:1080 · America/New_York · en-US
+                    </CollapsibleContent>
+                  </Collapsible>
                 </DemoBox>
                 <DemoBox title="Sidebar" wide>
                   <SidebarProvider className="min-h-0 w-full overflow-hidden rounded-xl border border-border">
