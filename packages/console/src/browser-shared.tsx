@@ -41,7 +41,7 @@ export function chromeVersionLabel(
   if (!version) return null;
   const cleaned = version
     .trim()
-    .replace(/^(?:Google\s+)?(?:Chrome|Chromium)\s*\/?\s*/i, "");
+    .replace(/^(?:Google\s+)?(?:Chrome|Chromium|Firefox)\s*\/?\s*/i, "");
   return cleaned || null;
 }
 
@@ -83,23 +83,35 @@ export function engineSupportsCamera(engine?: string | null): boolean {
   return definition ? definition.capabilities.camera : true;
 }
 
-/** Short one-line note on the engine's sign-in behavior. */
+/** One-line summary of an engine, shown in the creation picker. */
 export function engineNote(
   t: Messages,
   engine?: string | null,
 ): string | null {
   const definition = engineDefinition(engine);
   if (!definition) return null;
-  return definition.capabilities.strictSignIn
-    ? t.engineNoteStrictSignIn
-    : t.engineNoteNoStrictSignIn;
+  return definition.id === "firefox"
+    ? t.engineSummaryFirefox
+    : t.engineSummaryChromium;
+}
+
+/** One-line engine note shown on the browser detail page. */
+export function engineDetailNote(
+  t: Messages,
+  engine?: string | null,
+): string | null {
+  const definition = engineDefinition(engine);
+  if (!definition) return null;
+  return definition.id === "firefox"
+    ? t.engineDetailNoteFirefox
+    : t.engineDetailNoteChromium;
 }
 
 /**
- * Capability label fragments for one engine, composed from the
- * contract catalog's capability facts (ADR-0027): the wording is
- * i18n, the facts are the catalog's, so the picker can never drift
- * from the feature matrix.
+ * The differentiating capability labels for one engine (ADR-0027):
+ * only the facts that actually distinguish the two engines, in the
+ * picker's display order. Shared facts (both engines pass strict
+ * sign-in today) are not repeated here.
  */
 export function engineCapabilityLabels(
   t: Messages,
@@ -107,13 +119,9 @@ export function engineCapabilityLabels(
 ): string[] {
   const definition = engineDefinition(engine);
   if (!definition) return [];
-  const labels: string[] = [];
-  if (definition.capabilities.strictSignIn)
-    labels.push(t.engineCapStrictSignIn);
-  if (definition.capabilities.cdp) labels.push(t.engineCapCdp);
-  if (definition.capabilities.playwright) labels.push(t.engineCapPlaywright);
-  if (definition.capabilities.camera) labels.push(t.engineCapCamera);
-  return labels;
+  return definition.id === "firefox"
+    ? [t.engineCapGecko, t.engineCapPlaywright]
+    : [t.engineCapCdp, t.engineCapExtensions, t.engineCapCamera];
 }
 
 export function controllerLabel(t: Messages, controller: string): string {

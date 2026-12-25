@@ -13,7 +13,7 @@ export type EngineId = "chromium" | "firefox";
 
 /** Capability facts for one fingerprint engine. */
 export interface EngineCapabilities {
-  /** Passes strict sign-in gates (e.g. Google); the other engine is rejected. */
+  /** Passes strict sign-in gates (e.g. Google); both engines pass today. */
   strictSignIn: boolean;
   /** Exposes a direct CDP endpoint for external automation. */
   cdp: boolean;
@@ -43,7 +43,7 @@ export const ENGINES: EngineDefinition[] = [
     name: "Chromium",
     automation: "cdp",
     capabilities: {
-      strictSignIn: false,
+      strictSignIn: true,
       cdp: true,
       camera: true,
       playwright: false,

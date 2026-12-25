@@ -90,7 +90,7 @@ import { BrowserRail } from "./browser-rail";
 import {
   chromeVersionLabel,
   engineLabel,
-  engineNote,
+  engineDetailNote,
   engineSupportsCamera,
   engineSupportsCdp,
   engineSupportsPlaywright,
@@ -2179,7 +2179,13 @@ export function BrowserDetail({
   const cdpEndpoint =
     detail.connection?.cdpEndpoint ?? `${origin}/cdp/${detail.id}`;
   const playwrightEndpoint = detail.connection?.playwrightEndpoint ?? null;
-  const engineNoteText = engineNote(t, detail.engine);
+  const engineNoteText = engineDetailNote(t, detail.engine);
+  const engineVersionText = (() => {
+    const version = chromeVersionLabel(detail.chromeVersion);
+    if (!version) return null;
+    const name = engineLabel(detail.engine);
+    return name ? `${name} ${version}` : version;
+  })();
   const hostingStatus =
     detail.hostKind === "node" && detail.nodeStatus === "suspect"
       ? t.nodeUnstable
@@ -2990,9 +2996,9 @@ export function BrowserDetail({
                     <span className="truncate">
                       {engineLabel(detail.engine) ?? "—"}
                     </span>
-                    {chromeVersionLabel(detail.chromeVersion) && (
+                    {engineVersionText && (
                       <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                        Chrome {chromeVersionLabel(detail.chromeVersion)}
+                        {engineVersionText}
                       </span>
                     )}
                   </span>
