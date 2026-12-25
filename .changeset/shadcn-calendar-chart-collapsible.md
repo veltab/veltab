@@ -1,6 +1,6 @@
 ---
-"@veltab/ui": minor
-"@veltab/console": minor
+"@veltab/ui": patch
+"@veltab/console": patch
 ---
 
 Add shadcn `calendar`, `chart`, and `collapsible` base components to
