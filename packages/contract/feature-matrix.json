@@ -468,10 +468,10 @@
     },
     {
       "id": "google-sign-in",
-      "name": "Google sign-in compatibility (firefox passes; chromium is rejected)",
+      "name": "Google sign-in compatibility (both engines pass strict sign-in)",
       "oss": {
-        "status": "planned",
-        "reason": "Only the firefox engine passes Google's sign-in checks (stage 1 spike: three personas passed, zero rejected); the chromium engine is rejected by Google sign-in and is not supported for it."
+        "status": "done",
+        "evidence": "both engines pass strict sign-in"
       }
     },
     {

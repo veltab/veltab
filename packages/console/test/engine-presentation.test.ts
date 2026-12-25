@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import type { BrowserProfile } from "../src/adapter";
 import {
+  browserMeta,
   engineCapabilityLabels,
   engineDetailNote,
   engineLabel,
@@ -83,6 +85,32 @@ describe("engine presentation helpers", () => {
         expect(m[key].trim().length).toBeGreaterThan(0);
       }
     }
+  });
+
+  test("browserMeta labels the version with the profile's own engine", () => {
+    const en = messages("en");
+    const base = {
+      id: "prof-1",
+      displayName: "Profile",
+      state: "running",
+      controller: "idle",
+      timezone: "UTC",
+      language: "en-US",
+      tags: [],
+      platform: "windows",
+      screen: "1920x1080",
+      chromeVersion: "141.0.7390.0",
+    } as unknown as BrowserProfile;
+
+    const [, firefoxLine] = browserMeta(en, { ...base, engine: "firefox" });
+    expect(firefoxLine).toBe("Firefox 141 · Windows · 1920×1080");
+    expect(firefoxLine).not.toContain("Chrome");
+
+    const [, chromiumLine] = browserMeta(en, { ...base, engine: "chromium" });
+    expect(chromiumLine).toBe("Chromium 141 · Windows · 1920×1080");
+
+    const [, unknownLine] = browserMeta(en, { ...base, engine: null });
+    expect(unknownLine).toBe("141 · Windows · 1920×1080");
   });
 
   test("every locale defines both engine summaries and detail notes", () => {

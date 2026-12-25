@@ -110,8 +110,8 @@ export function engineDetailNote(
 /**
  * The differentiating capability labels for one engine (ADR-0027):
  * only the facts that actually distinguish the two engines, in the
- * picker's display order. Shared facts (both engines pass strict
- * sign-in today) are not repeated here.
+ * picker's display order. Shared facts are not repeated here:
+ * both engines pass strict sign-in today.
  */
 export function engineCapabilityLabels(
   t: Messages,
@@ -265,8 +265,14 @@ export function browserMeta(
   const chrome = chromeVersionLabel(profile.chromeVersion);
   const os = platformLabel(profile.platform);
   const screen = profile.screen ? screenLabel(profile.screen) : null;
+  const engineName = engineLabel(profile.engine);
+  const versionMajor = chrome ? chrome.split(".")[0] : null;
   const envParts = [
-    chrome ? `Chrome ${chrome.split(".")[0]}` : null,
+    versionMajor
+      ? engineName
+        ? `${engineName} ${versionMajor}`
+        : versionMajor
+      : null,
     os,
     screen,
   ].filter(Boolean) as string[];
