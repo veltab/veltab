@@ -13,6 +13,7 @@
  * proxy field validates format inline instead (scheme + host,
  * mirroring the server rules); egress checks stay in browser detail.
  */
+import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import {
   Dialog,
@@ -36,6 +37,10 @@ import {
 } from "@veltab/ui/components/ui/input-group";
 import { Input } from "@veltab/ui/components/ui/input";
 import {
+  RadioGroup,
+  RadioGroupItem,
+} from "@veltab/ui/components/ui/radio-group";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -45,6 +50,7 @@ import {
 import { Separator } from "@veltab/ui/components/ui/separator";
 import { Switch } from "@veltab/ui/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@veltab/ui/components/ui/tabs";
+import { cn } from "@veltab/ui/lib/utils";
 import { Check, Loader2, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
@@ -57,6 +63,7 @@ import { apiErrorText } from "./api-error";
 import {
   engineCapabilityLabels,
   engineLabel,
+  engineNote,
   engineSupportsCamera,
   isValidProxy,
   SCREEN_OPTIONS,
@@ -412,28 +419,47 @@ export function CreateBrowserDialog({
               <SectionHeading>{t.sectionFingerprint}</SectionHeading>
               <Field className="gap-1.5">
                 <FieldLabel>{t.engine}</FieldLabel>
-                <Tabs
+                <RadioGroup
+                  aria-label={t.engine}
                   value={shownEngine}
                   onValueChange={(value) => {
                     engineTouched.current = true;
                     setEngine(value as ProfileEngineId);
                   }}
+                  className="grid grid-cols-2 gap-2"
                 >
-                  <TabsList className="grid h-9 w-full grid-cols-2">
-                    {ENGINE_IDS.map((id) => (
-                      <TabsTrigger key={id} value={id}>
-                        {engineLabel(id) ?? id}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
+                  {ENGINE_IDS.map((id) => (
+                    <label
+                      key={id}
+                      className={cn(
+                        "flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 transition-colors",
+                        shownEngine === id
+                          ? "border-primary bg-muted/40"
+                          : "border-border hover:border-input",
+                      )}
+                    >
+                      <RadioGroupItem value={id} className="mt-0.5" />
+                      <span className="grid min-w-0 gap-0.5">
+                        <span className="flex items-center gap-1.5 text-[12px] leading-[18px] font-medium">
+                          {engineLabel(id) ?? id}
+                          {id === defaultEngine && (
+                            <Badge
+                              variant="secondary"
+                              className="px-1.5 py-0 text-[10px]"
+                            >
+                              {t.engineDefaultBadge}
+                            </Badge>
+                          )}
+                        </span>
+                        <span className="text-[10px] leading-4 text-muted-foreground">
+                          {engineNote(t, id)}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </RadioGroup>
                 <FieldDescription className="text-xs">
-                  {[
-                    ...engineCapabilityLabels(t, shownEngine),
-                    ...(shownEngine === defaultEngine
-                      ? [t.engineDefaultBadge]
-                      : []),
-                  ].join(" · ")}
+                  {engineCapabilityLabels(t, shownEngine).join(" · ")}
                 </FieldDescription>
               </Field>
               {caps.nodes && (

@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import type { BrowserProfile } from "../src/adapter";
 import {
+  browserMeta,
   engineCapabilityLabels,
+  engineDetailNote,
   engineLabel,
   engineNote,
   engineSupportsCamera,
@@ -34,23 +37,34 @@ describe("engine presentation helpers", () => {
     expect(engineSupportsCamera(undefined)).toBe(true);
   });
 
-  test("engineNote explains sign-in behavior per engine", () => {
+  test("engineNote returns the per-engine picker summary", () => {
     const en = messages("en");
-    expect(engineNote(en, "firefox")).toBe(en.engineNoteStrictSignIn);
-    expect(engineNote(en, "chromium")).toBe(en.engineNoteNoStrictSignIn);
+    expect(engineNote(en, "chromium")).toBe(en.engineSummaryChromium);
+    expect(engineNote(en, "firefox")).toBe(en.engineSummaryFirefox);
     expect(engineNote(en, null)).toBeNull();
     expect(engineNote(en, "unknown")).toBeNull();
   });
 
-  test("engineCapabilityLabels compose from the catalog facts", () => {
+  test("engineDetailNote returns the per-engine detail subcopy", () => {
     const en = messages("en");
-    expect(engineCapabilityLabels(en, "firefox")).toEqual([
-      en.engineCapStrictSignIn,
-      en.engineCapPlaywright,
-    ]);
+    expect(engineDetailNote(en, "chromium")).toBe(
+      en.engineDetailNoteChromium,
+    );
+    expect(engineDetailNote(en, "firefox")).toBe(en.engineDetailNoteFirefox);
+    expect(engineDetailNote(en, null)).toBeNull();
+    expect(engineDetailNote(en, "unknown")).toBeNull();
+  });
+
+  test("engineCapabilityLabels list only the differentiating facts", () => {
+    const en = messages("en");
     expect(engineCapabilityLabels(en, "chromium")).toEqual([
       en.engineCapCdp,
+      en.engineCapExtensions,
       en.engineCapCamera,
+    ]);
+    expect(engineCapabilityLabels(en, "firefox")).toEqual([
+      en.engineCapGecko,
+      en.engineCapPlaywright,
     ]);
     expect(engineCapabilityLabels(en, null)).toEqual([]);
     expect(engineCapabilityLabels(en, "unknown")).toEqual([]);
@@ -60,9 +74,11 @@ describe("engine presentation helpers", () => {
     for (const locale of LOCALES) {
       const m = messages(locale);
       for (const key of [
-        "engineCapStrictSignIn",
         "engineCapCdp",
+        "engineCapExtensions",
         "engineCapCamera",
+        "engineCapGecko",
+        "engineCapPlaywright",
         "engineDefaultBadge",
       ] as const) {
         expect(typeof m[key]).toBe("string");
@@ -71,13 +87,44 @@ describe("engine presentation helpers", () => {
     }
   });
 
-  test("every locale defines both engine notes", () => {
+  test("browserMeta labels the version with the profile's own engine", () => {
+    const en = messages("en");
+    const base = {
+      id: "prof-1",
+      displayName: "Profile",
+      state: "running",
+      controller: "idle",
+      timezone: "UTC",
+      language: "en-US",
+      tags: [],
+      platform: "windows",
+      screen: "1920x1080",
+      chromeVersion: "141.0.7390.0",
+    } as unknown as BrowserProfile;
+
+    const [, firefoxLine] = browserMeta(en, { ...base, engine: "firefox" });
+    expect(firefoxLine).toBe("Firefox 141 · Windows · 1920×1080");
+    expect(firefoxLine).not.toContain("Chrome");
+
+    const [, chromiumLine] = browserMeta(en, { ...base, engine: "chromium" });
+    expect(chromiumLine).toBe("Chromium 141 · Windows · 1920×1080");
+
+    const [, unknownLine] = browserMeta(en, { ...base, engine: null });
+    expect(unknownLine).toBe("141 · Windows · 1920×1080");
+  });
+
+  test("every locale defines both engine summaries and detail notes", () => {
     for (const locale of LOCALES) {
       const m = messages(locale);
-      expect(typeof m.engineNoteStrictSignIn).toBe("string");
-      expect(m.engineNoteStrictSignIn.trim().length).toBeGreaterThan(0);
-      expect(typeof m.engineNoteNoStrictSignIn).toBe("string");
-      expect(m.engineNoteNoStrictSignIn.trim().length).toBeGreaterThan(0);
+      for (const key of [
+        "engineSummaryChromium",
+        "engineSummaryFirefox",
+        "engineDetailNoteChromium",
+        "engineDetailNoteFirefox",
+      ] as const) {
+        expect(typeof m[key]).toBe("string");
+        expect(m[key].trim().length).toBeGreaterThan(0);
+      }
     }
   });
 });
