@@ -543,10 +543,202 @@ export const ru: Messages = {
   discardChanges: "Отменить изменения",
   unsavedChanges: "Есть несохранённые изменения",
   menu: "Меню",
-  trialBadge: "Пробный Pro",
-  trialDaysLeft: (days) => `Осталось дн.: ${days}`,
-  trialHours: (used, cap) => `Использовано ${used} из ${cap} пробных ч`,
-  trialNote: "По окончании вернётся на Free. Улучшение действует сразу.",
+  quotaStoppedHours: "Остановлен · часы закончились",
+  quotaStoppedCap: "Остановлен · достигнут лимит превышения",
+  quotaDialogTitle: "Часы закончились",
+  quotaDialogBody: "Доступные часы закончились, поэтому этот браузер не может запуститься.",
+  quotaEnableOverage: "Включить оплату превышения",
+  billingYearlySaveShort: (pct: number) => `Годовая -${pct}%`,
+  billingUsageAlert: "В этом месяце использовано более 80 % часов.",
+  billingUsageMetersTitle: "Использование за текущий период",
+  billingResident: "Постоянные браузеры",
+  billingResidentHint: "Никогда не останавливаются сами и не расходуют ваши часы.",
+  billingResidentSlots: (used: number, total: number) =>
+    `Занято ${used} из ${total} мест`,
+  billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} ч`,
+  billingResidentIncluded: (n: number) => `Включено постоянных мест: ${n}`,
+  billingResidentAddon: "Дополнительные места",
+  billingResidentAddonPrice: (price: number) => `$${price}/место/мес`,
+  billingResidentUpdated: "Постоянные места обновлены",
+  billingResidentUnavailable: "Дополнительные постоянные места пока недоступны.",
+  billingMakeResident: "Сделать постоянным",
+  billingUnmakeResident: "Убрать постоянный статус",
+  billingResidentFull: "Все постоянные места заняты.",
+  billingResidentNone:
+    "В вашем плане нет постоянных мест. Сначала повысьте план или добавьте место.",
+  billingHourPacks: "Пакеты часов",
+  billingConfirmTitle: "Подтверждение покупки",
+  billingConfirmAction: "Подтвердить",
+  billingPackStripeCharge: (price: string) =>
+    `Вы перейдёте к оплате Stripe, и $${price} будет списано сейчас.`,
+  billingPackBalanceCharge: (price: string) =>
+    `$${price} будет списано с вашего баланса сейчас.`,
+  billingResidentAddCharge: (price: number) =>
+    `Оплачивается по $${price}/место/мес в рамках текущей подписки, пропорционально оставшимся дням этого периода, действует сразу.`,
+  billingResidentRemoveNote:
+    "Действует сразу; остаток этого периода засчитывается пропорционально.",
+  billingPackBestValue: "Выгоднее",
+  billingBuyWithCard: "Сохранённая карта",
+  billingPackCardCharge: (price: string) =>
+    `С вашей сохранённой карты сейчас будет списано $${price} — без перехода к оплате.`,
+  billingPayByCard: "Подписка по карте",
+  billingPayByPass: "Пропуск (Alipay)",
+  billingPassDays: (days: number) => `${days} дн.`,
+  billingPassOneTime:
+    "Разовый платёж · без автопродления · Alipay, WeChat Pay или карта",
+  billingPassCharge: (price: string) =>
+    `Разовый платёж $${price}, действует сразу, без автопродления.`,
+  billingPassExtends: (date: string) =>
+    `Продлевается от текущей даты окончания (${date}).`,
+  billingPassReplaces: "Начинается сразу и заменяет текущий пропуск плана.",
+  billingPassSubscriptionNote:
+    "У вас есть активная подписка по карте — пропуски с ней не сочетаются.",
+  billingPassActiveUntil: (date: string) => `Пропуск активен до ${date}`,
+  billingPassBought: "Ваш пропуск активен",
+  billingPassBuy: (days: number, price: number) =>
+    `Купить ${days} дн. · $${price}`,
+  billingSlotBreakdown: (base: number, addon: number, total: number) =>
+    `Включено ${base} · дополнительно ${addon} · всего ${total}`,
+  billingAddonMonthlyTotal: (amount: number) => `Дополнительно итого $${amount}/мес`,
+  billingHourPackHint: "Пакеты расходуются после включённых часов. Действуют 90 дней.",
+  billingPackBuy: (hours: number, price: number) => `${hours} ч · $${price}`,
+  billingPackTitle: (hours: number) => `Пакет на ${hours} ч`,
+  billingPackLeft: (hours: string, date: string) =>
+    `Осталось ${hours} ч · истекает ${date}`,
+  billingPacksUnavailable: "Пакеты часов пока недоступны.",
+  billingPaidOnly: "Доступно в платных планах.",
+  billingHoursLeftLabel: "Осталось часов",
+  billingHardStopNote:
+    "Когда часы закончатся, работающие браузеры остановятся. Добавьте пакет часов или повысьте план, чтобы продолжить.",
+  billingConsumptionOrder: "Порядок расхода: сначала часы плана, затем пакеты часов.",
+  billingOverageBilling: "Оплата превышения",
+  billingOverageOffNote: "Выкл.: когда часы закончатся, работающие браузеры остановятся.",
+  billingOverageOnNote: (rate: number) =>
+    `Вкл.: дополнительные часы оплачиваются с карты в конце периода ($${rate}/ч), до вашего лимита.`,
+  billingOverageNeedsCard:
+    "Для оплаты превышения нужен сохранённый способ оплаты. Оформите платный план, чтобы добавить его.",
+  billingViewPlans: "Смотреть планы",
+  billingOverageCap: "Лимит превышения",
+  billingOverageCapHint:
+    "Работающие браузеры остановятся, когда превышение за этот месяц достигнет лимита.",
+  billingCapNone: "Без лимита",
+  billingCapPlaceholder: "например, 20",
+  billingCapInvalid: "Введите сумму в долларах, например 20.",
+  billingPlanDescription: (id: string) =>
+    id === "pro"
+      ? "Матрицы из многих аккаунтов и массовое управление ИИ"
+      : id === "team"
+        ? "Совместная работа студии и кластеры с высокой параллельностью"
+        : "Лёгкие скрипты и проверка одного аккаунта",
+  billingPlanSwitchTo: (name: string) => `Перейти на ${name}`,
+  billingCurrentPlanActive: "Текущий план",
+  billingBillingHint: "Повышайте или меняйте план в любое время.",
+  billingUsagePricingTitle: "Тарифы по использованию и дополнительные пакеты",
+  billingTabsUsage: "История оплат",
+  billingTabsOverage: "Оплата превышения",
+  billingTabsPacks: "Пакеты часов",
+  billingTabsResident: "Постоянные места",
+  billingOverageRate: (rate: number) => `Превышение $${rate}/ч`,
+  billingOverageSummary: (hours: string, usd: string) =>
+    `Превышение в этом месяце: ${hours} ч ($${usd})`,
+  billingNoOverage: "В этом месяце превышения нет.",
+  billingHardStop: "Останавливается на включённых часах",
+  billingIncludedHours: (hours: number) => `${hours} активных часов / мес`,
+  billingIncludedProfiles: (profiles: number) => `${profiles} профилей браузера`,
+  billingIncludedConcurrent: (concurrent: number) => `${concurrent} одновременно`,
+  billingStripeManaged: "Безопасная оплата через Stripe. Повышение или смена — в любое время.",
+  billingBalanceTitle: "Баланс времени",
+  billingBalanceLegendIncluded: (used: string, total: string) =>
+    `Использовано часов плана: ${used} из ${total}`,
+  billingBalanceLegendPacks: (left: string, total: string) =>
+    `Пакеты часов: осталось ${left} из ${total} ч`,
+  billingBalanceProjected: (date: string) =>
+    `При текущем темпе этого периода закончится примерно ${date}`,
+  billingBalanceEstimate: "Оценка",
+  billingBalanceLowTitle: "Часы заканчиваются",
+  billingBalanceLowBody:
+    "Добавьте пакет часов или повысьте план, чтобы браузеры не остановились.",
+  billingBalanceOutTitle: "Часы закончились — браузеры остановлены",
+  billingBalanceOutBody: "Купите пакет часов или повысьте план, чтобы продолжить.",
+  billingBuyPackAction: "Купить пакет часов",
+  billingUpgradeAction: "Повысить план",
+  billingPackExpiringSoon: "Скоро истекает",
+  billingOverageConfirmTitle: "Включить оплату превышения?",
+  billingOverageConfirmBody: (rate: number) =>
+    `Дополнительные часы оплачиваются по $${rate}/ч с вашей карты в конце периода. Лимит расходов обязателен: работающие браузеры остановятся, когда превышение за этот месяц его достигнет.`,
+  billingOverageConfirmCapLabel: "Месячный лимит ($)",
+  billingOverageEnable: "Включить",
+  billingCapProgress: (used: string, cap: string) =>
+    `Превышение в этом месяце: $${used} из лимита $${cap}`,
+  billingCapNearLimit: (pct: number) =>
+    `Превышение в этом месяце достигло ${pct} % вашего лимита — близко к пределу.`,
+  billingPackConfirmTitle: (hours: number) => `Купить пакет на ${hours} часов?`,
+  billingPackPayBalance: (price: string) =>
+    `$${price} списывается с вашего баланса сейчас.`,
+  billingPackPayCard: (price: string) =>
+    `$${price} списывается с вашей карты сейчас.`,
+  billingPackPayAlipay: (price: string) =>
+    `$${price} разово через Alipay. Без автопродления.`,
+  billingPayWithAlipay: "Alipay",
+  billingPayCardPath: "Карта · подписка",
+  billingPayAlipayPath: "Alipay · предоплата",
+  billingCardPathNote: "Продлевается автоматически. Отмена в любое время.",
+  billingAlipayPathNote:
+    "Разовый платёж, без автопродления. Тот же план и те же лимиты, что и по подписке.",
+  billingPassTerm: (days: number) => `Пропуск на ${days} дн.`,
+  billingPassUntil: (date: string) => `Пропуск действителен до ${date}`,
+  billingPassLabel: "Предоплаченный пропуск (без автопродления)",
+  billingRenewPass: "Продлить",
+  billingPassDowngradeNote: "После истечения пропуска вернётся Free",
+  billingResidentBreakdown: (included: number, addon: number, total: number) =>
+    `Включено ${included} · куплено ${addon} · всего ${total}`,
+  billingChangePlan: "Сменить план",
+  billingBackToBilling: "Назад к оплате",
+  billingPlanStripNextCharge: (date: string) => `Следующее списание ${date}`,
+  billingPlanStripMeta: (hours: number, slots: number) =>
+    slots > 0
+      ? `${hours} ч/мес включено · постоянных мест: ${slots}`
+      : `${hours} ч/мес включено`,
+  billingAddOnsTitle: "Дополнительно",
+  billingPaymentMethodsTitle: "Способы оплаты",
+  billingCardOnFileNote: "Карта сохранена · подписки и превышение списываются с этой карты",
+  billingNoCardNote: "Нет сохранённого способа оплаты",
+  billingAlipayOnlyNote:
+    "Разовые платежи Alipay · карты не сохранено, поэтому оплата превышения недоступна",
+  billingSheetTitle: "Подтверждение покупки",
+  billingSheetTotal: "Итого",
+  billingSheetMethodLabel: "Способ оплаты",
+  billingMethodBalance: "Баланс",
+  billingMethodBalanceSub: (balance: string) =>
+    `Доступно $${balance} · списывается сейчас`,
+  billingMethodCard: "Карта",
+  billingMethodCardSub: "Безопасная оплата · применяется сразу",
+  billingMethodAlipay: "Alipay",
+  billingMethodAlipaySub: "Одно подтверждение в Alipay",
+  billingMethodSavedCard: "Сохранённая карта",
+  billingMethodSavedCardSub: "В один клик · применяется сразу",
+  billingMethodCheckout: "Карта / Alipay",
+  billingMethodCheckoutSub: "Переход к безопасной оплате",
+  billingConfirmPay: (price: string) => `Оплатить $${price}`,
+  billingConfirmAlipay: (price: string) => `Перейти к Alipay · $${price}`,
+  billingPlanPayCard: (price: string) =>
+    `$${price} списывается с вашей карты, с автопродлением. Отмена в любое время.`,
+  billingPassPayAlipay: (price: string, plan: string, days: number) =>
+    `$${price} разово через Alipay: пропуск ${plan} на ${days} дн. Без автопродления.`,
+  billingResidentPayNote: (total: number) =>
+    `Всего постоянных мест: ${total}. Разница рассчитывается пропорционально и списывается с вашей карты.`,
+  billingPackOwned: (count: number, left: string, date: string) =>
+    `В наличии ${count} · осталось ${left} ч (истекает ${date})`,
+  billingPackNextExpiry: (date: string) => `ближайшее истечение ${date}`,
+  billingPackValidityNote: "Действует 90 дней",
+  billingSidebarLowHours: (hours: string) => `Осталось ${hours} ч`,
+  billingSidebarLowAction: "Смотреть использование",
+  billingHoursAvailable: "часов доступно",
+  billingBuyAction: "Купить",
+  billingOverageSuspendedTitle: "Оплата превышения приостановлена",
+  billingOverageSuspendedBody:
+    "Счёт за превышение ещё не оплачен. Превышение возобновится после оплаты; до тех пор браузеры остановятся, когда часы закончатся.",
+  billingOveragePayAction: "Оплатить сейчас",
   upgradeNow: "Перейти на Pro",
   sectionPlatform: "Платформа и отпечаток",
   engineAdminHint: "Движок переключает администратор.",
