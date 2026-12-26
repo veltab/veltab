@@ -648,10 +648,10 @@
     },
     {
       "id": "local-user-management",
-      "name": "Local user and role management UI (create/delete local users, assign roles, change own password and display name)",
+      "name": "Local user and role management UI (create/delete local users, assign roles, edit display name)",
       "cloud": {
         "status": "done",
-        "evidence": "changePassword"
+        "evidence": "/v1/admin/users"
       },
       "oss": {
         "status": "na",
