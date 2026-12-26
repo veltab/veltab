@@ -107,6 +107,15 @@ export interface AppShellProps {
   userMenuItems?: ShellUserMenuItem[];
   /** Plan/usage summary rendered inside the account popover. */
   accountSummary?: ReactNode;
+  /**
+   * Pinned block at the bottom of the sidebar, directly above
+   * the account menu — always visible, unlike accountSummary,
+   * which only surfaces inside the popover. Hosts render
+   * glanceable account state here (e.g. the Cloud low-balance
+   * line: remaining hours + a link to Usage, shown only while
+   * the balance is low).
+   */
+  sidebarAccountSlot?: ReactNode;
   /** Extra sidebar block under the nav (e.g. backup actions). */
   sidebarExtra?: ReactNode;
   /** Banner above the page content (announcement, verify email…). */
@@ -150,6 +159,7 @@ export function AppShell({
   onSignOut,
   userMenuItems,
   accountSummary,
+  sidebarAccountSlot,
   sidebarExtra,
   banner,
   navigating,
@@ -416,6 +426,7 @@ export function AppShell({
               {sidebarExtra && <div className="mt-auto">{sidebarExtra}</div>}
             </SidebarContent>
             <SidebarFooter className="border-t border-sidebar-border p-2">
+              {sidebarAccountSlot}
               {userMenu(
                 <SidebarMenuButton
                   size="lg"

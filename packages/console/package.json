@@ -46,6 +46,7 @@
     "./page-header": "./src/page-header.tsx",
     "./platform-banner": "./src/platform-banner.tsx",
     "./proxies-page": "./src/proxies-page.tsx",
+    "./quota-gate": "./src/quota-gate.tsx",
     "./remote-player": "./src/remote-player.tsx",
     "./snapshots-dialog": "./src/snapshots-dialog.tsx",
     "./toast": "./src/toast.tsx",

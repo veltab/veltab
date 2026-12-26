@@ -81,6 +81,7 @@ import {
   browserMeta,
   ErrorRetry,
   FALLBACK_POLL_INTERVAL_MS,
+  QuotaStopNotice,
   screenLabel,
   setLiveIntent,
   StatusPill,
@@ -92,6 +93,11 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { CreateBrowserDialog } from "./create-browser-dialog";
 import { messages, type Locale, type Messages } from "./i18n/index";
 import { PageHeader } from "./page-header";
+import {
+  QuotaHoursDialog,
+  useQuotaBuyAction,
+  useQuotaGate,
+} from "./quota-gate";
 import { isValidProxy } from "./proxy-uri";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
@@ -718,6 +724,9 @@ export function BrowserList({
   const t = messages(locale);
   const caps = adapter.capabilities;
   const openUpgrade = useUpgradeGate();
+  const quotaGate = useQuotaGate();
+  const quotaBuyAction = useQuotaBuyAction();
+  const [quotaDialogOpen, setQuotaDialogOpen] = useState(false);
   const [initial] = useState(() => ({
     list: readListCache(adapter),
     ui: readUiState(adapter),
@@ -1146,9 +1155,18 @@ export function BrowserList({
         return next;
       });
       const reason = errorReason(e);
-      if (openUpgrade && reason === "ACTIVE_HOURS_EXCEEDED") {
-        openUpgrade("active-hours");
-        return;
+      if (reason === "ACTIVE_HOURS_EXCEEDED") {
+        // Zero available hours: a dialog with the way forward
+        // (quota gate), not a bare error string. Hosts without
+        // the quota gate keep the legacy upgrade-gate flow.
+        if (quotaGate) {
+          setQuotaDialogOpen(true);
+          return;
+        }
+        if (openUpgrade) {
+          openUpgrade("active-hours");
+          return;
+        }
       }
       if (openUpgrade && reason === "CONCURRENT_LIMIT_EXCEEDED") {
         openUpgrade("concurrency");
@@ -1923,6 +1941,12 @@ export function BrowserList({
           <span className="truncate">{p.region || p.proxyHost || t.direct}</span>
           <span className="shrink-0">{runtimeLabel ?? "—"}</span>
         </div>
+        <QuotaStopNotice
+          t={t}
+          profile={p}
+          onBuy={quotaBuyAction}
+          className="px-3 pb-2"
+        />
         <div className="flex items-center justify-between gap-2 rounded-b-lg border-t border-border bg-sidebar px-3 py-2">
           {primaryAction(p) ?? <span />}
           <div className="flex items-center gap-1.5">
@@ -2034,6 +2058,12 @@ export function BrowserList({
               </span>
             )}
           </div>
+          <QuotaStopNotice
+            t={t}
+            profile={p}
+            onBuy={quotaBuyAction}
+            className="mt-1"
+          />
         </TableCell>
         <TableCell className="py-3 font-mono text-xs tabular-nums text-muted-foreground">
           {runtimeLabel ?? "—"}
@@ -2484,6 +2514,11 @@ export function BrowserList({
           </div>
         )}
 
+        <QuotaHoursDialog
+          t={t}
+          open={quotaDialogOpen}
+          onClose={() => setQuotaDialogOpen(false)}
+        />
         <ConfirmDialog
           open={confirmDelete !== null}
           title={t.confirmDeleteProfile(confirmDelete?.displayName ?? "")}

@@ -96,6 +96,8 @@ import {
   engineSupportsPlaywright,
   ErrorRetry,
   formatDate,
+  quotaStopReason,
+  QuotaStopNotice,
   SCREEN_OPTIONS,
   screenLabel,
   StatusPill,
@@ -129,6 +131,11 @@ import {
 } from "./remote-player-logic";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
+import {
+  QuotaHoursDialog,
+  useQuotaBuyAction,
+  useQuotaGate,
+} from "./quota-gate";
 import { useUpgradeGate } from "./upgrade-gate";
 
 const DETAIL_RAIL_OPEN_KEY = "veltab.detailRail.open";
@@ -1254,6 +1261,9 @@ export function BrowserDetail({
   const t = messages(locale);
   const caps = adapter.capabilities;
   const openUpgrade = useUpgradeGate();
+  const quotaGate = useQuotaGate();
+  const quotaBuyAction = useQuotaBuyAction();
+  const [quotaDialogOpen, setQuotaDialogOpen] = useState(false);
   const showPlatform = Boolean(caps.platformScreen || caps.platform);
   const showScreen = Boolean(caps.platformScreen);
   const initial = initialProfile?.id === profileId ? initialProfile : null;
@@ -1848,12 +1858,22 @@ export function BrowserDetail({
   };
 
   const handleStartError = (e: unknown): boolean => {
-    if (!openUpgrade) return false;
     const reason = errorReason(e);
     if (reason === "ACTIVE_HOURS_EXCEEDED") {
-      openUpgrade("active-hours");
-      return true;
+      // Zero available hours: the quota dialog with its three
+      // ways forward, not a toast. Hosts without the quota gate
+      // keep the legacy upgrade-gate flow.
+      if (quotaGate) {
+        setQuotaDialogOpen(true);
+        return true;
+      }
+      if (openUpgrade) {
+        openUpgrade("active-hours");
+        return true;
+      }
+      return false;
     }
+    if (!openUpgrade) return false;
     if (reason === "CONCURRENT_LIMIT_EXCEEDED") {
       openUpgrade("concurrency");
       return true;
@@ -2738,6 +2758,15 @@ export function BrowserDetail({
                         </Button>
                       ) : null}
                     </div>
+                    {quotaStopReason(detail) && (
+                      <div className="flex shrink-0 items-center border-b border-border bg-card px-3 py-2">
+                        <QuotaStopNotice
+                          t={t}
+                          profile={detail}
+                          onBuy={quotaBuyAction}
+                        />
+                      </div>
+                    )}
                     <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/40 p-3">
                       {previewShot ? (
                         <div className="flex h-full min-h-[320px] w-full flex-col overflow-hidden rounded-md border border-border bg-card">
@@ -3589,6 +3618,11 @@ export function BrowserDetail({
           </div>
         </div>
 
+        <QuotaHoursDialog
+          t={t}
+          open={quotaDialogOpen}
+          onClose={() => setQuotaDialogOpen(false)}
+        />
         <ConfirmDialog
           open={confirmForce}
           title={t.forceTakeover}

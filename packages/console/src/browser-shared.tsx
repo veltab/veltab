@@ -11,7 +11,11 @@ import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import { cn } from "@veltab/ui/lib/utils";
 import { Check, Copy, Pin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { BrowserAdapter, BrowserProfile } from "./adapter";
+import type {
+  BrowserAdapter,
+  BrowserProfile,
+  QuotaStopReason,
+} from "./adapter";
 import type { Messages } from "./i18n/index";
 
 export const SCREEN_OPTIONS = [
@@ -237,6 +241,72 @@ export function ResidentPill({
       <Pin className="size-3" aria-hidden />
       <span className="truncate">{t.resident}</span>
     </Badge>
+  );
+}
+
+/**
+ * The quota stop reason recorded on a profile, or null when the
+ * profile was not stopped by the hours quota (manual stop, other
+ * reasons, still running). Only the two backend quota values
+ * count — anything else is edition-specific and gets no billing
+ * guidance.
+ */
+export function quotaStopReason(
+  profile: Pick<BrowserProfile, "state" | "stopReason">,
+): QuotaStopReason | null {
+  if (profile.state !== "stopped") return null;
+  return profile.stopReason === "active_hours_limit" ||
+    profile.stopReason === "overage_cap"
+    ? profile.stopReason
+    : null;
+}
+
+/**
+ * Quota-stop guidance for list cards/rows and the detail page:
+ * when the hours quota stopped this browser, say why in plain
+ * language and offer the purchase action (the host's hour-pack
+ * purchase confirmation) instead of leaving a bare "Stopped".
+ * Renders nothing for any other profile; the action is omitted
+ * when the caller has no purchase surface to offer.
+ */
+export function QuotaStopNotice({
+  t,
+  profile,
+  onBuy,
+  className,
+}: {
+  t: Messages;
+  profile: Pick<BrowserProfile, "state" | "stopReason">;
+  onBuy?: (() => void) | null;
+  className?: string;
+}) {
+  const reason = quotaStopReason(profile);
+  if (!reason) return null;
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] leading-4",
+        className,
+      )}
+    >
+      <span className="font-medium text-warning-muted-foreground">
+        {reason === "overage_cap" ? t.quotaStoppedCap : t.quotaStoppedHours}
+      </span>
+      {onBuy && (
+        <Button
+          type="button"
+          size="sm"
+          variant="link"
+          className="h-5 px-0 text-[12px] font-medium"
+          onClick={(e) => {
+            e.stopPropagation();
+            onBuy();
+          }}
+        >
+          {t.billingBuyPackAction}
+        </Button>
+      )}
+    </div>
   );
 }
 
