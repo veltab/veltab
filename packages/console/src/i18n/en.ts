@@ -726,6 +726,29 @@ export const en: Messages = {
   billingOverageSuspendedTitle: "Overage billing is paused",
   billingOverageSuspendedBody: "An overage invoice hasn't been paid yet. Overage resumes once it's paid; until then, browsers stop when your hours run out.",
   billingOveragePayAction: "Pay now",
+  billingRailStripe: "Stripe",
+  billingRailStripeMethods: "Card (incl. Apple Pay / Google Pay)",
+  billingRailStripeCheckoutSub: "Secure checkout · applies right away",
+  billingRailStripeSavedCard: (brand: string, last4: string) =>
+    `${brand} •• ${last4} · one-click, applies right away`,
+  billingRailAlipay: "Alipay",
+  billingRailAlipayMethods: "Scan or open the Alipay app",
+  billingAlipayScanHint:
+    "Scan the QR code with Alipay to pay; this page checks the result automatically.",
+  billingAlipayOpenApp: "Open Alipay",
+  billingAlipayOpenNewTab: "Open the authorization page in a new tab",
+  billingAlipayCheckStatus: "I've paid — refresh status",
+  billingAlipayReacquire: "Get a fresh payment link",
+  billingAlipayVerifying: "Verifying your payment…",
+  billingAlipayConfirmingNote:
+    "Payment detected and confirming — please don't pay again.",
+  billingAlipayPaidNote: "Payment complete.",
+  billingAlipayFailedNote:
+    "The Alipay authorization didn't finish or has expired. Get a fresh payment link to try again — you won't be charged twice.",
+  billingAlipayProcessingBlock:
+    "An Alipay payment is still confirming. Finish it or wait for it to end before paying again.",
+  billingDailyUsageTitle: "Daily usage",
+  billingDailyUsageTotal: (hours: string) => `${hours} h in total`,
   upgradeNow: "Upgrade to Pro",
   sectionPlatform: "Platform & fingerprint",
   engineAdminHint: "The engine is switched by an admin.",

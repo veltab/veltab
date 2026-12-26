@@ -739,6 +739,29 @@ export const ru: Messages = {
   billingOverageSuspendedBody:
     "Счёт за превышение ещё не оплачен. Превышение возобновится после оплаты; до тех пор браузеры остановятся, когда часы закончатся.",
   billingOveragePayAction: "Оплатить сейчас",
+  billingRailStripe: "Stripe",
+  billingRailStripeMethods: "Карта (вкл. Apple Pay / Google Pay)",
+  billingRailStripeCheckoutSub: "Переход к безопасной оплате · применяется сразу",
+  billingRailStripeSavedCard: (brand: string, last4: string) =>
+    `${brand} •• ${last4} · в один клик, применяется сразу`,
+  billingRailAlipay: "Alipay",
+  billingRailAlipayMethods: "Сканируйте или откройте приложение Alipay",
+  billingAlipayScanHint:
+    "Отсканируйте QR-код в Alipay, чтобы оплатить; эта страница автоматически проверит результат.",
+  billingAlipayOpenApp: "Открыть Alipay",
+  billingAlipayOpenNewTab: "Открыть страницу авторизации в новой вкладке",
+  billingAlipayCheckStatus: "Я оплатил — обновить статус",
+  billingAlipayReacquire: "Получить новую ссылку на оплату",
+  billingAlipayVerifying: "Проверяем ваш платёж…",
+  billingAlipayConfirmingNote:
+    "Платёж обнаружен и подтверждается — не платите повторно.",
+  billingAlipayPaidNote: "Платёж завершён.",
+  billingAlipayFailedNote:
+    "Авторизация Alipay не завершилась или истекла. Получите новую ссылку на оплату и попробуйте снова — повторного списания не будет.",
+  billingAlipayProcessingBlock:
+    "Платёж Alipay всё ещё подтверждается. Завершите его или дождитесь окончания, прежде чем платить снова.",
+  billingDailyUsageTitle: "Использование по дням",
+  billingDailyUsageTotal: (hours: string) => `Всего ${hours} ч`,
   upgradeNow: "Перейти на Pro",
   sectionPlatform: "Платформа и отпечаток",
   engineAdminHint: "Движок переключает администратор.",

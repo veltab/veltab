@@ -741,6 +741,29 @@ export const es: Messages = {
   billingOverageSuspendedBody:
     "Una factura de excedente aún no se ha pagado. El excedente se reanuda en cuanto se pague; hasta entonces, los navegadores se detienen cuando se agotan tus horas.",
   billingOveragePayAction: "Pagar ahora",
+  billingRailStripe: "Stripe",
+  billingRailStripeMethods: "Tarjeta (incl. Apple Pay / Google Pay)",
+  billingRailStripeCheckoutSub: "Ir al pago seguro · se aplica al instante",
+  billingRailStripeSavedCard: (brand: string, last4: string) =>
+    `${brand} •• ${last4} · un clic, se aplica al instante`,
+  billingRailAlipay: "Alipay",
+  billingRailAlipayMethods: "Escanea o abre la app de Alipay",
+  billingAlipayScanHint:
+    "Escanea el código QR con Alipay para pagar; esta página comprueba el resultado automáticamente.",
+  billingAlipayOpenApp: "Abrir Alipay",
+  billingAlipayOpenNewTab: "Abrir la página de autorización en una pestaña nueva",
+  billingAlipayCheckStatus: "Ya pagué — actualizar estado",
+  billingAlipayReacquire: "Obtener un nuevo enlace de pago",
+  billingAlipayVerifying: "Verificando tu pago…",
+  billingAlipayConfirmingNote:
+    "Pago detectado y en confirmación — no pagues de nuevo.",
+  billingAlipayPaidNote: "Pago completado.",
+  billingAlipayFailedNote:
+    "La autorización de Alipay no se completó o ha caducado. Obtén un nuevo enlace de pago para intentarlo de nuevo — no se te cobrará dos veces.",
+  billingAlipayProcessingBlock:
+    "Un pago de Alipay aún se está confirmando. Termínalo o espera a que finalice antes de pagar de nuevo.",
+  billingDailyUsageTitle: "Uso diario",
+  billingDailyUsageTotal: (hours: string) => `${hours} h en total`,
   upgradeNow: "Mejorar a Pro",
   sectionPlatform: "Plataforma y huella",
   engineAdminHint: "El motor lo cambia un administrador.",

@@ -715,6 +715,27 @@ export const zhTW: Messages = {
   billingOverageSuspendedBody:
     "有一筆期末超額帳單未付清。付清後超額自動恢復；未付清期間，時長用完瀏覽器會停。",
   billingOveragePayAction: "去付款",
+  billingRailStripe: "Stripe",
+  billingRailStripeMethods: "銀行卡（含 Apple Pay / Google Pay）",
+  billingRailStripeCheckoutSub: "跳轉安全結帳 · 立即生效",
+  billingRailStripeSavedCard: (brand: string, last4: string) =>
+    `${brand} •• ${last4} · 一鍵支付，立即生效`,
+  billingRailAlipay: "支付寶",
+  billingRailAlipayMethods: "掃碼或打開支付寶 App",
+  billingAlipayScanHint: "用支付寶掃描 QR 碼完成付款；付款後本頁會自動核對。",
+  billingAlipayOpenApp: "打開支付寶",
+  billingAlipayOpenNewTab: "在新分頁打開授權頁",
+  billingAlipayCheckStatus: "我已完成支付，刷新狀態",
+  billingAlipayReacquire: "重新取得付款入口",
+  billingAlipayVerifying: "正在核對付款結果…",
+  billingAlipayConfirmingNote: "已偵測到付款，正在確認中，請不要重複付款。",
+  billingAlipayPaidNote: "支付已完成。",
+  billingAlipayFailedNote:
+    "支付寶授權未完成或已失效。重新取得付款入口即可再試，不會重複扣款。",
+  billingAlipayProcessingBlock:
+    "有一筆支付寶付款正在確認中，先完成它或等它結束再付款。",
+  billingDailyUsageTitle: "每日用量",
+  billingDailyUsageTotal: (hours: string) => `合計 ${hours} 小時`,
   upgradeNow: "升級 Pro",
   sectionPlatform: "平台與指紋",
   engineAdminHint: "引擎由管理員切換。",

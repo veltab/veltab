@@ -79,6 +79,8 @@ export interface ConsoleAppProps {
   onSignOut: () => void;
   banner?: ReactNode;
   sidebarExtra?: ReactNode;
+  /** Forwarded to AppShell: pinned block above the account menu. */
+  sidebarAccountSlot?: ReactNode;
   sidebarFooter?: ReactNode;
   accountSummary?: ReactNode;
   userMenuItems?: import("./app-shell").ShellUserMenuItem[];
@@ -109,6 +111,7 @@ export function ConsoleApp({
   onSignOut,
   banner,
   sidebarExtra,
+  sidebarAccountSlot,
   sidebarFooter,
   accountSummary,
   userMenuItems,
@@ -193,6 +196,7 @@ export function ConsoleApp({
         onSignOut={signOut}
         userMenuItems={userMenuItems}
         sidebarExtra={sidebarExtra}
+        sidebarAccountSlot={sidebarAccountSlot}
         accountSummary={accountSummary ?? sidebarFooter}
         banner={banner}
         navigating={navigating}

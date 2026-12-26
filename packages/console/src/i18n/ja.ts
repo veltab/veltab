@@ -732,6 +732,29 @@ export const ja: Messages = {
   billingOverageSuspendedBody:
     "期末の超過請求が未払いです。支払いが完了すると超過課金は自動的に再開します。それまでは、時間を使い切るとブラウザは停止します。",
   billingOveragePayAction: "支払う",
+  billingRailStripe: "Stripe",
+  billingRailStripeMethods: "カード（Apple Pay / Google Pay 含む）",
+  billingRailStripeCheckoutSub: "安全なチェックアウトへ移動 · すぐに反映",
+  billingRailStripeSavedCard: (brand: string, last4: string) =>
+    `${brand} •• ${last4} · ワンクリックですぐに反映`,
+  billingRailAlipay: "Alipay",
+  billingRailAlipayMethods: "スキャンするか Alipay アプリを開く",
+  billingAlipayScanHint:
+    "Alipay で QR コードをスキャンして支払います。支払い後、このページが自動で結果を確認します。",
+  billingAlipayOpenApp: "Alipay を開く",
+  billingAlipayOpenNewTab: "新しいタブで認証ページを開く",
+  billingAlipayCheckStatus: "支払い済み — 状態を更新",
+  billingAlipayReacquire: "新しい支払いリンクを取得",
+  billingAlipayVerifying: "支払い結果を確認中…",
+  billingAlipayConfirmingNote:
+    "支払いを検出し、確認中です。二重に支払わないでください。",
+  billingAlipayPaidNote: "支払いが完了しました。",
+  billingAlipayFailedNote:
+    "Alipay の認証が完了しなかったか、有効期限が切れました。新しい支払いリンクを取得すれば再試行できます。二重に請求されることはありません。",
+  billingAlipayProcessingBlock:
+    "Alipay の支払いがまだ確認中です。完了するか終了するまで待ってから、再度お支払いください。",
+  billingDailyUsageTitle: "1 日の使用量",
+  billingDailyUsageTotal: (hours: string) => `合計 ${hours} 時間`,
   upgradeNow: "Pro にアップグレード",
   sectionPlatform: "プラットフォームとフィンガープリント",
   engineAdminHint: "エンジンの切り替えは管理者が行います。",
