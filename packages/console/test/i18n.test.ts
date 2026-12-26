@@ -27,6 +27,8 @@ describe("@veltab/console i18n parity", () => {
       expect(m.billingResidentSlots(1, 3).length).toBeGreaterThan(0);
       expect(m.billingPackLeft("1.5", "2027-01-01").length).toBeGreaterThan(0);
       expect(m.billingPlanStripMeta(120, 1).length).toBeGreaterThan(0);
+      expect(m.billingRailStripeSavedCard("Visa", "4242").length).toBeGreaterThan(0);
+      expect(m.billingDailyUsageTotal("3.5").length).toBeGreaterThan(0);
     }
   });
 });

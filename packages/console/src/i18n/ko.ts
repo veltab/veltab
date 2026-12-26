@@ -725,6 +725,29 @@ export const ko: Messages = {
   billingOverageSuspendedBody:
     "기간 종료 초과 청구서가 아직 결제되지 않았습니다. 결제하면 초과 과금이 자동으로 재개되며, 그전까지는 시간을 모두 쓰면 브라우저가 중지됩니다.",
   billingOveragePayAction: "결제하기",
+  billingRailStripe: "Stripe",
+  billingRailStripeMethods: "카드(Apple Pay / Google Pay 포함)",
+  billingRailStripeCheckoutSub: "안전한 결제로 이동 · 즉시 적용",
+  billingRailStripeSavedCard: (brand: string, last4: string) =>
+    `${brand} •• ${last4} · 원클릭, 즉시 적용`,
+  billingRailAlipay: "Alipay",
+  billingRailAlipayMethods: "스캔하거나 Alipay 앱 열기",
+  billingAlipayScanHint:
+    "Alipay로 QR 코드를 스캔해 결제하세요. 결제 후 이 페이지가 결과를 자동으로 확인합니다.",
+  billingAlipayOpenApp: "Alipay 열기",
+  billingAlipayOpenNewTab: "새 탭에서 승인 페이지 열기",
+  billingAlipayCheckStatus: "결제 완료 — 상태 새로고침",
+  billingAlipayReacquire: "새 결제 링크 받기",
+  billingAlipayVerifying: "결제 결과 확인 중…",
+  billingAlipayConfirmingNote:
+    "결제가 감지되어 확인 중입니다. 다시 결제하지 마세요.",
+  billingAlipayPaidNote: "결제가 완료되었습니다.",
+  billingAlipayFailedNote:
+    "Alipay 승인이 완료되지 않았거나 만료되었습니다. 새 결제 링크를 받으면 다시 시도할 수 있으며, 이중 청구되지 않습니다.",
+  billingAlipayProcessingBlock:
+    "Alipay 결제가 아직 확인 중입니다. 완료되거나 종료된 후 다시 결제하세요.",
+  billingDailyUsageTitle: "일일 사용량",
+  billingDailyUsageTotal: (hours: string) => `총 ${hours}시간`,
   upgradeNow: "Pro로 업그레이드",
   sectionPlatform: "플랫폼 및 핑거프린트",
   engineAdminHint: "엔진은 관리자가 전환합니다.",

@@ -743,6 +743,29 @@ export const de: Messages = {
   billingOverageSuspendedBody:
     "Eine Überschussrechnung wurde noch nicht bezahlt. Der Überschuss läuft weiter, sobald sie bezahlt ist; bis dahin stoppen Browser, wenn deine Stunden aufgebraucht sind.",
   billingOveragePayAction: "Jetzt bezahlen",
+  billingRailStripe: "Stripe",
+  billingRailStripeMethods: "Karte (inkl. Apple Pay / Google Pay)",
+  billingRailStripeCheckoutSub: "Zur sicheren Kaufabwicklung · sofort aktiv",
+  billingRailStripeSavedCard: (brand: string, last4: string) =>
+    `${brand} •• ${last4} · Ein-Klick, sofort aktiv`,
+  billingRailAlipay: "Alipay",
+  billingRailAlipayMethods: "Scannen oder die Alipay-App öffnen",
+  billingAlipayScanHint:
+    "Scanne den QR-Code mit Alipay, um zu bezahlen; diese Seite prüft das Ergebnis automatisch.",
+  billingAlipayOpenApp: "Alipay öffnen",
+  billingAlipayOpenNewTab: "Autorisierungsseite in neuem Tab öffnen",
+  billingAlipayCheckStatus: "Ich habe bezahlt — Status aktualisieren",
+  billingAlipayReacquire: "Neuen Zahlungslink holen",
+  billingAlipayVerifying: "Zahlung wird geprüft…",
+  billingAlipayConfirmingNote:
+    "Zahlung erkannt und wird bestätigt — bitte nicht erneut bezahlen.",
+  billingAlipayPaidNote: "Zahlung abgeschlossen.",
+  billingAlipayFailedNote:
+    "Die Alipay-Autorisierung wurde nicht abgeschlossen oder ist abgelaufen. Hole dir einen neuen Zahlungslink und versuch es erneut — es wird nichts doppelt abgebucht.",
+  billingAlipayProcessingBlock:
+    "Eine Alipay-Zahlung wird noch bestätigt. Schließe sie ab oder warte, bis sie endet, bevor du erneut bezahlst.",
+  billingDailyUsageTitle: "Tägliche Nutzung",
+  billingDailyUsageTotal: (hours: string) => `${hours} Std. insgesamt`,
   upgradeNow: "Auf Pro upgraden",
   sectionPlatform: "Plattform & Fingerprint",
   engineAdminHint: "Die Engine wird von einem Admin gewechselt.",
