@@ -1,6 +1,6 @@
 {
   "name": "@veltab/browser",
-  "version": "0.0.19",
+  "version": "0.0.20",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -15,8 +15,8 @@
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.tsbuildinfo"
   },
   "dependencies": {
-    "@veltab/contract": "^0.0.19",
-    "@veltab/host": "^0.0.19",
+    "@veltab/contract": "^0.0.20",
+    "@veltab/host": "^0.0.20",
     "fflate": "^0.8.2"
   },
   "description": "Veltab browser domain: profile model, engine and proxy protocol registries, guest spec derivation, session policies, and the runtime-blind BrowserService.",
