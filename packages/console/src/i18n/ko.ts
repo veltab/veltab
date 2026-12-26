@@ -330,7 +330,7 @@ export const ko: Messages = {
   byoNotMetered: "자체 호스팅 노드는 과금되지 않습니다.",
   billingInterval: "결제 주기",
   monthly: "월간",
-  yearlySave: "연간 (30% 할인)",
+  yearlySave: "연간 (20% 할인)",
   resident: "상주",
   cameraPassthrough: "카메라 공유",
   cameraPassthroughHint: "이 브라우저의 페이지가 내 카메라를 사용할 수 있어요",

@@ -332,7 +332,7 @@ export const ja: Messages = {
   byoNotMetered: "セルフホストノードは課金対象外です。",
   billingInterval: "請求サイクル",
   monthly: "月払い",
-  yearlySave: "年払い（30% オフ）",
+  yearlySave: "年払い（20% オフ）",
   resident: "常駐",
   cameraPassthrough: "カメラ共有",
   cameraPassthroughHint: "このブラウザのページがあなたのカメラを使えます",

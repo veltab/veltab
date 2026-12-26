@@ -337,7 +337,7 @@ export const de: Messages = {
   byoNotMetered: "Eigene Nodes werden nicht abgerechnet.",
   billingInterval: "Abrechnungszyklus",
   monthly: "Monatlich",
-  yearlySave: "Jährlich (30 % sparen)",
+  yearlySave: "Jährlich (20 % sparen)",
   resident: "Resident",
   cameraPassthrough: "Kamera durchreichen",
   cameraPassthroughHint: "Seiten in diesem Browser können deine Kamera nutzen",

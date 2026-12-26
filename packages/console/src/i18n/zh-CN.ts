@@ -325,7 +325,7 @@ export const zhCN: Messages = {
   byoNotMetered: "自建节点不计费。",
   billingInterval: "计费周期",
   monthly: "按月",
-  yearlySave: "按年（省 30%）",
+  yearlySave: "按年（省 20%）",
   resident: "常驻",
   cameraPassthrough: "摄像头透传",
   cameraPassthroughHint: "浏览器里的网页能用你这台设备的摄像头",
