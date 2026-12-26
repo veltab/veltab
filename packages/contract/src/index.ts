@@ -235,6 +235,13 @@ export interface ProfileResource {
   /** Cloud only (user pin marker); open source leaves it unset. */
   pinned?: boolean;
   state: ProfileState;
+  /**
+   * Why the profile last stopped, when the edition records one.
+   * Quota stops use "active_hours_limit" / "overage_cap" (Cloud);
+   * any other value is edition-specific and read as opaque.
+   * Absent/null when the stop was manual or unrecorded.
+   */
+  stopReason?: string | null;
   controller: ProfileController;
   lease?: ProfileLease | null;
   /** Present while running. */

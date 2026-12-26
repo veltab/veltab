@@ -118,6 +118,24 @@ describe("live intent helpers", () => {
   });
 });
 
+describe("quotaStopReason", () => {
+  test("recognizes only the two quota reasons on stopped profiles", async () => {
+    const { quotaStopReason } = await import("../src/browser-shared");
+    expect(
+      quotaStopReason({ state: "stopped", stopReason: "active_hours_limit" }),
+    ).toBe("active_hours_limit");
+    expect(
+      quotaStopReason({ state: "stopped", stopReason: "overage_cap" }),
+    ).toBe("overage_cap");
+    expect(quotaStopReason({ state: "stopped", stopReason: "idle" })).toBeNull();
+    expect(quotaStopReason({ state: "stopped", stopReason: null })).toBeNull();
+    expect(quotaStopReason({ state: "stopped" })).toBeNull();
+    expect(
+      quotaStopReason({ state: "running", stopReason: "active_hours_limit" }),
+    ).toBeNull();
+  });
+});
+
 describe("isValidProxy", () => {
   test("accepts the supported schemes with a host", async () => {
     const { isValidProxy } = await import("../src/proxy-uri");

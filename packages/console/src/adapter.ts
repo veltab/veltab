@@ -11,6 +11,14 @@ import type { EngineId } from "@veltab/contract";
 
 export type BrowserState = "running" | "starting" | "stopped" | "stopping" | "failed" | "unknown";
 
+/**
+ * Stop reasons that mean "stopped by the hours quota" rather than
+ * by the user: the included hours and hour packs ran out
+ * ("active_hours_limit") or opted-in overage hit its spend cap
+ * ("overage_cap"). Editions without billing never set them.
+ */
+export type QuotaStopReason = "active_hours_limit" | "overage_cap";
+
 export type BrowserController = "idle" | "automation" | "human" | "unknown";
 
 export interface BrowserLease {
@@ -41,6 +49,14 @@ export interface BrowserProfile {
   id: string;
   displayName: string;
   state: BrowserState;
+  /**
+   * Why this browser last stopped, as recorded by the backend
+   * (Cloud Durable Object). Quota stops carry a QuotaStopReason;
+   * other values are edition-specific. Undefined/null when the
+   * stop was manual or unrecorded — surfaces must not guess a
+   * reason from its absence.
+   */
+  stopReason?: string | null;
   controller: BrowserController;
   seed?: number | string | null;
   timezone: string;

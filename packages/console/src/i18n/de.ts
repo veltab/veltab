@@ -545,10 +545,204 @@ export const de: Messages = {
   discardChanges: "Verwerfen",
   unsavedChanges: "Nicht gespeicherte Änderungen",
   menu: "Menü",
-  trialBadge: "Pro-Testversion",
-  trialDaysLeft: (days) => `Noch ${days} Tag${days === 1 ? "" : "e"}`,
-  trialHours: (used, cap) => `${used} von ${cap} Teststunden genutzt`,
-  trialNote: "Fällt nach Ablauf auf Free zurück. Ein Upgrade gilt sofort.",
+  quotaStoppedHours: "Gestoppt · Stunden aufgebraucht",
+  quotaStoppedCap: "Gestoppt · Überschuss-Obergrenze erreicht",
+  quotaDialogTitle: "Keine Stunden mehr",
+  quotaDialogBody: "Deine verfügbaren Stunden sind aufgebraucht, daher kann dieser Browser nicht starten.",
+  quotaEnableOverage: "Überschussabrechnung aktivieren",
+  billingYearlySaveShort: (pct: number) => `Jährlich -${pct} %`,
+  billingUsageAlert: "Du hast über 80 % deiner Stunden in diesem Monat verbraucht.",
+  billingUsageMetersTitle: "Aktueller Verbrauch",
+  billingResident: "Residente Browser",
+  billingResidentHint: "Stoppen nie automatisch und verbrauchen keine Stunden.",
+  billingResidentSlots: (used: number, total: number) =>
+    `${used} von ${total} Plätzen belegt`,
+  billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} Std.`,
+  billingResidentIncluded: (n: number) =>
+    `${n} Resident-Pl${n > 1 ? "ätze" : "atz"} enthalten`,
+  billingResidentAddon: "Zusatzplätze",
+  billingResidentAddonPrice: (price: number) => `$${price}/Platz/Monat`,
+  billingResidentUpdated: "Resident-Plätze aktualisiert",
+  billingResidentUnavailable: "Resident-Zusatzplätze sind noch nicht verfügbar.",
+  billingMakeResident: "Resident machen",
+  billingUnmakeResident: "Residenz aufheben",
+  billingResidentFull: "Alle Resident-Plätze sind belegt.",
+  billingResidentNone:
+    "Dein Plan hat keine Resident-Plätze. Upgrade oder füge zuerst einen Platz hinzu.",
+  billingHourPacks: "Stundenpakete",
+  billingConfirmTitle: "Kauf bestätigen",
+  billingConfirmAction: "Bestätigen",
+  billingPackStripeCharge: (price: string) =>
+    `Du wirst zur Stripe-Kaufabwicklung weitergeleitet und zahlst jetzt $${price}.`,
+  billingPackBalanceCharge: (price: string) =>
+    `$${price} werden jetzt von deinem Guthaben abgezogen.`,
+  billingResidentAddCharge: (price: number) =>
+    `Wird mit $${price}/Platz/Monat über dein aktuelles Abo abgerechnet, anteilig für den Rest dieses Zyklus, sofort wirksam.`,
+  billingResidentRemoveNote:
+    "Wird sofort wirksam; der Rest dieses Zyklus wird anteilig gutgeschrieben.",
+  billingPackBestValue: "Bestes Angebot",
+  billingBuyWithCard: "Gespeicherte Karte",
+  billingPackCardCharge: (price: string) =>
+    `Deine gespeicherte Karte wird jetzt mit $${price} belastet — ohne Weiterleitung zur Kaufabwicklung.`,
+  billingPayByCard: "Karten-Abo",
+  billingPayByPass: "Zeitpass (Alipay)",
+  billingPassDays: (days: number) => `${days} Tage`,
+  billingPassOneTime:
+    "Einmalzahlung · keine automatische Verlängerung · Alipay, WeChat Pay oder Karte",
+  billingPassCharge: (price: string) =>
+    `Einmalzahlung von $${price}, sofort wirksam, keine automatische Verlängerung.`,
+  billingPassExtends: (date: string) =>
+    `Verlängert ab deinem aktuellen Ablaufdatum (${date}).`,
+  billingPassReplaces: "Beginnt sofort und ersetzt deinen aktuellen Plan-Pass.",
+  billingPassSubscriptionNote:
+    "Du hast ein aktives Karten-Abo — Pässe lassen sich damit nicht kombinieren.",
+  billingPassActiveUntil: (date: string) => `Pass aktiv bis ${date}`,
+  billingPassBought: "Dein Pass ist aktiv",
+  billingPassBuy: (days: number, price: number) =>
+    `${days} Tage kaufen · $${price}`,
+  billingSlotBreakdown: (base: number, addon: number, total: number) =>
+    `${base} enthalten · ${addon} zusätzlich · ${total} gesamt`,
+  billingAddonMonthlyTotal: (amount: number) => `Zusätze gesamt $${amount}/Monat`,
+  billingHourPackHint: "Pakete greifen nach deinen enthaltenen Stunden. 90 Tage gültig.",
+  billingPackBuy: (hours: number, price: number) => `${hours} Std. · $${price}`,
+  billingPackTitle: (hours: number) => `${hours}-Stunden-Paket`,
+  billingPackLeft: (hours: string, date: string) =>
+    `${hours} Std. übrig · läuft am ${date} ab`,
+  billingPacksUnavailable: "Stundenpakete sind noch nicht verfügbar.",
+  billingPaidOnly: "In kostenpflichtigen Plänen verfügbar.",
+  billingHoursLeftLabel: "Verbleibende Stunden",
+  billingHardStopNote:
+    "Wenn deine Stunden aufgebraucht sind, stoppen laufende Browser. Füge ein Stundenpaket hinzu oder upgrade, um weiterzumachen.",
+  billingConsumptionOrder:
+    "Verbrauchsreihenfolge: zuerst die Planstunden, dann die Stundenpakete.",
+  billingOverageBilling: "Überschussabrechnung",
+  billingOverageOffNote: "Aus: Wenn deine Stunden aufgebraucht sind, stoppen laufende Browser.",
+  billingOverageOnNote: (rate: number) =>
+    `An: Zusätzliche Stunden werden am Periodenende zu $${rate}/Std. von deiner Karte abgebucht, bis zu deiner Obergrenze.`,
+  billingOverageNeedsCard:
+    "Die Überschussabrechnung braucht eine gespeicherte Zahlungsmethode. Schließe einen kostenpflichtigen Plan ab, um eine hinzuzufügen.",
+  billingViewPlans: "Pläne ansehen",
+  billingOverageCap: "Überschuss-Obergrenze",
+  billingOverageCapHint:
+    "Laufende Browser stoppen, wenn der Überschuss dieses Monats die Obergrenze erreicht.",
+  billingCapNone: "Keine Obergrenze",
+  billingCapPlaceholder: "z. B. 20",
+  billingCapInvalid: "Gib einen Dollarbetrag ein, z. B. 20.",
+  billingPlanDescription: (id: string) =>
+    id === "pro"
+      ? "Multi-Account-Matrizen und KI-Massensteuerung"
+      : id === "team"
+        ? "Studio-Zusammenarbeit und Cluster mit hoher Parallelität"
+        : "Leichte Skripte und Einzelkonto-Prüfungen",
+  billingPlanSwitchTo: (name: string) => `Zu ${name} wechseln`,
+  billingCurrentPlanActive: "Aktueller Plan",
+  billingBillingHint: "Upgrade oder wechsle deinen Plan jederzeit.",
+  billingUsagePricingTitle: "Nutzungspreise & Zusatzpakete",
+  billingTabsUsage: "Abrechnungsverlauf",
+  billingTabsOverage: "Überschussabrechnung",
+  billingTabsPacks: "Stundenpakete",
+  billingTabsResident: "Resident-Plätze",
+  billingOverageRate: (rate: number) => `Überschuss $${rate}/Std.`,
+  billingOverageSummary: (hours: string, usd: string) =>
+    `Überschuss in diesem Monat: ${hours} Std. ($${usd})`,
+  billingNoOverage: "Kein Überschuss in diesem Monat.",
+  billingHardStop: "Stoppt bei den enthaltenen Stunden",
+  billingIncludedHours: (hours: number) => `${hours} aktive Stunden / Monat`,
+  billingIncludedProfiles: (profiles: number) => `${profiles} Browserprofile`,
+  billingIncludedConcurrent: (concurrent: number) => `${concurrent} gleichzeitig`,
+  billingStripeManaged: "Sicher über Stripe abgerechnet. Upgrade oder Wechsel jederzeit.",
+  billingBalanceTitle: "Zeitguthaben",
+  billingBalanceLegendIncluded: (used: string, total: string) =>
+    `Planstunden: ${used} von ${total} verbraucht`,
+  billingBalanceLegendPacks: (left: string, total: string) =>
+    `Stundenpakete: ${left} von ${total} Std. übrig`,
+  billingBalanceProjected: (date: string) =>
+    `Beim aktuellen Tempo dieser Periode reicht es bis etwa ${date}`,
+  billingBalanceEstimate: "Schätzung",
+  billingBalanceLowTitle: "Deine Stunden werden knapp",
+  billingBalanceLowBody:
+    "Füge ein Stundenpaket hinzu oder upgrade, damit deine Browser nicht stoppen.",
+  billingBalanceOutTitle: "Keine Stunden mehr — Browser sind gestoppt",
+  billingBalanceOutBody: "Kaufe ein Stundenpaket oder upgrade, um weiterzumachen.",
+  billingBuyPackAction: "Stundenpaket kaufen",
+  billingUpgradeAction: "Upgrade",
+  billingPackExpiringSoon: "Läuft bald ab",
+  billingOverageConfirmTitle: "Überschussabrechnung aktivieren?",
+  billingOverageConfirmBody: (rate: number) =>
+    `Zusätzliche Stunden werden zu $${rate}/Std. am Periodenende von deiner Karte abgebucht. Eine Ausgabenobergrenze ist Pflicht: Laufende Browser stoppen, wenn der Überschuss dieses Monats sie erreicht.`,
+  billingOverageConfirmCapLabel: "Monatliche Obergrenze ($)",
+  billingOverageEnable: "Aktivieren",
+  billingCapProgress: (used: string, cap: string) =>
+    `Überschuss in diesem Monat: $${used} von $${cap} Obergrenze`,
+  billingCapNearLimit: (pct: number) =>
+    `Der Überschuss liegt in diesem Monat bei ${pct} % deiner Obergrenze — nahe am Limit.`,
+  billingPackConfirmTitle: (hours: number) => `Das ${hours}-Stunden-Paket kaufen?`,
+  billingPackPayBalance: (price: string) =>
+    `$${price} werden jetzt von deinem Guthaben abgezogen.`,
+  billingPackPayCard: (price: string) =>
+    `$${price} werden jetzt von deiner Karte abgebucht.`,
+  billingPackPayAlipay: (price: string) =>
+    `$${price} einmalig mit Alipay zahlen. Keine automatische Verlängerung.`,
+  billingPayWithAlipay: "Alipay",
+  billingPayCardPath: "Karte · Abo",
+  billingPayAlipayPath: "Alipay · Vorauszahlung",
+  billingCardPathNote: "Verlängert sich automatisch. Jederzeit kündbar.",
+  billingAlipayPathNote:
+    "Einmalzahlung, keine automatische Verlängerung. Derselbe Plan und dieselben Limits wie im Abo.",
+  billingPassTerm: (days: number) => `${days}-Tage-Pass`,
+  billingPassUntil: (date: string) => `Pass gültig bis ${date}`,
+  billingPassLabel: "Vorausbezahlter Pass (keine automatische Verlängerung)",
+  billingRenewPass: "Verlängern",
+  billingPassDowngradeNote: "Fällt nach Ablauf des Passes auf Free zurück",
+  billingResidentBreakdown: (included: number, addon: number, total: number) =>
+    `${included} enthalten · ${addon} gekauft · ${total} gesamt`,
+  billingChangePlan: "Plan ändern",
+  billingBackToBilling: "Zurück zur Abrechnung",
+  billingPlanStripNextCharge: (date: string) => `Nächste Abbuchung am ${date}`,
+  billingPlanStripMeta: (hours: number, slots: number) =>
+    slots > 0
+      ? `${hours} Std./Monat enthalten · ${slots} Resident-Pl${slots > 1 ? "ätze" : "atz"}`
+      : `${hours} Std./Monat enthalten`,
+  billingAddOnsTitle: "Zusätze",
+  billingPaymentMethodsTitle: "Zahlungsmethoden",
+  billingCardOnFileNote: "Karte gespeichert · Abos und Überschuss werden von dieser Karte abgebucht",
+  billingNoCardNote: "Keine Zahlungsmethode gespeichert",
+  billingAlipayOnlyNote:
+    "Alipay-Einmalzahlungen · keine Karte gespeichert, daher ist die Überschussabrechnung nicht verfügbar",
+  billingSheetTitle: "Kauf bestätigen",
+  billingSheetTotal: "Gesamt",
+  billingSheetMethodLabel: "Zahlungsmethode",
+  billingMethodBalance: "Guthaben",
+  billingMethodBalanceSub: (balance: string) =>
+    `$${balance} verfügbar · wird jetzt abgezogen`,
+  billingMethodCard: "Karte",
+  billingMethodCardSub: "Sichere Kaufabwicklung · sofort wirksam",
+  billingMethodAlipay: "Alipay",
+  billingMethodAlipaySub: "Eine Bestätigung in Alipay",
+  billingMethodSavedCard: "Gespeicherte Karte",
+  billingMethodSavedCardSub: "Ein-Klick-Zahlung · sofort wirksam",
+  billingMethodCheckout: "Karte / Alipay",
+  billingMethodCheckoutSub: "Weiterleitung zur sicheren Kaufabwicklung",
+  billingConfirmPay: (price: string) => `$${price} zahlen`,
+  billingConfirmAlipay: (price: string) => `Weiter zu Alipay · $${price}`,
+  billingPlanPayCard: (price: string) =>
+    `$${price} werden von deiner Karte abgebucht, mit automatischer Verlängerung. Jederzeit kündbar.`,
+  billingPassPayAlipay: (price: string, plan: string, days: number) =>
+    `$${price} einmalig mit Alipay: ein ${days}-Tage-${plan}-Pass. Keine automatische Verlängerung.`,
+  billingResidentPayNote: (total: number) =>
+    `${total} Resident-Plätze insgesamt. Die Differenz wird anteilig berechnet und von deiner Karte abgebucht.`,
+  billingPackOwned: (count: number, left: string, date: string) =>
+    `${count} vorhanden · ${left} Std. übrig (läuft am ${date} ab)`,
+  billingPackNextExpiry: (date: string) => `nächster Ablauf am ${date}`,
+  billingPackValidityNote: "90 Tage gültig",
+  billingSidebarLowHours: (hours: string) => `${hours} Std. übrig`,
+  billingSidebarLowAction: "Verbrauch ansehen",
+  billingHoursAvailable: "Stunden verfügbar",
+  billingBuyAction: "Kaufen",
+  billingOverageSuspendedTitle: "Überschussabrechnung ist pausiert",
+  billingOverageSuspendedBody:
+    "Eine Überschussrechnung wurde noch nicht bezahlt. Der Überschuss läuft weiter, sobald sie bezahlt ist; bis dahin stoppen Browser, wenn deine Stunden aufgebraucht sind.",
+  billingOveragePayAction: "Jetzt bezahlen",
   upgradeNow: "Auf Pro upgraden",
   sectionPlatform: "Plattform & Fingerprint",
   engineAdminHint: "Die Engine wird von einem Admin gewechselt.",

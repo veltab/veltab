@@ -539,11 +539,193 @@ export const en: Messages = {
   discardChanges: "Discard",
   unsavedChanges: "Unsaved changes",
   menu: "Menu",
-  trialBadge: "Pro trial",
-  trialDaysLeft: (days) => `${days} day${days === 1 ? "" : "s"} left`,
-  trialHours: (used, cap) => `${used} of ${cap} trial hours used`,
-  trialNote:
-    "Falls back to Free when the trial ends. Upgrading takes effect right away.",
+  quotaStoppedHours: "Stopped — hours used up",
+  quotaStoppedCap: "Stopped — overage cap reached",
+  quotaDialogTitle: "Out of hours",
+  quotaDialogBody:
+    "Your available hours are used up, so this browser can't start.",
+  quotaEnableOverage: "Turn on overage billing",
+  billingYearlySaveShort: (pct: number) => `Yearly -${pct}%`,
+  billingUsageAlert: "You've used over 80% of this month's hours.",
+  billingUsageMetersTitle: "Current usage",
+  billingResident: "Resident browsers",
+  billingResidentHint: "Never auto-stop, and don't use your hours.",
+  billingResidentSlots: (used: number, total: number) =>
+  `${used} of ${total} slots used`,
+  billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} h`,
+  billingResidentIncluded: (n: number) =>
+  `${n} resident slot${n > 1 ? "s" : ""} included`,
+  billingResidentAddon: "Add-on slots",
+  billingResidentAddonPrice: (price: number) => `$${price}/slot/mo`,
+  billingResidentUpdated: "Resident slots updated",
+  billingResidentUnavailable: "Resident slot add-ons aren't available yet.",
+  billingMakeResident: "Make resident",
+  billingUnmakeResident: "Remove resident",
+  billingResidentFull: "All resident slots are in use.",
+  billingResidentNone: "Your plan has no resident slots. Upgrade or add a slot first.",
+  billingHourPacks: "Hour packs",
+  billingConfirmTitle: "Confirm purchase",
+  billingConfirmAction: "Confirm",
+  billingPackStripeCharge: (price: string) =>
+  `You'll be charged $${price} now on Stripe Checkout.`,
+  billingPackBalanceCharge: (price: string) =>
+  `$${price} will be deducted from your wallet balance now.`,
+  billingResidentAddCharge: (price: number) =>
+  `Billed at $${price}/slot/month on your current subscription, prorated for the rest of this cycle, effective immediately.`,
+  billingResidentRemoveNote: "Takes effect immediately; the rest of this cycle is credited pro rata.",
+  billingPackBestValue: "Best value",
+  billingBuyWithCard: "Saved card",
+  billingPackCardCharge: (price: string) =>
+  `Your saved card will be charged $${price} now — no checkout redirect.`,
+  billingPayByCard: "Card subscription",
+  billingPayByPass: "Term pass (Alipay)",
+  billingPassDays: (days: number) => `${days} days`,
+  billingPassOneTime: "One-time payment · no auto-renew · Alipay, WeChat Pay or card",
+  billingPassCharge: (price: string) =>
+  `One-time payment of $${price}, effective immediately, no auto-renewal.`,
+  billingPassExtends: (date: string) =>
+  `Extends from your current expiry (${date}).`,
+  billingPassReplaces: "Starts immediately and replaces your current pass.",
+  billingPassSubscriptionNote: "You have an active card subscription — passes can't be combined with it.",
+  billingPassActiveUntil: (date: string) => `Pass active until ${date}`,
+  billingPassBought: "Your pass is active",
+  billingPassBuy: (days: number, price: number) =>
+  `Buy ${days} days · $${price}`,
+  billingSlotBreakdown: (base: number, addon: number, total: number) =>
+  `${base} included · ${addon} add-on · ${total} total`,
+  billingAddonMonthlyTotal: (amount: number) => `Add-ons total $${amount}/mo`,
+  billingHourPackHint: "Packs apply after your included hours. Valid 90 days.",
+  billingPackBuy: (hours: number, price: number) => `${hours} h · $${price}`,
+  billingPackTitle: (hours: number) => `${hours} h pack`,
+  billingPackLeft: (hours: string, date: string) =>
+  `${hours} h left · expires ${date}`,
+  billingPacksUnavailable: "Hour packs aren't available yet.",
+  billingPaidOnly: "Available on paid plans.",
+  billingHoursLeftLabel: "Hours left",
+  billingHardStopNote: "When your hours run out, running browsers stop. Add an hour pack or upgrade to keep going.",
+  billingConsumptionOrder: "Hours are used in order — included hours first, then hour packs.",
+  billingOverageBilling: "Overage billing",
+  billingOverageOffNote: "Off: when your hours run out, running browsers stop.",
+  billingOverageOnNote: (rate: number) =>
+  `On: extra hours are billed to your card at period end ($${rate}/h), up to your cap.`,
+  billingOverageNeedsCard: "Overage billing needs a payment method on file. Subscribe to a paid plan to add one.",
+  billingViewPlans: "View plans",
+  billingOverageCap: "Overage cap",
+  billingOverageCapHint: "Running browsers stop when this month's overage hits the cap.",
+  billingCapNone: "No cap",
+  billingCapPlaceholder: "e.g. 20",
+  billingCapInvalid: "Enter a dollar amount, e.g. 20.",
+  billingPlanDescription: (id: string) =>
+  id === "pro"
+    ? "Multi-account matrices and AI batch takeover"
+    : id === "team"
+      ? "Studio collaboration and high-concurrency clusters"
+      : "Light scripts and single-account checks",
+  billingPlanSwitchTo: (name: string) => `Switch to ${name}`,
+  billingCurrentPlanActive: "Current plan",
+  billingBillingHint: "Upgrade or change plans anytime.",
+  billingUsagePricingTitle: "Usage pricing & add-ons",
+  billingTabsUsage: "Billing history",
+  billingTabsOverage: "Overage billing",
+  billingTabsPacks: "Hour packs",
+  billingTabsResident: "Resident slots",
+  billingOverageRate: (rate: number) => `Overage $${rate}/h`,
+  billingOverageSummary: (hours: string, usd: string) =>
+  `Overage this month: ${hours} h ($${usd})`,
+  billingNoOverage: "No overage this month.",
+  billingHardStop: "Stops at the included hours",
+  billingIncludedHours: (hours: number) => `${hours} active hours / mo`,
+  billingIncludedProfiles: (profiles: number) => `${profiles} browser profiles`,
+  billingIncludedConcurrent: (concurrent: number) => `${concurrent} concurrent`,
+  billingStripeManaged: "Billed securely via Stripe. Upgrade or change anytime.",
+  billingBalanceTitle: "Runtime balance",
+  billingBalanceLegendIncluded: (used: string, total: string) =>
+  `Plan hours used ${used} of ${total}`,
+  billingBalanceLegendPacks: (left: string, total: string) =>
+  `Hour packs ${left} of ${total} h left`,
+  billingBalanceProjected: (date: string) =>
+  `At this period's current pace, runs out around ${date}`,
+  billingBalanceEstimate: "Estimate",
+  billingBalanceLowTitle: "Running low on hours",
+  billingBalanceLowBody: "Add an hour pack or upgrade so your browsers don't stop.",
+  billingBalanceOutTitle: "Out of hours — browsers are stopped",
+  billingBalanceOutBody: "Buy an hour pack or upgrade to keep going.",
+  billingBuyPackAction: "Buy hour pack",
+  billingUpgradeAction: "Upgrade",
+  billingPackExpiringSoon: "Expiring soon",
+  billingOverageConfirmTitle: "Turn on overage billing?",
+  billingOverageConfirmBody: (rate: number) =>
+  `Extra hours are billed at $${rate}/h to your card at period end. A spend cap is required: running browsers stop when this month's overage hits it.`,
+  billingOverageConfirmCapLabel: "Monthly cap ($)",
+  billingOverageEnable: "Turn on",
+  billingCapProgress: (used: string, cap: string) =>
+  `Overage this month $${used} of $${cap} cap`,
+  billingCapNearLimit: (pct: number) =>
+  `Overage is at ${pct}% of your cap this month — close to the limit.`,
+  billingPackConfirmTitle: (hours: number) => `Buy the ${hours}-hour pack?`,
+  billingPackPayBalance: (price: string) =>
+  `$${price} is deducted from your balance now.`,
+  billingPackPayCard: (price: string) =>
+  `$${price} is charged to your card now.`,
+  billingPackPayAlipay: (price: string) =>
+  `$${price} paid once with Alipay. No auto-renew.`,
+  billingPayWithAlipay: "Alipay",
+  billingPayCardPath: "Card · subscription",
+  billingPayAlipayPath: "Alipay · prepaid",
+  billingCardPathNote: "Auto-renews. Cancel anytime.",
+  billingAlipayPathNote: "One-time payment, no auto-renew. Same plan and limits as subscribing.",
+  billingPassTerm: (days: number) => `${days}-day pass`,
+  billingPassUntil: (date: string) => `Pass valid until ${date}`,
+  billingPassLabel: "Prepaid pass (no auto-renew)",
+  billingRenewPass: "Renew",
+  billingPassDowngradeNote: "Returns to Free when the pass expires",
+  billingResidentBreakdown: (included: number, addon: number, total: number) =>
+  `Included ${included} · Purchased ${addon} · Total ${total}`,
+  billingChangePlan: "Change plan",
+  billingBackToBilling: "Back to billing",
+  billingPlanStripNextCharge: (date: string) => `Next charge ${date}`,
+  billingPlanStripMeta: (hours: number, slots: number) =>
+  slots > 0
+    ? `${hours} h/mo included · ${slots} resident slot${slots > 1 ? "s" : ""}`
+    : `${hours} h/mo included`,
+  billingAddOnsTitle: "Add-ons",
+  billingPaymentMethodsTitle: "Payment methods",
+  billingCardOnFileNote: "Card on file · subscriptions and overage charge to it",
+  billingNoCardNote: "No payment method on file",
+  billingAlipayOnlyNote: "Alipay one-time payments · no card on file, so overage billing is unavailable",
+  billingSheetTitle: "Confirm purchase",
+  billingSheetTotal: "Total",
+  billingSheetMethodLabel: "Payment method",
+  billingMethodBalance: "Balance",
+  billingMethodBalanceSub: (balance: string) =>
+  `$${balance} available · charged now`,
+  billingMethodCard: "Card",
+  billingMethodCardSub: "Secure checkout · applies right away",
+  billingMethodAlipay: "Alipay",
+  billingMethodAlipaySub: "One confirmation in Alipay",
+  billingMethodSavedCard: "Saved card",
+  billingMethodSavedCardSub: "One-click · applies right away",
+  billingMethodCheckout: "Card / Alipay",
+  billingMethodCheckoutSub: "Secure checkout redirect",
+  billingConfirmPay: (price: string) => `Pay $${price}`,
+  billingConfirmAlipay: (price: string) => `Continue to Alipay · $${price}`,
+  billingPlanPayCard: (price: string) =>
+  `$${price} charged to your card, auto-renews. Cancel anytime.`,
+  billingPassPayAlipay: (price: string, plan: string, days: number) =>
+  `$${price} once with Alipay: a ${days}-day ${plan} pass. No auto-renew.`,
+  billingResidentPayNote: (total: number) =>
+  `${total} resident slots in total. The difference is prorated and charged to your card.`,
+  billingPackOwned: (count: number, left: string, date: string) =>
+  `${count} owned · ${left} h left (expires ${date})`,
+  billingPackNextExpiry: (date: string) => `next expiry ${date}`,
+  billingPackValidityNote: "Valid 90 days",
+  billingSidebarLowHours: (hours: string) => `${hours} h left`,
+  billingSidebarLowAction: "View usage",
+  billingHoursAvailable: "hours available",
+  billingBuyAction: "Buy",
+  billingOverageSuspendedTitle: "Overage billing is paused",
+  billingOverageSuspendedBody: "An overage invoice hasn't been paid yet. Overage resumes once it's paid; until then, browsers stop when your hours run out.",
+  billingOveragePayAction: "Pay now",
   upgradeNow: "Upgrade to Pro",
   sectionPlatform: "Platform & fingerprint",
   engineAdminHint: "The engine is switched by an admin.",

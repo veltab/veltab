@@ -541,10 +541,197 @@ export const ja: Messages = {
   discardChanges: "変更を破棄",
   unsavedChanges: "未保存の変更があります",
   menu: "メニュー",
-  trialBadge: "Pro トライアル",
-  trialDaysLeft: (days) => `残り ${days} 日`,
-  trialHours: (used, cap) => `トライアル ${used} / ${cap} 時間使用`,
-  trialNote: "トライアル終了後は Free に戻ります。アップグレードは即座に反映されます。",
+  quotaStoppedHours: "停止中 · 時間を使い切りました",
+  quotaStoppedCap: "停止中 · 超過上限に達しました",
+  quotaDialogTitle: "時間がなくなりました",
+  quotaDialogBody: "利用可能な時間を使い切ったため、このブラウザは起動できません。",
+  quotaEnableOverage: "超過課金を有効にする",
+  billingYearlySaveShort: (pct: number) => `年払い -${pct}%`,
+  billingUsageAlert: "今月の利用量が 80% を超えました。",
+  billingUsageMetersTitle: "今期の利用量",
+  billingResident: "常駐ブラウザ",
+  billingResidentHint: "自動停止せず、時間枠も消費しません。",
+  billingResidentSlots: (used: number, total: number) =>
+    `${total} 枠中 ${used} 枠を使用中`,
+  billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} 時間`,
+  billingResidentIncluded: (n: number) => `常駐枠 ${n} 件を含む`,
+  billingResidentAddon: "追加枠",
+  billingResidentAddonPrice: (price: number) => `$${price}/枠/月`,
+  billingResidentUpdated: "常駐枠を更新しました",
+  billingResidentUnavailable: "常駐枠の追加はまだ利用できません。",
+  billingMakeResident: "常駐にする",
+  billingUnmakeResident: "常駐を解除",
+  billingResidentFull: "常駐枠がいっぱいです。",
+  billingResidentNone:
+    "現在のプランには常駐枠がありません。アップグレードするか枠を追加してください。",
+  billingHourPacks: "時間パック",
+  billingConfirmTitle: "購入の確認",
+  billingConfirmAction: "確認",
+  billingPackStripeCharge: (price: string) =>
+    `Stripe のチェックアウトへ移動し、$${price} を今すぐ支払います。`,
+  billingPackBalanceCharge: (price: string) =>
+    `ウォレット残高から $${price} が今すぐ差し引かれます。`,
+  billingResidentAddCharge: (price: number) =>
+    `現在のサブスクリプションに $${price}/枠/月で請求され、今期の残り日数分は日割り計算されます。即時反映されます。`,
+  billingResidentRemoveNote: "即時反映され、今期の残り分は日割りで相殺されます。",
+  billingPackBestValue: "お得",
+  billingBuyWithCard: "保存済みカード",
+  billingPackCardCharge: (price: string) =>
+    `保存済みカードに $${price} を今すぐ請求します。チェックアウトへの移動はありません。`,
+  billingPayByCard: "カードのサブスクリプション",
+  billingPayByPass: "期間パス（Alipay）",
+  billingPassDays: (days: number) => `${days} 日間`,
+  billingPassOneTime:
+    "一回払い · 自動更新なし · Alipay、WeChat Pay、カード対応",
+  billingPassCharge: (price: string) =>
+    `$${price} の一回払いです。即時反映され、自動更新はありません。`,
+  billingPassExtends: (date: string) =>
+    `現在の有効期限（${date}）から延長されます。`,
+  billingPassReplaces: "即時反映され、現在のプランパスと置き換わります。",
+  billingPassSubscriptionNote:
+    "カードのサブスクリプションが有効なため、パスとは併用できません。",
+  billingPassActiveUntil: (date: string) => `パスの有効期限は ${date} まで`,
+  billingPassBought: "パスが有効になりました",
+  billingPassBuy: (days: number, price: number) =>
+    `${days} 日間を購入 · $${price}`,
+  billingSlotBreakdown: (base: number, addon: number, total: number) =>
+    `プランに ${base} 枠 · 追加 ${addon} 枠 · 合計 ${total} 枠`,
+  billingAddonMonthlyTotal: (amount: number) => `追加分合計 $${amount}/月`,
+  billingHourPackHint:
+    "プランの時間を使い切った後、時間パックから差し引かれます。有効期間は 90 日です。",
+  billingPackBuy: (hours: number, price: number) => `${hours} 時間 · $${price}`,
+  billingPackTitle: (hours: number) => `${hours} 時間パック`,
+  billingPackLeft: (hours: string, date: string) =>
+    `残り ${hours} 時間 · ${date} に期限切れ`,
+  billingPacksUnavailable: "時間パックはまだ利用できません。",
+  billingPaidOnly: "有料プランで利用できます。",
+  billingHoursLeftLabel: "残り時間",
+  billingHardStopNote:
+    "時間を使い切ると、実行中のブラウザは停止します。時間パックの追加やアップグレードで続けられます。",
+  billingConsumptionOrder: "消費順序：プランの時間から先に使い、次に時間パックを使います。",
+  billingOverageBilling: "超過課金",
+  billingOverageOffNote: "オフ：時間を使い切ると、実行中のブラウザは停止します。",
+  billingOverageOnNote: (rate: number) =>
+    `オン：超過分は $${rate}/時間で課金され、期末にカードへ請求されます。上限を超えることはありません。`,
+  billingOverageNeedsCard:
+    "超過課金には支払い方法の登録が必要です。有料プランを契約すると追加できます。",
+  billingViewPlans: "プランを見る",
+  billingOverageCap: "超過上限",
+  billingOverageCapHint: "今月の超過分が上限に達すると、実行中のブラウザは停止します。",
+  billingCapNone: "未設定",
+  billingCapPlaceholder: "例：20",
+  billingCapInvalid: "ドル金額を入力してください（例：20）。",
+  billingPlanDescription: (id: string) =>
+    id === "pro"
+      ? "複数アカウント運用と AI 一括操作"
+      : id === "team"
+        ? "スタジオ協業と高同時実行クラスタ"
+        : "軽量スクリプトと単一アカウントの確認",
+  billingPlanSwitchTo: (name: string) => `${name} に切り替え`,
+  billingCurrentPlanActive: "現在有効",
+  billingBillingHint: "現在のプランからいつでもアップグレードや切り替えができます。",
+  billingUsagePricingTitle: "従量課金と追加パック",
+  billingTabsUsage: "請求履歴",
+  billingTabsOverage: "超過課金",
+  billingTabsPacks: "時間パック",
+  billingTabsResident: "常駐枠",
+  billingOverageRate: (rate: number) => `超過 $${rate}/時間`,
+  billingOverageSummary: (hours: string, usd: string) =>
+    `今月の超過 ${hours} 時間 · $${usd} を計上`,
+  billingNoOverage: "今月の超過利用はありません。",
+  billingHardStop: "上限に達すると自動停止",
+  billingIncludedHours: (hours: number) => `${hours} 時間 / 月`,
+  billingIncludedProfiles: (profiles: number) => `プロファイル ${profiles} 件`,
+  billingIncludedConcurrent: (concurrent: number) => `同時実行 ${concurrent} 件`,
+  billingStripeManaged: "Stripe で安全に請求。いつでもアップグレード／ダウングレードできます。",
+  billingBalanceTitle: "利用可能な時間",
+  billingBalanceLegendIncluded: (used: string, total: string) =>
+    `プラン時間 ${used}/${total} 時間を使用`,
+  billingBalanceLegendPacks: (left: string, total: string) =>
+    `時間パック残り ${left}/${total} 時間`,
+  billingBalanceProjected: (date: string) =>
+    `今期の現在のペースでは、およそ ${date} に使い切ります`,
+  billingBalanceEstimate: "見積もり",
+  billingBalanceLowTitle: "時間が残りわずかです",
+  billingBalanceLowBody: "時間パックの追加やアップグレードで、ブラウザの停止を防ぎましょう。",
+  billingBalanceOutTitle: "時間を使い切り、ブラウザは停止しました",
+  billingBalanceOutBody: "時間パックの購入やアップグレードですぐに続けられます。",
+  billingBuyPackAction: "時間パックを購入",
+  billingUpgradeAction: "アップグレード",
+  billingPackExpiringSoon: "まもなく期限切れ",
+  billingOverageConfirmTitle: "超過課金を有効にしますか？",
+  billingOverageConfirmBody: (rate: number) =>
+    `超過分は $${rate}/時間で課金され、期末にカードへ請求されます。上限の設定が必須です：今月の超過分が上限に達すると、実行中のブラウザは停止します。`,
+  billingOverageConfirmCapLabel: "月間上限（$）",
+  billingOverageEnable: "有効にする",
+  billingCapProgress: (used: string, cap: string) =>
+    `今月の超過 $${used} / 上限 $${cap}`,
+  billingCapNearLimit: (pct: number) =>
+    `今月の超過は上限の ${pct}% に達し、上限に近づいています。`,
+  billingPackConfirmTitle: (hours: number) => `${hours} 時間パックを購入しますか？`,
+  billingPackPayBalance: (price: string) => `残高から $${price} が今すぐ差し引かれます。`,
+  billingPackPayCard: (price: string) => `カードに $${price} が今すぐ請求されます。`,
+  billingPackPayAlipay: (price: string) =>
+    `Alipay で $${price} を一回払い。自動更新はありません。`,
+  billingPayWithAlipay: "Alipay",
+  billingPayCardPath: "カード · サブスクリプション",
+  billingPayAlipayPath: "Alipay · 前払い",
+  billingCardPathNote: "自動更新されます。いつでも解約できます。",
+  billingAlipayPathNote:
+    "一回払いで自動更新はありません。プランと上限はサブスクリプションとまったく同じです。",
+  billingPassTerm: (days: number) => `${days} 日間パス`,
+  billingPassUntil: (date: string) => `パスは ${date} まで有効`,
+  billingPassLabel: "前払いパス（自動更新なし）",
+  billingRenewPass: "更新",
+  billingPassDowngradeNote: "パスの期限が切れると自動的に Free に戻ります",
+  billingResidentBreakdown: (included: number, addon: number, total: number) =>
+    `プランに ${included} · 追加 ${addon} · 合計 ${total} 枠`,
+  billingChangePlan: "プランを変更",
+  billingBackToBilling: "請求に戻る",
+  billingPlanStripNextCharge: (date: string) => `次回請求は ${date}`,
+  billingPlanStripMeta: (hours: number, slots: number) =>
+    slots > 0
+      ? `月 ${hours} 時間を含む · 常駐枠 ×${slots}`
+      : `月 ${hours} 時間を含む`,
+  billingAddOnsTitle: "追加オプション",
+  billingPaymentMethodsTitle: "支払い方法",
+  billingCardOnFileNote: "カード登録済み · サブスクリプションと超過分はこのカードに請求されます",
+  billingNoCardNote: "登録済みの支払い方法はありません",
+  billingAlipayOnlyNote:
+    "Alipay の一回払い · 登録済みカードがないため、超過課金は利用できません",
+  billingSheetTitle: "購入の確認",
+  billingSheetTotal: "合計",
+  billingSheetMethodLabel: "支払い方法",
+  billingMethodBalance: "残高",
+  billingMethodBalanceSub: (balance: string) => `$${balance} 利用可能 · 即時差し引き`,
+  billingMethodCard: "カード",
+  billingMethodCardSub: "安全なチェックアウトへ移動 · 即時反映",
+  billingMethodAlipay: "Alipay",
+  billingMethodAlipaySub: "Alipay で 1 回だけ確認",
+  billingMethodSavedCard: "保存済みカード",
+  billingMethodSavedCardSub: "ワンクリック支払い · 即時反映",
+  billingMethodCheckout: "カード / Alipay",
+  billingMethodCheckoutSub: "安全なチェックアウトへ移動",
+  billingConfirmPay: (price: string) => `$${price} を支払う`,
+  billingConfirmAlipay: (price: string) => `Alipay で支払う · $${price}`,
+  billingPlanPayCard: (price: string) =>
+    `カードに $${price} を請求します。自動更新され、いつでも解約できます。`,
+  billingPassPayAlipay: (price: string, plan: string, days: number) =>
+    `Alipay で $${price} を一回払い：${plan} の ${days} 日間パス。自動更新はありません。`,
+  billingResidentPayNote: (total: number) =>
+    `常駐枠は合計 ${total} 枠です。差額は日割りでカードに請求されます。`,
+  billingPackOwned: (count: number, left: string, date: string) =>
+    `所有 ${count} 件 · 残り ${left} 時間（${date} に期限切れ）`,
+  billingPackNextExpiry: (date: string) => `直近の期限は ${date}`,
+  billingPackValidityNote: "90 日間有効",
+  billingSidebarLowHours: (hours: string) => `残り ${hours} 時間`,
+  billingSidebarLowAction: "利用量を見る",
+  billingHoursAvailable: "時間利用可能",
+  billingBuyAction: "購入",
+  billingOverageSuspendedTitle: "超過課金は一時停止中です",
+  billingOverageSuspendedBody:
+    "期末の超過請求が未払いです。支払いが完了すると超過課金は自動的に再開します。それまでは、時間を使い切るとブラウザは停止します。",
+  billingOveragePayAction: "支払う",
   upgradeNow: "Pro にアップグレード",
   sectionPlatform: "プラットフォームとフィンガープリント",
   engineAdminHint: "エンジンの切り替えは管理者が行います。",
