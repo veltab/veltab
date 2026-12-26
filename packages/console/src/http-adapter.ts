@@ -128,6 +128,7 @@ function normalizeProfile(resource: ProfileResourceWithNodes): BrowserProfile {
     id: resource.id,
     displayName: resource.displayName,
     state: resource.state,
+    stopReason: resource.stopReason ?? null,
     controller: resource.controller ?? "unknown",
     seed: resource.fingerprintSeed,
     timezone: resource.timezone,

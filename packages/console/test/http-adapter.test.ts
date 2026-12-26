@@ -56,6 +56,23 @@ describe("http adapter node fields", () => {
     });
   });
 
+  test("normalizeProfile passes stopReason through and defaults it to null", async () => {
+    const adapter = createHttpAdapter({
+      capabilities: {},
+      fetch: async (input) => {
+        if (String(input).startsWith("/v1/profiles/p1")) {
+          return jsonResponse({
+            ...baseResource,
+            stopReason: "active_hours_limit",
+          });
+        }
+        return jsonResponse({ profiles: [baseResource] });
+      },
+    });
+    expect((await adapter.get("p1")).stopReason).toBe("active_hours_limit");
+    expect((await adapter.list()).profiles[0]?.stopReason).toBeNull();
+  });
+
   test("normalizeProfile maps containers and missing hostKind to cloud", async () => {
     const adapter = createHttpAdapter({
       capabilities: { nodes: true },
