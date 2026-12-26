@@ -13,6 +13,10 @@ API, an MCP server, human watch/takeover streaming, and automation
 channels. This repository is the open-source, self-hosted edition;
 Veltab Cloud is the hosted superset.
 
+> **Just want to try it?** [Veltab Cloud](https://veltab.app) runs the
+> same product hosted — free sandbox, zero setup, MCP endpoint ready.
+> Sign up and drive your first browser in under a minute.
+
 ## Quick start
 
 ```bash
