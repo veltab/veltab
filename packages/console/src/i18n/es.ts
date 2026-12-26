@@ -334,7 +334,7 @@ export const es: Messages = {
   byoNotMetered: "Los nodos propios no se facturan.",
   billingInterval: "Frecuencia de pago",
   monthly: "Mensual",
-  yearlySave: "Anual (ahorra 30 %)",
+  yearlySave: "Anual (ahorra 20 %)",
   resident: "Residente",
   cameraPassthrough: "Cámara compartida",
   cameraPassthroughHint: "Las páginas de este navegador pueden usar tu cámara",

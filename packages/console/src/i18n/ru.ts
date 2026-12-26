@@ -335,7 +335,7 @@ export const ru: Messages = {
   byoNotMetered: "Свои узлы не тарифицируются.",
   billingInterval: "Период оплаты",
   monthly: "Ежемесячно",
-  yearlySave: "Ежегодно (−30 %)",
+  yearlySave: "Ежегодно (−20 %)",
   resident: "Постоянный",
   cameraPassthrough: "Доступ к камере",
   cameraPassthroughHint: "Страницы в этом браузере смогут использовать вашу камеру",

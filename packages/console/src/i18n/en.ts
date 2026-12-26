@@ -331,7 +331,7 @@ export const en: Messages = {
   byoNotMetered: "BYO nodes are not metered.",
   billingInterval: "Billing interval",
   monthly: "Monthly",
-  yearlySave: "Yearly (30% off)",
+  yearlySave: "Yearly (20% off)",
   resident: "Resident",
   cameraPassthrough: "Camera passthrough",
   cameraPassthroughHint: "Pages in this browser can use your camera",

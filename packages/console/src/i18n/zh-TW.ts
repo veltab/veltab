@@ -326,7 +326,7 @@ export const zhTW: Messages = {
   byoNotMetered: "自架節點不計費。",
   billingInterval: "計費週期",
   monthly: "月繳",
-  yearlySave: "年繳（省 30%）",
+  yearlySave: "年繳（省 20%）",
   resident: "常駐",
   cameraPassthrough: "攝影機透傳",
   cameraPassthroughHint: "瀏覽器裡的網頁能用你這台裝置的攝影機",
