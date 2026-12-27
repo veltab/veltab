@@ -581,20 +581,20 @@ export const ru: Messages = {
   billingBuyWithCard: "Сохранённая карта",
   billingPackCardCharge: (price: string) =>
     `С вашей сохранённой карты сейчас будет списано $${price} — без перехода к оплате.`,
-  billingPayByCard: "Подписка по карте",
-  billingPayByPass: "Пропуск (Alipay)",
+  billingPayByCard: "Регулярная подписка",
+  billingPayByPass: "Разовый платёж",
   billingPassDays: (days: number) => `${days} дн.`,
   billingPassOneTime:
-    "Разовый платёж · без автопродления · Alipay, WeChat Pay или карта",
+    "Разовый платёж · без автопродления · Stripe или Alipay",
   billingPassCharge: (price: string) =>
     `Разовый платёж $${price}, действует сразу, без автопродления.`,
   billingPassExtends: (date: string) =>
     `Продлевается от текущей даты окончания (${date}).`,
-  billingPassReplaces: "Начинается сразу и заменяет текущий пропуск плана.",
+  billingPassReplaces: "Начинается сразу и заменяет текущий план.",
   billingPassSubscriptionNote:
-    "У вас есть активная подписка по карте — пропуски с ней не сочетаются.",
-  billingPassActiveUntil: (date: string) => `Пропуск активен до ${date}`,
-  billingPassBought: "Ваш пропуск активен",
+    "У вас уже есть активная подписка — разовую покупку плана добавить нельзя.",
+  billingPassActiveUntil: (date: string) => `План активен до ${date}`,
+  billingPassBought: "Ваш план активен",
   billingPassBuy: (days: number, price: number) =>
     `Купить ${days} дн. · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
@@ -685,11 +685,11 @@ export const ru: Messages = {
   billingCardPathNote: "Продлевается автоматически. Отмена в любое время.",
   billingAlipayPathNote:
     "Разовый платёж, без автопродления. Тот же план и те же лимиты, что и по подписке.",
-  billingPassTerm: (days: number) => `Пропуск на ${days} дн.`,
-  billingPassUntil: (date: string) => `Пропуск действителен до ${date}`,
-  billingPassLabel: "Предоплаченный пропуск (без автопродления)",
+  billingPassTerm: (days: number) => `${days} дн.`,
+  billingPassUntil: (date: string) => `План действителен до ${date}`,
+  billingPassLabel: "Разовая покупка (без автопродления)",
   billingRenewPass: "Продлить",
-  billingPassDowngradeNote: "После истечения пропуска вернётся Free",
+  billingPassDowngradeNote: "После окончания вернётся Free",
   billingResidentBreakdown: (included: number, addon: number, total: number) =>
     `Включено ${included} · куплено ${addon} · всего ${total}`,
   billingChangePlan: "Сменить план",
@@ -724,7 +724,7 @@ export const ru: Messages = {
   billingPlanPayCard: (price: string) =>
     `$${price} списывается с вашей карты, с автопродлением. Отмена в любое время.`,
   billingPassPayAlipay: (price: string, plan: string, days: number) =>
-    `$${price} разово через Alipay: пропуск ${plan} на ${days} дн. Без автопродления.`,
+    `$${price} разово через Alipay: ${plan} на ${days} дн. Без автопродления.`,
   billingResidentPayNote: (total: number) =>
     `Всего постоянных мест: ${total}. Разница рассчитывается пропорционально и списывается с вашей карты.`,
   billingPackOwned: (count: number, left: string, date: string) =>

@@ -575,18 +575,18 @@ export const ko: Messages = {
   billingBuyWithCard: "저장된 카드",
   billingPackCardCharge: (price: string) =>
     `저장된 카드로 $${price}가 즉시 결제되며, 결제 페이지로 이동하지 않습니다.`,
-  billingPayByCard: "카드 구독",
-  billingPayByPass: "이용권(Alipay)",
+  billingPayByCard: "정기 구독",
+  billingPayByPass: "일회성 결제",
   billingPassDays: (days: number) => `${days}일`,
-  billingPassOneTime: "일회성 결제 · 자동 갱신 없음 · Alipay, WeChat Pay 또는 카드 지원",
+  billingPassOneTime: "일회성 결제 · 자동 갱신 없음 · Stripe 또는 Alipay 가능",
   billingPassCharge: (price: string) =>
     `$${price} 일회성 결제, 즉시 적용, 자동 갱신 없음.`,
   billingPassExtends: (date: string) => `현재 만료일(${date})부터 연장됩니다.`,
-  billingPassReplaces: "즉시 적용되며 현재 요금제 이용권을 대체합니다.",
+  billingPassReplaces: "즉시 적용되며 현재 요금제를 대체합니다.",
   billingPassSubscriptionNote:
-    "이미 카드 구독이 있어 이용권과 함께 사용할 수 없습니다.",
-  billingPassActiveUntil: (date: string) => `이용권은 ${date}까지 유효`,
-  billingPassBought: "이용권이 적용되었습니다",
+    "이미 정기 구독 중이라 요금제를 일회성으로 추가 구매할 수 없습니다.",
+  billingPassActiveUntil: (date: string) => `${date}까지 요금제 적용`,
+  billingPassBought: "요금제가 적용되었습니다",
   billingPassBuy: (days: number, price: number) => `${days}일 구매 · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
     `요금제 포함 ${base}개 · 추가 ${addon}개 · 총 ${total}개`,
@@ -672,11 +672,11 @@ export const ko: Messages = {
   billingCardPathNote: "자동 갱신되며 언제든 취소할 수 있습니다.",
   billingAlipayPathNote:
     "일회성 결제, 자동 갱신 없음. 요금제와 한도는 구독과 완전히 같습니다.",
-  billingPassTerm: (days: number) => `${days}일 이용권`,
-  billingPassUntil: (date: string) => `이용권은 ${date}까지 유효`,
-  billingPassLabel: "선불 이용권(자동 갱신 없음)",
+  billingPassTerm: (days: number) => `${days}일`,
+  billingPassUntil: (date: string) => `요금제는 ${date}까지 유효`,
+  billingPassLabel: "일회성 구매(자동 갱신 없음)",
   billingRenewPass: "갱신",
-  billingPassDowngradeNote: "이용권이 만료되면 자동으로 Free로 돌아갑니다",
+  billingPassDowngradeNote: "종료되면 자동으로 Free로 돌아갑니다",
   billingResidentBreakdown: (included: number, addon: number, total: number) =>
     `요금제 포함 ${included} · 추가 구매 ${addon} · 총 ${total}개`,
   billingChangePlan: "요금제 변경",
@@ -710,7 +710,7 @@ export const ko: Messages = {
   billingPlanPayCard: (price: string) =>
     `카드로 $${price}가 청구되고 자동 갱신됩니다. 언제든 취소할 수 있습니다.`,
   billingPassPayAlipay: (price: string, plan: string, days: number) =>
-    `Alipay로 $${price} 일회성 결제: ${plan} ${days}일 이용권. 자동 갱신 없음.`,
+    `Alipay로 $${price} 일회성 결제: ${plan} ${days}일. 자동 갱신 없음.`,
   billingResidentPayNote: (total: number) =>
     `상주 슬롯은 총 ${total}개입니다. 차액은 일할 계산되어 카드로 청구됩니다.`,
   billingPackOwned: (count: number, left: string, date: string) =>

@@ -582,20 +582,20 @@ export const es: Messages = {
   billingBuyWithCard: "Tarjeta guardada",
   billingPackCardCharge: (price: string) =>
     `Se cobrarán $${price} a tu tarjeta guardada ahora, sin pasar por el pago.`,
-  billingPayByCard: "Suscripción con tarjeta",
-  billingPayByPass: "Pase por días (Alipay)",
+  billingPayByCard: "Suscripción periódica",
+  billingPayByPass: "Pago único",
   billingPassDays: (days: number) => `${days} días`,
   billingPassOneTime:
-    "Pago único · sin renovación automática · Alipay, WeChat Pay o tarjeta",
+    "Pago único · sin renovación automática · Stripe o Alipay",
   billingPassCharge: (price: string) =>
     `Pago único de $${price}, con efecto inmediato y sin renovación automática.`,
   billingPassExtends: (date: string) =>
     `Se extiende desde tu vencimiento actual (${date}).`,
-  billingPassReplaces: "Empieza de inmediato y reemplaza el pase actual de tu plan.",
+  billingPassReplaces: "Empieza de inmediato y reemplaza tu plan actual.",
   billingPassSubscriptionNote:
-    "Ya tienes una suscripción con tarjeta: los pases no se pueden combinar con ella.",
-  billingPassActiveUntil: (date: string) => `Pase activo hasta el ${date}`,
-  billingPassBought: "Tu pase está activo",
+    "Ya tienes una suscripción activa: no se puede añadir una compra única del plan.",
+  billingPassActiveUntil: (date: string) => `Plan activo hasta el ${date}`,
+  billingPassBought: "Tu plan está activo",
   billingPassBuy: (days: number, price: number) =>
     `Comprar ${days} días · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
@@ -687,11 +687,11 @@ export const es: Messages = {
   billingCardPathNote: "Se renueva automáticamente. Cancela cuando quieras.",
   billingAlipayPathNote:
     "Pago único, sin renovación automática. El mismo plan y los mismos límites que con la suscripción.",
-  billingPassTerm: (days: number) => `Pase de ${days} días`,
-  billingPassUntil: (date: string) => `Pase válido hasta el ${date}`,
-  billingPassLabel: "Pase prepago (sin renovación automática)",
+  billingPassTerm: (days: number) => `${days} días`,
+  billingPassUntil: (date: string) => `Plan válido hasta el ${date}`,
+  billingPassLabel: "Compra única (sin renovación automática)",
   billingRenewPass: "Renovar",
-  billingPassDowngradeNote: "Vuelve a Free cuando el pase vence",
+  billingPassDowngradeNote: "Vuelve a Free cuando finaliza",
   billingResidentBreakdown: (included: number, addon: number, total: number) =>
     `Incluidos ${included} · Comprados ${addon} · Total ${total}`,
   billingChangePlan: "Cambiar plan",
@@ -726,7 +726,7 @@ export const es: Messages = {
   billingPlanPayCard: (price: string) =>
     `$${price} se cobran a tu tarjeta, con renovación automática. Cancela cuando quieras.`,
   billingPassPayAlipay: (price: string, plan: string, days: number) =>
-    `$${price} una vez con Alipay: un pase ${plan} de ${days} días. Sin renovación automática.`,
+    `$${price} una vez con Alipay: ${plan} por ${days} días. Sin renovación automática.`,
   billingResidentPayNote: (total: number) =>
     `${total} puestos residentes en total. La diferencia se prorratea y se cobra a tu tarjeta.`,
   billingPackOwned: (count: number, left: string, date: string) =>

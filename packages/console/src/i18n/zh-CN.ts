@@ -569,17 +569,17 @@ export const zhCN: Messages = {
   billingBuyWithCard: "已保存的卡",
   billingPackCardCharge: (price: string) =>
   `将立即从已保存的卡扣款 $${price}，无需跳转结账。`,
-  billingPayByCard: "信用卡订阅",
-  billingPayByPass: "通行证（支付宝）",
+  billingPayByCard: "周期订阅",
+  billingPayByPass: "单次支付",
   billingPassDays: (days: number) => `${days} 天`,
-  billingPassOneTime: "一次性支付 · 不自动续费 · 支持支付宝、微信支付或卡",
+  billingPassOneTime: "一次性付清 · 不自动续费 · Stripe 或支付宝均可",
   billingPassCharge: (price: string) =>
   `一次性支付 $${price}，立即生效，不自动续费。`,
   billingPassExtends: (date: string) => `将从当前到期日（${date}）起顺延。`,
-  billingPassReplaces: "立即生效，替换当前套餐通行证。",
-  billingPassSubscriptionNote: "你已有信用卡订阅，通行证与订阅不能叠加。",
-  billingPassActiveUntil: (date: string) => `通行证有效期至 ${date}`,
-  billingPassBought: "通行证已生效",
+  billingPassReplaces: "立即生效，替换当前套餐。",
+  billingPassSubscriptionNote: "你已有周期订阅，不能再单次购买套餐。",
+  billingPassActiveUntil: (date: string) => `套餐有效期至 ${date}`,
+  billingPassBought: "套餐已生效",
   billingPassBuy: (days: number, price: number) => `购买 ${days} 天 · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
   `套餐包含 ${base} 位 · 加购 ${addon} 位 · 共 ${total} 位`,
@@ -661,11 +661,11 @@ export const zhCN: Messages = {
   billingPayAlipayPath: "支付宝 · 预付",
   billingCardPathNote: "订阅自动续费，随时可取消。",
   billingAlipayPathNote: "一次性付款，不自动续费；套餐与额度同订阅完全一致。",
-  billingPassTerm: (days: number) => `${days} 天通行证`,
-  billingPassUntil: (date: string) => `通行证有效至 ${date}`,
-  billingPassLabel: "预付通行证（不自动续费）",
+  billingPassTerm: (days: number) => `${days} 天`,
+  billingPassUntil: (date: string) => `套餐有效至 ${date}`,
+  billingPassLabel: "单次购买（不自动续费）",
   billingRenewPass: "续费",
-  billingPassDowngradeNote: "通行证到期后自动回到 Free",
+  billingPassDowngradeNote: "到期后自动回到 Free",
   billingResidentBreakdown: (included: number, addon: number, total: number) =>
   `套餐含 ${included} · 另购 ${addon} · 共 ${total} 位`,
   billingChangePlan: "变更套餐",
@@ -698,7 +698,7 @@ export const zhCN: Messages = {
   billingPlanPayCard: (price: string) =>
   `从你的卡扣款 $${price}，自动续费，随时可取消。`,
   billingPassPayAlipay: (price: string, plan: string, days: number) =>
-  `用支付宝一次性付款 $${price}：${plan} ${days} 天通行证，不自动续费。`,
+  `用支付宝一次性付款 $${price}：${plan} ${days} 天，不自动续费。`,
   billingResidentPayNote: (total: number) =>
   `常驻位共 ${total} 个，差额按比例计费，从你的卡扣款。`,
   billingPackOwned: (count: number, left: string, date: string) =>
