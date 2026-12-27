@@ -185,6 +185,11 @@ export interface Messages {
   readonly google: string;
   readonly github: string;
   readonly orDivider: string;
+  readonly welcomeBack: string;
+  readonly orContinueWith: string;
+  readonly termsOfService: string;
+  readonly privacyPolicy: string;
+  readonly enteringConsole: string;
   readonly activateTitle: string;
   readonly activateHint: string;
   readonly activateSuffix: string;
