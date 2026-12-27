@@ -578,20 +578,20 @@ export const ja: Messages = {
   billingBuyWithCard: "保存済みカード",
   billingPackCardCharge: (price: string) =>
     `保存済みカードに $${price} を今すぐ請求します。チェックアウトへの移動はありません。`,
-  billingPayByCard: "カードのサブスクリプション",
-  billingPayByPass: "期間パス（Alipay）",
+  billingPayByCard: "定期サブスクリプション",
+  billingPayByPass: "単回払い",
   billingPassDays: (days: number) => `${days} 日間`,
   billingPassOneTime:
-    "一回払い · 自動更新なし · Alipay、WeChat Pay、カード対応",
+    "一回払い · 自動更新なし · Stripe または Alipay で支払い可能",
   billingPassCharge: (price: string) =>
     `$${price} の一回払いです。即時反映され、自動更新はありません。`,
   billingPassExtends: (date: string) =>
     `現在の有効期限（${date}）から延長されます。`,
-  billingPassReplaces: "即時反映され、現在のプランパスと置き換わります。",
+  billingPassReplaces: "即時反映され、現在のプランと置き換わります。",
   billingPassSubscriptionNote:
-    "カードのサブスクリプションが有効なため、パスとは併用できません。",
-  billingPassActiveUntil: (date: string) => `パスの有効期限は ${date} まで`,
-  billingPassBought: "パスが有効になりました",
+    "すでにサブスクリプションが有効なため、プランの単回購入は追加できません。",
+  billingPassActiveUntil: (date: string) => `プランの有効期限は ${date} まで`,
+  billingPassBought: "プランが有効になりました",
   billingPassBuy: (days: number, price: number) =>
     `${days} 日間を購入 · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
@@ -679,11 +679,11 @@ export const ja: Messages = {
   billingCardPathNote: "自動更新されます。いつでも解約できます。",
   billingAlipayPathNote:
     "一回払いで自動更新はありません。プランと上限はサブスクリプションとまったく同じです。",
-  billingPassTerm: (days: number) => `${days} 日間パス`,
-  billingPassUntil: (date: string) => `パスは ${date} まで有効`,
-  billingPassLabel: "前払いパス（自動更新なし）",
+  billingPassTerm: (days: number) => `${days} 日間`,
+  billingPassUntil: (date: string) => `プランは ${date} まで有効`,
+  billingPassLabel: "単回購入（自動更新なし）",
   billingRenewPass: "更新",
-  billingPassDowngradeNote: "パスの期限が切れると自動的に Free に戻ります",
+  billingPassDowngradeNote: "終了すると自動的に Free に戻ります",
   billingResidentBreakdown: (included: number, addon: number, total: number) =>
     `プランに ${included} · 追加 ${addon} · 合計 ${total} 枠`,
   billingChangePlan: "プランを変更",
@@ -717,7 +717,7 @@ export const ja: Messages = {
   billingPlanPayCard: (price: string) =>
     `カードに $${price} を請求します。自動更新され、いつでも解約できます。`,
   billingPassPayAlipay: (price: string, plan: string, days: number) =>
-    `Alipay で $${price} を一回払い：${plan} の ${days} 日間パス。自動更新はありません。`,
+    `Alipay で $${price} を一回払い：${plan}（${days} 日間）。自動更新はありません。`,
   billingResidentPayNote: (total: number) =>
     `常駐枠は合計 ${total} 枠です。差額は日割りでカードに請求されます。`,
   billingPackOwned: (count: number, left: string, date: string) =>
