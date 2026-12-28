@@ -1370,15 +1370,19 @@ async function fingerprintChecks(
       });
     }
 
-    const probeUrl =
+    // Probe on the profile's start page when one is configured.
+    // With no start URL the probe page stays on about:blank: a
+    // selfcheck must never navigate the browser somewhere the
+    // user did not choose.
+    if (
       record.startUrl &&
       (record.startUrl.startsWith("http://") ||
         record.startUrl.startsWith("https://"))
-        ? record.startUrl
-        : "https://example.com/";
-    await session
-      .call("Page.navigate", { url: probeUrl })
-      .catch(() => undefined);
+    ) {
+      await session
+        .call("Page.navigate", { url: record.startUrl })
+        .catch(() => undefined);
+    }
     let probe: FingerprintProbe | null = null;
     for (let attempt = 0; attempt < 25 && !probe; attempt++) {
       await sleep(400);

@@ -3115,7 +3115,6 @@ export function BrowserDetail({
                 }}
                 disabled={!canOperate || !hydrated}
                 mono
-                placeholder="https://example.com"
               />
             </Section>
 
