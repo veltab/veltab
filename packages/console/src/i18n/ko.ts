@@ -250,6 +250,7 @@ export const ko: Messages = {
   calibratedUnchanged: "시간대와 언어가 이미 출구 IP와 일치합니다.",
   watchingReadOnly: "보기 중 · 읽기 전용",
   playerConnecting: "연결 중",
+  playerSwitching: "전환 중",
   playerConnected: "연결됨",
   playerReconnecting: "다시 연결 중",
   playerDisconnected: "연결 끊김",

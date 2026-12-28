@@ -1689,9 +1689,11 @@ export function BrowserDetail({
 
   // The landing for every control exit (ADR-0042): enter the
   // watch view on the same page. A transient issuance failure
-  // is not a landing at all — the keeper below retries the
-  // entry with backoff while the profile keeps running, and
-  // the panel shows the reconnecting state meanwhile.
+  // is not a landing at all — with no live session the keeper
+  // below retries the entry with backoff; from a control view
+  // the stale-control backstop retries it instead (the lease
+  // is gone by then, so the polls keep agreeing it is time to
+  // leave).
   const enterWatch = useCallback(
     async (reason: ControlExitReason) => {
       liveEntryInFlightRef.current = true;
@@ -1765,13 +1767,17 @@ export function BrowserDetail({
     liveEntryTick,
   ]);
 
-  // Drop the control view and re-enter as a watcher — the same
-  // landing as Return to AI. The control view is dropped first so
-  // nothing keeps claiming control once leaving it; the exit is
-  // latched so a reconnect can never resurrect control behind it.
+  // Leave the control view and re-enter as a watcher — the
+  // same landing as Return to AI. The exit is latched so a
+  // reconnect can never resurrect control behind it. The live
+  // session is NOT dropped first: the player keeps the control
+  // picture (input frozen) up until the watch frame is ready,
+  // so the switch has no no-live gap to flash through. If the
+  // watch entry fails, this same backstop retries it — the
+  // lease is already gone, so the polls keep agreeing it is
+  // time to leave.
   const exitControlView = useCallback(async () => {
     controlExitRef.current = true;
-    setLive(null);
     await enterWatch("lease-lost");
   }, [enterWatch]);
 
@@ -2008,11 +2014,14 @@ export function BrowserDetail({
   // the watch view on the same page (ADR-0042) — never on the
   // idle panel. The exit is latched first, so no reconnect can
   // re-issue a control session behind the release (ADR-0014).
+  // The live session stays set through the release: the player
+  // buffers the watch session underneath the control picture
+  // and swaps when it is ready, so the view never drops to
+  // the idle panel mid-switch.
   const returnControl = () =>
     act(async () => {
       controlExitRef.current = true;
       stopRemoteHeartbeat(profileId);
-      setLive(null);
       await adapter.lease(profileId, "release");
       const next = await adapter.get(profileId);
       setDetail(next);
@@ -2603,7 +2612,6 @@ export function BrowserDetail({
               <div className="relative flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-[var(--vt-card-shadow)]">
                 {running && live ? (
                   <RemotePlayer
-                    key={`${live.mode}:${live.wsUrl}`}
                     adapter={adapter}
                     profileId={profileId}
                     locale={locale}
@@ -2655,7 +2663,6 @@ export function BrowserDetail({
                     onLeaseExpired={() => {
                       void act(async () => {
                         controlExitRef.current = true;
-                        setLive(null);
                         await adapter.lease(profileId, "release");
                         await enterWatch("lease-expired");
                         setNotice(t.playerLeaseExpired);

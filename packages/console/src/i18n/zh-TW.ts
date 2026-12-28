@@ -247,6 +247,7 @@ export const zhTW: Messages = {
   calibratedUnchanged: "目前時區與語言已符合出口 IP。",
   watchingReadOnly: "檢視中 · 唯讀",
   playerConnecting: "連線中",
+  playerSwitching: "切換中",
   playerConnected: "已連線",
   playerReconnecting: "重新連線中",
   playerDisconnected: "已中斷",
