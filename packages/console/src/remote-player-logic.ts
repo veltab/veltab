@@ -296,9 +296,24 @@ export function shouldHoldLiveSession(input: {
  * behind the opaque connecting mask — the user watched the
  * reconnect instead of the desktop. Now the requested session
  * loads in a hidden frame underneath the live one and swaps in
- * only when its first frame has arrived; the live picture never
+ * only once it has painted real content; the live picture never
  * goes away. The decisions below are the whole state machine,
  * kept pure so the shell just executes them.
+ *
+ * The connect report alone does not end the wait: it fires
+ * when the RFB handshake completes, and the first framebuffer
+ * update lands seconds later on the small container (the
+ * encoder producing its first full frame). Promoting on the
+ * report showed the new frame's black canvas for exactly
+ * those seconds (production-verified 2026-12-29, ADR-0050).
+ * So a connected pending frame enters the content gate: the
+ * shell samples its canvas until it demonstrably holds a
+ * picture. The framed page is served from the console's own
+ * origin in both editions, so the sample is readable; where
+ * it ever is not, the verdict is "unavailable" and the gate
+ * promotes on the connect report as before. A desktop that
+ * is genuinely black must not strand the switch either, so
+ * a blank verdict promotes once the cap has elapsed.
  */
 
 /**
@@ -317,6 +332,10 @@ export interface SessionSwapState {
   liveMode: "watch" | "control";
   pendingKey: string | null;
   pendingMode: "watch" | "control" | null;
+  /** The pending frame's client has reported connected: its
+   * stream is up and the content gate is armed — promotion
+   * now waits for painted content, not for the report. */
+  pendingConnected: boolean;
 }
 
 export type SessionRequestDecision = "ignore" | "buffer" | "replace-live";
@@ -352,7 +371,19 @@ export function withPendingSession(
     ...state,
     pendingKey: sessionSwapKey(next),
     pendingMode: next.mode,
+    pendingConnected: false,
   };
+}
+
+/** The pending frame's client reported connected: arm the
+ * content gate. The frame stays underneath the live picture
+ * until the gate promotes it. */
+export function withPendingConnected(
+  state: SessionSwapState,
+): SessionSwapState {
+  if (state.pendingKey === null || state.pendingConnected)
+    return state;
+  return { ...state, pendingConnected: true };
 }
 
 /** The pending session becomes the live one; nothing is
@@ -367,6 +398,7 @@ export function promotePendingSession(
     liveMode: state.pendingMode,
     pendingKey: null,
     pendingMode: null,
+    pendingConnected: false,
   };
 }
 
@@ -376,18 +408,26 @@ export function promotePendingSession(
 export function discardPendingSession(
   state: SessionSwapState,
 ): SessionSwapState {
-  return { ...state, pendingKey: null, pendingMode: null };
+  return {
+    ...state,
+    pendingKey: null,
+    pendingMode: null,
+    pendingConnected: false,
+  };
 }
 
 export type FrameReportDecision =
-  | "promote"
+  | "await-content"
   | "discard-pending"
   | "live"
   | "ignore";
 
 /**
  * What a frame's connection report means for the swap:
- * - the pending frame connected: promote it;
+ * - the pending frame connected: arm the content gate — the
+ *   report means the handshake finished, not that a frame
+ *   has been painted, so it never promotes by itself; a
+ *   repeat report while the gate is armed changes nothing;
  * - the pending frame disconnected (its connect timeout is
  *   reported the same way): discard it — the live picture
  *   never flickered;
@@ -401,12 +441,75 @@ export function frameReportDecision(
   status: PlayerStatus,
 ): FrameReportDecision {
   if (state.pendingKey !== null && key === state.pendingKey) {
-    if (status === "connected") return "promote";
+    if (status === "connected")
+      return state.pendingConnected ? "ignore" : "await-content";
     if (status === "disconnected") return "discard-pending";
     return "ignore";
   }
   if (key === state.liveKey) return "live";
   return "ignore";
+}
+
+/**
+ * How long the content gate may hold a switch after the
+ * pending frame connected. The observed first-frame latency
+ * is two to five seconds; the cap sits past it so a warm
+ * stream is never promoted early on the timer — and a
+ * desktop that is genuinely black (a lock screen, a blank
+ * wallpaper) still lands within a bounded wait instead of
+ * stranding the switch on a sample that can never pass.
+ */
+export const CONTENT_GATE_CAP_MS = 8000;
+
+/** Sampling period while the content gate is armed. */
+export const CONTENT_GATE_POLL_MS = 200;
+
+/**
+ * Whether a downscaled RGBA sample of a frame's canvas
+ * demonstrably holds a picture. Before its first frame the
+ * client's canvas is one uniform dark surface (transparent
+ * black until the display is built, the client's clear
+ * color after); a real desktop is never that — it either
+ * varies across the sample grid or has a brighter surface
+ * somewhere. Uniform and dark is the only "no content"
+ * verdict, so a dark but textured desktop (a terminal, a
+ * dark IDE) still passes on variance alone.
+ */
+export function canvasSampleHasContent(
+  rgba: ArrayLike<number>,
+): boolean {
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    const luma =
+      0.299 * rgba[i]! + 0.587 * rgba[i + 1]! + 0.114 * rgba[i + 2]!;
+    if (luma < min) min = luma;
+    if (luma > max) max = luma;
+  }
+  if (max === -Infinity) return false;
+  return max - min > 24 || max > 48;
+}
+
+/** What one sample of the pending frame's canvas found. */
+export type FrameContentVerdict = "content" | "blank" | "unavailable";
+
+/**
+ * The content gate's ruling on one sample:
+ * - content: promote — the pending frame holds a picture;
+ * - unavailable: promote — the sample cannot run in this
+ *   deployment (the framed page is not readable from the
+ *   shell), so the gate must not strand the switch on a
+ *   check it cannot perform; this degrades to the pre-gate
+ *   behavior, promotion on the connect report;
+ * - blank: wait, unless the cap has elapsed — then promote,
+ *   because the picture may simply be a black desktop.
+ */
+export function contentGateDecision(input: {
+  verdict: FrameContentVerdict;
+  waitedMs: number;
+}): "promote" | "wait" {
+  if (input.verdict !== "blank") return "promote";
+  return input.waitedMs >= CONTENT_GATE_CAP_MS ? "promote" : "wait";
 }
 
 /**
