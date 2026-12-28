@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildKasmEmbedUrl,
+  canvasSampleHasContent,
   clearEntitled,
   clipboardRequestAnswer,
   connectingMaskVisible,
+  contentGateDecision,
+  CONTENT_GATE_CAP_MS,
   directPasteMessage,
   discardPendingSession,
   formatLeaseClock,
@@ -29,6 +32,7 @@ import {
   STALE_CONTROL_NULL_LEASE_POLLS,
   statusFromKasmState,
   WATCH_HEARTBEAT_MS,
+  withPendingConnected,
   withPendingSession,
   type SessionSwapState,
 } from "../src/remote-player-logic";
@@ -557,6 +561,7 @@ describe("double-buffered mode switch", () => {
     liveMode: "watch",
     pendingKey: null,
     pendingMode: null,
+    pendingConnected: false,
   };
 
   test("swap key identity is mode plus page URL (the token rides in it)", () => {
@@ -581,6 +586,7 @@ describe("double-buffered mode switch", () => {
       liveMode: "control",
       pendingKey: null,
       pendingMode: null,
+      pendingConnected: false,
     };
     expect(sessionRequestDecision(inControl, watch)).toBe("buffer");
   });
@@ -592,6 +598,7 @@ describe("double-buffered mode switch", () => {
       liveMode: "control",
       pendingKey: null,
       pendingMode: null,
+      pendingConnected: false,
     };
     expect(sessionRequestDecision(inControl, controlFresh)).toBe(
       "replace-live",
@@ -625,11 +632,39 @@ describe("double-buffered mode switch", () => {
     expect(cleared.liveMode).toBe("watch");
   });
 
-  test("a connected pending frame promotes", () => {
+  test("a connected pending frame arms the content gate, never promotes", () => {
     const buffering = withPendingSession(idle, control);
     expect(
       frameReportDecision(buffering, sessionSwapKey(control), "connected"),
-    ).toBe("promote");
+    ).toBe("await-content");
+  });
+
+  test("a repeat connected report while the gate is armed changes nothing", () => {
+    const armed = withPendingConnected(withPendingSession(idle, control));
+    expect(armed.pendingConnected).toBe(true);
+    expect(
+      frameReportDecision(armed, sessionSwapKey(control), "connected"),
+    ).toBe("ignore");
+  });
+
+  test("arming the gate without a pending session is a no-op", () => {
+    expect(withPendingConnected(idle)).toBe(idle);
+  });
+
+  test("promotion and discard both reset the gate", () => {
+    const armed = withPendingConnected(withPendingSession(idle, control));
+    const promoted = promotePendingSession(armed);
+    expect(promoted.pendingConnected).toBe(false);
+    const cleared = discardPendingSession(armed);
+    expect(cleared.pendingConnected).toBe(false);
+    expect(cleared.pendingKey).toBeNull();
+  });
+
+  test("a disconnect while the gate is armed still discards the pending frame", () => {
+    const armed = withPendingConnected(withPendingSession(idle, control));
+    expect(
+      frameReportDecision(armed, sessionSwapKey(control), "disconnected"),
+    ).toBe("discard-pending");
   });
 
   test("a disconnected pending frame is discarded, the live one untouched", () => {
@@ -679,5 +714,96 @@ describe("double-buffered mode switch", () => {
     expect(
       connectingMaskVisible({ status: "reconnecting", swapPending: false }),
     ).toBe(false);
+  });
+});
+
+describe("content gate (ADR-0050)", () => {
+  /** A w*h RGBA grid filled by a per-pixel painter. */
+  const grid = (
+    w: number,
+    h: number,
+    paint: (x: number, y: number) => [number, number, number, number],
+  ): number[] => {
+    const out: number[] = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) out.push(...paint(x, y));
+    }
+    return out;
+  };
+
+  test("a fresh canvas (uniform transparent black) has no content", () => {
+    expect(canvasSampleHasContent(grid(4, 4, () => [0, 0, 0, 0]))).toBe(
+      false,
+    );
+  });
+
+  test("a uniform opaque black canvas has no content", () => {
+    expect(canvasSampleHasContent(grid(4, 4, () => [0, 0, 0, 255]))).toBe(
+      false,
+    );
+  });
+
+  test("an empty sample has no content", () => {
+    expect(canvasSampleHasContent([])).toBe(false);
+  });
+
+  test("a desktop with any bright surface has content", () => {
+    const pixels = grid(4, 4, (x, y) =>
+      x === 3 && y === 3 ? [240, 240, 240, 255] : [10, 10, 12, 255],
+    );
+    expect(canvasSampleHasContent(pixels)).toBe(true);
+  });
+
+  test("a dark but textured surface has content on variance alone", () => {
+    const pixels = grid(4, 4, (x) =>
+      x % 2 === 0 ? [8, 8, 8, 255] : [40, 42, 44, 255],
+    );
+    expect(canvasSampleHasContent(pixels)).toBe(true);
+  });
+
+  test("a uniform mid-bright surface counts as content (it is not the pre-frame canvas)", () => {
+    expect(
+      canvasSampleHasContent(grid(4, 4, () => [120, 120, 120, 255])),
+    ).toBe(true);
+  });
+
+  test("near-uniform darkness stays blank (sensor noise is not a picture)", () => {
+    const pixels = grid(4, 4, (x, y) =>
+      (x + y) % 2 === 0 ? [12, 12, 12, 255] : [20, 20, 20, 255],
+    );
+    expect(canvasSampleHasContent(pixels)).toBe(false);
+  });
+
+  test("content promotes at once, however long the wait", () => {
+    expect(contentGateDecision({ verdict: "content", waitedMs: 0 })).toBe(
+      "promote",
+    );
+    expect(
+      contentGateDecision({ verdict: "content", waitedMs: 60_000 }),
+    ).toBe("promote");
+  });
+
+  test("blank waits until the cap, then promotes (a black desktop must land)", () => {
+    expect(contentGateDecision({ verdict: "blank", waitedMs: 0 })).toBe(
+      "wait",
+    );
+    expect(
+      contentGateDecision({
+        verdict: "blank",
+        waitedMs: CONTENT_GATE_CAP_MS - 1,
+      }),
+    ).toBe("wait");
+    expect(
+      contentGateDecision({
+        verdict: "blank",
+        waitedMs: CONTENT_GATE_CAP_MS,
+      }),
+    ).toBe("promote");
+  });
+
+  test("an unreadable canvas promotes (the gate degrades to the connect report)", () => {
+    expect(
+      contentGateDecision({ verdict: "unavailable", waitedMs: 0 }),
+    ).toBe("promote");
   });
 });

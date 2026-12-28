@@ -33,14 +33,17 @@
  *
  * Mode switches (watch <-> control) are double-buffered: the
  * requested session loads in a hidden second frame underneath
- * the live one and swaps in only when its client reports
- * connected, and the old frame is unloaded only after the
- * swap — the picture never goes away behind the connecting
- * mask. The swap decisions are the pure state machine in
+ * the live one and swaps in only once it has painted real
+ * content — the connect report arms a content gate that
+ * samples the pending frame's canvas, because the report
+ * fires at handshake time, seconds before the first frame
+ * lands — and the old frame is unloaded only after the swap,
+ * so the picture never goes away behind the connecting mask.
+ * The swap decisions are the pure state machine in
  * remote-player-logic (sessionRequestDecision /
- * frameReportDecision); a pending frame that cannot connect
- * is retried, then discarded, and the live frame is never
- * touched by a failed switch.
+ * frameReportDecision / contentGateDecision); a pending
+ * frame that cannot connect is retried, then discarded, and
+ * the live frame is never touched by a failed switch.
  */
 import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
@@ -82,10 +85,14 @@ import { useUpgradeGate } from "./upgrade-gate";
 
 import {
   buildKasmEmbedUrl,
+  canvasSampleHasContent,
   clearEntitled,
   clipboardRequestAnswer,
   connectingMaskVisible,
   CONNECT_TIMEOUT_MS,
+  contentGateDecision,
+  CONTENT_GATE_CAP_MS,
+  CONTENT_GATE_POLL_MS,
   directPasteMessage,
   discardPendingSession,
   formatLeaseClock,
@@ -105,7 +112,9 @@ import {
   STALE_CONTROL_NULL_LEASE_POLLS,
   statusFromKasmState,
   WATCH_HEARTBEAT_MS,
+  withPendingConnected,
   withPendingSession,
+  type FrameContentVerdict,
   type PlayerQuality,
   type PlayerScale,
   type PlayerStatus,
@@ -114,8 +123,12 @@ import {
 
 export {
   buildKasmEmbedUrl,
+  canvasSampleHasContent,
   connectingMaskVisible,
   CONNECT_TIMEOUT_MS,
+  contentGateDecision,
+  CONTENT_GATE_CAP_MS,
+  CONTENT_GATE_POLL_MS,
   formatLeaseClock,
   frameReportDecision,
   MAX_RECONNECT_ATTEMPTS,
@@ -128,6 +141,8 @@ export {
   shouldExitControlView,
   STALE_CONTROL_NULL_LEASE_POLLS,
   WATCH_HEARTBEAT_MS,
+  withPendingConnected,
+  type FrameContentVerdict,
   type PlayerQuality,
   type PlayerScale,
   type PlayerStatus,
@@ -220,13 +235,15 @@ export function RemotePlayer({
   // The session prop is the host's *requested* session; what is
   // on screen is the live slot's session. A requested mode
   // switch loads in the pending slot first and promotes only
-  // when connected, so the two differ exactly during a switch.
+  // through the content gate, so the two differ exactly
+  // during a switch.
   const [frames, setFrames] = useState<PlayerFrames>(() => ({
     swap: {
       liveKey: sessionSwapKey(session),
       liveMode: session.mode,
       pendingKey: null,
       pendingMode: null,
+      pendingConnected: false,
     },
     slots: [{ session, mountKey: 0, status: "connecting" }, null],
     liveIndex: 0,
@@ -250,6 +267,19 @@ export function RemotePlayer({
   // on; a fresh requested session earns a fresh one.
   const swapResyncKeyRef = useRef<string | null>(null);
   const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The content gate's timers while it is armed: the sampling
+  // interval and the cap timeout, plus the key and start time
+  // of the pending session they belong to.
+  const contentPollRef = useRef<ReturnType<typeof setInterval> | null>(
+    null,
+  );
+  const contentCapRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const contentGateRef = useRef<{ key: string; startedAt: number } | null>(
+    null,
+  );
+  // The reusable sampling surface for the content gate: the
+  // pending canvas is drawn into it at grid size and read back.
+  const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   // A pending retry reload is already scheduled: the failing
   // client can report its disconnect several times (its own
   // reconnect loop), and only the first report arms a retry.
@@ -362,6 +392,78 @@ export function RemotePlayer({
     }
   }, []);
 
+  /** Stop the content gate's timers; the gate itself is just
+   * bookkeeping over the pending slot, so every path that
+   * promotes, discards, or supersedes the pending session
+   * runs this. */
+  const clearContentGate = useCallback(() => {
+    if (contentPollRef.current) {
+      clearInterval(contentPollRef.current);
+      contentPollRef.current = null;
+    }
+    if (contentCapRef.current) {
+      clearTimeout(contentCapRef.current);
+      contentCapRef.current = null;
+    }
+    contentGateRef.current = null;
+  }, []);
+
+  /**
+   * One sample of the pending frame's canvas. The framed page
+   * is served from the console's own origin in both editions
+   * (the token-scoped takeover route on the console's host),
+   * so its document is readable; the desktop canvas is the
+   * largest canvas in it. A document that cannot be read at
+   * all reports "unavailable" — the gate then promotes on the
+   * connect report, exactly the pre-gate behavior, instead of
+   * stranding the switch on a check it cannot perform.
+   */
+  const samplePendingContent = useCallback((): FrameContentVerdict => {
+    const current = framesRef.current;
+    const el = frameElsRef.current[1 - current.liveIndex];
+    if (!el) return "blank";
+    let doc: Document | null = null;
+    try {
+      doc = el.contentDocument;
+    } catch {
+      return "unavailable";
+    }
+    if (!doc) return "unavailable";
+    let largest: HTMLCanvasElement | null = null;
+    let largestArea = 0;
+    for (const canvas of doc.querySelectorAll("canvas")) {
+      const area = canvas.width * canvas.height;
+      if (area > largestArea) {
+        largest = canvas;
+        largestArea = area;
+      }
+    }
+    if (!largest || largestArea === 0) return "blank";
+    try {
+      if (!sampleCanvasRef.current) {
+        const surface = document.createElement("canvas");
+        surface.width = 16;
+        surface.height = 16;
+        sampleCanvasRef.current = surface;
+      }
+      const surface = sampleCanvasRef.current;
+      const ctx = surface.getContext("2d", {
+        willReadFrequently: true,
+      });
+      if (!ctx) return "unavailable";
+      ctx.drawImage(largest, 0, 0, surface.width, surface.height);
+      const pixels = ctx.getImageData(
+        0,
+        0,
+        surface.width,
+        surface.height,
+      ).data;
+      return canvasSampleHasContent(pixels) ? "content" : "blank";
+    } catch {
+      return "unavailable";
+    }
+  }, []);
+
   const armPendingTimeout = useCallback(
     (key: string) => {
       clearPendingTimer();
@@ -384,9 +486,9 @@ export function RemotePlayer({
   );
 
   // Load a requested session in the hidden slot underneath
-  // the live frame; it promotes only when its client reports
-  // connected. A pending session that never landed is
-  // superseded.
+  // the live frame; it promotes only through the content
+  // gate once its client reports connected. A pending
+  // session that never landed is superseded.
   const bufferSession = useCallback(
     (next: RemoteSession) => {
       pendingAttemptRef.current = 0;
@@ -408,6 +510,7 @@ export function RemotePlayer({
   /** Drop the pending frame; the live frame is never touched. */
   const discardPending = useCallback(() => {
     clearPendingTimer();
+    clearContentGate();
     pendingAttemptRef.current = 0;
     pendingRetryArmedRef.current = false;
     setFrames((prev) => {
@@ -416,13 +519,15 @@ export function RemotePlayer({
       slots[1 - prev.liveIndex] = null;
       return { ...prev, swap: discardPendingSession(prev.swap), slots };
     });
-  }, [clearPendingTimer]);
+  }, [clearContentGate, clearPendingTimer]);
 
-  // The pending frame reported connected: it becomes the live
-  // frame in place — same element, same stream — and the old
-  // frame is unloaded only now.
+  // The pending frame has painted real content (or the gate
+  // ruled the wait over): it becomes the live frame in place —
+  // same element, same stream — and the old frame is unloaded
+  // only now.
   const promotePending = useCallback(() => {
     clearPendingTimer();
+    clearContentGate();
     pendingAttemptRef.current = 0;
     pendingRetryArmedRef.current = false;
     swapResyncKeyRef.current = null;
@@ -439,7 +544,53 @@ export function RemotePlayer({
         liveIndex: (1 - prev.liveIndex) as 0 | 1,
       };
     });
-  }, [clearPendingTimer]);
+  }, [clearContentGate, clearPendingTimer]);
+  const promotePendingRef = useRef(promotePending);
+  promotePendingRef.current = promotePending;
+
+  /**
+   * The pending frame's client reported connected: arm the
+   * content gate instead of promoting. The connect report
+   * only means the RFB handshake finished — the first frame
+   * lands seconds later, and promoting on the report showed
+   * the new frame's black canvas for exactly that long
+   * (ADR-0050). The gate samples the pending canvas until it
+   * holds a picture; the cap promotes regardless, so a
+   * genuinely black desktop lands within a bounded wait.
+   * The connect timeout's job is done at this point — the
+   * cap timer replaces it.
+   */
+  const armContentGate = useCallback(
+    (key: string) => {
+      clearPendingTimer();
+      clearContentGate();
+      setFrames((prev) => {
+        if (prev.swap.pendingKey !== key) return prev;
+        return { ...prev, swap: withPendingConnected(prev.swap) };
+      });
+      const startedAt = Date.now();
+      contentGateRef.current = { key, startedAt };
+      const tick = () => {
+        const gate = contentGateRef.current;
+        if (!gate || gate.key !== key) return;
+        if (framesRef.current.swap.pendingKey !== key) return;
+        const decision = contentGateDecision({
+          verdict: samplePendingContent(),
+          waitedMs: Date.now() - gate.startedAt,
+        });
+        if (decision === "promote") promotePendingRef.current();
+      };
+      contentPollRef.current = setInterval(tick, CONTENT_GATE_POLL_MS);
+      tick();
+      contentCapRef.current = setTimeout(() => {
+        const gate = contentGateRef.current;
+        if (!gate || gate.key !== key) return;
+        if (framesRef.current.swap.pendingKey !== key) return;
+        promotePendingRef.current();
+      }, CONTENT_GATE_CAP_MS);
+    },
+    [clearContentGate, clearPendingTimer, samplePendingContent],
+  );
 
   // A pending frame that will not connect: reload it with
   // backoff a few times, then drop it and ask the host for a
@@ -453,6 +604,7 @@ export function RemotePlayer({
   const handlePendingFailure = useCallback(
     (key: string) => {
       if (framesRef.current.swap.pendingKey !== key) return;
+      clearContentGate();
       if (pendingRetryArmedRef.current) return;
       pendingAttemptRef.current += 1;
       const attempt = pendingAttemptRef.current;
@@ -496,7 +648,14 @@ export function RemotePlayer({
           // picture stays and the toolbar stays truthful.
         });
     },
-    [applyLiveSession, armPendingTimeout, bufferSession, discardPending, later],
+    [
+      applyLiveSession,
+      armPendingTimeout,
+      bufferSession,
+      clearContentGate,
+      discardPending,
+      later,
+    ],
   );
   handlePendingFailureRef.current = handlePendingFailure;
 
@@ -581,7 +740,8 @@ export function RemotePlayer({
             sessionSwapKey(slot.session),
             reported,
           );
-          if (decision === "promote") promotePending();
+          if (decision === "await-content")
+            armContentGate(sessionSwapKey(slot.session));
           else if (decision === "discard-pending")
             handlePendingFailure(sessionSwapKey(slot.session));
         }
@@ -643,7 +803,7 @@ export function RemotePlayer({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [handlePendingFailure, postToFrame, promotePending, scheduleReconnect, setLiveStatus]);
+  }, [armContentGate, handlePendingFailure, postToFrame, promotePending, scheduleReconnect, setLiveStatus]);
 
   // Direct paste, parent-document posture: Ctrl+V over the
   // player (control mode only) reads the local clipboard under
@@ -728,10 +888,11 @@ export function RemotePlayer({
       intentionalRef.current = true;
       clearTimers();
       clearPendingTimer();
+      clearContentGate();
       captureRef.current?.stop();
       captureRef.current = null;
     },
-    [clearPendingTimer, clearTimers],
+    [clearContentGate, clearPendingTimer, clearTimers],
   );
 
   const stopCamera = useCallback(() => {
