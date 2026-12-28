@@ -1821,6 +1821,12 @@ export function BrowserList({
     const pillProfile = profilePill(p, controller);
     const pending = pendingState[p.id];
     const rowError = rowErrors[p.id];
+    // The preview area keeps the session action error; the line
+    // under it falls back to the reason the backend recorded for
+    // the failure (Cloud), so a failed card explains itself
+    // without a click — and never shows the same text twice.
+    const recordedError =
+      p.state === "failed" ? (p.startFailure?.message ?? undefined) : undefined;
     const isSelected = selected.has(p.id);
     const runtimeSeconds = profileRuntime(p);
     const running = p.state === "running";
@@ -1941,7 +1947,7 @@ export function BrowserList({
         >
           {locationText(p)}
         </p>
-        {renderRowError(p, rowError, "px-4 pt-1")}
+        {renderRowError(p, rowError ?? recordedError, "px-4 pt-1")}
         <div className="mt-auto flex items-center justify-between gap-2 px-4 pt-2 pb-2 font-mono text-[11px] leading-4 tabular-nums text-muted-foreground">
           <span className="truncate">{p.region || p.proxyHost || t.direct}</span>
           <span className="shrink-0">{runtimeLabel ?? "—"}</span>
@@ -1962,7 +1968,12 @@ export function BrowserList({
     const controller = controllerOf(p);
     const pillProfile = profilePill(p, controller);
     const pending = pendingState[p.id];
-    const rowError = rowErrors[p.id];
+    // A session action error wins; otherwise a failed profile
+    // shows the reason the backend recorded for the failure
+    // (Cloud), so the row explains itself without a click.
+    const rowError =
+      rowErrors[p.id] ??
+      (p.state === "failed" ? (p.startFailure?.message ?? undefined) : undefined);
     const isSelected = selected.has(p.id);
     const runtimeSeconds = profileRuntime(p);
     const running = p.state === "running";

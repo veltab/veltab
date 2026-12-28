@@ -2684,6 +2684,15 @@ export function BrowserDetail({
                         />
                         {headerStateLabel}
                       </span>
+                      {detail.state === "failed" &&
+                      detail.startFailure?.message ? (
+                        <span
+                          className="min-w-0 truncate text-destructive"
+                          title={detail.startFailure.message}
+                        >
+                          {detail.startFailure.message}
+                        </span>
+                      ) : null}
                       {running && metrics?.statusLatencyMs != null && (
                         <span className="font-mono text-[11px] text-success-muted-foreground tabular-nums">
                           {metrics.statusLatencyMs} ms
