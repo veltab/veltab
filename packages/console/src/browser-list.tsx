@@ -81,6 +81,7 @@ import {
   browserMeta,
   ErrorRetry,
   FALLBACK_POLL_INTERVAL_MS,
+  placementRegionLabel,
   QuotaStopNotice,
   screenLabel,
   setLiveIntent,
@@ -1435,7 +1436,12 @@ export function BrowserList({
   const locationText = (p: BrowserProfile): string => {
     const left = p.region || p.timezone || t.direct;
     const right = p.proxyHost || p.tags[0] || "";
-    return right ? `${left} · ${right}` : left;
+    const base = right ? `${left} · ${right}` : left;
+    // The chosen cloud placement region rides the same line so
+    // the card states where the browser was placed to run.
+    return p.placementRegion && p.hostKind !== "node"
+      ? `${base} · ${placementRegionLabel(t, p.placementRegion)}`
+      : base;
   };
 
   /**

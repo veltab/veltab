@@ -13,6 +13,7 @@
  * proxy field validates format inline instead (scheme + host,
  * mirroring the server rules); egress checks stay in browser detail.
  */
+import type { PlacementRegion } from "@veltab/contract";
 import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import {
@@ -66,6 +67,8 @@ import {
   engineNote,
   engineSupportsCamera,
   isValidProxy,
+  PLACEMENT_REGION_IDS,
+  placementRegionLabel,
   SCREEN_OPTIONS,
   screenLabel,
 } from "./browser-shared";
@@ -163,6 +166,9 @@ export function CreateBrowserDialog({
     useState<ProfileEngineId>(fallbackEngine());
   const [nodes, setNodes] = useState<PlaceableNode[]>([]);
   const [placement, setPlacement] = useState("cloud");
+  // Cloud placement region (capability: placementRegions);
+  // "auto" sends nothing and keeps automatic placement.
+  const [placementRegion, setPlacementRegion] = useState("auto");
   const nameRef = useRef<HTMLInputElement>(null);
   const proxyRef = useRef<HTMLInputElement>(null);
   const startUrlRef = useRef<HTMLInputElement>(null);
@@ -200,6 +206,7 @@ export function CreateBrowserDialog({
   useEffect(() => {
     if (!open) return;
     setPlacement("cloud");
+    setPlacementRegion("auto");
     if (!caps.nodes || !adapter.listPlaceableNodes) {
       setNodes([]);
       return;
@@ -326,6 +333,11 @@ export function CreateBrowserDialog({
         ...(caps.nodes && selectedPlacement.startsWith("node:")
           ? { placement: selectedPlacement }
           : {}),
+        ...(caps.placementRegions &&
+        selectedPlacement === "cloud" &&
+        placementRegion !== "auto"
+          ? { placementRegion: placementRegion as PlacementRegion }
+          : {}),
         tags,
         startImmediately: startNow,
         ...(caps.cameraPassthrough ? { cameraPassthrough } : {}),
@@ -333,6 +345,7 @@ export function CreateBrowserDialog({
       setDisplayName("");
       setEngine(defaultEngine);
       setPlacement("cloud");
+      setPlacementRegion("auto");
       setCameraPassthrough(false);
       setProxyUri("");
       setProxyChoice("manual");
@@ -481,6 +494,30 @@ export function CreateBrowserDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                </Field>
+              )}
+              {caps.placementRegions && selectedPlacement === "cloud" && (
+                <Field className="gap-1.5">
+                  <FieldLabel>{t.placementRegion}</FieldLabel>
+                  <Select
+                    value={placementRegion}
+                    onValueChange={setPlacementRegion}
+                  >
+                    <SelectTrigger className="h-9 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="auto">{t.regionAuto}</SelectItem>
+                      {PLACEMENT_REGION_IDS.map((id) => (
+                        <SelectItem key={id} value={id}>
+                          {placementRegionLabel(t, id)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FieldDescription className="text-xs">
+                    {t.placementRegionHint}
+                  </FieldDescription>
                 </Field>
               )}
               {showPlatform && (
