@@ -37,6 +37,13 @@ if [ -n "${FONTCONFIG_FILE:-}" ]; then
   echo "entrypoint: FONTCONFIG_FILE was set in env; unsetting (font red line)" >&2
 fi
 
+# Clear the restore flag BEFORE the sidecar can accept a /skip or
+# /restore: the control plane posts as soon as the sidecar answers
+# health, and a flag written before a later clear would be deleted
+# again, leaving the hold below to run out its full timeout even
+# though the restore already happened (measured: +180s on a start).
+rm -f /tmp/restore-done
+
 # Profile-data sidecar (contract: packages/contract guest.ts):
 # /data in/out on 9777, the CDP relay on 9222, the camera ingest on
 # 6902. One process for every variant; SNAPSHOT_TOKEN guards it.
@@ -56,8 +63,9 @@ done
 # Ephemeral-disk runtimes restore /data before the browser may
 # touch it: the control plane POSTs the snapshot to the sidecar
 # (which writes /tmp/restore-done), or /skip when nothing exists.
+# The flag was already cleared before the sidecar started (above),
+# so a post that landed during the health wait still counts.
 if [ "${RESTORE_HOLD:-}" = "1" ]; then
-  rm -f /tmp/restore-done
   for _ in $(seq 1 900); do [ -f /tmp/restore-done ] && break; sleep 0.2; done
 fi
 
@@ -199,6 +207,19 @@ ln -sfn /data/Downloads "$HOME/Downloads"
 rm -f /tmp/.X99-lock
 rm -rf /tmp/.X11-unix/X99
 
+# Chromium's version probe (used for --fingerprint-brand-version
+# in the Chromium path below) spawns the full browser binary once;
+# on a small instance that is ~1s of serial time in front of the
+# launch. Run it in the background across the KasmVNC start below
+# and collect the result where the Chromium path reads it.
+VERSION_PROBE_PID=""
+if [ "$BROWSER_ENGINE" = "chromium" ]; then
+  rm -f /tmp/browser-version.txt
+  ( chrome --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+){3}' | head -n 1 \
+      > /tmp/browser-version.txt ) &
+  VERSION_PROBE_PID=$!
+fi
+
 WATCH_PASSWORD="$(cat "$HOME/.vnc/watch-password")"
 rm -f "$HOME/.kasmpasswd"
 printf '%s\n%s\n' "$VNC_PASSWORD" "$VNC_PASSWORD" \
@@ -216,8 +237,12 @@ kasmvncserver :99 -websocketPort 6901 -interface 0.0.0.0 \
     cat "$HOME"/.vnc/*.log /home/chrome/.vnc/*.log >&2 2>/dev/null || true
     exit 1
   }
+# The browser needs only the X socket to launch. The Kasm web
+# listener on 6901 is not on the CDP path — its readiness belongs
+# to the image healthcheck and the gateway's watch retries, and
+# gating the launch on it added its full init time to every start.
 for _ in $(seq 1 75); do
-  [ -S /tmp/.X11-unix/X99 ] && curl -s http://127.0.0.1:6901/ >/dev/null 2>&1 && break
+  [ -S /tmp/.X11-unix/X99 ] && break
   sleep 0.2
 done
 
@@ -368,7 +393,12 @@ fi
 # bump. An unreadable version leaves the flag unset rather than
 # blocking the launch; the selfcheck's version-triad assertion
 # flags the drift if it ever reappears.
-BROWSER_VERSION="$(chrome --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+){3}' | head -n 1 || true)"
+# The probe itself ran in the background across the KasmVNC start
+# (see above); this only collects its output.
+if [ -n "$VERSION_PROBE_PID" ]; then
+  wait "$VERSION_PROBE_PID" || true
+fi
+BROWSER_VERSION="$(cat /tmp/browser-version.txt 2>/dev/null || true)"
 
 ARGS=(
   --no-sandbox
