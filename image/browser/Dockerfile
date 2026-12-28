@@ -41,10 +41,33 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates curl unzip xz-utils gosu python3-minimal \
       openbox scrot \
-      fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-cjk fonts-noto-color-emoji \
       libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 \
       libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 \
-      libpango1.0-0 libcairo2 libxshmfence1 libx11-xcb1 libxcb-dri3-0
+      libpango1.0-0 libcairo2 libxshmfence1 libx11-xcb1 libxcb-dri3-0 \
+    # No Debian font packages: the persona font library copied from
+    # the engine archive (below) ships the real families a browser
+    # can measure — including Liberation, Noto Sans CJK and Noto
+    # Color Emoji — so the distro copies (fonts-noto-cjk alone is
+    # ~93MB) were pure duplication in the font pool.
+    # scrot is the only imlib2 consumer (sidecar preview captures,
+    # ADR-0046) and it only ever writes JPEG/PNG; the HEIF, JPEG XL
+    # and PostScript loaders drag in libheif's codec stack and
+    # ghostscript (~80MB) that nothing in the image ever loads.
+    # They are hard package dependencies of libimlib2, so they are
+    # removed as files in the same layer that installs them.
+    && rm -f /usr/lib/x86_64-linux-gnu/imlib2/loaders/heif.so \
+             /usr/lib/x86_64-linux-gnu/imlib2/loaders/jxl.so \
+             /usr/lib/x86_64-linux-gnu/imlib2/loaders/ps.so \
+             /usr/lib/x86_64-linux-gnu/libheif.so.1* \
+             /usr/lib/x86_64-linux-gnu/libaom.so.3* \
+             /usr/lib/x86_64-linux-gnu/libx265.so.199* \
+             /usr/lib/x86_64-linux-gnu/libdav1d.so.6* \
+             /usr/lib/x86_64-linux-gnu/libde265.so.0* \
+             /usr/lib/x86_64-linux-gnu/libjxl.so.0.7* \
+             /usr/lib/x86_64-linux-gnu/libjxl_threads.so.0.7* \
+             /usr/lib/x86_64-linux-gnu/libgs.so.10* \
+             /usr/lib/x86_64-linux-gnu/libspectre.so.1* \
+    && rm -rf /usr/share/poppler /usr/share/ghostscript
 
 # KasmVNC server: replaces Xvfb + x11vnc + websockify/noVNC. It is
 # its own X server (Xkasmvnc) and serves its web client + WebSocket
@@ -71,7 +94,17 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/kasmvnc.deb; \
     rm /tmp/kasmvnc.deb; \
-    make-ssl-cert generate-default-snakeoil --force-overwrite
+    make-ssl-cert generate-default-snakeoil --force-overwrite; \
+    # kasmvncserver's libgl1 dependency chain installs Mesa's DRI
+    # drivers with llvmpipe's LLVM (~165MB). Nothing in the image
+    # ever opens a DRI device: the browsers render through their
+    # bundled software GL and Xkasmvnc only needs libglvnd's
+    # dispatch libraries, which stay. Removed as files in the
+    # install layer; the X server, openbox and the websocket
+    # listener all start without them (verified by boot test).
+    rm -f /usr/lib/x86_64-linux-gnu/libLLVM-15.so.1* \
+          /usr/lib/x86_64-linux-gnu/libz3.so.4* \
+          /usr/lib/x86_64-linux-gnu/dri/*.so
 
 # Replace the .deb's stock web client with our fork's build.
 RUN rm -rf /usr/share/kasmvnc/www
@@ -113,6 +146,11 @@ RUN set -eu; \
     mkdir -p /opt/node; \
     tar -xJf "/tmp/${node_tarball}" -C /opt/node --strip-components=1; \
     rm -f "/tmp/${node_tarball}" /tmp/SHASUMS256.txt /tmp/node.sha256; \
+    # The C++ headers (~67MB) are build-time only: nothing in the
+    # image compiles a native module, at build time or runtime
+    # (every npm dependency shipped is pure JS). npm itself stays —
+    # the firefox stage installs the bridge with it.
+    rm -rf /opt/node/include; \
     ln -sf /opt/node/bin/node /usr/local/bin/node; \
     ln -sf /opt/node/bin/npm /usr/local/bin/npm; \
     ln -sf /opt/node/bin/npx /usr/local/bin/npx
