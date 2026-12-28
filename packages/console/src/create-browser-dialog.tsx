@@ -611,7 +611,6 @@ export function CreateBrowserDialog({
                     ref={startUrlRef}
                     className="font-mono text-xs"
                     value={startUrl}
-                    placeholder="https://example.com"
                     aria-invalid={startUrlInvalid}
                     onBlur={() => setStartUrlTouched(true)}
                     onChange={(e) => setStartUrl(e.target.value)}
