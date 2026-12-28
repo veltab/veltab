@@ -412,6 +412,15 @@ ARGS=(
   # (verified: with the flag, UNMASKED_RENDERER_WEBGL reports the
   # seed-derived ANGLE/D3D11 string; without it, WebGL is absent).
   --enable-unsafe-swiftshader
+  # Containers get a 64 MiB /dev/shm (Docker default; the cloud
+  # container runtime is the same), but Chromium puts its shared
+  # memory files there and treats an allocation failure as fatal:
+  # on shared-memory-heavy pages (Google Maps is the measured case)
+  # the file growth hits ENOSPC and the renderer dies on the spot
+  # with a SIGTRAP CHECK failure — the tab shows Aw Snap within
+  # seconds, every time. This flag moves Chromium's shared memory
+  # to /tmp on the container disk, where the space actually is.
+  --disable-dev-shm-usage
   --user-data-dir=/data
   --remote-debugging-address=0.0.0.0
   --remote-debugging-port=9223
