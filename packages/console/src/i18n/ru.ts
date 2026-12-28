@@ -255,6 +255,7 @@ export const ru: Messages = {
   calibratedUnchanged: "Часовой пояс и язык уже соответствуют выходному IP.",
   watchingReadOnly: "Просмотр · только чтение",
   playerConnecting: "Подключение",
+  playerSwitching: "Переключение",
   playerConnected: "Подключено",
   playerReconnecting: "Переподключение",
   playerDisconnected: "Отключено",

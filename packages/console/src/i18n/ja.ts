@@ -252,6 +252,7 @@ export const ja: Messages = {
   calibratedUnchanged: "タイムゾーンと言語はすでに出口 IP と一致しています。",
   watchingReadOnly: "視聴中 · 読み取り専用",
   playerConnecting: "接続中",
+  playerSwitching: "切り替え中",
   playerConnected: "接続済み",
   playerReconnecting: "再接続中",
   playerDisconnected: "切断されました",

@@ -290,6 +290,140 @@ export function shouldHoldLiveSession(input: {
   );
 }
 
+/**
+ * The double-buffered mode switch (watch <-> control). A mode
+ * switch used to tear the player down and rebuild the stream
+ * behind the opaque connecting mask — the user watched the
+ * reconnect instead of the desktop. Now the requested session
+ * loads in a hidden frame underneath the live one and swaps in
+ * only when its first frame has arrived; the live picture never
+ * goes away. The decisions below are the whole state machine,
+ * kept pure so the shell just executes them.
+ */
+
+/**
+ * Identity of a session for swap purposes: mode + page URL.
+ * The session token rides in the URL, so a re-issued session
+ * is a different key even in the same mode.
+ */
+export function sessionSwapKey(session: RemoteSession): string {
+  return `${session.mode}:${session.pageUrl}`;
+}
+
+/** The swap machine's view of the player: what is on screen,
+ * and what (if anything) is loading underneath it. */
+export interface SessionSwapState {
+  liveKey: string;
+  liveMode: "watch" | "control";
+  pendingKey: string | null;
+  pendingMode: "watch" | "control" | null;
+}
+
+export type SessionRequestDecision = "ignore" | "buffer" | "replace-live";
+
+/**
+ * What to do when the host hands the player a session:
+ * - already on screen, or already loading underneath: ignore
+ *   (issuance echoes — the player's reconnect path and the
+ *   host both deliver the same fresh session — must not
+ *   double-load it);
+ * - a different mode: buffer it underneath the live picture
+ *   and swap when it connects;
+ * - the same mode under a fresh token (a reconnect
+ *   re-issuance): replace the live frame in place — its
+ *   picture is already down, there is nothing to protect.
+ */
+export function sessionRequestDecision(
+  state: SessionSwapState,
+  next: RemoteSession,
+): SessionRequestDecision {
+  const key = sessionSwapKey(next);
+  if (key === state.liveKey || key === state.pendingKey) return "ignore";
+  return next.mode === state.liveMode ? "replace-live" : "buffer";
+}
+
+/** Buffer a session underneath the live frame, superseding
+ * any pending session that never landed. */
+export function withPendingSession(
+  state: SessionSwapState,
+  next: RemoteSession,
+): SessionSwapState {
+  return {
+    ...state,
+    pendingKey: sessionSwapKey(next),
+    pendingMode: next.mode,
+  };
+}
+
+/** The pending session becomes the live one; nothing is
+ * pending afterwards. A no-op without a pending session. */
+export function promotePendingSession(
+  state: SessionSwapState,
+): SessionSwapState {
+  if (state.pendingKey === null || state.pendingMode === null)
+    return state;
+  return {
+    liveKey: state.pendingKey,
+    liveMode: state.pendingMode,
+    pendingKey: null,
+    pendingMode: null,
+  };
+}
+
+/** Drop the pending session (it failed, timed out, or was
+ * superseded by a direct live replacement). The live frame
+ * is never touched. */
+export function discardPendingSession(
+  state: SessionSwapState,
+): SessionSwapState {
+  return { ...state, pendingKey: null, pendingMode: null };
+}
+
+export type FrameReportDecision =
+  | "promote"
+  | "discard-pending"
+  | "live"
+  | "ignore";
+
+/**
+ * What a frame's connection report means for the swap:
+ * - the pending frame connected: promote it;
+ * - the pending frame disconnected (its connect timeout is
+ *   reported the same way): discard it — the live picture
+ *   never flickered;
+ * - the live frame: the ordinary stream lifecycle;
+ * - any other key: a stale frame from a superseded session,
+ *   already unloaded — ignore.
+ */
+export function frameReportDecision(
+  state: SessionSwapState,
+  key: string,
+  status: PlayerStatus,
+): FrameReportDecision {
+  if (state.pendingKey !== null && key === state.pendingKey) {
+    if (status === "connected") return "promote";
+    if (status === "disconnected") return "discard-pending";
+    return "ignore";
+  }
+  if (key === state.liveKey) return "live";
+  return "ignore";
+}
+
+/**
+ * Whether the opaque connecting mask may cover the player.
+ * The mask exists to hide the framed client's own connecting
+ * screen before the first frame; it may show only when no
+ * usable frame is on screen. While a mode switch is buffered,
+ * the live frame keeps showing the desktop, so the mask stays
+ * down whatever the pending frame is doing.
+ */
+export function connectingMaskVisible(input: {
+  status: PlayerStatus;
+  swapPending: boolean;
+}): boolean {
+  return input.status === "connecting" && !input.swapPending;
+}
+
 /** Whether the clear option is unlocked for this session. */
 export function clearEntitled(session: RemoteSession): boolean {
   if (typeof session.clearQualityEntitled === "boolean") {

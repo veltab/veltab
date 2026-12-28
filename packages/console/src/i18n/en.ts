@@ -251,6 +251,7 @@ export const en: Messages = {
   calibratedUnchanged: "Timezone & language already match the exit IP.",
   watchingReadOnly: "Watching · view only",
   playerConnecting: "Connecting",
+  playerSwitching: "Switching",
   playerConnected: "Connected",
   playerReconnecting: "Reconnecting",
   playerDisconnected: "Disconnected",

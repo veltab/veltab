@@ -254,6 +254,7 @@ export const es: Messages = {
     "La zona horaria y el idioma ya coinciden con la IP de salida.",
   watchingReadOnly: "Viendo · solo lectura",
   playerConnecting: "Conectando",
+  playerSwitching: "Cambiando",
   playerConnected: "Conectado",
   playerReconnecting: "Reconectando",
   playerDisconnected: "Desconectado",

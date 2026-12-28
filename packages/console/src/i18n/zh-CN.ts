@@ -246,6 +246,7 @@ export const zhCN: Messages = {
   calibratedUnchanged: "当前时区与语言已匹配出口 IP。",
   watchingReadOnly: "观看中 · 只读",
   playerConnecting: "连接中",
+  playerSwitching: "切换中",
   playerConnected: "已连接",
   playerReconnecting: "重连中",
   playerDisconnected: "已断开",

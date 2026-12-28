@@ -257,6 +257,7 @@ export const de: Messages = {
   calibratedUnchanged: "Zeitzone & Sprache passen bereits zur Ausgangs-IP.",
   watchingReadOnly: "Zusehen · nur Ansicht",
   playerConnecting: "Verbinden",
+  playerSwitching: "Wechseln",
   playerConnected: "Verbunden",
   playerReconnecting: "Erneut verbinden",
   playerDisconnected: "Getrennt",

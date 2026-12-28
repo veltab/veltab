@@ -30,6 +30,17 @@
  * server, so the shell's clear preset can never exceed the
  * server cap — the clear option is locked in the UI whenever
  * the session is not clear-entitled.
+ *
+ * Mode switches (watch <-> control) are double-buffered: the
+ * requested session loads in a hidden second frame underneath
+ * the live one and swaps in only when its client reports
+ * connected, and the old frame is unloaded only after the
+ * swap — the picture never goes away behind the connecting
+ * mask. The swap decisions are the pure state machine in
+ * remote-player-logic (sessionRequestDecision /
+ * frameReportDecision); a pending frame that cannot connect
+ * is retried, then discarded, and the live frame is never
+ * touched by a failed switch.
  */
 import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
@@ -73,42 +84,76 @@ import {
   buildKasmEmbedUrl,
   clearEntitled,
   clipboardRequestAnswer,
+  connectingMaskVisible,
   CONNECT_TIMEOUT_MS,
   directPasteMessage,
+  discardPendingSession,
   formatLeaseClock,
+  frameReportDecision,
   isDirectPasteKey,
   kasmQualityMessage,
   kasmResizeMode,
   MAX_RECONNECT_ATTEMPTS,
   newWatcherId,
   nextNullLeasePolls,
+  promotePendingSession,
   reconnectAttemptReissues,
   reconnectDelayMs,
+  sessionRequestDecision,
+  sessionSwapKey,
   shouldExitControlView,
   STALE_CONTROL_NULL_LEASE_POLLS,
   statusFromKasmState,
   WATCH_HEARTBEAT_MS,
+  withPendingSession,
   type PlayerQuality,
   type PlayerScale,
   type PlayerStatus,
+  type SessionSwapState,
 } from "./remote-player-logic";
 
 export {
   buildKasmEmbedUrl,
+  connectingMaskVisible,
   CONNECT_TIMEOUT_MS,
   formatLeaseClock,
+  frameReportDecision,
   MAX_RECONNECT_ATTEMPTS,
   newWatcherId,
   nextNullLeasePolls,
   reconnectAttemptReissues,
   reconnectDelayMs,
+  sessionRequestDecision,
+  sessionSwapKey,
   shouldExitControlView,
   STALE_CONTROL_NULL_LEASE_POLLS,
   WATCH_HEARTBEAT_MS,
   type PlayerQuality,
   type PlayerScale,
   type PlayerStatus,
+  type SessionSwapState,
 };
+
+/** One physical frame slot: the session it carries, a mount
+ * counter that reloads its iframe in place (reconnect retries),
+ * and the last status its client reported. A slot keeps its
+ * iframe element from load through promotion — the element is
+ * what holds the stream, so identity follows the session, not
+ * the live/pending role. */
+interface FrameSlot {
+  session: RemoteSession;
+  mountKey: number;
+  status: PlayerStatus;
+}
+
+/** The player's frame state: the pure swap machine plus the
+ * two physical slots (the live one on screen, the pending one
+ * loading underneath it during a mode switch). */
+interface PlayerFrames {
+  swap: SessionSwapState;
+  slots: [FrameSlot | null, FrameSlot | null];
+  liveIndex: 0 | 1;
+}
 
 export function RemotePlayer({
   adapter,
@@ -170,20 +215,49 @@ export function RemotePlayer({
 }) {
   const t = messages(locale);
   const openUpgrade = useUpgradeGate();
-  const mode = session.mode;
-  const entitled = clearEntitled(session);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const frameRef = useRef<HTMLIFrameElement>(null);
-  const sessionRef = useRef(session);
-  sessionRef.current = session;
+  const frameElsRef = useRef<(HTMLIFrameElement | null)[]>([null, null]);
+  // The session prop is the host's *requested* session; what is
+  // on screen is the live slot's session. A requested mode
+  // switch loads in the pending slot first and promotes only
+  // when connected, so the two differ exactly during a switch.
+  const [frames, setFrames] = useState<PlayerFrames>(() => ({
+    swap: {
+      liveKey: sessionSwapKey(session),
+      liveMode: session.mode,
+      pendingKey: null,
+      pendingMode: null,
+    },
+    slots: [{ session, mountKey: 0, status: "connecting" }, null],
+    liveIndex: 0,
+  }));
+  const framesRef = useRef(frames);
+  framesRef.current = frames;
+  const liveSlot = frames.slots[frames.liveIndex]!;
+  const pendingSlot = frames.slots[1 - frames.liveIndex];
+  const activeSession = liveSlot.session;
+  const mode = activeSession.mode;
+  const entitled = clearEntitled(activeSession);
+  const status = liveSlot.status;
+  const sessionRef = useRef(activeSession);
+  sessionRef.current = activeSession;
   const onReconnectSessionRef = useRef(onReconnectSession);
   onReconnectSessionRef.current = onReconnectSession;
   const intentionalRef = useRef(false);
   const attemptRef = useRef(0);
+  const pendingAttemptRef = useRef(0);
+  // The session key the one automatic swap resync was spent
+  // on; a fresh requested session earns a fresh one.
+  const swapResyncKeyRef = useRef<string | null>(null);
+  const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A pending retry reload is already scheduled: the failing
+  // client can report its disconnect several times (its own
+  // reconnect loop), and only the first report arms a retry.
+  const pendingRetryArmedRef = useRef(false);
+  const handlePendingFailureRef = useRef<(key: string) => void>(() => {});
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const [status, setStatus] = useState<PlayerStatus>("connecting");
   const [quality, setQuality] = useState<PlayerQuality>(
-    entitled ? "clear" : "smooth",
+    clearEntitled(session) ? "clear" : "smooth",
   );
   const [scale, setScale] = useState<PlayerScale>("fit");
   const qualityRef = useRef(quality);
@@ -192,7 +266,6 @@ export function RemotePlayer({
   scaleRef.current = scale;
   const localeRef = useRef(locale);
   localeRef.current = locale;
-  const [frameKey, setFrameKey] = useState(0);
   // Camera passthrough: local capture runs only while the user
   // turns it on here; the toggle exists only when the session
   // issued a camera channel (profile setting on).
@@ -214,8 +287,218 @@ export function RemotePlayer({
   }, []);
 
   const postToFrame = useCallback((message: Record<string, unknown>) => {
-    frameRef.current?.contentWindow?.postMessage(message, "*");
+    frameElsRef.current[
+      framesRef.current.liveIndex
+    ]?.contentWindow?.postMessage(message, "*");
   }, []);
+
+  const postToPendingFrame = useCallback(
+    (message: Record<string, unknown>) => {
+      const current = framesRef.current;
+      frameElsRef.current[
+        1 - current.liveIndex
+      ]?.contentWindow?.postMessage(message, "*");
+    },
+    [],
+  );
+
+  const setLiveStatus = useCallback((next: PlayerStatus) => {
+    setFrames((prev) => {
+      const slot = prev.slots[prev.liveIndex];
+      if (!slot || slot.status === next) return prev;
+      const slots: PlayerFrames["slots"] = [...prev.slots];
+      slots[prev.liveIndex] = { ...slot, status: next };
+      return { ...prev, slots };
+    });
+  }, []);
+
+  /** Reload the live frame in place with the same session. */
+  const bumpLiveMount = useCallback(() => {
+    setFrames((prev) => {
+      const slot = prev.slots[prev.liveIndex];
+      if (!slot) return prev;
+      const slots: PlayerFrames["slots"] = [...prev.slots];
+      slots[prev.liveIndex] = {
+        ...slot,
+        mountKey: slot.mountKey + 1,
+        status: "connecting",
+      };
+      return { ...prev, slots };
+    });
+  }, []);
+
+  // Replace the live frame's session in place (a reconnect
+  // re-issuance: same mode, fresh token). The picture is
+  // already down when this runs, so — unlike a mode switch —
+  // there is nothing to protect by buffering.
+  const applyLiveSession = useCallback((fresh: RemoteSession) => {
+    setFrames((prev) => {
+      const slot = prev.slots[prev.liveIndex];
+      if (!slot) return prev;
+      if (sessionSwapKey(fresh) === sessionSwapKey(slot.session))
+        return prev;
+      const slots: PlayerFrames["slots"] = [...prev.slots];
+      slots[prev.liveIndex] = {
+        session: fresh,
+        mountKey: slot.mountKey + 1,
+        status: "connecting",
+      };
+      return {
+        ...prev,
+        swap: {
+          ...prev.swap,
+          liveKey: sessionSwapKey(fresh),
+          liveMode: fresh.mode,
+        },
+        slots,
+      };
+    });
+  }, []);
+
+  const clearPendingTimer = useCallback(() => {
+    if (pendingTimerRef.current) {
+      clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
+  }, []);
+
+  const armPendingTimeout = useCallback(
+    (key: string) => {
+      clearPendingTimer();
+      pendingTimerRef.current = setTimeout(() => {
+        pendingTimerRef.current = null;
+        // A pending frame that never reports is a failed
+        // switch attempt, handled exactly like its disconnect.
+        if (
+          frameReportDecision(
+            framesRef.current.swap,
+            key,
+            "disconnected",
+          ) === "discard-pending"
+        ) {
+          handlePendingFailureRef.current(key);
+        }
+      }, CONNECT_TIMEOUT_MS);
+    },
+    [clearPendingTimer],
+  );
+
+  // Load a requested session in the hidden slot underneath
+  // the live frame; it promotes only when its client reports
+  // connected. A pending session that never landed is
+  // superseded.
+  const bufferSession = useCallback(
+    (next: RemoteSession) => {
+      pendingAttemptRef.current = 0;
+      pendingRetryArmedRef.current = false;
+      setFrames((prev) => {
+        const slots: PlayerFrames["slots"] = [...prev.slots];
+        slots[1 - prev.liveIndex] = {
+          session: next,
+          mountKey: 0,
+          status: "connecting",
+        };
+        return { ...prev, swap: withPendingSession(prev.swap, next), slots };
+      });
+      armPendingTimeout(sessionSwapKey(next));
+    },
+    [armPendingTimeout],
+  );
+
+  /** Drop the pending frame; the live frame is never touched. */
+  const discardPending = useCallback(() => {
+    clearPendingTimer();
+    pendingAttemptRef.current = 0;
+    pendingRetryArmedRef.current = false;
+    setFrames((prev) => {
+      if (!prev.slots[1 - prev.liveIndex]) return prev;
+      const slots: PlayerFrames["slots"] = [...prev.slots];
+      slots[1 - prev.liveIndex] = null;
+      return { ...prev, swap: discardPendingSession(prev.swap), slots };
+    });
+  }, [clearPendingTimer]);
+
+  // The pending frame reported connected: it becomes the live
+  // frame in place — same element, same stream — and the old
+  // frame is unloaded only now.
+  const promotePending = useCallback(() => {
+    clearPendingTimer();
+    pendingAttemptRef.current = 0;
+    pendingRetryArmedRef.current = false;
+    swapResyncKeyRef.current = null;
+    attemptRef.current = 0;
+    setFrames((prev) => {
+      const pending = prev.slots[1 - prev.liveIndex];
+      if (!pending) return prev;
+      const slots: PlayerFrames["slots"] = [...prev.slots];
+      slots[1 - prev.liveIndex] = { ...pending, status: "connected" };
+      slots[prev.liveIndex] = null;
+      return {
+        swap: promotePendingSession(prev.swap),
+        slots,
+        liveIndex: (1 - prev.liveIndex) as 0 | 1,
+      };
+    });
+  }, [clearPendingTimer]);
+
+  // A pending frame that will not connect: reload it with
+  // backoff a few times, then drop it and ask the host for a
+  // fresh session — the host owns the mode decision, and its
+  // answer either buffers again under a fresh token or lands
+  // the view in the other mode. One automatic resync per
+  // requested session; if the fresh session also cannot land,
+  // the live picture stays up and the user drives the next
+  // step from the toolbar. The live frame is never touched
+  // by any of this.
+  const handlePendingFailure = useCallback(
+    (key: string) => {
+      if (framesRef.current.swap.pendingKey !== key) return;
+      if (pendingRetryArmedRef.current) return;
+      pendingAttemptRef.current += 1;
+      const attempt = pendingAttemptRef.current;
+      if (attempt <= MAX_RECONNECT_ATTEMPTS) {
+        pendingRetryArmedRef.current = true;
+        later(() => {
+          pendingRetryArmedRef.current = false;
+          if (framesRef.current.swap.pendingKey !== key) return;
+          setFrames((prev) => {
+            const idx = 1 - prev.liveIndex;
+            const slot = prev.slots[idx];
+            if (!slot || sessionSwapKey(slot.session) !== key) return prev;
+            const slots: PlayerFrames["slots"] = [...prev.slots];
+            slots[idx] = {
+              ...slot,
+              mountKey: slot.mountKey + 1,
+              status: "connecting",
+            };
+            return { ...prev, slots };
+          });
+          armPendingTimeout(key);
+        }, reconnectDelayMs(attempt - 1));
+        return;
+      }
+      discardPending();
+      if (swapResyncKeyRef.current === key) return;
+      swapResyncKeyRef.current = key;
+      const resync = onReconnectSessionRef.current;
+      if (!resync) return;
+      void resync()
+        .then((fresh) => {
+          const decision = sessionRequestDecision(
+            framesRef.current.swap,
+            fresh,
+          );
+          if (decision === "replace-live") applyLiveSession(fresh);
+          else if (decision === "buffer") bufferSession(fresh);
+        })
+        .catch(() => {
+          // The host could not re-issue either; the live
+          // picture stays and the toolbar stays truthful.
+        });
+    },
+    [applyLiveSession, armPendingTimeout, bufferSession, discardPending, later],
+  );
+  handlePendingFailureRef.current = handlePendingFailure;
 
   // One failed attempt: show the reconnecting state and retry
   // after the backoff delay. Retries never run out while the
@@ -226,7 +509,7 @@ export function RemotePlayer({
   // schedules the next attempt.
   const scheduleReconnect = useCallback(() => {
     if (intentionalRef.current) return;
-    setStatus("reconnecting");
+    setLiveStatus("reconnecting");
     attemptRef.current += 1;
     const attempt = attemptRef.current;
     const delay = reconnectDelayMs(attempt - 1);
@@ -242,17 +525,17 @@ export function RemotePlayer({
         void onReconnectSessionRef
           .current?.()
           .then((fresh) => {
-            sessionRef.current = fresh;
-            setStatus("connecting");
-            setFrameKey((key) => key + 1);
+            // The host also swaps the session prop in;
+            // whichever lands first applies it, the other
+            // sees the same key and stands down.
+            applyLiveSession(fresh);
           })
           .catch(() => scheduleReconnect());
         return;
       }
-      setStatus("connecting");
-      setFrameKey((key) => key + 1);
+      bumpLiveMount();
     }, delay);
-  }, [later]);
+  }, [applyLiveSession, bumpLiveMount, later, setLiveStatus]);
 
   // (Re)arm the connect timeout whenever a fresh frame mounts.
   // A frame that never connects is a failed attempt like any
@@ -264,25 +547,57 @@ export function RemotePlayer({
       if (statusRef.current === "connecting") scheduleReconnect();
     }, CONNECT_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [frameKey, status, scheduleReconnect]);
+  }, [frames.liveIndex, liveSlot.mountKey, status, scheduleReconnect]);
 
-  // Client -> shell messages from the framed KasmVNC client.
+  // Client -> shell messages from the framed KasmVNC clients.
+  // Messages route by source frame: the pending frame's
+  // connection reports drive the swap (promote on connected,
+  // fail the attempt on disconnect) and everything else it
+  // sends is ignored until it is live; the live frame runs
+  // the ordinary stream lifecycle below.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== frameRef.current?.contentWindow) return;
       const data = event.data as { action?: string; value?: unknown } | null;
       if (!data || typeof data.action !== "string") return;
+      const sourceIndex = frameElsRef.current.findIndex(
+        (el) => el !== null && el.contentWindow === event.source,
+      );
+      if (sourceIndex < 0) return;
+      const current = framesRef.current;
+      const slot = current.slots[sourceIndex];
+      if (!slot) return;
+      if (sourceIndex !== current.liveIndex) {
+        if (
+          data.action === "connection_state" ||
+          data.action === "disconnectrx"
+        ) {
+          const reported =
+            data.action === "disconnectrx"
+              ? ("disconnected" as PlayerStatus)
+              : statusFromKasmState(data.value);
+          if (!reported) return;
+          const decision = frameReportDecision(
+            current.swap,
+            sessionSwapKey(slot.session),
+            reported,
+          );
+          if (decision === "promote") promotePending();
+          else if (decision === "discard-pending")
+            handlePendingFailure(sessionSwapKey(slot.session));
+        }
+        return;
+      }
       switch (data.action) {
         case "connection_state": {
           const next = statusFromKasmState(data.value);
           if (!next) return;
           if (next === "connected") {
             attemptRef.current = 0;
-            setStatus("connected");
+            setLiveStatus("connected");
           } else if (next === "disconnected") {
             if (!intentionalRef.current) scheduleReconnect();
           } else {
-            setStatus(next);
+            setLiveStatus(next);
           }
           return;
         }
@@ -328,7 +643,7 @@ export function RemotePlayer({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [postToFrame, scheduleReconnect]);
+  }, [handlePendingFailure, postToFrame, promotePending, scheduleReconnect, setLiveStatus]);
 
   // Direct paste, parent-document posture: Ctrl+V over the
   // player (control mode only) reads the local clipboard under
@@ -378,24 +693,46 @@ export function RemotePlayer({
     return () => wrap.removeEventListener("keydown", onKeyDown);
   }, [postToFrame]);
 
-  // A new session object (mode switch, fresh token) restarts the
-  // stream by remounting the frame.
-  const sessionKey = `${session.mode}:${session.pageUrl}`;
+  // The host's requested session, executed through the swap
+  // machine: a mode switch buffers underneath the live frame,
+  // a same-mode re-issuance replaces the live frame in place,
+  // and an echo of a session already live or loading is
+  // ignored.
+  useEffect(() => {
+    const decision = sessionRequestDecision(framesRef.current.swap, session);
+    if (decision === "buffer") {
+      bufferSession(session);
+    } else if (decision === "replace-live") {
+      discardPending();
+      applyLiveSession(session);
+    }
+  }, [applyLiveSession, bufferSession, discardPending, session]);
+
+  // A new live session (a promotion, an in-place replacement):
+  // reconnect bookkeeping restarts, and the camera channel
+  // token dies with the previous session — stop capture
+  // instead of pushing into a dead channel.
+  const liveKey = frames.swap.liveKey;
   useEffect(() => {
     attemptRef.current = 0;
     intentionalRef.current = false;
-    setStatus("connecting");
-    setFrameKey((key) => key + 1);
-    return () => {
+    clearTimers();
+    captureRef.current?.stop();
+    captureRef.current = null;
+    setCameraOn(false);
+  }, [clearTimers, liveKey]);
+
+  // Unmount: everything stops, nothing retries behind it.
+  useEffect(
+    () => () => {
       intentionalRef.current = true;
       clearTimers();
-      // The camera channel token dies with the session: stop
-      // capture instead of pushing into a dead channel.
+      clearPendingTimer();
       captureRef.current?.stop();
       captureRef.current = null;
-      setCameraOn(false);
-    };
-  }, [sessionKey, clearTimers]);
+    },
+    [clearPendingTimer, clearTimers],
+  );
 
   const stopCamera = useCallback(() => {
     captureRef.current?.stop();
@@ -493,16 +830,13 @@ export function RemotePlayer({
     attemptRef.current = 0;
     clearTimers();
     intentionalRef.current = false;
-    setStatus("connecting");
+    setLiveStatus("connecting");
     if (onReconnectSession) {
       void onReconnectSession()
-        .then((fresh) => {
-          sessionRef.current = fresh;
-          setFrameKey((key) => key + 1);
-        })
+        .then((fresh) => applyLiveSession(fresh))
         .catch(() => scheduleReconnect());
     } else {
-      setFrameKey((key) => key + 1);
+      bumpLiveMount();
     }
   };
 
@@ -511,7 +845,12 @@ export function RemotePlayer({
     clearTimers();
     stopCamera();
     postToFrame({ action: "terminate" });
-    setStatus("disconnected");
+    // A buffered switch dies with the view.
+    if (pendingSlot) {
+      postToPendingFrame({ action: "terminate" });
+      discardPending();
+    }
+    setLiveStatus("disconnected");
     onDisconnect?.();
   };
 
@@ -546,19 +885,34 @@ export function RemotePlayer({
             ? t.playerConnectFailed
             : t.playerDisconnected;
   const controlsDisabled = status !== "connected";
-  // The framed URL is fixed per mount: live quality/scale changes
-  // go through postMessage, not a reload. The refs carry the
-  // values current at (re)mount time.
-  const frameSrc = useMemo(
+  // A framed URL is fixed per slot mount: live quality/scale
+  // changes go through postMessage, not a reload. The refs
+  // carry the values current at (re)mount time — a buffered
+  // switch therefore loads with the user's current quality
+  // and scale selections, which survive the switch.
+  const liveSrc = useMemo(
     () =>
       buildKasmEmbedUrl(
-        sessionRef.current,
+        liveSlot.session,
         qualityRef.current,
         scaleRef.current,
         localeRef.current,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sessionKey, frameKey],
+    [frames.liveIndex, liveSlot.mountKey, liveSlot.session],
+  );
+  const pendingSrc = useMemo(
+    () =>
+      pendingSlot
+        ? buildKasmEmbedUrl(
+            pendingSlot.session,
+            qualityRef.current,
+            scaleRef.current,
+            localeRef.current,
+          )
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pendingSlot?.mountKey, pendingSlot?.session],
   );
 
   return (
@@ -689,7 +1043,7 @@ export function RemotePlayer({
           </SelectContent>
         </Select>
         </div>
-        {(mode === "control" || cameraChannelVisible(session)) && (
+        {(mode === "control" || cameraChannelVisible(activeSession)) && (
           <div className="flex items-center gap-1">
             {mode === "control" && (
               <Tooltip>
@@ -708,7 +1062,7 @@ export function RemotePlayer({
                 <TooltipContent>{t.playerPasteTip}</TooltipContent>
               </Tooltip>
             )}
-            {cameraChannelVisible(session) && (
+            {cameraChannelVisible(activeSession) && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -799,15 +1153,49 @@ export function RemotePlayer({
           scale === "original" ? "overflow-auto" : "overflow-hidden"
         }`}
       >
-        <iframe
-          key={`${sessionKey}:${frameKey}`}
-          ref={frameRef}
-          src={status === "disconnected" ? "about:blank" : frameSrc}
-          title={statusLabel}
-          className="h-full w-full border-0"
-          allow="clipboard-read; clipboard-write; fullscreen"
-        />
-        {status === "connecting" && (
+        {frames.slots.map((slot, index) =>
+          slot ? (
+            <iframe
+              key={index}
+              ref={(el) => {
+                frameElsRef.current[index] = el;
+              }}
+              src={
+                index === frames.liveIndex
+                  ? status === "disconnected"
+                    ? "about:blank"
+                    : liveSrc
+                  : (pendingSrc ?? "about:blank")
+              }
+              title={statusLabel}
+              aria-hidden={index !== frames.liveIndex}
+              className={
+                index === frames.liveIndex
+                  ? cn(
+                      "h-full w-full border-0",
+                      // Input freezes on the live frame while a
+                      // switch is buffered: in the control ->
+                      // watch direction the lease is already
+                      // released, so nothing may keep claiming
+                      // control through the old frame.
+                      pendingSlot && "pointer-events-none",
+                    )
+                  : "invisible absolute inset-0 h-full w-full border-0"
+              }
+              allow="clipboard-read; clipboard-write; fullscreen"
+            />
+          ) : null,
+        )}
+        {pendingSlot && (
+          <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-2.5 py-1 text-[11px] font-medium text-foreground shadow-sm backdrop-blur">
+            <Loader2 className="size-3.5 animate-spin" />
+            {t.playerSwitching}
+          </div>
+        )}
+        {connectingMaskVisible({
+          status,
+          swapPending: pendingSlot != null,
+        }) && (
           // Opaque on purpose: the frame underneath is already
           // loading the Kasm client, whose watermark and native
           // "Connecting" text must never show through the shell's

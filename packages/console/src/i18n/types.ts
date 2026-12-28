@@ -307,6 +307,7 @@ export interface Messages {
   readonly calibratedUnchanged: string;
   readonly watchingReadOnly: string;
   readonly playerConnecting: string;
+  readonly playerSwitching: string;
   readonly playerConnected: string;
   readonly playerReconnecting: string;
   readonly playerDisconnected: string;

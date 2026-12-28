@@ -3,8 +3,11 @@ import {
   buildKasmEmbedUrl,
   clearEntitled,
   clipboardRequestAnswer,
+  connectingMaskVisible,
   directPasteMessage,
+  discardPendingSession,
   formatLeaseClock,
+  frameReportDecision,
   isDirectPasteKey,
   kasmClipboardPasteMessage,
   kasmQualityMessage,
@@ -12,17 +15,22 @@ import {
   modeAfterControlExit,
   newWatcherId,
   nextNullLeasePolls,
+  promotePendingSession,
   QUALITY_PRESETS,
   reconnectAttemptReissues,
   reconnectDelayMs,
   reissueFallbackMode,
   reissueMode,
   restoreLiveMode,
+  sessionRequestDecision,
+  sessionSwapKey,
   shouldExitControlView,
   shouldHoldLiveSession,
   STALE_CONTROL_NULL_LEASE_POLLS,
   statusFromKasmState,
   WATCH_HEARTBEAT_MS,
+  withPendingSession,
+  type SessionSwapState,
 } from "../src/remote-player-logic";
 import type { RemoteSession } from "../src/adapter";
 
@@ -528,5 +536,148 @@ describe("watch presence", () => {
     expect(a.length).toBeGreaterThanOrEqual(8);
     expect(a.length).toBeLessThanOrEqual(64);
     expect(/^[A-Za-z0-9_-]+$/.test(a)).toBe(true);
+  });
+});
+
+describe("double-buffered mode switch", () => {
+  const watch = session();
+  const watchFresh = session({
+    pageUrl: "/takeover/p1/vnc.html?token=fresh-watch",
+  });
+  const control = session({
+    mode: "control",
+    pageUrl: "/takeover/p1/vnc.html?token=control-1",
+  });
+  const controlFresh = session({
+    mode: "control",
+    pageUrl: "/takeover/p1/vnc.html?token=control-2",
+  });
+  const idle: SessionSwapState = {
+    liveKey: sessionSwapKey(watch),
+    liveMode: "watch",
+    pendingKey: null,
+    pendingMode: null,
+  };
+
+  test("swap key identity is mode plus page URL (the token rides in it)", () => {
+    expect(sessionSwapKey(watch)).not.toBe(sessionSwapKey(watchFresh));
+    expect(sessionSwapKey(watch)).not.toBe(sessionSwapKey(control));
+    expect(sessionSwapKey(control)).toBe(sessionSwapKey({ ...control }));
+  });
+
+  test("the session already on screen is ignored", () => {
+    expect(sessionRequestDecision(idle, watch)).toBe("ignore");
+  });
+
+  test("an echo of the session already loading underneath is ignored", () => {
+    const buffering = withPendingSession(idle, control);
+    expect(sessionRequestDecision(buffering, control)).toBe("ignore");
+  });
+
+  test("a mode switch buffers underneath the live picture", () => {
+    expect(sessionRequestDecision(idle, control)).toBe("buffer");
+    const inControl: SessionSwapState = {
+      liveKey: sessionSwapKey(control),
+      liveMode: "control",
+      pendingKey: null,
+      pendingMode: null,
+    };
+    expect(sessionRequestDecision(inControl, watch)).toBe("buffer");
+  });
+
+  test("a same-mode re-issuance replaces the live frame in place", () => {
+    expect(sessionRequestDecision(idle, watchFresh)).toBe("replace-live");
+    const inControl: SessionSwapState = {
+      liveKey: sessionSwapKey(control),
+      liveMode: "control",
+      pendingKey: null,
+      pendingMode: null,
+    };
+    expect(sessionRequestDecision(inControl, controlFresh)).toBe(
+      "replace-live",
+    );
+  });
+
+  test("buffering supersedes a pending session that never landed", () => {
+    const first = withPendingSession(idle, control);
+    const second = withPendingSession(first, controlFresh);
+    expect(second.pendingKey).toBe(sessionSwapKey(controlFresh));
+    expect(second.pendingMode).toBe("control");
+    expect(second.liveKey).toBe(idle.liveKey);
+  });
+
+  test("promotion moves the pending session live and clears the buffer", () => {
+    const promoted = promotePendingSession(withPendingSession(idle, control));
+    expect(promoted.liveKey).toBe(sessionSwapKey(control));
+    expect(promoted.liveMode).toBe("control");
+    expect(promoted.pendingKey).toBeNull();
+    expect(promoted.pendingMode).toBeNull();
+  });
+
+  test("promotion without a pending session is a no-op", () => {
+    expect(promotePendingSession(idle)).toBe(idle);
+  });
+
+  test("discarding clears only the pending session", () => {
+    const cleared = discardPendingSession(withPendingSession(idle, control));
+    expect(cleared.pendingKey).toBeNull();
+    expect(cleared.liveKey).toBe(idle.liveKey);
+    expect(cleared.liveMode).toBe("watch");
+  });
+
+  test("a connected pending frame promotes", () => {
+    const buffering = withPendingSession(idle, control);
+    expect(
+      frameReportDecision(buffering, sessionSwapKey(control), "connected"),
+    ).toBe("promote");
+  });
+
+  test("a disconnected pending frame is discarded, the live one untouched", () => {
+    const buffering = withPendingSession(idle, control);
+    expect(
+      frameReportDecision(buffering, sessionSwapKey(control), "disconnected"),
+    ).toBe("discard-pending");
+  });
+
+  test("intermediate pending reports change nothing", () => {
+    const buffering = withPendingSession(idle, control);
+    expect(
+      frameReportDecision(buffering, sessionSwapKey(control), "connecting"),
+    ).toBe("ignore");
+    expect(
+      frameReportDecision(buffering, sessionSwapKey(control), "reconnecting"),
+    ).toBe("ignore");
+  });
+
+  test("live frame reports run the ordinary lifecycle", () => {
+    const buffering = withPendingSession(idle, control);
+    expect(
+      frameReportDecision(buffering, sessionSwapKey(watch), "connected"),
+    ).toBe("live");
+    expect(
+      frameReportDecision(buffering, sessionSwapKey(watch), "disconnected"),
+    ).toBe("live");
+  });
+
+  test("reports from a superseded frame are ignored", () => {
+    const buffering = withPendingSession(idle, control);
+    expect(
+      frameReportDecision(buffering, sessionSwapKey(controlFresh), "connected"),
+    ).toBe("ignore");
+  });
+
+  test("the connecting mask shows only with no buffered switch", () => {
+    expect(
+      connectingMaskVisible({ status: "connecting", swapPending: false }),
+    ).toBe(true);
+    expect(
+      connectingMaskVisible({ status: "connecting", swapPending: true }),
+    ).toBe(false);
+    expect(
+      connectingMaskVisible({ status: "connected", swapPending: false }),
+    ).toBe(false);
+    expect(
+      connectingMaskVisible({ status: "reconnecting", swapPending: false }),
+    ).toBe(false);
   });
 });
