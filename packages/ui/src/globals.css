@@ -91,10 +91,11 @@
   }
   body {
     @apply bg-background text-foreground;
-    /* G1 aurora canvas: clearly visible violet/blue/pink washes in
-       the corners around the floating shell window (strongest
-       top-right and bottom-left). The window itself is opaque, so
-       the glow never sits behind text. */
+    /* Pearl aurora canvas: violet/blue/pink washes (strongest
+       top-right and bottom-left) on the page ground. The shell is
+       full-bleed, so the washes show through the transparent
+       content stage — soft enough to never fight text, which sits
+       on cards and the sidebar surface. */
     background-image:
       radial-gradient(900px 620px at 88% -10%, rgba(139, 92, 246, 0.36), transparent 62%),
       radial-gradient(720px 520px at 104% 34%, rgba(236, 72, 153, 0.18), transparent 60%),
@@ -340,31 +341,12 @@
 [data-slot="sidebar-menu-button"][data-active="true"]::before {
   content: "";
   position: absolute;
-  left: -10px;
+  left: -8px;
   top: 6px;
   bottom: 6px;
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--vt-iridescent);
-}
-/* Unified floating window (G1): the shadcn floating sidebar and
- * the console's content stage (.vt-stage in @veltab/console) form
- * ONE window — a 14px frame from the viewport edges, a shared 28px
- * radius, one deep shadow split directionally across the two halves
- * (--vt-window-shadow-l / -r), and no gap or shadow at the seam:
- * the sidebar panel ends exactly where the stage begins, divided
- * only by the tone step between --vt-bg-sidebar and the surface.
- * The container loses its right padding so the inner panel's right
- * edge lands on the stage's left edge. */
-[data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-container"] {
-  padding: 14px 0 14px 14px;
-}
-[data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
-  border: 1px solid var(--vt-border-subtle);
-  border-right: none;
-  border-radius: 28px 0 0 28px;
-  box-shadow: var(--vt-window-shadow-l);
-  background-image: linear-gradient(180deg, rgba(124, 58, 237, 0.05), transparent 220px);
 }
 
 :is(button, a)[class~="bg-primary"]:focus-visible {

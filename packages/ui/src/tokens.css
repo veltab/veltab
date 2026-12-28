@@ -57,24 +57,13 @@
     0 4px 10px rgba(17, 19, 36, 0.05), 0 28px 52px -16px rgba(24, 28, 60, 0.2);
   /* Instance cards float deeper than generic cards and lift on
      hover; the stage carries a faint violet tint at the top of the
-     window. Values live here so @veltab/console stays raw-color
+     page. Values live here so @veltab/console stays raw-color
      free (check-ui). */
   --vt-card-lift-shadow:
     0 1px 2px rgba(17, 19, 36, 0.04), 0 16px 40px -16px rgba(38, 32, 92, 0.2);
   --vt-card-lift-shadow-hover:
     0 2px 4px rgba(17, 19, 36, 0.05), 0 24px 48px -16px rgba(38, 32, 92, 0.26);
   --vt-stage-tint: linear-gradient(180deg, rgba(124, 58, 237, 0.045), transparent 240px);
-  /* G1 floating window: one deep soft shadow for the unified shell
-     window. The -l / -r variants split it directionally across the
-     sidebar panel and the content stage so the seam stays clean and
-     the two halves read as a single window. */
-  --vt-window-shadow: 0 2px 6px rgba(17, 19, 36, 0.05), 0 32px 72px -20px rgba(38, 32, 92, 0.28);
-  --vt-window-shadow-l:
-    -28px 0 56px -28px rgba(38, 32, 92, 0.26), 0 -28px 56px -28px rgba(38, 32, 92, 0.26),
-    0 28px 56px -28px rgba(38, 32, 92, 0.26), 0 2px 6px rgba(17, 19, 36, 0.05);
-  --vt-window-shadow-r:
-    28px 0 56px -28px rgba(38, 32, 92, 0.26), 0 -28px 56px -28px rgba(38, 32, 92, 0.26),
-    0 28px 56px -28px rgba(38, 32, 92, 0.26), 0 2px 6px rgba(17, 19, 36, 0.05);
   /* Iridescent at reduced strength: preview rims on starting /
      failed cards (running cards use --vt-iridescent at full strength). */
   --vt-iridescent-soft: linear-gradient(
@@ -185,13 +174,6 @@
   --vt-card-lift-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -16px rgba(0, 0, 0, 0.55);
   --vt-card-lift-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.45), 0 24px 48px -16px rgba(0, 0, 0, 0.6);
   --vt-stage-tint: linear-gradient(180deg, transparent, transparent 240px);
-  --vt-window-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), 0 32px 72px -20px rgba(0, 0, 0, 0.6);
-  --vt-window-shadow-l:
-    -28px 0 56px -28px rgba(0, 0, 0, 0.55), 0 -28px 56px -28px rgba(0, 0, 0, 0.55),
-    0 28px 56px -28px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4);
-  --vt-window-shadow-r:
-    28px 0 56px -28px rgba(0, 0, 0, 0.55), 0 -28px 56px -28px rgba(0, 0, 0, 0.55),
-    0 28px 56px -28px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4);
   --vt-iridescent-soft: linear-gradient(
     100deg,
     rgba(79, 70, 229, 0.45) 0%,

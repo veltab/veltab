@@ -30,21 +30,13 @@
 .vt-preview-frame > div {
   border-radius: 12.5px;
 }
-/* --- G1 unified window: the content stage is the right half of
- * the shell's single floating window (the sidebar panel in
- * @veltab/ui globals.css is the left half). Same 14px frame and
- * 28px radius, the window shadow's right half, and a faint violet
- * tint at the top of the window like G1's. Focus mode (browser
- * detail) frames itself and opts out. */
-@media (min-width: 768px) {
-  .vt-stage {
-    margin: 14px 14px 14px 0;
-    border: 1px solid var(--vt-border-subtle);
-    border-left: none;
-    border-radius: 0 28px 28px 0;
-    background: var(--vt-stage-tint), var(--vt-bg-surface);
-    box-shadow: var(--vt-window-shadow-r);
-  }
+/* --- Content stage: a plain full-bleed surface. The shell fills
+ * the viewport edge to edge (flush sidebar, no outer frame); the
+ * stage stays transparent so the pearl ground — the aurora canvas
+ * on body in @veltab/ui globals.css — shows through the content
+ * area, with only the faint violet tint at the top of the page. */
+.vt-stage {
+  background: var(--vt-stage-tint);
 }
 
 /* Instance cards rest on a deeper soft shadow than the generic
