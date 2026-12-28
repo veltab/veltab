@@ -55,6 +55,12 @@ export const es: Messages = {
   summary: (total, running, starting = 0) =>
     `${total} navegador${total === 1 ? "" : "es"}, ${running} en ejecución` +
     (starting ? `, ${starting} iniciando` : ""),
+  listSummary: (total, running, ai, human, failed) =>
+    `${total} Instancias` +
+    (running ? ` · ${running} En ejecución` : "") +
+    (ai ? ` · ${ai} IA operando` : "") +
+    (human ? ` · ${human} Control manual` : "") +
+    (failed ? ` · ${failed} Error` : ""),
   empty: "Aún no hay navegadores",
   emptySteps: [
     ["Crea un navegador", "Elige zona horaria, idioma y proxy."],

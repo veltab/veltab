@@ -55,6 +55,12 @@ export const en: Messages = {
   summary: (total, running, starting = 0) =>
     `${total} browser${total === 1 ? "" : "s"}, ${running} running` +
     (starting ? `, ${starting} starting` : ""),
+  listSummary: (total, running, ai, human, failed) =>
+    `${total} Instances` +
+    (running ? ` · ${running} Running` : "") +
+    (ai ? ` · ${ai} AI operating` : "") +
+    (human ? ` · ${human} Human takeover` : "") +
+    (failed ? ` · ${failed} Error` : ""),
   empty: "No browsers yet",
   emptySteps: [
     ["Create a browser", "Pick timezone, language, and proxy."],

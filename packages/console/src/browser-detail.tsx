@@ -439,7 +439,7 @@ function Row({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-8 items-center gap-2 py-1.5">
+    <div className="flex min-h-8 items-center gap-2 py-2">
       <span className="w-20 shrink-0 text-[11px] leading-4 text-muted-foreground">
         {label}
       </span>
@@ -470,8 +470,8 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="pb-3">
-      <h2 className="flex items-baseline gap-2 pb-1.5 text-[13px] leading-[18px] font-semibold tracking-tight">
+    <section className="pb-4">
+      <h2 className="flex items-baseline gap-2 pb-2 text-[13px] leading-[18px] font-semibold tracking-tight">
         {title}
         {hint && (
           <span className="text-[11px] font-normal text-muted-foreground">
@@ -2069,7 +2069,7 @@ export function BrowserDetail({
 
   const desktopRail =
     onSelectProfile && railOpen ? (
-      <aside className="hidden min-h-0 w-56 shrink-0 flex-col border-r border-border bg-sidebar lg:flex">
+      <aside className="hidden min-h-0 w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-sidebar lg:flex">
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
           <div className="flex min-w-0 items-center gap-2 text-foreground">
             {brand ?? (
@@ -2155,7 +2155,7 @@ export function BrowserDetail({
       <TooltipProvider>
         <section
           aria-busy={!error}
-          className="flex h-full min-h-0 flex-col px-4 sm:px-6"
+          className="m-3.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] bg-card shadow-[var(--vt-window-shadow)] ring-1 ring-border"
         >
           <span className="sr-only" role="status">
             {error ? "" : t.loading}
@@ -2173,7 +2173,7 @@ export function BrowserDetail({
               <ArrowLeft />
             </Button>
           </div>
-          <div className="flex min-h-0 flex-1 flex-col gap-6 lg:flex-row">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-0">
             {desktopRail}
             <div className="min-w-0 flex-1">
               {error ? (
@@ -2457,9 +2457,12 @@ export function BrowserDetail({
 
   return (
     <TooltipProvider>
-      <section aria-busy={!hydrated} className="flex h-full min-h-0 bg-background">
+      <section
+        aria-busy={!hydrated}
+        className="m-3.5 flex min-h-0 flex-1 overflow-hidden rounded-[28px] bg-card shadow-[var(--vt-window-shadow)] ring-1 ring-border"
+      >
         {desktopRail}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <header className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-2">
             {(!railOpen || !isDesktop) && railToggle}
             <Tooltip>
@@ -2591,7 +2594,7 @@ export function BrowserDetail({
           )}
 
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-            <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto bg-muted/40 p-3">
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto bg-muted/40 p-4">
               {error && (
                 <ErrorRetry
                   message={error}
@@ -2599,7 +2602,7 @@ export function BrowserDetail({
                   onRetry={load}
                 />
               )}
-              <div className="relative flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card">
+              <div className="relative flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-[var(--vt-card-shadow)]">
                 {running && live ? (
                   <RemotePlayer
                     key={`${live.mode}:${live.wsUrl}`}
@@ -2767,9 +2770,9 @@ export function BrowserDetail({
                         />
                       </div>
                     )}
-                    <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/40 p-3">
+                    <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/40 p-4">
                       {previewShot ? (
-                        <div className="flex h-full min-h-[320px] w-full flex-col overflow-hidden rounded-md border border-border bg-card">
+                        <div className="flex h-full min-h-[320px] w-full flex-col overflow-hidden rounded-[12px] border border-border bg-card shadow-[var(--vt-card-shadow)]">
                           <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border bg-sidebar px-3">
                             <span
                               className="flex shrink-0 items-center gap-1"
@@ -2953,7 +2956,7 @@ export function BrowserDetail({
                   ))}
                 </div>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
                 {inspectorTab === "runtime" && (
                   <>
             {metrics && (

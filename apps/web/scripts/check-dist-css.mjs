@@ -11,7 +11,7 @@ const css = readdirSync(assetsDir)
   .filter((f) => f.endsWith(".css"))
   .map((f) => readFileSync(join(assetsDir, f), "utf8"))
   .join("\n");
-const sentinels = ["max-w-\\[1440px\\]", "text-\\[22px\\]"];
+const sentinels = ["max-w-\\[1440px\\]", "text-\\[30px\\]"];
 const missing = sentinels.filter((s) => !css.includes(s));
 if (missing.length > 0) {
   console.error(

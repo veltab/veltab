@@ -54,6 +54,12 @@ export const ja: Messages = {
   signOut: "ログアウト",
   summary: (total, running, starting = 0) =>
     `ブラウザ ${total} 件（${running} 件稼働中${starting ? `、${starting} 件起動中` : ""}）`,
+  listSummary: (total, running, ai, human, failed) =>
+    `${total} インスタンス` +
+    (running ? ` · ${running} 稼働中` : "") +
+    (ai ? ` · ${ai} AI 操作中` : "") +
+    (human ? ` · ${human} 手動操作` : "") +
+    (failed ? ` · ${failed} 異常` : ""),
   empty: "ブラウザがまだありません",
   emptySteps: [
     ["ブラウザを作成", "タイムゾーン・言語・プロキシを設定します。"],

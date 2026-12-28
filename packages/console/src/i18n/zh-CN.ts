@@ -55,6 +55,12 @@ export const zhCN: Messages = {
   summary: (total, running, starting = 0) =>
     `${total} 个浏览器，${running} 个运行中` +
     (starting ? `，${starting} 个启动中` : ""),
+  listSummary: (total, running, ai, human, failed) =>
+    `${total} 实例` +
+    (running ? ` · ${running} 运行中` : "") +
+    (ai ? ` · ${ai} AI 操作中` : "") +
+    (human ? ` · ${human} 人工接管` : "") +
+    (failed ? ` · ${failed} 异常` : ""),
   empty: "还没有浏览器",
   emptySteps: [
     ["新建浏览器", "选择时区、语言和代理。"],

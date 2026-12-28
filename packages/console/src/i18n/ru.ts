@@ -55,6 +55,12 @@ export const ru: Messages = {
   summary: (total, running, starting = 0) =>
     `Браузеров: ${total}, запущено: ${running}` +
     (starting ? `, запускается: ${starting}` : ""),
+  listSummary: (total, running, ai, human, failed) =>
+    `${total} Экземпляры` +
+    (running ? ` · ${running} Запущен` : "") +
+    (ai ? ` · ${ai} Работает ИИ` : "") +
+    (human ? ` · ${human} Ручное управление` : "") +
+    (failed ? ` · ${failed} Ошибка` : ""),
   empty: "Браузеров пока нет",
   emptySteps: [
     ["Создайте браузер", "Выберите часовой пояс, язык и прокси."],

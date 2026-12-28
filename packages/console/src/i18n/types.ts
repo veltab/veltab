@@ -117,6 +117,13 @@ export interface Messages {
   readonly hasAccount: string;
   readonly signOut: string;
   readonly summary: (total: number, running: number, starting?: number) => string;
+  readonly listSummary: (
+    total: number,
+    running: number,
+    ai: number,
+    human: number,
+    failed: number,
+  ) => string;
   readonly empty: string;
   readonly emptySteps: readonly (readonly [string, string])[];
   readonly emptyHint: string;

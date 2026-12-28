@@ -21,13 +21,13 @@
     SFMono-Regular, Menlo, monospace;
   /* controls 6px (md + data-slot rule below), menus 8px (lg),
      cards/dialogs 12px (xl) */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-2xl: 16px;
-  --radius-3xl: 20px;
-  --radius-4xl: 24px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-2xl: 28px;
+  --radius-3xl: 32px;
+  --radius-4xl: 40px;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -91,6 +91,17 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* G1 aurora canvas: clearly visible violet/blue/pink washes in
+       the corners around the floating shell window (strongest
+       top-right and bottom-left). The window itself is opaque, so
+       the glow never sits behind text. */
+    background-image:
+      radial-gradient(900px 620px at 88% -10%, rgba(139, 92, 246, 0.36), transparent 62%),
+      radial-gradient(720px 520px at 104% 34%, rgba(236, 72, 153, 0.18), transparent 60%),
+      radial-gradient(820px 600px at -10% 100%, rgba(59, 130, 246, 0.3), transparent 62%),
+      radial-gradient(640px 480px at 6% 112%, rgba(217, 70, 239, 0.15), transparent 60%),
+      radial-gradient(860px 540px at 46% -18%, rgba(14, 165, 233, 0.13), transparent 65%);
+    background-attachment: fixed;
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 20px;
@@ -98,6 +109,13 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Dark keeps the earlier subtle washes; the full aurora is a
+     light-canvas treatment. */
+  .dark body {
+    background-image:
+      radial-gradient(980px 560px at 16% -6%, rgba(99, 102, 241, 0.16), transparent 65%),
+      radial-gradient(920px 520px at 86% 2%, rgba(14, 165, 233, 0.11), transparent 62%);
   }
   ::selection {
     background: color-mix(in srgb, var(--primary) 22%, transparent);
@@ -263,9 +281,9 @@
   animation: vt-skeleton-shimmer 1.8s var(--vt-ease) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-[data-slot="skeleton"] {
-  animation: none;
-  background-image: none;
+  [data-slot="skeleton"] {
+    animation: none;
+    background-image: none;
   }
 }
 
@@ -309,4 +327,60 @@
 }
 .dark [data-slot="button"][data-variant="destructive"] {
   background-color: var(--vt-status-error-bg);
+}
+
+/* --- Direction B (Pearl) restricted iridescent uses -------------------
+ * The gradient (--vt-iridescent) may appear in exactly three places:
+ * running-card top edge (@veltab/console console.css), the active nav
+ * item's left indicator, and the focus ring on primary actions/cards.
+ * Never as a button fill, never behind text. */
+[data-slot="sidebar-menu-button"][data-active="true"] {
+  position: relative;
+}
+[data-slot="sidebar-menu-button"][data-active="true"]::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--vt-iridescent);
+}
+/* Unified floating window (G1): the shadcn floating sidebar and
+ * the console's content stage (.vt-stage in @veltab/console) form
+ * ONE window — a 14px frame from the viewport edges, a shared 28px
+ * radius, one deep shadow split directionally across the two halves
+ * (--vt-window-shadow-l / -r), and no gap or shadow at the seam:
+ * the sidebar panel ends exactly where the stage begins, divided
+ * only by the tone step between --vt-bg-sidebar and the surface.
+ * The container loses its right padding so the inner panel's right
+ * edge lands on the stage's left edge. */
+[data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-container"] {
+  padding: 14px 0 14px 14px;
+}
+[data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
+  border: 1px solid var(--vt-border-subtle);
+  border-right: none;
+  border-radius: 28px 0 0 28px;
+  box-shadow: var(--vt-window-shadow-l);
+  background-image: linear-gradient(180deg, rgba(124, 58, 237, 0.05), transparent 220px);
+}
+
+:is(button, a)[class~="bg-primary"]:focus-visible {
+  position: relative;
+}
+:is(button, a)[class~="bg-primary"]:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  padding: 2px;
+  background: var(--vt-iridescent);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
 }
