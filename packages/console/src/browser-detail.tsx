@@ -2155,7 +2155,7 @@ export function BrowserDetail({
       <TooltipProvider>
         <section
           aria-busy={!error}
-          className="m-3.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] bg-card shadow-[var(--vt-window-shadow)] ring-1 ring-border"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card"
         >
           <span className="sr-only" role="status">
             {error ? "" : t.loading}
@@ -2459,7 +2459,7 @@ export function BrowserDetail({
     <TooltipProvider>
       <section
         aria-busy={!hydrated}
-        className="m-3.5 flex min-h-0 flex-1 overflow-hidden rounded-[28px] bg-card shadow-[var(--vt-window-shadow)] ring-1 ring-border"
+        className="flex min-h-0 flex-1 overflow-hidden bg-card"
       >
         {desktopRail}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">

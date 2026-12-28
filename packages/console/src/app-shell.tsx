@@ -372,7 +372,7 @@ export function AppShell({
           </div>
         )}
         {!focus && (
-          <Sidebar collapsible="icon" variant="floating">
+          <Sidebar collapsible="icon">
             <SidebarHeader className="px-4 pt-5 pb-2">
               <div className="flex min-h-9 items-center gap-2 px-0 text-foreground group-data-[collapsible=icon]:justify-center">
                 {brand}
