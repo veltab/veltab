@@ -1890,11 +1890,10 @@ export function BrowserList({
             </div>
           </div>
         </div>
-        <div className="flex items-start justify-between gap-2 px-4 pt-3">
-          <div className="flex min-w-0 items-start gap-2">
+        <div className="flex items-center justify-between gap-2 px-4 pt-3">
+          <div className="flex min-w-0 items-center gap-2">
             {canOperate && (
               <span
-                className="mt-0.5"
                 onClick={(e) => e.stopPropagation()}
                 onKeyDown={(e) => e.stopPropagation()}
               >
@@ -1925,7 +1924,7 @@ export function BrowserList({
               )}
             </div>
           </div>
-          <div className="flex shrink-0 items-start gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {pinButton(p)}
             {newTabButton(p)}
             <StatusPill
@@ -2249,7 +2248,7 @@ export function BrowserList({
 
             {canOperate && profiles.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-sidebar px-2 py-1 text-[11px] font-medium">
+                <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-sidebar px-2 text-[11px] font-medium">
                   <Checkbox
                     aria-label={t.selectAll}
                     checked={allShownSelected ? true : someShownSelected ? "indeterminate" : false}
@@ -2305,7 +2304,7 @@ export function BrowserList({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   aria-label={t.clearSelection}
                   disabled={batchBusy !== null || selected.size === 0}
                   className="text-muted-foreground"
