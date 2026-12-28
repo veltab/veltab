@@ -643,7 +643,7 @@ export function BrowserRail({
                     />
                     {newTabButton(p)}
                   </div>
-                  <div className="flex min-w-0 items-center gap-1 pl-[1.375rem]">
+                  <div className="flex min-w-0 items-center gap-1 pl-5">
                     <span
                       className={cn(
                         "truncate text-[11px] leading-4",

@@ -106,11 +106,11 @@ export function ActivityCenter() {
         <Button
           type="button"
           variant="outline"
-          size="icon-lg"
+          size="icon"
           aria-label={t.activityCenter}
           className="relative border-border bg-sidebar text-foreground hover:bg-muted"
         >
-          <Bell className="size-[18px]" />
+          <Bell className="size-4" />
           {entries.length > 0 && (
             <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 font-mono text-[10px] leading-none font-medium tabular-nums text-brand-foreground">
               {entries.length > 9 ? "9+" : entries.length}
