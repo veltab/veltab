@@ -55,6 +55,12 @@ export const ko: Messages = {
   summary: (total, running, starting = 0) =>
     `브라우저 ${total}개 · ${running}개 실행 중` +
     (starting ? ` · ${starting}개 시작 중` : ""),
+  listSummary: (total, running, ai, human, failed) =>
+    `${total} 인스턴스` +
+    (running ? ` · ${running} 실행 중` : "") +
+    (ai ? ` · ${ai} AI 작업 중` : "") +
+    (human ? ` · ${human} 수동 제어` : "") +
+    (failed ? ` · ${failed} 이상` : ""),
   empty: "아직 브라우저가 없습니다",
   emptySteps: [
     ["브라우저 생성", "시간대, 언어, 프록시를 설정하세요."],

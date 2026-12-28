@@ -55,6 +55,12 @@ export const zhTW: Messages = {
   summary: (total, running, starting = 0) =>
     `共 ${total} 個瀏覽器，${running} 個執行中` +
     (starting ? `，${starting} 個啟動中` : ""),
+  listSummary: (total, running, ai, human, failed) =>
+    `${total} 實例` +
+    (running ? ` · ${running} 執行中` : "") +
+    (ai ? ` · ${ai} AI 操作中` : "") +
+    (human ? ` · ${human} 人工接管` : "") +
+    (failed ? ` · ${failed} 異常` : ""),
   empty: "尚未建立瀏覽器",
   emptySteps: [
     ["建立瀏覽器", "設定時區、語言與代理。"],

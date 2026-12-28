@@ -360,7 +360,7 @@ export function AppShell({
     <TooltipProvider>
       <SidebarProvider
         style={{ "--sidebar-width": "14rem" } as CSSProperties}
-        className="bg-background"
+        className="bg-transparent"
       >
         {navigating && (
           <div
@@ -372,8 +372,8 @@ export function AppShell({
           </div>
         )}
         {!focus && (
-          <Sidebar collapsible="icon">
-            <SidebarHeader className="px-4 pt-4 pb-1">
+          <Sidebar collapsible="icon" variant="floating">
+            <SidebarHeader className="px-4 pt-5 pb-2">
               <div className="flex min-h-9 items-center gap-2 px-0 text-foreground group-data-[collapsible=icon]:justify-center">
                 {brand}
               </div>
@@ -382,7 +382,7 @@ export function AppShell({
               {(groups ?? [{ items: nav ?? [] }]).map((group, gi) => (
                 <SidebarGroup
                   key={group.label ?? `group-${gi}`}
-                  className="py-1.5"
+                  className="py-2"
                 >
                   {group.label && (
                     <SidebarGroupLabel className="h-6 px-2 text-[11px] font-medium tracking-normal">
@@ -390,7 +390,7 @@ export function AppShell({
                     </SidebarGroupLabel>
                   )}
                   <SidebarGroupContent>
-                    <SidebarMenu className="gap-0.5">
+                    <SidebarMenu className="gap-1">
                       {group.items.map((item) => (
                         <SidebarMenuItem key={item.key}>
                           <SidebarMenuButton
@@ -400,7 +400,7 @@ export function AppShell({
                               activeKey === item.key ? "page" : undefined
                             }
                             onClick={() => onNavigate(item.key)}
-                            className="h-8 gap-2.5 rounded-md px-2 text-[13px] data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:text-muted-foreground data-active:[&_svg]:text-foreground"
+                            className="h-9 gap-2.5 rounded-md px-2 text-[13px] data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:text-muted-foreground data-active:[&_svg]:text-foreground"
                           >
                             <item.icon />
                             <span>{item.label}</span>
@@ -453,7 +453,9 @@ export function AppShell({
           </Sidebar>
         )}
 
-        <SidebarInset className="min-w-0 bg-background">
+        <SidebarInset
+          className={cn("min-w-0 bg-transparent", !focus && "vt-stage")}
+        >
           {/* Mobile top bar */}
           {!focus && (
             <header className="sticky top-0 z-30 flex h-14 items-center gap-1.5 border-b border-border bg-background/85 px-3 backdrop-blur md:hidden">

@@ -1337,6 +1337,19 @@ export function BrowserList({
     stopped: profiles.filter((p) => p.state === "stopped").length,
   };
 
+  // Header summary line: the counts this page already computes,
+  // rendered through the catalog's listSummary template.
+  const summaryLine =
+    profiles.length > 0
+      ? t.listSummary(
+          counts.all,
+          counts.running,
+          counts.ai,
+          counts.human,
+          counts.failed,
+        )
+      : undefined;
+
   const isEmpty =
     loaded &&
     !profiles.length &&
@@ -1832,7 +1845,7 @@ export function BrowserList({
           }
         }}
         className={cn(
-          "group flex h-full cursor-pointer flex-col overflow-hidden rounded-lg border bg-card transition-colors hover:border-input focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          "group flex h-full cursor-pointer flex-col overflow-hidden rounded-lg border bg-card vt-card-lift vt-grad-ring",
           isSelected
             ? "border-primary ring-1 ring-primary"
             : failed
@@ -1842,7 +1855,42 @@ export function BrowserList({
                 : "border-border",
         )}
       >
-        <div className="flex items-start justify-between gap-2 px-3 pt-3 pb-2">
+        <div
+          className="vt-preview-frame"
+          data-rim={
+            running ? "running" : failed || pending || p.state !== "stopped" ? "soft" : undefined
+          }
+        >
+          <div className="relative flex aspect-video w-full shrink-0 flex-col overflow-hidden bg-sidebar">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-muted px-2.5 py-1">
+              <div className="flex min-w-0 items-center gap-1">
+                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-border" />
+                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-border" />
+                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-border" />
+                <span className="ml-1 truncate font-mono text-[10px] text-muted-foreground">
+                  {host}
+                </span>
+              </div>
+              {p.screen && (
+                <span className="shrink-0 font-mono text-[10px] text-brand">
+                  {screenLabel(p.screen)}
+                </span>
+              )}
+            </div>
+            <div className="relative min-h-0 flex-1">
+              <ProfileThumb
+                adapter={adapter}
+                profile={p}
+                t={t}
+                pending={pending}
+                bumpAt={bumpAt[p.id]}
+                rowError={rowError}
+                compact
+              />
+            </div>
+          </div>
+        </div>
+        <div className="flex items-start justify-between gap-2 px-4 pt-3">
           <div className="flex min-w-0 items-start gap-2">
             {canOperate && (
               <span
@@ -1857,35 +1905,24 @@ export function BrowserList({
                 />
               </span>
             )}
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <NameEditor
-                  t={t}
-                  profile={p}
-                  canOperate={canOperate}
-                  busy={Boolean(busy[p.id])}
-                  onRename={(name) => renameRow(p, name)}
-                  hidePinnedMark
+            <div className="flex min-w-0 items-center gap-1.5">
+              <NameEditor
+                t={t}
+                profile={p}
+                canOperate={canOperate}
+                busy={Boolean(busy[p.id])}
+                onRename={(name) => renameRow(p, name)}
+                hidePinnedMark
+              />
+              {p.pinned && !(canOperate && caps.pin) && (
+                <Pin
+                  aria-label={t.pinToTop}
+                  className="size-3.5 shrink-0 fill-current text-foreground"
                 />
-                {p.pinned && !(canOperate && caps.pin) && (
-                  <Pin
-                    aria-label={t.pinToTop}
-                    className="size-3.5 shrink-0 fill-current text-foreground"
-                  />
-                )}
-                {p.resident && (
-                  <House
-                    aria-label={t.resident}
-                    className="size-3.5 shrink-0 text-info"
-                  />
-                )}
-              </div>
-              <p
-                className="truncate text-[11px] leading-4 text-muted-foreground"
-                title={locationText(p)}
-              >
-                {locationText(p)}
-              </p>
+              )}
+              {p.resident && (
+                <House aria-label={t.resident} className="size-3.5 shrink-0 text-info" />
+              )}
             </div>
           </div>
           <div className="flex shrink-0 items-start gap-1">
@@ -1899,55 +1936,19 @@ export function BrowserList({
             />
           </div>
         </div>
-        {renderRowError(p, rowError, "px-3 pb-1")}
-        <div className="mx-3 mb-2 flex aspect-video flex-col overflow-hidden rounded-md border border-border bg-sidebar">
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-muted px-2 py-1">
-            <div className="flex min-w-0 items-center gap-1">
-              <span
-                aria-hidden
-                className="size-1.5 shrink-0 rounded-full bg-border"
-              />
-              <span
-                aria-hidden
-                className="size-1.5 shrink-0 rounded-full bg-border"
-              />
-              <span
-                aria-hidden
-                className="size-1.5 shrink-0 rounded-full bg-border"
-              />
-              <span className="ml-1 truncate font-mono text-[10px] text-muted-foreground">
-                {host}
-              </span>
-            </div>
-            {p.screen && (
-              <span className="shrink-0 font-mono text-[10px] text-brand">
-                {screenLabel(p.screen)}
-              </span>
-            )}
-          </div>
-          <div className="relative min-h-0 flex-1">
-            <ProfileThumb
-              adapter={adapter}
-              profile={p}
-              t={t}
-              pending={pending}
-              bumpAt={bumpAt[p.id]}
-              rowError={rowError}
-              compact
-            />
-          </div>
-        </div>
-        <div className="mt-auto flex items-center justify-between gap-2 px-3 pb-2 font-mono text-[11px] leading-4 tabular-nums text-muted-foreground">
+        <p
+          className="truncate px-4 pt-0.5 text-[11px] leading-4 text-muted-foreground"
+          title={locationText(p)}
+        >
+          {locationText(p)}
+        </p>
+        {renderRowError(p, rowError, "px-4 pt-1")}
+        <div className="mt-auto flex items-center justify-between gap-2 px-4 pt-2 pb-2 font-mono text-[11px] leading-4 tabular-nums text-muted-foreground">
           <span className="truncate">{p.region || p.proxyHost || t.direct}</span>
           <span className="shrink-0">{runtimeLabel ?? "—"}</span>
         </div>
-        <QuotaStopNotice
-          t={t}
-          profile={p}
-          onBuy={quotaBuyAction}
-          className="px-3 pb-2"
-        />
-        <div className="flex items-center justify-between gap-2 rounded-b-lg border-t border-border bg-sidebar px-3 py-2">
+        <QuotaStopNotice t={t} profile={p} onBuy={quotaBuyAction} className="px-4 pb-2" />
+        <div className="flex items-center justify-between gap-2 border-t border-border bg-sidebar px-4 py-2.5">
           {primaryAction(p) ?? <span />}
           <div className="flex items-center gap-1.5">
             {runStateButtons(p)}
@@ -2091,117 +2092,7 @@ export function BrowserList({
   return (
     <TooltipProvider>
       <section>
-        <PageHeader
-          title={
-            <span className="inline-flex flex-wrap items-center gap-3">
-              <span>{t.browsers}</span>
-              {typeTabs && (
-                <span
-                  role="group"
-                  aria-label={t.instanceTypeLabel}
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-muted p-1"
-                >
-                  {typeOptions.map(([value, label]) => (
-                    <Button
-                      key={value}
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-pressed={typeFilter === value}
-                      className={cn(
-                        "h-6 gap-1 rounded-sm px-2.5 text-[11px] font-medium",
-                        typeFilter === value
-                          ? "bg-popover text-foreground shadow-sm hover:bg-popover"
-                          : "text-muted-foreground",
-                      )}
-                      onClick={() => {
-                        setTypeFilter(value);
-                        if (value === "phone") {
-                          setQuery("");
-                          setFilter("all");
-                          setSelected(new Set());
-                        }
-                      }}
-                    >
-                      {value === "browser" && (
-                        <Globe className="size-3.5" aria-hidden />
-                      )}
-                      {value === "phone" && (
-                        <Smartphone className="size-3.5" aria-hidden />
-                      )}
-                      {label}
-                      {value === "phone" && (
-                        <span className="rounded-sm bg-muted px-1 py-px text-[9px] leading-3 font-normal text-muted-foreground">
-                          {t.comingSoon}
-                        </span>
-                      )}
-                    </Button>
-                  ))}
-                </span>
-              )}
-            </span>
-          }
-        >
-          <InputGroup className="h-8 w-full rounded-md border-border bg-sidebar sm:w-56">
-            <InputGroupAddon>
-              <Search />
-            </InputGroupAddon>
-            <InputGroupInput
-              type="search"
-              placeholder={t.searchPlaceholder}
-              value={query}
-              disabled={phoneSelected}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label={t.search}
-              className="text-[13px]"
-            />
-          </InputGroup>
-          <div
-            role="group"
-            aria-label={t.browsers}
-            className="inline-flex h-8 items-center gap-0.5 rounded-md border border-border bg-muted p-0.5"
-          >
-            {(["card", "list"] as const).map((value) => {
-              const label = value === "card" ? t.grid : t.list;
-              return (
-                <Button
-                  key={value}
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label={label}
-                  aria-pressed={view === value}
-                  className={cn(
-                    "h-6 gap-1 rounded-sm px-2.5 text-[11px] font-medium",
-                    view === value
-                      ? "bg-popover text-foreground shadow-sm hover:bg-popover"
-                      : "text-muted-foreground",
-                  )}
-                  onClick={() => changeView(value)}
-                >
-                  {value === "card" ? (
-                    <LayoutGrid className="size-3.5" />
-                  ) : (
-                    <ListIcon className="size-3.5" />
-                  )}
-                  {label}
-                </Button>
-              );
-            })}
-          </div>
-          {canOperate && (
-            <Button
-              type="button"
-              size="default"
-              disabled={phoneSelected}
-              title={phoneSelected ? t.comingSoon : undefined}
-              className="h-8 gap-1 rounded-md px-4 text-[13px] font-medium"
-              onClick={openCreate}
-            >
-              <Plus className="size-4" /> {t.createAction}
-            </Button>
-          )}
-        </PageHeader>
+        <PageHeader title={t.browsers} summary={summaryLine} />
 
         {phoneSelected && (
           <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-card px-6 py-20 text-center">
@@ -2226,116 +2117,208 @@ export function BrowserList({
           <p className="mb-3 text-xs text-warning">{quotaWarning}</p>
         )}
 
-        <div
-          className={cn(
-            "mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3",
-            phoneSelected && "hidden",
-          )}
-        >
-          <div
-            role="group"
-            aria-label={t.browsers}
-            className="flex flex-wrap items-center gap-2"
-          >
-            {filterPills.map(([key, label]) => (
-              <Button
-                key={key}
-                type="button"
-                variant="ghost"
-                aria-pressed={filter === key}
-                className={cn(
-                  "h-7 gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
-                  filter === key
-                    ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
-                    : "bg-muted text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-                onClick={() => setFilter(key)}
+        <div className="mb-5 rounded-lg bg-card p-2 shadow-[var(--vt-card-shadow)] ring-1 ring-border">
+          <div className="flex flex-wrap items-center gap-2">
+            {typeTabs && (
+              <span
+                role="group"
+                aria-label={t.instanceTypeLabel}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-muted p-1"
               >
-                {label}
-                <span className="font-mono text-[11px] tabular-nums">
-                  {counts[key]}
-                </span>
-              </Button>
-            ))}
-          </div>
-
-          {canOperate && profiles.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-sidebar px-2 py-1 text-[11px] font-medium">
-                <Checkbox
-                  aria-label={t.selectAll}
-                  checked={
-                    allShownSelected
-                      ? true
-                      : someShownSelected
-                        ? "indeterminate"
-                        : false
-                  }
-                  onCheckedChange={toggleSelectAll}
-                />
-                <span>
-                  {selected.size > 0
-                    ? `${t.selectAll} (${t.selectedCount(selected.size)})`
-                    : t.selectAll}
-                </span>
-              </label>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1 rounded-md border-border bg-card px-2 text-[11px] font-medium"
-                disabled={batchBusy !== null || selected.size === 0}
-                onClick={() => void runBatch("start", [...selected])}
-              >
-                {batchBusy === "start" ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Play className="size-3.5" />
-                )}
-                {t.start}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1 rounded-md border-border bg-card px-2 text-[11px] font-medium"
-                disabled={batchBusy !== null || selected.size === 0}
-                onClick={() => void runBatch("stop", [...selected])}
-              >
-                {batchBusy === "stop" ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Square className="size-3.5" />
-                )}
-                {t.stop}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1 rounded-md border-border bg-card px-2 text-[11px] font-medium text-destructive hover:bg-destructive-muted/40 hover:text-destructive"
-                disabled={batchBusy !== null || selected.size === 0}
-                onClick={() => setConfirmBatchDelete(true)}
-              >
-                <Trash2 className="size-3.5" />
-                {t.delete}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t.clearSelection}
-                disabled={batchBusy !== null || selected.size === 0}
-                className="text-muted-foreground"
-                onClick={() => {
-                  setSelected(new Set());
-                  setBatchFailure(null);
-                }}
-              >
-                <X />
-              </Button>
+                {typeOptions.map(([value, label]) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-pressed={typeFilter === value}
+                    className={cn(
+                      "h-6 gap-1 rounded-sm px-2.5 text-[11px] font-medium",
+                      typeFilter === value
+                        ? "bg-popover text-foreground shadow-sm hover:bg-popover"
+                        : "text-muted-foreground",
+                    )}
+                    onClick={() => {
+                      setTypeFilter(value);
+                      if (value === "phone") {
+                        setQuery("");
+                        setFilter("all");
+                        setSelected(new Set());
+                      }
+                    }}
+                  >
+                    {value === "browser" && <Globe className="size-3.5" aria-hidden />}
+                    {value === "phone" && <Smartphone className="size-3.5" aria-hidden />}
+                    {label}
+                    {value === "phone" && (
+                      <span className="rounded-sm bg-muted px-1 py-px text-[9px] leading-3 font-normal text-muted-foreground">
+                        {t.comingSoon}
+                      </span>
+                    )}
+                  </Button>
+                ))}
+              </span>
+            )}
+            <span className="min-w-0 flex-1" />
+            <InputGroup className="h-8 w-full rounded-md border-border bg-sidebar sm:w-56">
+              <InputGroupAddon>
+                <Search />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                placeholder={t.searchPlaceholder}
+                value={query}
+                disabled={phoneSelected}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label={t.search}
+                className="text-[13px]"
+              />
+            </InputGroup>
+            <div
+              role="group"
+              aria-label={t.browsers}
+              className="inline-flex h-8 items-center gap-0.5 rounded-md border border-border bg-muted p-0.5"
+            >
+              {(["card", "list"] as const).map((value) => {
+                const label = value === "card" ? t.grid : t.list;
+                return (
+                  <Button
+                    key={value}
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={label}
+                    aria-pressed={view === value}
+                    className={cn(
+                      "h-6 gap-1 rounded-sm px-2.5 text-[11px] font-medium",
+                      view === value
+                        ? "bg-popover text-foreground shadow-sm hover:bg-popover"
+                        : "text-muted-foreground",
+                    )}
+                    onClick={() => changeView(value)}
+                  >
+                    {value === "card" ? (
+                      <LayoutGrid className="size-3.5" />
+                    ) : (
+                      <ListIcon className="size-3.5" />
+                    )}
+                    {label}
+                  </Button>
+                );
+              })}
             </div>
-          )}
+            {canOperate && (
+              <Button
+                type="button"
+                size="default"
+                disabled={phoneSelected}
+                title={phoneSelected ? t.comingSoon : undefined}
+                className="h-8 gap-1 rounded-md px-4 text-[13px] font-medium"
+                onClick={openCreate}
+              >
+                <Plus className="size-4" /> {t.createAction}
+              </Button>
+            )}
+          </div>
+          <div
+            className={cn(
+              "mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-1 pt-2",
+              phoneSelected && "hidden",
+            )}
+          >
+            <div role="group" aria-label={t.browsers} className="flex flex-wrap items-center gap-2">
+              {filterPills.map(([key, label]) => (
+                <Button
+                  key={key}
+                  type="button"
+                  variant="ghost"
+                  aria-pressed={filter === key}
+                  className={cn(
+                    "h-7 gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
+                    filter === key
+                      ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
+                      : "bg-muted text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                  onClick={() => setFilter(key)}
+                >
+                  {label}
+                  <span className="font-mono text-[11px] tabular-nums">{counts[key]}</span>
+                </Button>
+              ))}
+            </div>
+
+            {canOperate && profiles.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-sidebar px-2 py-1 text-[11px] font-medium">
+                  <Checkbox
+                    aria-label={t.selectAll}
+                    checked={allShownSelected ? true : someShownSelected ? "indeterminate" : false}
+                    onCheckedChange={toggleSelectAll}
+                  />
+                  <span>
+                    {selected.size > 0
+                      ? `${t.selectAll} (${t.selectedCount(selected.size)})`
+                      : t.selectAll}
+                  </span>
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 rounded-md border-border bg-card px-2 text-[11px] font-medium"
+                  disabled={batchBusy !== null || selected.size === 0}
+                  onClick={() => void runBatch("start", [...selected])}
+                >
+                  {batchBusy === "start" ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Play className="size-3.5" />
+                  )}
+                  {t.start}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 rounded-md border-border bg-card px-2 text-[11px] font-medium"
+                  disabled={batchBusy !== null || selected.size === 0}
+                  onClick={() => void runBatch("stop", [...selected])}
+                >
+                  {batchBusy === "stop" ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Square className="size-3.5" />
+                  )}
+                  {t.stop}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 rounded-md border-border bg-card px-2 text-[11px] font-medium text-destructive hover:bg-destructive-muted/40 hover:text-destructive"
+                  disabled={batchBusy !== null || selected.size === 0}
+                  onClick={() => setConfirmBatchDelete(true)}
+                >
+                  <Trash2 className="size-3.5" />
+                  {t.delete}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t.clearSelection}
+                  disabled={batchBusy !== null || selected.size === 0}
+                  className="text-muted-foreground"
+                  onClick={() => {
+                    setSelected(new Set());
+                    setBatchFailure(null);
+                  }}
+                >
+                  <X />
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
 
         {batchFailure && (
@@ -2365,28 +2348,22 @@ export function BrowserList({
         )}
 
         {!loaded && showSkeleton && !error && !phoneSelected && (
-          <div
-            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-            aria-hidden
-          >
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
             {Array.from({ length: 6 }, (_, i) => (
-              <div
-                key={i}
-                className="overflow-hidden rounded-lg border border-border bg-card"
-              >
-                <div className="flex items-start justify-between gap-2 px-3 pt-3 pb-2">
+              <div key={i} className="overflow-hidden rounded-lg border border-border bg-card">
+                <Skeleton className="aspect-video w-full rounded-none" />
+                <div className="flex items-start justify-between gap-2 px-4 pt-3">
                   <div className="space-y-1.5">
                     <Skeleton className="h-4 w-32" />
                     <Skeleton className="h-3 w-24" />
                   </div>
                   <Skeleton className="h-5 w-16 rounded-full" />
                 </div>
-                <Skeleton className="mx-3 mb-2 aspect-video rounded-md" />
-                <div className="flex items-center justify-between px-3 pb-2">
+                <div className="flex items-center justify-between px-4 py-3">
                   <Skeleton className="h-3 w-16" />
                   <Skeleton className="h-3 w-20" />
                 </div>
-                <div className="flex items-center justify-between border-t border-border bg-sidebar px-3 py-2">
+                <div className="flex items-center justify-between border-t border-border bg-sidebar px-4 py-2.5">
                   <Skeleton className="h-7 w-20 rounded-md" />
                   <Skeleton className="size-7 rounded-md" />
                 </div>
@@ -2415,7 +2392,7 @@ export function BrowserList({
                   {t.previewHint}
                 </span>
               </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
                 {shown.map((p) => renderCard(p))}
               </div>
             </section>

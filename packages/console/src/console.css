@@ -8,3 +8,85 @@
  *   @import "@veltab/console/console.css";
  */
 @source "./";
+
+/* --- Direction B (Pearl) → G1: card preview rims + focus ring ---
+ * The instance card's preview block carries an iridescent rim
+ * (a 1.5px gradient frame, G1's card rims): full strength while the
+ * instance is running, soft while starting or failed, and a plain
+ * hairline while stopped. The gradient is a state signal here,
+ * never decoration behind text. */
+.vt-preview-frame {
+  margin: 10px 10px 0;
+  padding: 1.5px;
+  border-radius: 14px;
+  background: var(--vt-border-subtle);
+}
+.vt-preview-frame[data-rim="running"] {
+  background: var(--vt-iridescent);
+}
+.vt-preview-frame[data-rim="soft"] {
+  background: var(--vt-iridescent-soft);
+}
+.vt-preview-frame > div {
+  border-radius: 12.5px;
+}
+/* --- G1 unified window: the content stage is the right half of
+ * the shell's single floating window (the sidebar panel in
+ * @veltab/ui globals.css is the left half). Same 14px frame and
+ * 28px radius, the window shadow's right half, and a faint violet
+ * tint at the top of the window like G1's. Focus mode (browser
+ * detail) frames itself and opts out. */
+@media (min-width: 768px) {
+  .vt-stage {
+    margin: 14px 14px 14px 0;
+    border: 1px solid var(--vt-border-subtle);
+    border-left: none;
+    border-radius: 0 28px 28px 0;
+    background: var(--vt-stage-tint), var(--vt-bg-surface);
+    box-shadow: var(--vt-window-shadow-r);
+  }
+}
+
+/* Instance cards rest on a deeper soft shadow than the generic
+ * card token (G1's cards float) and lift 2px on hover (transform +
+ * shadow only, no layout shift). */
+.vt-card-lift {
+  box-shadow: var(--vt-card-lift-shadow);
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease;
+}
+.vt-card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--vt-card-lift-shadow-hover);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-card-lift {
+    transition: none;
+  }
+  .vt-card-lift:hover {
+    transform: none;
+  }
+}
+
+.vt-grad-ring {
+  outline: none;
+}
+.vt-grad-ring:focus-visible {
+  position: relative;
+}
+.vt-grad-ring:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 20px;
+  padding: 2px;
+  background: var(--vt-iridescent);
+  -webkit-mask:
+    linear-gradient(var(--vt-bg-surface) 0 0) content-box,
+    linear-gradient(var(--vt-bg-surface) 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}

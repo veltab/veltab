@@ -56,6 +56,12 @@ export const de: Messages = {
   summary: (total, running, starting = 0) =>
     `${total} Browser, ${running} aktiv` +
     (starting ? `, ${starting} startet` : ""),
+  listSummary: (total, running, ai, human, failed) =>
+    `${total} Instanzen` +
+    (running ? ` · ${running} Aktiv` : "") +
+    (ai ? ` · ${ai} KI aktiv` : "") +
+    (human ? ` · ${human} Menschliche Übernahme` : "") +
+    (failed ? ` · ${failed} Fehler` : ""),
   empty: "Noch keine Browser",
   emptySteps: [
     ["Browser erstellen", "Zeitzone, Sprache und Proxy festlegen."],

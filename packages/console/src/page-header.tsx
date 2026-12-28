@@ -6,11 +6,15 @@ import { ActivityCenter } from "./activity-center";
 export function PageHeader({
   title,
   sub,
+  summary,
   children,
   className,
 }: {
   title: ReactNode;
   sub?: ReactNode;
+  /** Quiet line under the title row, built from data the page
+   * already shows (e.g. instance counts by state). */
+  summary?: ReactNode;
   children?: ReactNode;
   className?: string;
 }) {
@@ -21,11 +25,14 @@ export function PageHeader({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <h1 className="truncate text-[22px] leading-[30px] font-semibold tracking-[-0.25px]">
-          {title}
-        </h1>
-        {sub}
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h1 className="truncate text-[30px] leading-[38px] font-[650] tracking-[-0.5px]">
+            {title}
+          </h1>
+          {sub}
+        </div>
+        {summary && <p className="text-xs leading-5 text-muted-foreground">{summary}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {children}
