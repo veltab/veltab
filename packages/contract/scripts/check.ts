@@ -291,12 +291,11 @@ if (!cloudOnly) {
     fail(message);
   };
   // feature: matrix feature the capability gates.
-  // unless: the flag is a lesser variant of the feature (platform
-  // without screen size); it must never be on while the feature is
-  // not done, but the full flag carries the done state.
+  // unless: the flag is a lesser variant of the feature; it must
+  // never be on while the feature is not done, but the full flag
+  // carries the done state.
   const CAPABILITY_FEATURE: Record<string, { feature: string; unless?: boolean }> = {
     platformScreen: { feature: "platform-screen" },
-    platform: { feature: "platform-screen", unless: true },
     proxyWhileRunning: { feature: "proxy-while-running" },
     idleAutoSnapshot: { feature: "idle-stop-config" },
     roles: { feature: "role-gating" },

@@ -98,6 +98,7 @@ import {
   formatDate,
   quotaStopReason,
   placementRegionLabel,
+  platformLabel,
   QuotaStopNotice,
   SCREEN_OPTIONS,
   screenLabel,
@@ -158,19 +159,16 @@ function fieldSources(profile: BrowserProfile) {
 }
 
 /**
- * Only emit the platform/screen fields that are enabled and differ
- * from the current detail values; the two settings participate
- * independently.
+ * Only emit the screen field when it is enabled and differs from
+ * the current detail value. (The fingerprint platform is not
+ * editable: it is fixed to Windows at creation, ADR-0048.)
  */
-function platformScreenPatch(
-  form: { platform: string; screen: string },
-  base: { platform: string; screen: string },
-  showPlatform: boolean,
+function screenPatch(
+  form: { screen: string },
+  base: { screen: string },
   showScreen: boolean,
-): Pick<UpdateBrowserInput, "platform" | "screen"> {
-  const body: Pick<UpdateBrowserInput, "platform" | "screen"> = {};
-  if (showPlatform && form.platform !== base.platform)
-    body.platform = form.platform;
+): Pick<UpdateBrowserInput, "screen"> {
+  const body: Pick<UpdateBrowserInput, "screen"> = {};
   if (showScreen && form.screen !== base.screen) body.screen = form.screen;
   return body;
 }
@@ -1265,7 +1263,6 @@ export function BrowserDetail({
   const quotaGate = useQuotaGate();
   const quotaBuyAction = useQuotaBuyAction();
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false);
-  const showPlatform = Boolean(caps.platformScreen || caps.platform);
   const showScreen = Boolean(caps.platformScreen);
   const initial = initialProfile?.id === profileId ? initialProfile : null;
   const [detail, setDetail] = useState<BrowserProfile | null>(initial);
@@ -3244,31 +3241,9 @@ export function BrowserDetail({
                 {inspectorTab === "fingerprint" && (
                   <>
             <Section title={t.sectionPlatform}>
-              {showPlatform && (
-                <SelectFieldRow
-                  t={t}
-                  label={t.platformLabel}
-                  source={sources.platform}
-                  options={[
-                    { value: "windows", label: "Windows" },
-                    { value: "macos", label: "macOS" },
-                    { value: "linux", label: "Linux" },
-                  ]}
-                  disabled={running || !canOperate || !hydrated}
-                  onCommit={async (platform) => {
-                    const base = fieldSources(detail);
-                    const form = { platform, screen: base.screen };
-                    await updateValue(
-                      platformScreenPatch(
-                        form,
-                        base,
-                        showPlatform,
-                        showScreen,
-                      ),
-                    );
-                  }}
-                />
-              )}
+              <Row label={t.platformLabel}>
+                {platformLabel(sources.platform) ?? sources.platform}
+              </Row>
               {showScreen && (
                 <SelectFieldRow
                   t={t}
@@ -3280,14 +3255,8 @@ export function BrowserDetail({
                   disabled={running || !canOperate || !hydrated}
                   onCommit={async (screen) => {
                     const base = fieldSources(detail);
-                    const form = { platform: base.platform, screen };
                     await updateValue(
-                      platformScreenPatch(
-                        form,
-                        base,
-                        showPlatform,
-                        showScreen,
-                      ),
+                      screenPatch({ screen }, base, showScreen),
                     );
                   }}
                 />

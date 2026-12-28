@@ -23,16 +23,12 @@ describe("create dialog timezone/language removal", () => {
     expect(dialog).toContain('language: "auto"');
   });
 
-  test("platform is gated on showPlatform and not disabled on nodes, screen on showScreen only", () => {
-    expect(dialog).toContain(
-      "const showPlatform = Boolean(caps.platformScreen || caps.platform)",
-    );
+  test("platform is not selectable (fixed to Windows, ADR-0048); screen is gated on showScreen only", () => {
     expect(dialog).toContain("const showScreen = Boolean(caps.platformScreen)");
-    expect(dialog).toContain("{showPlatform && (");
     expect(dialog).toContain("{showScreen && (");
-    // Node placement carries platform but never screen.
-    expect(dialog).toContain("...(showPlatform ? { platform } : {})");
-    expect(dialog).not.toContain('disabled={onNode}\n                          >\n                            {label}');
+    expect(dialog).not.toContain("showPlatform");
+    expect(dialog).not.toContain("setPlatform");
+    expect(dialog).not.toContain("{ platform }");
   });
 });
 
@@ -62,14 +58,11 @@ describe("browser detail proxy-while-running", () => {
     expect(detail).toContain("await adapter.start(profileId)");
   });
 
-  test("platform/screen participate separately", () => {
-    expect(detail).toContain(
-      "const showPlatform = Boolean(caps.platformScreen || caps.platform)",
-    );
-    expect(detail).toContain(
-      "if (showPlatform && form.platform !== base.platform)",
-    );
+  test("platform is read-only on the detail page; only screen is patched", () => {
+    expect(detail).not.toContain("showPlatform");
+    expect(detail).not.toContain("platformScreenPatch");
     expect(detail).toContain("if (showScreen && form.screen !== base.screen)");
+    expect(detail).toContain("platformLabel(sources.platform)");
   });
 });
 

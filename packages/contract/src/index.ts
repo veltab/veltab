@@ -240,7 +240,11 @@ export interface ProfileResource {
   region?: string | null;
   /** Full browser version when known (running probe or image pin). */
   chromeVersion?: string | null;
-  /** windows | macos | linux. */
+  /**
+   * Fingerprint platform, fixed to "windows" at creation
+   * (ADR-0048); the stored value is served as recorded. Rows
+   * created before ADR-0048 may carry "macos" / "linux".
+   */
   platform: string;
   /** "1920x1080" display form of the launch screen. */
   screenSize?: string | null;
@@ -312,7 +316,6 @@ export interface CreateProfileRequest {
   proxyId?: string;
   tags?: string[];
   startUrl?: string;
-  platform?: string;
   screen?: string;
   engine?: EngineId;
   /**
@@ -338,7 +341,6 @@ export interface UpdateProfileRequest {
   proxyId?: string | null;
   tags?: string[];
   startUrl?: string | null;
-  platform?: string;
   screen?: string;
   idleStopMinutes?: number | null;
   autoSnapshotHours?: number | null;
