@@ -172,6 +172,30 @@ export type ProfileState =
 export type ProfileController = "idle" | "automation" | "human" | "unknown";
 
 /**
+ * Placement regions a cloud profile can request at creation
+ * (the Cloudflare Durable Object location hints). The value
+ * biases where the profile's container is placed — the platform
+ * weighs it against request routing, capacity, and image
+ * availability, so it is a strong preference, never a guarantee.
+ * Chosen at creation and fixed for the profile's life: placement
+ * cannot move afterwards, and there is no update field for it.
+ */
+export const PLACEMENT_REGIONS = [
+  "enam",
+  "wnam",
+  "weur",
+  "eeur",
+  "apac",
+  "apac-ne",
+  "apac-se",
+  "oc",
+  "sam",
+  "me",
+] as const;
+
+export type PlacementRegion = (typeof PLACEMENT_REGIONS)[number];
+
+/**
  * Lease state as the wire carries it: the holder is never a
  * private id — holderType plus (optionally) a display label, and
  * heldBySelf tells the current caller whether they hold it.
@@ -234,6 +258,12 @@ export interface ProfileResource {
   resident?: boolean;
   /** Cloud only (user pin marker); open source leaves it unset. */
   pinned?: boolean;
+  /**
+   * Cloud only: placement region chosen at creation (see
+   * PLACEMENT_REGIONS); null/absent = automatic placement.
+   * Open source leaves it unset.
+   */
+  placementRegion?: PlacementRegion | null;
   state: ProfileState;
   /**
    * Why the profile last stopped, when the edition records one.
@@ -285,6 +315,12 @@ export interface CreateProfileRequest {
   platform?: string;
   screen?: string;
   engine?: EngineId;
+  /**
+   * Cloud only: placement region for the new profile (see
+   * PLACEMENT_REGIONS); absent/null = automatic placement.
+   * Applies to cloud placement only.
+   */
+  placementRegion?: PlacementRegion | null;
   cameraPassthrough?: boolean;
   /** Scheduled snapshots (cloud). */
   autoSnapshotHours?: number | null;

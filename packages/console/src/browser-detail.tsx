@@ -97,6 +97,7 @@ import {
   ErrorRetry,
   formatDate,
   quotaStopReason,
+  placementRegionLabel,
   QuotaStopNotice,
   SCREEN_OPTIONS,
   screenLabel,
@@ -3057,7 +3058,9 @@ export function BrowserDetail({
                       <span className="truncate">
                         {detail.hostKind === "node"
                           ? (detail.nodeName ?? "—")
-                          : t.hostingCloud}
+                          : detail.placementRegion
+                            ? `${t.hostingCloud} · ${placementRegionLabel(t, detail.placementRegion)}`
+                            : t.hostingCloud}
                       </span>
                       {hostingStatus && (
                         <span className="shrink-0 text-xs text-muted-foreground">

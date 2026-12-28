@@ -145,6 +145,7 @@ function normalizeProfile(resource: ProfileResourceWithNodes): BrowserProfile {
     chromeVersion: resource.chromeVersion ?? null,
     engine: resource.engine,
     region: resource.region ?? null,
+    placementRegion: resource.placementRegion ?? null,
     idleStopMinutes: resource.idleStopMinutes ?? null,
     autoSnapshotHours: resource.autoSnapshotHours ?? null,
     resident: resource.resident,
@@ -306,6 +307,9 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
         ...(input.screen ? { screen: input.screen } : {}),
         ...(input.engine ? { engine: input.engine } : {}),
         ...(input.placement ? { placement: input.placement } : {}),
+        ...(input.placementRegion
+          ? { placementRegion: input.placementRegion }
+          : {}),
         ...(input.cameraPassthrough ? { cameraPassthrough: true } : {}),
         tags: input.tags,
         start: input.startImmediately,

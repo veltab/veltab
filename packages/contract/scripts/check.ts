@@ -314,6 +314,7 @@ if (!cloudOnly) {
     insights: { feature: "runtime-insights" },
     instanceTypes: { feature: "cloud-phones" },
     nodes: { feature: "node-control-plane" },
+    placementRegions: { feature: "placement-region" },
     apiKeys: { feature: "api-keys" },
   };
   // Flags whose interface contract defaults them on when omitted.

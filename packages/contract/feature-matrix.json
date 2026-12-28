@@ -679,6 +679,22 @@
       }
     },
     {
+      "id": "placement-region",
+      "name": "Cloud placement region choice at creation (Durable Object location hint biasing container placement; chosen region shown on the instance card and detail hosting row)",
+      "cloud": {
+        "status": "done",
+        "evidence": "placementRegion"
+      },
+      "oss": {
+        "status": "na",
+        "reason": "The self-hosted edition runs browsers on the operator's own host; there is no remote placement to choose."
+      },
+      "exemption": {
+        "decided": "2026-12-28",
+        "reason": "Commercial service (hosted cloud placement). Decided 2026-12-28: placement regions exist only where the hosted edition places containers."
+      }
+    },
+    {
       "id": "cloud-phones",
       "name": "Cloud phone instance types (Android)",
       "cloud": {

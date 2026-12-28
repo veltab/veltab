@@ -7,7 +7,7 @@
  * checks.
  */
 
-import type { EngineId } from "@veltab/contract";
+import type { EngineId, PlacementRegion } from "@veltab/contract";
 
 export type BrowserState = "running" | "starting" | "stopped" | "stopping" | "failed" | "unknown";
 
@@ -93,6 +93,12 @@ export interface BrowserProfile {
   /** Engine brand for read-only display on the detail page. */
   engine?: EngineId | null;
   region?: string | null;
+  /**
+   * Cloud only: placement region chosen at creation (contract
+   * PLACEMENT_REGIONS); null/absent = automatic placement.
+   * Read-only: placement cannot change after creation.
+   */
+  placementRegion?: string | null;
   idleStopMinutes?: number | null;
   autoSnapshotHours?: number | null;
   /**
@@ -219,6 +225,14 @@ export interface BrowserCapabilities {
    */
   nodes?: boolean;
   /**
+   * Adapter supports choosing a cloud placement region at
+   * creation (contract PLACEMENT_REGIONS): the create dialog
+   * shows the region selector for cloud placement and the chosen
+   * region is displayed on the card and detail. Default false
+   * when omitted (self-hosted places on its own host).
+   */
+  placementRegions?: boolean;
+  /**
    * Adapter implements managed API keys (apiKeys client below):
    * the host shows the API keys page. Default false when omitted
    * so editions without /v1/apiKeys never link to it.
@@ -342,6 +356,12 @@ export interface CreateBrowserInput {
    * capabilities.nodes is on and user picked a node.
    */
   placement?: string;
+  /**
+   * Cloud placement region (contract PLACEMENT_REGIONS). Only
+   * sent when capabilities.placementRegions is on, placement is
+   * cloud, and the user picked a region other than Auto.
+   */
+  placementRegion?: PlacementRegion;
 }
 
 /**

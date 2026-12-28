@@ -4,7 +4,11 @@
  * remote watch/takeover window with lease heartbeat. Composed only
  * from @veltab/ui shadcn components.
  */
-import { ENGINES, type EngineDefinition } from "@veltab/contract";
+import {
+  ENGINES,
+  PLACEMENT_REGIONS,
+  type EngineDefinition,
+} from "@veltab/contract";
 import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
@@ -29,6 +33,37 @@ export const SCREEN_OPTIONS = [
 
 export function screenLabel(value: string): string {
   return value.replace(/x/i, "×");
+}
+
+/** Cloud placement regions offered at creation (contract order). */
+export const PLACEMENT_REGION_IDS = PLACEMENT_REGIONS;
+
+/** Localized display name for a placement region id. */
+export function placementRegionLabel(t: Messages, id: string): string {
+  switch (id) {
+    case "enam":
+      return t.regionEnam;
+    case "wnam":
+      return t.regionWnam;
+    case "weur":
+      return t.regionWeur;
+    case "eeur":
+      return t.regionEeur;
+    case "apac":
+      return t.regionApac;
+    case "apac-ne":
+      return t.regionApacNe;
+    case "apac-se":
+      return t.regionApacSe;
+    case "oc":
+      return t.regionOc;
+    case "sam":
+      return t.regionSam;
+    case "me":
+      return t.regionMe;
+    default:
+      return id;
+  }
 }
 
 export { isValidProxy } from "./proxy-uri";
