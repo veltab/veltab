@@ -57,6 +57,18 @@ export interface BrowserProfile {
    * reason from its absence.
    */
   stopReason?: string | null;
+  /**
+   * The most recent start failure recorded by the backend, when
+   * it records one (Cloud, from the runtime's segment timings):
+   * the failing stage and the recorded error. Undefined/null
+   * when no start failure is recorded — surfaces must not guess
+   * a reason from its absence.
+   */
+  startFailure?: {
+    stage: string;
+    message: string;
+    at: string | null;
+  } | null;
   controller: BrowserController;
   seed?: number | string | null;
   timezone: string;

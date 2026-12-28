@@ -242,6 +242,19 @@ export interface ProfileResource {
    * Absent/null when the stop was manual or unrecorded.
    */
   stopReason?: string | null;
+  /**
+   * The most recent start failure, when the edition records one
+   * (Cloud records it from the runtime's segment timings): which
+   * stage failed and the recorded error, so a failed profile can
+   * say why instead of a bare "Start failed". Absent/null when
+   * no start failure is recorded.
+   */
+  startFailure?: {
+    stage: string;
+    message: string;
+    /** RFC 3339 time the failure was recorded; null if unknown. */
+    at: string | null;
+  } | null;
   controller: ProfileController;
   lease?: ProfileLease | null;
   /** Present while running. */
