@@ -252,9 +252,11 @@ export function checkVersionTriad(triad: VersionTriad): SelfcheckResult {
 /**
  * Core font families per persona platform: the families a real
  * machine of that platform ships, probed by canvas measurement.
- * The browser image installs the real font files for all three
- * families; the floor is the minimum count that must measure as
- * present for the persona to read as a real machine of its kind.
+ * The browser image installs the real Windows font files
+ * (ADR-0048: the platform is fixed to Windows; the macOS/Linux
+ * tables remain for profiles created before that decision). The
+ * floor is the minimum count that must measure as present for
+ * the persona to read as a real machine of its kind.
  */
 export const CORE_FONT_PROBES: Record<string, readonly string[]> = {
   windows: [
