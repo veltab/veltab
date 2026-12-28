@@ -1,8 +1,9 @@
 /**
  * Create-browser dialog (@veltab/console): grouped Field layout —
  * basic (name, tag chips), fingerprint (engine choice with
- * capability labels from the contract catalog, platform segmented,
- * screen; timezone/language are not chosen here — creation always
+ * capability labels from the contract catalog, screen; the
+ * fingerprint platform is fixed to Windows (ADR-0048);
+ * timezone/language are not chosen here — creation always
  * sends "auto" and the server calibrates them to the exit IP),
  * collapsed advanced (proxy, start URL) — plus a
  * start-immediately switch. Full-screen on mobile, fixed
@@ -50,7 +51,6 @@ import {
 } from "@veltab/ui/components/ui/select";
 import { Separator } from "@veltab/ui/components/ui/separator";
 import { Switch } from "@veltab/ui/components/ui/switch";
-import { Tabs, TabsList, TabsTrigger } from "@veltab/ui/components/ui/tabs";
 import { cn } from "@veltab/ui/lib/utils";
 import { Check, Loader2, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -159,7 +159,6 @@ export function CreateBrowserDialog({
   const [startNow, setStartNow] = useState(true);
   const [cameraPassthrough, setCameraPassthrough] = useState(false);
   const [error, setError] = useState("");
-  const [platform, setPlatform] = useState("windows");
   const [screen, setScreen] = useState<string>("1920x1080");
   const [engine, setEngine] = useState<ProfileEngineId>(fallbackEngine());
   const [defaultEngine, setDefaultEngine] =
@@ -279,7 +278,6 @@ export function CreateBrowserDialog({
     startUrlTouched &&
     startUrl.trim() !== "" &&
     !isValidStartUrl(startUrl.trim());
-  const showPlatform = Boolean(caps.platformScreen || caps.platform);
   const showScreen = Boolean(caps.platformScreen);
 
   const advancedSummary = [
@@ -328,7 +326,6 @@ export function CreateBrowserDialog({
             ? { proxyUri: proxyUri.trim() }
             : {}),
         ...(startUrl.trim() ? { startUrl: startUrl.trim() } : {}),
-        ...(showPlatform ? { platform } : {}),
         ...(showScreen ? { screen } : {}),
         ...(caps.nodes && selectedPlacement.startsWith("node:")
           ? { placement: selectedPlacement }
@@ -520,46 +517,26 @@ export function CreateBrowserDialog({
                   </FieldDescription>
                 </Field>
               )}
-              {showPlatform && (
-                <div className="grid gap-3.5 sm:grid-cols-[1fr_11rem]">
+              {showScreen && (
+                <div className="grid gap-3.5 sm:grid-cols-[11rem]">
                   <Field className="gap-1.5">
-                    <FieldLabel>{t.platformLabel}</FieldLabel>
-                    <Tabs value={platform} onValueChange={setPlatform}>
-                      <TabsList className="grid h-9 w-full grid-cols-3">
-                        {(
-                          [
-                            ["windows", "Windows"],
-                            ["macos", "macOS"],
-                            ["linux", "Linux"],
-                          ] as const
-                        ).map(([value, label]) => (
-                          <TabsTrigger key={value} value={value}>
-                            {label}
-                          </TabsTrigger>
-                        ))}
-                      </TabsList>
-                    </Tabs>
-                  </Field>
-                  {showScreen && (
-                    <Field className="gap-1.5">
-                      <FieldLabel>{t.screenLabel}</FieldLabel>
+                    <FieldLabel>{t.screenLabel}</FieldLabel>
                     <Select
                       value={screen}
                       onValueChange={setScreen}
                     >
-                        <SelectTrigger className="h-9 w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {SCREEN_OPTIONS.map((value) => (
-                            <SelectItem key={value} value={value}>
-                              {screenLabel(value)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                  )}
+                      <SelectTrigger className="h-9 w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SCREEN_OPTIONS.map((value) => (
+                          <SelectItem key={value} value={value}>
+                            {screenLabel(value)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
                 </div>
               )}
             </section>

@@ -536,7 +536,7 @@
     },
     {
       "id": "platform-screen",
-      "name": "Platform selection and screen size settings",
+      "name": "Screen size settings (fingerprint platform fixed to Windows, ADR-0048)",
       "cloud": {
         "status": "done",
         "evidence": "platformScreen"

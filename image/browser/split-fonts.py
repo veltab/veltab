@@ -24,9 +24,11 @@ FONTS_DIR = os.path.join(ENGINE_ROOT, "fonts")
 STAGE_PREFIX = "/opt/camoucat-stage"
 
 # Font groups split into byte-balanced shards (directory name -> shard count).
-# The other groups are moved whole into the "rest" layer.
+# The other groups are moved whole into a stage directory of their
+# own, so final stages can pick exactly the groups they ship (the
+# mainline images carry the Windows set only, ADR-0048).
 SHARDED_GROUPS = {"M": 2, "LMW": 2}
-UNSHARDED_GROUPS = {"W": "w", "L": "rest", "LM": "rest", "LW": "rest", "MW": "rest"}
+UNSHARDED_GROUPS = {"W": "w", "L": "l", "LM": "lm", "LW": "lw", "MW": "mw"}
 EXPECTED_GROUPS = set(SHARDED_GROUPS) | set(UNSHARDED_GROUPS)
 
 

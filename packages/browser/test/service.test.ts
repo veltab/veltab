@@ -171,7 +171,7 @@ describe("BrowserService lifecycle", () => {
   test("update blocks launch-time fields while running", async () => {
     const { service } = makeService();
     const record = await createStarted(service);
-    await expect(service.update(record.id, { platform: "macos" })).rejects.toThrow(
+    await expect(service.update(record.id, { screenOverride: "1280x720" })).rejects.toThrow(
       "stop the profile",
     );
     await expect(service.update(record.id, { cameraPassthrough: true })).rejects.toThrow(

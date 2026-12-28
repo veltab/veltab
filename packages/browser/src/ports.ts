@@ -85,7 +85,6 @@ export interface NewProfileInput {
   /** Proxy-library entry the new profile is bound to, when the gateway resolved one. */
   proxyId?: string | null;
   engine?: string;
-  platform?: string;
   screen?: string;
   tags?: string[];
   startUrl?: string | null;

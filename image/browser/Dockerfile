@@ -241,15 +241,17 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
       libgtk-3-0 libdbus-glib-1-2 libxt6
 
 # Each COPY is a separate final-image layer: core (~445MB) plus
-# byte-balanced font shards and the remaining font groups. Order
-# matters: core carries everything except the moved group dirs.
+# the Windows font groups (ADR-0048: the fingerprint platform is
+# fixed to Windows, so the macOS/Linux-only groups — M, L, LM —
+# are not shipped; W, LW, MW and the shared LMW shards are).
+# Order matters: core carries everything except the moved group
+# dirs.
 COPY --from=camoucat-engine /opt/camoucat              /opt/camoucat
-COPY --from=camoucat-engine /opt/camoucat-stage-m0     /opt/camoucat/fonts
-COPY --from=camoucat-engine /opt/camoucat-stage-m1     /opt/camoucat/fonts
+COPY --from=camoucat-engine /opt/camoucat-stage-w      /opt/camoucat/fonts
+COPY --from=camoucat-engine /opt/camoucat-stage-lw     /opt/camoucat/fonts
+COPY --from=camoucat-engine /opt/camoucat-stage-mw     /opt/camoucat/fonts
 COPY --from=camoucat-engine /opt/camoucat-stage-lmw0   /opt/camoucat/fonts
 COPY --from=camoucat-engine /opt/camoucat-stage-lmw1   /opt/camoucat/fonts
-COPY --from=camoucat-engine /opt/camoucat-stage-w      /opt/camoucat/fonts
-COPY --from=camoucat-engine /opt/camoucat-stage-rest   /opt/camoucat/fonts
 
 # Firefox bridge: playwright-core drives the engine, together with
 # the fpgen model bake: without it every start on a fresh HOME
@@ -280,22 +282,23 @@ RUN set -eu; \
     && rm /tmp/clearcote.tar.xz \
     && ln -s /opt/chromium/chrome /usr/local/bin/chrome
 
-# Persona core fonts: the real per-OS font files from the same
+# Persona core fonts: the real Windows font files from the same
 # pinned engine archive the firefox target ships (its font tree is
 # the project's per-persona font library), installed into the
 # system font pool. The base image's metric-compatible font set is
 # far smaller than any real machine's, so font measurement gave
-# the container away; with the real files installed, each persona
-# measures its platform's core fonts (the selfcheck enforces a
-# per-persona floor). All three families are installed together —
-# the floor is a minimum, not an exclusivity rule. One shard per
-# layer, mirroring the firefox target's layering. No FONTCONFIG_FILE
-# is set anywhere: font configuration stays the engine's own (the
-# entrypoint and the firefox bridge both refuse an inherited one).
+# the container away; with the real files installed, the persona
+# measures the Windows core fonts (the selfcheck enforces the
+# floor). Only the Windows groups ship — W, LW, MW and the shared
+# LMW shards; the fingerprint platform is fixed to Windows
+# (ADR-0048), so the macOS/Linux-only groups stay out of the
+# image. One shard per layer, mirroring the firefox target's
+# layering. No FONTCONFIG_FILE is set anywhere: font configuration
+# stays the engine's own (the entrypoint and the firefox bridge
+# both refuse an inherited one).
 COPY --from=camoucat-engine /opt/camoucat-stage-w      /usr/share/fonts/persona
-COPY --from=camoucat-engine /opt/camoucat-stage-m0     /usr/share/fonts/persona
-COPY --from=camoucat-engine /opt/camoucat-stage-m1     /usr/share/fonts/persona
+COPY --from=camoucat-engine /opt/camoucat-stage-lw     /usr/share/fonts/persona
+COPY --from=camoucat-engine /opt/camoucat-stage-mw     /usr/share/fonts/persona
 COPY --from=camoucat-engine /opt/camoucat-stage-lmw0   /usr/share/fonts/persona
 COPY --from=camoucat-engine /opt/camoucat-stage-lmw1   /usr/share/fonts/persona
-COPY --from=camoucat-engine /opt/camoucat-stage-rest   /usr/share/fonts/persona
 RUN fc-cache -f >/dev/null 2>&1 || true

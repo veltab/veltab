@@ -155,10 +155,8 @@ export interface PlaceableNode {
 }
 
 export interface BrowserCapabilities {
-  /** Platform (Windows/macOS/Linux) + screen size fields. */
+  /** Screen size fields (the fingerprint platform is fixed to Windows, ADR-0048). */
   platformScreen?: boolean;
-  /** Platform selection only, without screen size (screen stays gated on platformScreen). */
-  platform?: boolean;
   /** Proxy may be edited while running; the change applies at the next start. */
   proxyWhileRunning?: boolean;
   /** Idle-stop + auto-snapshot fields. */
@@ -340,7 +338,6 @@ export interface CreateBrowserInput {
   tags: string[];
   startUrl?: string;
   startImmediately: boolean;
-  platform?: string;
   screen?: string;
   /** Only sent when the cameraPassthrough capability is on. */
   cameraPassthrough?: boolean;
@@ -376,7 +373,6 @@ export interface UpdateBrowserInput {
   proxyUri?: string | null;
   tags?: string[];
   startUrl?: string | null;
-  platform?: string;
   screen?: string;
   idleStopMinutes?: number | null;
   autoSnapshotHours?: number | null;

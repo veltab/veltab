@@ -257,7 +257,6 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
       proxyUri,
       proxyId,
       engine: typeof body["engine"] === "string" ? body["engine"] : undefined,
-      platform: typeof body["platform"] === "string" ? body["platform"] : undefined,
       screen: typeof body["screen"] === "string" ? body["screen"] : undefined,
       tags: Array.isArray(body["tags"]) ? (body["tags"] as string[]) : [],
       startUrl: typeof body["startUrl"] === "string" ? body["startUrl"] : undefined,
@@ -327,7 +326,6 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
       ...(body["startUrl"] !== undefined
         ? { startUrl: body["startUrl"] === null ? null : String(body["startUrl"]) }
         : {}),
-      ...(body["platform"] !== undefined ? { platform: String(body["platform"]) } : {}),
       ...(body["screen"] !== undefined ? { screenOverride: String(body["screen"]) } : {}),
       ...(body["cameraPassthrough"] !== undefined
         ? { cameraPassthrough: Boolean(body["cameraPassthrough"]) }

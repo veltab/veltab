@@ -303,7 +303,6 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
         ...(input.proxyUri ? { proxyUri: input.proxyUri } : {}),
         ...(input.proxyId ? { proxyId: input.proxyId } : {}),
         ...(input.startUrl ? { startUrl: input.startUrl } : {}),
-        ...(input.platform ? { platform: input.platform } : {}),
         ...(input.screen ? { screen: input.screen } : {}),
         ...(input.engine ? { engine: input.engine } : {}),
         ...(input.placement ? { placement: input.placement } : {}),

@@ -114,7 +114,7 @@ export const BLOB_KEYS = {
  * start — the gateway reports restartRequired, matching the cloud
  * API (ADR-0039 semantics).
  */
-const RUNNING_BLOCKED = new Set(["platform", "screenOverride", "cameraPassthrough"]);
+const RUNNING_BLOCKED = new Set(["screenOverride", "cameraPassthrough"]);
 
 /** Scheduled snapshots kept per profile (the cloud scheduler's cap). */
 const KEEP_SCHEDULED_SNAPSHOTS = 7;
@@ -267,8 +267,8 @@ export class DefaultBrowserService implements BrowserService {
       );
     }
     if (input.seed !== undefined) validateSeed(input.seed, false);
-    const platform = (input.platform ?? "").trim();
-    validatePlatform(platform);
+    // The fingerprint platform is fixed at creation (ADR-0048).
+    const platform = "windows";
     const engine = (input.engine ?? "").trim();
     if (engine !== "") validateEngine(engine);
     const startUrl = normalizeStartUrl(input.startUrl ?? "");
@@ -380,10 +380,6 @@ export class DefaultBrowserService implements BrowserService {
     if (patch.tags !== undefined) record.tags = normalizeTags(patch.tags);
     if (patch.startUrl !== undefined) {
       record.startUrl = normalizeStartUrl(patch.startUrl ?? "") || null;
-    }
-    if (patch.platform !== undefined) {
-      validatePlatform(patch.platform);
-      record.platform = patch.platform;
     }
     if (patch.screenOverride !== undefined) {
       record.screenOverride = (patch.screenOverride ?? "").trim() || null;
