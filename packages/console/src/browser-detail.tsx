@@ -1693,9 +1693,10 @@ export function BrowserDetail({
   // below retries the entry with backoff; from a control view
   // the stale-control backstop retries it instead (the lease
   // is gone by then, so the polls keep agreeing it is time to
-  // leave).
+  // leave). Resolves whether the landing happened, so the
+  // backstop caller can re-arm itself on a failure.
   const enterWatch = useCallback(
-    async (reason: ControlExitReason) => {
+    async (reason: ControlExitReason): Promise<boolean> => {
       liveEntryInFlightRef.current = true;
       try {
         const session = await adapter.remoteSession(
@@ -1704,8 +1705,11 @@ export function BrowserDetail({
         );
         liveEntryAttemptRef.current = 0;
         setLive(session);
+        return true;
       } catch {
-        // The keeper retries the entry.
+        // The keeper (no-live) or the backstop (from control)
+        // retries the entry.
+        return false;
       } finally {
         liveEntryInFlightRef.current = false;
       }
@@ -1773,12 +1777,13 @@ export function BrowserDetail({
   // session is NOT dropped first: the player keeps the control
   // picture (input frozen) up until the watch frame is ready,
   // so the switch has no no-live gap to flash through. If the
-  // watch entry fails, this same backstop retries it — the
-  // lease is already gone, so the polls keep agreeing it is
-  // time to leave.
+  // watch entry fails, the backstop latch re-arms so the next
+  // poll retries the landing — the lease is already gone, so
+  // the polls keep agreeing it is time to leave.
   const exitControlView = useCallback(async () => {
     controlExitRef.current = true;
-    await enterWatch("lease-lost");
+    const landed = await enterWatch("lease-lost");
+    if (!landed) staleExitFiredRef.current = false;
   }, [enterWatch]);
 
   // Truth backstop: when consecutive polls agree there is no lease
