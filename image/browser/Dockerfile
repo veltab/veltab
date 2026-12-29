@@ -74,9 +74,14 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # on one port (6901). Pinned to the official bookworm .deb from the
 # KasmVNC GitHub releases; parameters are configured per quality
 # tier in entrypoint.sh via ~/.vnc/kasmvnc.yaml (see ADR-0007).
-ARG KASMVNC_VERSION=1.4.0
-ARG KASMVNC_SHA256=a059b9db8d93a7d8bb753e9cf2b119b132c8cf0d832b549a1287b81be68e956a
-ARG KASMVNC_SHA256_ARM64=8e2e7abdde000587fc1d07437db2c71339134b351a166bbeaf12aab59f910dae
+# 1.5.x release assets are named kasmvncserver_debian_bookworm_*
+# (the debian_ infix is new; the 1.4.0 assets had no infix). Server
+# 1.5.2 pairs with the vendored client at upstream master — the
+# protocol send-gates the fork carried against 1.4.0 are gone
+# (ADR-0054).
+ARG KASMVNC_VERSION=1.5.2
+ARG KASMVNC_SHA256=5f4bfda43e89178782eac37ae463b1d95d16ac5e45da8b7989ec75404e764993
+ARG KASMVNC_SHA256_ARM64=b847429cbcf95736fdd5c3be682eea38cae4d689f012eec9c2d5f221b175d1c2
 # Buildx automatic platform arg; empty on the legacy builder, which
 # still produces amd64 and keeps the historical filename/digest.
 ARG TARGETARCH
@@ -89,7 +94,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
       *) echo "unsupported TARGETARCH: ${TARGETARCH} (expected amd64 or arm64)" >&2; exit 1 ;; \
     esac; \
     curl -fsSL -o /tmp/kasmvnc.deb \
-      "https://github.com/kasmtech/KasmVNC/releases/download/v${KASMVNC_VERSION}/kasmvncserver_bookworm_${KASMVNC_VERSION}_${kasmvnc_arch}.deb"; \
+      "https://github.com/kasmtech/KasmVNC/releases/download/v${KASMVNC_VERSION}/kasmvncserver_debian_bookworm_${KASMVNC_VERSION}_${kasmvnc_arch}.deb"; \
     echo "${kasmvnc_sha}  /tmp/kasmvnc.deb" | sha256sum -c -; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/kasmvnc.deb; \

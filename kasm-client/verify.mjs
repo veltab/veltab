@@ -35,20 +35,20 @@ check(
   read("app/ui.js").includes('const PAGE_TITLE = "Veltab"'),
   "app/ui.js PAGE_TITLE is not Veltab (the connected tab title would brand upstream)",
 );
-// Server compatibility: the deployed KasmVNC server is 1.4.0, which
-// drops the connection on client message 184 (videoEncodersRequest,
-// added upstream after 1.4.0). The send must stay disabled.
+// Server compatibility: the deployed KasmVNC server is 1.5.2
+// (ADR-0054), the same protocol generation as this client, so the
+// client sends its full native message set again. Until the server
+// upgrade, six post-1.4.0 messages were gated off in core/rfb.js
+// because the 1.4.0 server dropped the connection on unknown types
+// (184 videoEncodersRequest, 185 keepAlive, 189
+// latencyMeasurementRequest, 178 requestStats, 188 directMouseEvent,
+// 193 touchEvent). The gates are gone; assert the native sends are
+// present and no gate comment survives, so a future upstream replay
+// cannot silently reintroduce one.
 check(
-  !read("core/rfb.js").includes("RFB.messages.videoEncodersRequest(this._sock, this.videoCodecs);"),
-  "core/rfb.js sends videoEncodersRequest (msg 184) — the 1.4.0 server drops such connections",
+  read("core/rfb.js").includes("RFB.messages.videoEncodersRequest(this._sock, this.videoCodecs);"),
+  "core/rfb.js no longer sends videoEncodersRequest (msg 184) after ClientInit",
 );
-// Server compatibility (continued): the same class of post-1.4.0
-// client messages must stay unsent — 185 keepAlive (the UI's 5 s
-// session interval sends it; it killed every connection ~5 s after
-// connect, wire-verified 2026-12-15), 189 latencyMeasurementRequest
-// (sent on input events), 178 requestStats, 188 directMouseEvent,
-// 193 touchEvent. The builders are gated in core/rfb.js; assert
-// their wire writes stay gone and the gates stay present.
 const rfbSrc = read("core/rfb.js");
 for (const [write, label] of [
   ["buff[offset] = messages.msgTypeKeepAlive;", "keepAlive (msg 185)"],
@@ -57,7 +57,7 @@ for (const [write, label] of [
   ["buff[offset]     = messages.msgTypeTouchEvent;", "touchEvent (msg 193)"],
   ["buff[offset] = msgType; // msg-type", "requestStats (msg 178)"],
 ]) {
-  check(!rfbSrc.includes(write), `core/rfb.js writes ${label} — the 1.4.0 server drops such connections`);
+  check(rfbSrc.includes(write), `core/rfb.js lost the native wire write for ${label}`);
 }
 for (const gate of [
   "do not send keepAlive",
@@ -65,8 +65,9 @@ for (const gate of [
   "do not send requestStats",
   "do not send directMouseEvent",
   "do not send touchEvent",
+  "do not send videoEncodersRequest",
 ]) {
-  check(rfbSrc.includes(gate), `core/rfb.js lost the VELTAB gate: ${gate}`);
+  check(!rfbSrc.includes(gate), `core/rfb.js regained the VELTAB gate: ${gate}`);
 }
 check(
   read("index.html").includes("github.com/veltab/veltab/tree/main/kasm-client"),
