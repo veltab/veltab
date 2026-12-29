@@ -148,33 +148,52 @@ export function BrowserRail({
   profilesRef.current = profiles;
   const loadSeqRef = useRef(0);
 
-  const loadAll = useCallback(async () => {
-    const seq = ++loadSeqRef.current;
-    const collected: BrowserProfile[] = [];
-    let pageToken: string | undefined = undefined;
-    try {
-      for (let page = 0; page < MAX_RAIL_PAGES; page += 1) {
-        const res = await adapter.list({
-          pageSize: RAIL_PAGE_SIZE,
-          ...(pageToken ? { pageToken } : {}),
-        });
+  const listVersionRef = useRef<string | undefined>(undefined);
+
+  const loadAll = useCallback(
+    async (opts?: { poll?: boolean }) => {
+      const seq = ++loadSeqRef.current;
+      // The fallback poll asks conditionally with the version of
+      // the set it already holds (the version is computed over
+      // the whole filtered set, so page 1 speaks for every page):
+      // a notModified answer keeps the collected rows and costs
+      // one small request instead of a full multi-page refetch.
+      // Any explicit reload drops the version and refetches in
+      // full.
+      const knownVersion = opts?.poll ? listVersionRef.current : undefined;
+      if (!opts?.poll) listVersionRef.current = undefined;
+      const collected: BrowserProfile[] = [];
+      let pageToken: string | undefined = undefined;
+      try {
+        for (let page = 0; page < MAX_RAIL_PAGES; page += 1) {
+          const res = await adapter.list({
+            pageSize: RAIL_PAGE_SIZE,
+            ...(pageToken ? { pageToken } : {}),
+            ...(page === 0 && knownVersion ? { knownVersion } : {}),
+          });
+          if (seq !== loadSeqRef.current) return;
+          if (page === 0) {
+            if (res.version) listVersionRef.current = res.version;
+            if (res.notModified) return;
+          }
+          collected.push(...res.profiles);
+          if (!res.nextPageToken) break;
+          pageToken = res.nextPageToken;
+        }
         if (seq !== loadSeqRef.current) return;
-        collected.push(...res.profiles);
-        if (!res.nextPageToken) break;
-        pageToken = res.nextPageToken;
+        setProfiles((prev) => {
+          const next = mergeProfiles(prev, collected);
+          profilesRef.current = next;
+          return next;
+        });
+      } catch {
+        // Keep any previously loaded rows; fallback poll / events retry.
+      } finally {
+        if (seq === loadSeqRef.current) setLoaded(true);
       }
-      if (seq !== loadSeqRef.current) return;
-      setProfiles((prev) => {
-        const next = mergeProfiles(prev, collected);
-        profilesRef.current = next;
-        return next;
-      });
-    } catch {
-      // Keep any previously loaded rows; fallback poll / events retry.
-    } finally {
-      if (seq === loadSeqRef.current) setLoaded(true);
-    }
-  }, [adapter]);
+    },
+    [adapter],
+  );
 
   useEffect(() => {
     void loadAll();
@@ -207,7 +226,10 @@ export function BrowserRail({
     }
   });
 
-  useVisiblePolling(() => void loadAll(), FALLBACK_POLL_INTERVAL_MS);
+  useVisiblePolling(
+    () => void loadAll({ poll: true }),
+    FALLBACK_POLL_INTERVAL_MS,
+  );
 
   useVisiblePolling(
     () => setNow(Date.now()),

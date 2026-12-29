@@ -156,6 +156,130 @@ describe("http adapter node fields", () => {
   });
 });
 
+describe("http adapter list convergence", () => {
+  const listBody = {
+    profiles: [baseResource],
+    totalSize: 1,
+    version: "1:100",
+  };
+
+  test("concurrent identical full lists share one request; the result is reused within the TTL", async () => {
+    let calls = 0;
+    const adapter = createHttpAdapter({
+      capabilities: {},
+      fetch: async () => {
+        calls += 1;
+        return jsonResponse(listBody);
+      },
+    });
+    const [a, b] = await Promise.all([
+      adapter.list({ pageSize: 200 }),
+      adapter.list({ pageSize: 200 }),
+    ]);
+    expect(calls).toBe(1);
+    expect(a).toBe(b);
+    const c = await adapter.list({ pageSize: 200 });
+    expect(calls).toBe(1);
+    expect(c.profiles).toHaveLength(1);
+    // Different parameters are a different request.
+    await adapter.list({ pageSize: 50 });
+    expect(calls).toBe(2);
+  });
+
+  test("a mutation invalidates the cached list", async () => {
+    let listCalls = 0;
+    const adapter = createHttpAdapter({
+      capabilities: {},
+      fetch: async (input) => {
+        if (String(input).includes(":start")) return jsonResponse({});
+        listCalls += 1;
+        return jsonResponse(listBody);
+      },
+    });
+    await adapter.list({ pageSize: 200 });
+    await adapter.list({ pageSize: 200 });
+    expect(listCalls).toBe(1);
+    await adapter.start("p1");
+    await adapter.list({ pageSize: 200 });
+    expect(listCalls).toBe(2);
+  });
+
+  test("conditional calls never serve notModified from the result cache", async () => {
+    const urls: string[] = [];
+    const adapter = createHttpAdapter({
+      capabilities: {},
+      fetch: async (input) => {
+        const url = String(input);
+        urls.push(url);
+        if (url.includes("known_version=")) {
+          return jsonResponse({
+            profiles: [],
+            notModified: true,
+            version: "1:100",
+          });
+        }
+        return jsonResponse(listBody);
+      },
+    });
+    // Populate the cache with a full result at version 1:100.
+    await adapter.list({ pageSize: 200 });
+    const conditional = await adapter.list({
+      pageSize: 200,
+      knownVersion: "1:100",
+    });
+    expect(conditional.notModified).toBe(true);
+    // The conditional still asked the server despite the fresh
+    // cache entry carrying the same version.
+    expect(urls).toHaveLength(2);
+    expect(urls[1]).toContain("known_version=1%3A100");
+  });
+
+  test("identical in-flight conditionals share one request", async () => {
+    let calls = 0;
+    const adapter = createHttpAdapter({
+      capabilities: {},
+      fetch: async () => {
+        calls += 1;
+        return jsonResponse({
+          profiles: [],
+          notModified: true,
+          version: "1:100",
+        });
+      },
+    });
+    const [a, b] = await Promise.all([
+      adapter.list({ pageSize: 200, knownVersion: "1:100" }),
+      adapter.list({ pageSize: 200, knownVersion: "1:100" }),
+    ]);
+    expect(calls).toBe(1);
+    expect(a.notModified).toBe(true);
+    expect(b.notModified).toBe(true);
+  });
+
+  test("a conditional that returns data refreshes the cached full result", async () => {
+    let calls = 0;
+    const adapter = createHttpAdapter({
+      capabilities: {},
+      fetch: async (input) => {
+        calls += 1;
+        if (String(input).includes("known_version=")) {
+          return jsonResponse({
+            profiles: [{ ...baseResource, id: "p2" }],
+            totalSize: 1,
+            version: "1:200",
+          });
+        }
+        return jsonResponse(listBody);
+      },
+    });
+    await adapter.list({ pageSize: 200, knownVersion: "1:100" });
+    const after = await adapter.list({ pageSize: 200 });
+    expect(calls).toBe(1);
+    expect(after.profiles[0]?.id).toBe("p2");
+    expect(after.version).toBe("1:200");
+  });
+});
+
 describe("http adapter node events", () => {
   test("forwards mapped node.failover and node.status wire events", () => {
     const previousWindow = (globalThis as unknown as { window?: unknown })

@@ -774,6 +774,12 @@ export function BrowserList({
   const [showSkeleton, setShowSkeleton] = useState(false);
   const loadSeqRef = useRef(0);
   const reloadRef = useRef<() => void>(() => {});
+  // The latest onLoadError, reached through a ref so `load` keeps
+  // a stable identity even when the host passes an inline closure
+  // (a new callback identity per render used to re-run the mount
+  // effect and refire the full list on every render cycle).
+  const onLoadErrorRef = useRef(onLoadError);
+  onLoadErrorRef.current = onLoadError;
   const [loadingMore, setLoadingMore] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [usage, setUsage] = useState<UsageSummary | null>(null);
@@ -989,12 +995,12 @@ export function BrowserList({
       } catch (e) {
         if (seq !== loadSeqRef.current) return;
         setError(apiErrorText(e, t, t.loadFailed));
-        onLoadError?.(e);
+        onLoadErrorRef.current?.(e);
       } finally {
         if (seq === loadSeqRef.current) setLoaded(true);
       }
     },
-    [fetchPage, t, onLoadError],
+    [fetchPage, t],
   );
   reloadRef.current = () => void load();
 
