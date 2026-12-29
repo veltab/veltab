@@ -105,7 +105,34 @@ past the protocol change, drop the gates and this section.
   killing the session UI. `verify.mjs` guards both properties.
   The pre-master stock client was immune: it decoded via
   `createImageBitmap(new Blob([arr]))`, and Blob construction
-  copies synchronously.
+  copies synchronously. (What a failed decode does to the rect
+  itself is covered by the next entry — since ADR-0053 a
+  failed rect is never simply dropped.)
+- **`core/display.js` — a failed decode never loses the rect
+  (ADR-0053).** `imageRect` queued a primary-screen rect only
+  after its async decode succeeded; the terminal
+  `createImageBitmap` rejection only logged, so the rect
+  never entered the frame queue. Its frame then completed
+  only by force-eviction, with a hole where the rect was —
+  and because a rect is a cumulative delta the server
+  believes was delivered, the region stayed unpainted on a
+  static screen, and a full-frame refresh could not heal it
+  when the re-sent rect failed decode the same way (the
+  black content area after a mode switch under
+  Scale = Original that survived ADR-0051/0052). The patch
+  makes decode a three-stage fallback chain
+  (ImageDecoder -> createImageBitmap -> HTMLImageElement,
+  the data-URL path secondary rects already used), queues
+  the rect as `skip` — counted toward its frame, not
+  painted — when every stage fails or a decode has not
+  settled within 10 s, and requests a throttled full-frame
+  refresh on loss (`Display._requestLossRefresh`, at most
+  one per 5 s) so the region is re-sent with fresh bytes.
+  `ImageDecoder` construction failures now fall into the
+  chain instead of escaping `imageRect`, and the internal
+  `_handleVidChunk` helper is gone (inlined into the chain's
+  settle path). `verify.mjs` guards the chain, the `skip`
+  queueing, and the loss refresh.
 
 ## Licenses (do not strip notices)
 
