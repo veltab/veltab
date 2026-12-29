@@ -22,12 +22,14 @@ import { WebSocketServer } from "ws";
 import { NODELINK_PROTOCOL_VERSION, type NodeLinkHelloPayload } from "@veltab/contract";
 import {
   checkCoreFonts,
+  checkScreenCoherence,
   checkTlsExtensions,
   checkVersionTriad,
   checkWebGlPair,
   DefaultBrowserService,
   fingerprintProbeScript,
   gpuPersonaFor,
+  guestScreenSize,
   majorVersion,
   versionFromUa,
   type FingerprintProbe,
@@ -1393,7 +1395,7 @@ async function fingerprintChecks(
       if (candidate && candidate.userAgent) probe = candidate;
     }
     if (!probe) {
-      for (const name of ["version", "fonts", "webgl"]) {
+      for (const name of ["version", "fonts", "webgl", "screen"]) {
         checks.push({
           name,
           status: "warn",
@@ -1420,6 +1422,10 @@ async function fingerprintChecks(
         probe.webgl,
         gpuPersonaFor(record.seed, platform),
       ),
+    });
+    checks.push({
+      name: "screen",
+      ...checkScreenCoherence(probe.screen, guestScreenSize(record)),
     });
   } catch (error) {
     checks.push({

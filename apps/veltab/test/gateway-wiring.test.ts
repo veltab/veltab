@@ -298,7 +298,9 @@ describe("settings echo (gaps 9 + 11)", () => {
     ).profile;
     expect(profile.cameraPassthrough).toBe(true);
     expect(profile.screenSize).toBe("1920x1080");
-    expect(profile.platform).toBe("macos");
+    // The create body asked for macos, but the platform is fixed
+    // to windows at creation (ADR-0048); the field is not read.
+    expect(profile.platform).toBe("windows");
     const patched = await call("PATCH", `/v1/profiles/${profile.id}`, {
       cameraPassthrough: false,
       screen: "1280x720",

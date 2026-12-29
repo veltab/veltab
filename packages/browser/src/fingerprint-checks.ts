@@ -15,6 +15,8 @@
  *     form of it.
  *   - Fonts and WebGL: per-persona minimum measurable core-font
  *     count (A4) and the GPU string/caps pair check (A5).
+ *   - Screen coherence: the reported screen equals the pinned
+ *     launch screen and the viewport fits inside it (ADR-0056).
  */
 
 import type { GpuCaps } from "@veltab/contract";
@@ -379,6 +381,84 @@ export function checkWebGlPair(
 }
 
 // ----------------------------------------------------------------
+// Screen coherence
+
+/** The page's screen and viewport readings (screen.* / window.inner*). */
+export interface ScreenProbe {
+  width: number;
+  height: number;
+  availWidth: number;
+  availHeight: number;
+  innerWidth: number;
+  innerHeight: number;
+}
+
+/**
+ * The screen selfcheck item: the launch pins the engine's
+ * reported screen to the framebuffer (the profile's effective
+ * screen — ADR-0056), so the probed screen must equal that pinned
+ * value exactly, the available height must be the full height or
+ * the height minus the 40px taskbar the pin reserves, and the
+ * viewport must fit inside the screen. The last two are permanent
+ * hard assertions: a viewport larger than its screen
+ * (innerWidth > screen.width) is a geometry no real machine
+ * produces, and it is exactly what an unpinned persona draw
+ * reported while the framebuffer ran at the profile's screen.
+ */
+export function checkScreenCoherence(
+  probe: ScreenProbe | null,
+  expected: { width: number; height: number },
+): SelfcheckResult {
+  if (
+    !probe ||
+    !(probe.width > 0) ||
+    !(probe.height > 0) ||
+    !(probe.innerWidth > 0) ||
+    !(probe.innerHeight > 0)
+  ) {
+    return { status: "warn", detail: "screen readings unavailable" };
+  }
+  const problems: string[] = [];
+  if (probe.width !== expected.width || probe.height !== expected.height) {
+    problems.push(
+      `screen ${probe.width}x${probe.height} != pinned launch screen ` +
+        `${expected.width}x${expected.height}`,
+    );
+  }
+  if (
+    probe.availHeight !== probe.height &&
+    probe.availHeight !== probe.height - 40
+  ) {
+    problems.push(
+      `availHeight ${probe.availHeight} not in ` +
+        `{${probe.height}, ${probe.height - 40}}`,
+    );
+  }
+  if (probe.innerWidth > probe.width) {
+    problems.push(
+      `innerWidth ${probe.innerWidth} > screen.width ${probe.width} ` +
+        `(impossible geometry)`,
+    );
+  }
+  if (probe.innerHeight > probe.height) {
+    problems.push(
+      `innerHeight ${probe.innerHeight} > screen.height ${probe.height} ` +
+        `(impossible geometry)`,
+    );
+  }
+  if (problems.length > 0) {
+    return { status: "fail", detail: problems.join("; ") };
+  }
+  return {
+    status: "pass",
+    detail:
+      `screen ${probe.width}x${probe.height} == launch screen; ` +
+      `avail ${probe.availWidth}x${probe.availHeight}; ` +
+      `inner ${probe.innerWidth}x${probe.innerHeight} within screen`,
+  };
+}
+
+// ----------------------------------------------------------------
 // Page probe
 
 export interface FingerprintProbe {
@@ -387,6 +467,8 @@ export interface FingerprintProbe {
   webgl: WebGlProbe | null;
   /** Core-font families (of ALL_CORE_FONT_PROBES) that measure. */
   fonts: string[];
+  /** Screen and viewport readings (screen coherence item). */
+  screen: ScreenProbe | null;
 }
 
 /**
@@ -398,8 +480,18 @@ export interface FingerprintProbe {
 export function fingerprintProbeScript(): string {
   const families = JSON.stringify(ALL_CORE_FONT_PROBES);
   return `(async () => {
-  const out = { userAgent: "", uaChFullVersion: "", webgl: null, fonts: [] };
+  const out = { userAgent: "", uaChFullVersion: "", webgl: null, fonts: [], screen: null };
   try { out.userAgent = navigator.userAgent || ""; } catch {}
+  try {
+    out.screen = {
+      width: screen.width,
+      height: screen.height,
+      availWidth: screen.availWidth,
+      availHeight: screen.availHeight,
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+    };
+  } catch {}
   try {
     if (navigator.userAgentData &&
         navigator.userAgentData.getHighEntropyValues) {

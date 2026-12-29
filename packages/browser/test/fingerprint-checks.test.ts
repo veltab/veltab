@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   checkCoreFonts,
+  checkScreenCoherence,
   checkTlsExtensions,
   checkVersionTriad,
   checkWebGlPair,
@@ -10,6 +11,7 @@ import {
   majorVersion,
   tlsExtensionName,
   versionFromUa,
+  type ScreenProbe,
   type WebGlProbe,
 } from "../src/fingerprint-checks";
 import { gpuPersonaFor } from "../src/gpu-persona";
@@ -224,5 +226,73 @@ describe("fingerprintProbeScript", () => {
     expect(script).toContain('"Segoe UI"');
     expect(script).toContain('"Helvetica Neue"');
     expect(script).toContain('"Noto Sans CJK SC"');
+  });
+
+  test("collects the screen coherence readings", () => {
+    const script = fingerprintProbeScript();
+    expect(script).toContain("screen.availHeight");
+    expect(script).toContain("window.innerWidth");
+  });
+});
+
+describe("screen coherence", () => {
+  const expected = { width: 1920, height: 1080 };
+  const coherent: ScreenProbe = {
+    width: 1920,
+    height: 1080,
+    availWidth: 1920,
+    availHeight: 1040,
+    innerWidth: 1905,
+    innerHeight: 953,
+  };
+
+  test("passes when the reported screen is the pinned launch screen", () => {
+    expect(checkScreenCoherence(coherent, expected).status).toBe("pass");
+  });
+
+  test("passes with a full-height avail (no taskbar reserved)", () => {
+    expect(
+      checkScreenCoherence({ ...coherent, availHeight: 1080 }, expected)
+        .status,
+    ).toBe("pass");
+  });
+
+  test("fails when the reported screen is the unpinned persona draw", () => {
+    const result = checkScreenCoherence(
+      {
+        width: 1600,
+        height: 900,
+        availWidth: 1600,
+        availHeight: 860,
+        innerWidth: 1905,
+        innerHeight: 953,
+      },
+      expected,
+    );
+    expect(result.status).toBe("fail");
+    expect(result.detail).toContain("1600x900");
+    expect(result.detail).toContain("impossible geometry");
+  });
+
+  test("fails on a viewport wider than its screen even when sizes match", () => {
+    const result = checkScreenCoherence(
+      { ...coherent, innerWidth: 1921 },
+      expected,
+    );
+    expect(result.status).toBe("fail");
+    expect(result.detail).toContain("innerWidth 1921 > screen.width 1920");
+  });
+
+  test("fails on an availHeight outside {height, height - 40}", () => {
+    const result = checkScreenCoherence(
+      { ...coherent, availHeight: 1000 },
+      expected,
+    );
+    expect(result.status).toBe("fail");
+    expect(result.detail).toContain("availHeight 1000");
+  });
+
+  test("warns when the probe produced no screen readings", () => {
+    expect(checkScreenCoherence(null, expected).status).toBe("warn");
   });
 });

@@ -64,14 +64,36 @@ function effectivePlatform(platform: string): string {
 
 /**
  * Guest screen for a profile, in the contract's WxHx24 form: the
- * explicit override when one is set, else the seed-derived screen.
- * The record stores the override in the wire display form (WxH),
- * so the color depth is appended here.
+ * explicit override when one is set, else the seed-derived screen
+ * (the persona draw, see screenForSeed). The record stores the
+ * override in the wire display form (WxH), so the color depth is
+ * appended here.
  */
 function guestScreen(profile: GuestSpecInput): string {
   const override = profile.screenOverride?.trim();
-  if (!override) return screenForSeed(profile.seed);
+  if (!override) {
+    const drawn = screenForSeed(profile.seed);
+    return `${drawn.width}x${drawn.height}x24`;
+  }
   return /^\d+x\d+$/.test(override) ? `${override}x24` : override;
+}
+
+/**
+ * The guest screen as parsed dimensions: the value the launch
+ * pins the engine's reported screen to (the image entrypoint
+ * derives its screen flags from the same SCREEN geometry), and
+ * the value the selfcheck asserts the running browser against.
+ */
+export function guestScreenSize(
+  profile: Pick<GuestSpecInput, "seed" | "screenOverride">,
+): { width: number; height: number } {
+  const override = profile.screenOverride?.trim();
+  if (override) {
+    const match = /^(\d+)x(\d+)(?:x\d+)?$/.exec(override);
+    if (match) return { width: Number(match[1]), height: Number(match[2]) };
+  }
+  const drawn = screenForSeed(profile.seed);
+  return { width: drawn.width, height: drawn.height };
 }
 
 const chromium: EngineDescriptor = {

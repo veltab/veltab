@@ -847,9 +847,9 @@ describe("guest env derivation", () => {
 
   test("screen override reaches the guest env in WxHx24 form", async () => {
     const { service, host } = makeService();
-    // Seed 1 derives 1536x864x24, so the override is observable.
+    // Seed 2 derives 1440x900x24, so the override is observable.
     const record = await createStarted(service, {
-      seed: 1,
+      seed: 2,
       screen: "1920x1080",
     });
     expect(record.screenOverride).toBe("1920x1080");
@@ -861,7 +861,7 @@ describe("guest env derivation", () => {
     const { service, host } = makeService();
     const record = await createStarted(service, { seed: 1 });
     const env = startedSpecEnv(host, record);
-    expect(env["SCREEN"]).toBe("1536x864x24");
+    expect(env["SCREEN"]).toBe("1920x1080x24");
   });
 
   test("chromium start passes the GPU persona strings and caps", async () => {
