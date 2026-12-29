@@ -915,6 +915,12 @@ export interface Messages {
   readonly proxyLibRegionPlaceholder: string;
   readonly proxyLibNote: string;
   readonly proxyLibNotePlaceholder: string;
+  readonly proxyLibUri: string;
+  readonly proxyLibUriPlaceholder: string;
+  readonly proxyLibUriInvalid: string;
+  readonly proxyLibNameRequired: string;
+  readonly proxyLibHostRequired: string;
+  readonly proxyLibPortInvalid: string;
   readonly proxyLibLatency: string;
   readonly proxyLibBoundBrowsers: string;
   readonly proxyLibStatusOk: string;
