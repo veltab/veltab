@@ -249,6 +249,72 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
     return profile;
   };
 
+  /**
+   * List convergence: one adapter instance serves every consumer
+   * on a page (the shell's counters, the list page, the detail
+   * rail), and each used to fire its own identical full list on
+   * mount — 3+ multi-second requests for the same rows. Full
+   * (non-conditional) list calls therefore share one in-flight
+   * request per parameter set and reuse its result for a few
+   * seconds; that window covers the mount burst and nothing
+   * longer, so no consumer can act on data older than the TTL.
+   *
+   * Conditional calls (knownVersion, the 120 s fallback poll)
+   * never read the result cache: answering notModified locally
+   * from a cached version could hide a change for a whole poll
+   * cycle, so a conditional always asks the server unless an
+   * identical conditional is already in flight. A conditional
+   * that comes back with data is a fresh full page for its
+   * filter set and does populate the cache.
+   *
+   * Mutations invalidate everything: the generation bump makes
+   * every cached entry and in-flight result written before the
+   * mutation unusable, so a state change is never masked by a
+   * result fetched before it.
+   */
+  const LIST_CACHE_TTL_MS = 3_000;
+  let listGeneration = 0;
+  const listCache = new Map<
+    string,
+    { generation: number; expiresAt: number; result: BrowserListResult }
+  >();
+  const listInflight = new Map<string, Promise<BrowserListResult>>();
+
+  const invalidateListCache = (): void => {
+    listGeneration += 1;
+    listCache.clear();
+    listInflight.clear();
+  };
+
+  /** Runs a profile mutation, then invalidates the list cache. */
+  const mutate = async <T>(run: () => Promise<T>): Promise<T> => {
+    const result = await run();
+    invalidateListCache();
+    return result;
+  };
+
+  const fetchList = async (suffix: string): Promise<BrowserListResult> => {
+    const body = await json<{
+      profiles?: ProfileResourceWithNodes[];
+      nextPageToken?: string | null;
+      totalSize?: number;
+      version?: string;
+      notModified?: boolean;
+    }>(`/v1/profiles${suffix}`);
+    if (body.notModified) {
+      return { profiles: [], notModified: true, version: body.version };
+    }
+    const profiles = (body.profiles ?? []).map((row) =>
+      rememberCdpReady(normalizeProfile(row)),
+    );
+    return {
+      profiles,
+      totalSize: body.totalSize ?? profiles.length,
+      nextPageToken: body.nextPageToken ?? null,
+      version: body.version,
+    };
+  };
+
   return {
     capabilities: options.capabilities,
 
@@ -258,27 +324,42 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       if (params?.state) query.set("state", params.state);
       if (params?.pageToken) query.set("page_token", params.pageToken);
       if (params?.pageSize) query.set("page_size", String(params.pageSize));
-      if (params?.knownVersion) query.set("known_version", params.knownVersion);
+      const fullSuffix = query.size ? `?${query.toString()}` : "";
+      if (params?.knownVersion)
+        query.set("known_version", params.knownVersion);
       const suffix = query.size ? `?${query.toString()}` : "";
-      const body = await json<{
-        profiles?: ProfileResourceWithNodes[];
-        nextPageToken?: string | null;
-        totalSize?: number;
-        version?: string;
-        notModified?: boolean;
-      }>(`/v1/profiles${suffix}`);
-      if (body.notModified) {
-        return { profiles: [], notModified: true, version: body.version };
+
+      if (!params?.knownVersion) {
+        const cached = listCache.get(fullSuffix);
+        if (
+          cached &&
+          cached.generation === listGeneration &&
+          cached.expiresAt > Date.now()
+        ) {
+          return cached.result;
+        }
       }
-      const profiles = (body.profiles ?? []).map((row) =>
-        rememberCdpReady(normalizeProfile(row)),
-      );
-      return {
-        profiles,
-        totalSize: body.totalSize ?? profiles.length,
-        nextPageToken: body.nextPageToken ?? null,
-        version: body.version,
-      };
+      const pending = listInflight.get(suffix);
+      if (pending) return pending;
+
+      const generation = listGeneration;
+      const promise = fetchList(suffix);
+      listInflight.set(suffix, promise);
+      try {
+        const result = await promise;
+        if (!result.notModified && generation === listGeneration) {
+          listCache.set(fullSuffix, {
+            generation,
+            expiresAt: Date.now() + LIST_CACHE_TTL_MS,
+            result,
+          });
+        }
+        return result;
+      } finally {
+        if (listInflight.get(suffix) === promise) {
+          listInflight.delete(suffix);
+        }
+      }
     },
 
     get: async (id: string): Promise<BrowserProfile> => {
@@ -313,28 +394,41 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
         tags: input.tags,
         start: input.startImmediately,
       };
-      return post("/v1/profiles", body);
+      return mutate(() => post("/v1/profiles", body));
     },
 
     update: async (id: string, input: UpdateBrowserInput): Promise<unknown> => {
       const body: UpdateProfileRequest = { ...input };
-      return request(`/v1/profiles/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      return mutate(() =>
+        request(`/v1/profiles/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
     },
 
-    start: (id: string) => post(`/v1/profiles/${encodeURIComponent(id)}:start`),
-    stop: (id: string) => post(`/v1/profiles/${encodeURIComponent(id)}:stop`),
+    start: (id: string) =>
+      mutate(() => post(`/v1/profiles/${encodeURIComponent(id)}:start`)),
+    stop: (id: string) =>
+      mutate(() => post(`/v1/profiles/${encodeURIComponent(id)}:stop`)),
     remove: (id: string) =>
-      request(`/v1/profiles/${encodeURIComponent(id)}`, { method: "DELETE" }),
+      mutate(() =>
+        request(`/v1/profiles/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        }),
+      ),
 
     batch: async (action, ids): Promise<BatchResult> =>
-      post<BatchResult>("/v1/profiles:batch", { action, ids }),
+      mutate(() => post<BatchResult>("/v1/profiles:batch", { action, ids })),
 
     clone: (id: string, name?: string) =>
-      post(`/v1/profiles/${encodeURIComponent(id)}:clone`, name ? { name } : {}),
+      mutate(() =>
+        post(
+          `/v1/profiles/${encodeURIComponent(id)}:clone`,
+          name ? { name } : {},
+        ),
+      ),
 
     screenshotUrl: (id: string, tick: number): string | null => {
       if (!cdpReadyById.get(id)) return null;
@@ -393,8 +487,10 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       post<ProxyCheckResult>(`/v1/profiles/${encodeURIComponent(id)}:proxyCheck`),
 
     calibrate: (id) =>
-      post<{ changed: boolean; geo?: ProxyCheckResult["geo"] }>(
-        `/v1/profiles/${encodeURIComponent(id)}:calibrate`,
+      mutate(() =>
+        post<{ changed: boolean; geo?: ProxyCheckResult["geo"] }>(
+          `/v1/profiles/${encodeURIComponent(id)}:calibrate`,
+        ),
       ),
 
     selfcheck: (id) =>
@@ -411,7 +507,9 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       post(`/v1/profiles/${encodeURIComponent(id)}:snapshot`, { label }),
 
     restoreSnapshot: (id, snapshotId) =>
-      post(`/v1/profiles/${encodeURIComponent(id)}:restore`, { snapshotId }),
+      mutate(() =>
+        post(`/v1/profiles/${encodeURIComponent(id)}:restore`, { snapshotId }),
+      ),
 
     deleteSnapshot: (id, snapshotId) =>
       request(
@@ -537,14 +635,18 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       ).then((body) => body.results ?? []),
 
     bindProxy: (proxyId: string, profileId: string) =>
-      post<ProxyInfo>(`/v1/proxies/${encodeURIComponent(proxyId)}:bind`, {
-        profileId,
-      }),
+      mutate(() =>
+        post<ProxyInfo>(`/v1/proxies/${encodeURIComponent(proxyId)}:bind`, {
+          profileId,
+        }),
+      ),
 
     unbindProxy: (proxyId: string, profileId: string) =>
-      post<ProxyInfo>(`/v1/proxies/${encodeURIComponent(proxyId)}:unbind`, {
-        profileId,
-      }),
+      mutate(() =>
+        post<ProxyInfo>(`/v1/proxies/${encodeURIComponent(proxyId)}:unbind`, {
+          profileId,
+        }),
+      ),
 
     listVaultEntries: (profileId) =>
       json<{ entries?: VaultEntrySummary[]; vaultEntries?: VaultEntrySummary[] }>(
