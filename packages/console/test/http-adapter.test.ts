@@ -361,4 +361,51 @@ describe("http adapter node events", () => {
       (globalThis as unknown as { window?: unknown }).window = previousWindow;
     }
   });
+
+  test("forwards a well-formed profile-changed invalidation, drops malformed ones", () => {
+    const previousWindow = (globalThis as unknown as { window?: unknown })
+      .window;
+    (globalThis as unknown as { window?: unknown }).window = {
+      location: { href: "https://console.example/" },
+    };
+    class FakeSocket {
+      static instances: FakeSocket[] = [];
+      onmessage: ((event: { data: string }) => void) | null = null;
+      closed = false;
+      constructor(readonly url: string) {
+        FakeSocket.instances.push(this);
+      }
+      close() {
+        this.closed = true;
+      }
+    }
+    try {
+      const adapter = createHttpAdapter({
+        capabilities: {},
+        WebSocket: FakeSocket as unknown as typeof WebSocket,
+      });
+      const events: ConsoleEvent[] = [];
+      const unsubscribe = adapter.subscribeEvents!((event) => events.push(event));
+      const socket = FakeSocket.instances[0]!;
+      socket.onmessage?.({
+        data: JSON.stringify({
+          type: "profile-changed",
+          profileId: "prf_9",
+        }),
+      });
+      // No id, wrong id type: not forwarded (consumers refetch on
+      // this event; a malformed one must not trigger reloads).
+      socket.onmessage?.({ data: JSON.stringify({ type: "profile-changed" }) });
+      socket.onmessage?.({
+        data: JSON.stringify({ type: "profile-changed", profileId: 42 }),
+      });
+      expect(events).toEqual([
+        { type: "profile-changed", profileId: "prf_9" },
+      ]);
+      unsubscribe();
+      expect(socket.closed).toBe(true);
+    } finally {
+      (globalThis as unknown as { window?: unknown }).window = previousWindow;
+    }
+  });
 });

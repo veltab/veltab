@@ -714,6 +714,14 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
                 cb(parsed);
                 return;
               }
+              if (parsed.type === "profile-changed") {
+                // Payload-free invalidation from a state flip the
+                // backend wrote outside a request path: forward
+                // only with a well-formed id, consumers refetch.
+                if (typeof parsed.profileId !== "string") return;
+                cb({ type: "profile-changed", profileId: parsed.profileId });
+                return;
+              }
               if (parsed.type === "node.failover") {
                 const payload = parsed.payload ?? parsed;
                 if (typeof payload.nodeId !== "string") return;

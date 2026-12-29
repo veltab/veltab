@@ -95,6 +95,7 @@ import {
   QuotaStopNotice,
   SCREEN_OPTIONS,
   screenLabel,
+  STARTING_POLL_INTERVAL_MS,
   StatusPill,
   stopRemoteHeartbeat,
   TagPill,
@@ -1437,6 +1438,11 @@ export function BrowserDetail({
         if (event.profileId === profileId) onBackRef.current();
         return;
       }
+      if (event.type === "profile-changed") {
+        // Payload-free invalidation: refetch this profile.
+        if (event.profileId === profileId) void load();
+        return;
+      }
       if (event.type !== "profile-upsert") return;
       if (event.profile.id !== profileId) return;
       nullLeasePollsRef.current = nextNullLeasePolls(
@@ -1448,7 +1454,16 @@ export function BrowserDetail({
     return () => unsubscribe?.();
   }, [adapter, profileId, load]);
 
-  useVisiblePolling(() => void load(), DETAIL_FALLBACK_POLL_MS);
+  // While this profile is starting, poll at the short cadence so
+  // the stage sequence advances live and the completion lands
+  // within seconds even if the completion event is lost; the
+  // 120 s fallback resumes the moment it leaves `starting`.
+  useVisiblePolling(
+    () => void load(),
+    detail?.state === "starting"
+      ? STARTING_POLL_INTERVAL_MS
+      : DETAIL_FALLBACK_POLL_MS,
+  );
 
   const hasInsights = Boolean(caps.insights && adapter.profileOperations && adapter.profileMetrics);
   const insightsSeqRef = useRef(0);
