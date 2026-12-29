@@ -448,6 +448,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: "veltab_list_proxies",
+    description:
+      "List the account's proxy library with each entry's detected exit (exitIp, exitCountry, exitRegion, exitCity, exitTimezone, exitLanguage, recorded when the proxy was added, changed, or last tested). Choose a proxy by its exit country/city/timezone, then pass its id to the proxy bind call or its URI to veltab_create_profile. Entries whose detection has not succeeded carry null exit fields and a status of unknown or failed.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "veltab_takeover_url",
     description: "Human takeover URL. mode watch (default, view-only) or control (lease).",
     inputSchema: {

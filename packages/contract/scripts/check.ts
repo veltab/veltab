@@ -184,8 +184,8 @@ if (!failures.length) ok(`engine catalog (${ENGINES.length} engines)`);
 // that declare the surface done (a rebuilt edition that has not
 // landed its gateway yet reads planned in the matrix).
 const contractTools = MCP_TOOLS.map((t) => t.name).sort();
-if (contractTools.length !== 25) {
-  fail(`contract: expected 25 MCP tools, got ${contractTools.length}`);
+if (contractTools.length !== 26) {
+  fail(`contract: expected 26 MCP tools, got ${contractTools.length}`);
 }
 const mcpDone = new Map<string, boolean>(
   matrix.features

@@ -106,7 +106,7 @@ class FakePageDriver implements PageDriver {
 
 function makeMcpApp(
   role = "admin",
-  opts: { playwrightUrl?: boolean; pageDriver?: boolean } = {},
+  opts: { playwrightUrl?: boolean; pageDriver?: boolean; listProxies?: () => Promise<unknown> } = {},
 ) {
   const host = createFakeHost();
   const service = new DefaultBrowserService({
@@ -136,6 +136,7 @@ function makeMcpApp(
       ...(opts.playwrightUrl
         ? { playwrightUrl: async (id: string) => `ws://veltab.local/playwright/${id}` }
         : {}),
+      ...(opts.listProxies ? { listProxies: opts.listProxies } : {}),
       ...(opts.pageDriver
         ? {
             pageDriver: async (
@@ -165,7 +166,7 @@ function makeMcpApp(
 }
 
 describe("MCP endpoint", () => {
-  test("initialize + tools/list (25 tools)", async () => {
+  test("initialize + tools/list (26 tools)", async () => {
     const { rpc } = makeMcpApp();
     const init = await rpc({
       jsonrpc: "2.0",
@@ -176,8 +177,37 @@ describe("MCP endpoint", () => {
     expect(init.status).toBe(200);
     const listing = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (listing.body as { result: { tools: { name: string }[] } }).result.tools;
-    expect(tools.length).toBe(25);
+    expect(tools.length).toBe(26);
     expect(tools[0]!.name).toBe("veltab_list_profiles");
+    expect(tools.map((tool) => tool.name)).toContain("veltab_list_proxies");
+  });
+
+  test("veltab_list_proxies returns the wired library; absent port answers supported:false", async () => {
+    const wired = makeMcpApp("admin", {
+      listProxies: async () => ({
+        proxies: [{ id: "prx_1", exitIp: "203.0.113.5", exitCity: "Los Angeles" }],
+      }),
+    });
+    const call = await wired.rpc({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "veltab_list_proxies", arguments: {} },
+    });
+    const text = (call.body as { result: { content: { text: string }[] } }).result.content[0]!.text;
+    expect(text).toContain("203.0.113.5");
+    expect(text).toContain("Los Angeles");
+
+    const bare = makeMcpApp();
+    const unsupported = await bare.rpc({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "veltab_list_proxies", arguments: {} },
+    });
+    const bareText = (unsupported.body as { result: { content: { text: string }[] } }).result
+      .content[0]!.text;
+    expect(bareText).toContain("\"supported\": false");
   });
 
   test("create + list + stop via tools/call", async () => {

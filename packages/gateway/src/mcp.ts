@@ -57,6 +57,12 @@ export interface McpDeps {
     lang?: string;
   }>;
   /**
+   * Proxy-library listing for veltab_list_proxies: the same wire
+   * shape as GET /v1/proxies. Editions without a proxy library
+   * omit the port and the tool answers supported:false.
+   */
+  listProxies?: () => Promise<unknown>;
+  /**
    * Secure store tools (both editions). The implementation is
    * the shared VaultService (or an adapter onto it): the ask
    * gate and reveal auditing are enforced inside, with MCP
@@ -178,6 +184,7 @@ const UNSCOPED_TOOLS = new Set([
   "veltab_list_profiles",
   "veltab_create_profile",
   "veltab_geo",
+  "veltab_list_proxies",
   "veltab_list_vault_entries",
   "veltab_reveal_vault_entry",
 ]);
@@ -460,6 +467,15 @@ async function callTool(
       return withDriver(async (driver) =>
         textResult({ text: await driver.pageText(num("max_chars") ?? 10_000) }),
       );
+    }
+    case "veltab_list_proxies": {
+      if (!deps.listProxies) {
+        return textResult({
+          supported: false,
+          note: "The proxy library is not available on this server.",
+        });
+      }
+      return textResult(await deps.listProxies());
     }
     case "veltab_list_vault_entries": {
       if (!deps.vault) return textResult("the secure store is not available on this server", true);
