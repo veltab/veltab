@@ -100,6 +100,24 @@ check(
   read("app/ui.js").includes("flushQueuedFrames()"),
   "app/ui.js refresh action no longer flushes the queued frames before requesting a full frame",
 );
+// Decode rect loss: every imageRect decode ends in the frame queue —
+// via the ImageDecoder -> createImageBitmap -> HTMLImageElement
+// fallback chain, or as a counted 'skip' rect on total failure —
+// and a lost rect asks the server for a throttled full refresh
+// (ADR-0053). A rect that never queues leaves its region unpainted
+// until it happens to change.
+check(
+  displaySrc.includes("decodeViaImageElement"),
+  "core/display.js imageRect lost the HTMLImageElement decode fallback stage",
+);
+check(
+  displaySrc.includes("queueing as skip"),
+  "core/display.js imageRect no longer queues undecodable rects as 'skip' (they would be lost silently)",
+);
+check(
+  displaySrc.includes("_requestLossRefresh"),
+  "core/display.js lost the throttled full-refresh request on rect loss",
+);
 
 /* 2. postMessage seam --------------------------------------------- */
 const ui = read("app/ui.js");

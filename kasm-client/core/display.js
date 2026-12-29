@@ -801,13 +801,18 @@ export default class Display {
         }
     }
 
-    _handleVidChunk(data, chunk) {
-        let rect = data[0];
-        let that = data[1];
-        let imageDecoder = data[2];
-        imageDecoder.close();
-        rect.img = chunk.image;
-        that._asyncRenderQPush(rect);
+    /* Veltab: ask the server to re-send the full framebuffer after
+     * rect loss (see imageRect), throttled so a burst of failures
+     * costs at most one request per window. */
+    _requestLossRefresh() {
+        const now = Date.now();
+        if (this._lastLossRefreshAt && (now - this._lastLossRefreshAt) < 5000) {
+            return;
+        }
+        this._lastLossRefreshAt = now;
+        if (this._rfb && typeof this._rfb._requestFullRefresh === 'function') {
+            this._rfb._requestFullRefresh();
+        }
     }
 
     imageRect(x, y, width, height, mime, arr, frame_id) {
@@ -841,27 +846,80 @@ export default class Display {
             // rejection (the global error handler turns one into the
             // fatal error overlay). See UPSTREAM.md "Local patches".
             const data = arr.slice();
+
+            /* Veltab: a rect must always reach the frame queue,
+             * decoded or not. The queue completes a frame by counting
+             * queued rects against the server's flip count, and later
+             * frames are cumulative deltas — so a rect lost to a
+             * decode failure leaves its region unpainted until the
+             * region happens to change, and its frame can only
+             * complete by force-eviction. Decode therefore runs as a
+             * fallback chain (ImageDecoder -> createImageBitmap ->
+             * HTMLImageElement) and, on total failure or a decode
+             * that never settles, queues the rect as 'skip': counted
+             * toward the frame, not painted. A lost rect also asks
+             * the server for a full refresh (throttled, see
+             * _requestLossRefresh) so the region is re-sent with
+             * fresh bytes. See ADR-0053. */
+            let settled = false;
+            const watchdog = setTimeout(() => settleLost('timeout', 'decode did not settle in 10s'), 10000);
+            const settle = (type, img) => {
+                if (settled) {
+                    if (img && typeof img.close === 'function') {
+                        try { img.close(); } catch (_) { /* already closed */ }
+                    }
+                    return;
+                }
+                settled = true;
+                clearTimeout(watchdog);
+                rect.type = type;
+                rect.img = img;
+                this._asyncRenderQPush(rect);
+            };
+            const settleLost = (stage, err) => {
+                if (settled) return;
+                Log.Warn(`Undecodable ${mime} rect at ${x},${y} ${width}x${height} (${stage}: ${err}); queueing as skip`);
+                this._lostRects = (this._lostRects || 0) + 1;
+                settle('skip', null);
+                this._requestLossRefresh();
+            };
+            const decodeViaImageElement = () => {
+                const img = new Image();
+                img.onload = () => settle('img', img);
+                img.onerror = () => settleLost('image element', 'error event');
+                img.src = "data: " + mime + ";base64," + Base64.encode(data);
+            };
             const decodeViaBitmap = () => {
                 const blob = new Blob([data], {type: mime});
 
                 createImageBitmap(blob).then((bitmapImg) => {
-                    rect.type = 'bitmap';
-                    rect.img = bitmapImg;
-                    this._asyncRenderQPush(rect);
+                    settle('bitmap', bitmapImg);
                 }).catch((e) => {
-                    Log.Warn(`Failed to decode ${mime} rect via createImageBitmap: ${e.message}`);
+                    Log.Warn(`Failed to decode ${mime} rect via createImageBitmap: ${e.message}; falling back to image element`);
+                    decodeViaImageElement();
                 });
             };
             if ((typeof ImageDecoder !== 'undefined') && (this._threading)) {
-                let imageDecoder = new ImageDecoder({data: data, type: mime});
                 rect.type = 'vid'
-                imageDecoder.decode()
-                    .then(this._handleVidChunk.bind(null, [rect, this, imageDecoder]))
-                    .catch((e) => {
-                        Log.Warn(`ImageDecoder failed for ${mime} rect (${e.message}); falling back to createImageBitmap`);
-                        try { imageDecoder.close(); } catch (_) { /* already closed */ }
-                        decodeViaBitmap();
-                    });
+                let imageDecoder = null;
+                try {
+                    imageDecoder = new ImageDecoder({data: data, type: mime});
+                } catch (e) {
+                    Log.Warn(`ImageDecoder unavailable for ${mime} rect (${e.message}); falling back to createImageBitmap`);
+                    decodeViaBitmap();
+                }
+                if (imageDecoder) {
+                    imageDecoder.decode()
+                        .then((chunk) => {
+                            try { imageDecoder.close(); } catch (_) { /* already closed */ }
+                            settle('vid', chunk.image);
+                        })
+                        .catch((e) => {
+                            Log.Warn(`ImageDecoder failed for ${mime} rect (${e.message}); falling back to createImageBitmap`);
+                            try { imageDecoder.close(); } catch (_) { /* already closed */ }
+                            decodeViaBitmap();
+                        });
+                }
             } else {
                 decodeViaBitmap();
             }
