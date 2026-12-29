@@ -441,6 +441,18 @@ export interface ProxyInfo {
   /** "<host>:<port>" display form. */
   address: string;
   region: string | null;
+  /**
+   * Detected exit, recorded by the server when the proxy was
+   * added, its connection changed, or it was last tested. Null
+   * until a detection succeeds; editions that predate automatic
+   * detection omit the fields entirely.
+   */
+  exitIp?: string | null;
+  exitCountry?: string | null;
+  exitRegion?: string | null;
+  exitCity?: string | null;
+  exitTimezone?: string | null;
+  exitLanguage?: string | null;
   note: string;
   hasAuth: boolean;
   status: ProxyStatus;

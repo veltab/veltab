@@ -165,6 +165,10 @@ export function ProxiesPage({
       item.address,
       item.host,
       item.region ?? "",
+      item.exitIp ?? "",
+      item.exitCountry ?? "",
+      item.exitCity ?? "",
+      item.exitTimezone ?? "",
       item.note,
       item.protocol,
       ...item.profiles.map((profile) => profile.displayName),
@@ -544,7 +548,15 @@ export function ProxiesPage({
                           )}
                         </TableCell>
                         <TableCell className="px-3 py-2.5 text-[12px] text-muted-foreground">
-                          {item.region || "—"}
+                          {[item.exitCountry, item.exitCity].filter(Boolean).join(" · ") ||
+                            item.region ||
+                            "—"}
+                          {item.exitIp && (
+                            <span className="mt-0.5 block font-mono text-[11px] tabular-nums">
+                              {item.exitIp}
+                              {item.exitTimezone ? ` · ${item.exitTimezone}` : ""}
+                            </span>
+                          )}
                         </TableCell>
                         <TableCell className="px-3 py-2.5 font-mono text-[12px] tabular-nums">
                           {item.status === "ok" && item.latencyMs != null ? (

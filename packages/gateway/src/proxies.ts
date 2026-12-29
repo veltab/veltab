@@ -231,6 +231,80 @@ export async function resolveLibraryProxyUri(
   return uri;
 }
 
+/** The wire shape of one proxy-library entry (credentials never included). */
+export function proxyResource(
+  row: ProxyRecord,
+  bound: { id: string; displayName: string; state: string }[] = [],
+  hasAuth = false,
+) {
+  return {
+    name: `proxies/${row.id}`,
+    id: row.id,
+    displayName: row.displayName,
+    protocol: row.protocol,
+    host: row.host,
+    port: row.port,
+    address: `${row.host}:${row.port}`,
+    region: row.region ?? null,
+    note: row.note,
+    hasAuth,
+    status: row.status,
+    latencyMs: row.latencyMs ?? null,
+    lastCheckedAt: row.lastCheckedAt ?? null,
+    lastError: row.lastError ?? null,
+    profiles: bound,
+    createTime: row.createdAt,
+    updateTime: row.updatedAt,
+  };
+}
+
+async function boundProfilesOf(
+  service: BrowserService,
+  rows: ProxyRecord[],
+): Promise<Map<string, { id: string; displayName: string; state: string }[]>> {
+  const map = new Map<string, { id: string; displayName: string; state: string }[]>();
+  if (rows.length === 0) return map;
+  const wanted = new Set(rows.map((row) => row.id));
+  const statuses = await service.statuses();
+  for (const status of statuses) {
+    const record: ProfileRecord = status.record;
+    if (!record.proxyId || !wanted.has(record.proxyId)) continue;
+    const list = map.get(record.proxyId) ?? [];
+    list.push({
+      id: record.id,
+      displayName: record.displayName,
+      state: status.state,
+    });
+    map.set(record.proxyId, list);
+  }
+  return map;
+}
+
+async function proxyHasAuth(lib: ProxyLibraryDeps, row: ProxyRecord): Promise<boolean> {
+  const uri = await lib.decryptUri(row.encryptedUri).catch(() => null);
+  if (!uri) return false;
+  const parts = parseProxyParts(uri);
+  return Boolean(parts.username || parts.password);
+}
+
+/**
+ * The full proxy-library list in wire shape — the GET /v1/proxies
+ * body. Shared with the MCP veltab_list_proxies tool so both
+ * surfaces describe the library identically.
+ */
+export async function listProxyResources(deps: ProxyRouteDeps) {
+  const rows = (await deps.proxies.store.list()).sort((a, b) =>
+    a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
+  );
+  const map = await boundProfilesOf(deps.service, rows);
+  const auths = await Promise.all(rows.map((row) => proxyHasAuth(deps.proxies, row)));
+  return {
+    proxies: rows.map((row, index) =>
+      proxyResource(row, map.get(row.id) ?? [], auths[index] ?? false),
+    ),
+  };
+}
+
 export function proxyRoutes(deps: ProxyRouteDeps): Hono {
   const app = new Hono();
   const lib = deps.proxies;
@@ -276,55 +350,11 @@ export function proxyRoutes(deps: ProxyRouteDeps): Hono {
   }
 
   async function boundProfiles(rows: ProxyRecord[]) {
-    const map = new Map<string, { id: string; displayName: string; state: string }[]>();
-    if (rows.length === 0) return map;
-    const wanted = new Set(rows.map((row) => row.id));
-    const statuses = await deps.service.statuses();
-    for (const status of statuses) {
-      const record: ProfileRecord = status.record;
-      if (!record.proxyId || !wanted.has(record.proxyId)) continue;
-      const list = map.get(record.proxyId) ?? [];
-      list.push({
-        id: record.id,
-        displayName: record.displayName,
-        state: status.state,
-      });
-      map.set(record.proxyId, list);
-    }
-    return map;
-  }
-
-  function proxyResource(
-    row: ProxyRecord,
-    bound: { id: string; displayName: string; state: string }[] = [],
-    hasAuth = false,
-  ) {
-    return {
-      name: `proxies/${row.id}`,
-      id: row.id,
-      displayName: row.displayName,
-      protocol: row.protocol,
-      host: row.host,
-      port: row.port,
-      address: `${row.host}:${row.port}`,
-      region: row.region ?? null,
-      note: row.note,
-      hasAuth,
-      status: row.status,
-      latencyMs: row.latencyMs ?? null,
-      lastCheckedAt: row.lastCheckedAt ?? null,
-      lastError: row.lastError ?? null,
-      profiles: bound,
-      createTime: row.createdAt,
-      updateTime: row.updatedAt,
-    };
+    return boundProfilesOf(deps.service, rows);
   }
 
   async function hasAuth(row: ProxyRecord): Promise<boolean> {
-    const uri = await lib.decryptUri(row.encryptedUri).catch(() => null);
-    if (!uri) return false;
-    const parts = parseProxyParts(uri);
-    return Boolean(parts.username || parts.password);
+    return proxyHasAuth(lib, row);
   }
 
   async function resourceWithBound(row: ProxyRecord) {
@@ -402,16 +432,7 @@ export function proxyRoutes(deps: ProxyRouteDeps): Hono {
 
   app.get("/v1/proxies", async (context) => {
     await deps.identify(context.req.raw);
-    const rows = (await lib.store.list()).sort((a, b) =>
-      a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
-    );
-    const map = await boundProfiles(rows);
-    const auths = await Promise.all(rows.map((row) => hasAuth(row)));
-    return context.json({
-      proxies: rows.map((row, index) =>
-        proxyResource(row, map.get(row.id) ?? [], auths[index] ?? false),
-      ),
-    });
+    return context.json(await listProxyResources(deps));
   });
 
   app.post("/v1/proxies", async (context) => {

@@ -44,9 +44,11 @@ import {
   errorBodyOf,
   kasmControlAuth,
   kasmWatchAuth,
+  listProxyResources,
   mcpRoutes,
   openUpstreamUpgrade,
   rewriteCdpTargets,
+  type ProxyLibraryDeps,
 } from "@veltab/gateway";
 import {
   cdpClosePage,
@@ -818,6 +820,17 @@ function buildApp(parts: AppParts): {
     }),
   );
 
+  const proxyLibrary: ProxyLibraryDeps = {
+    store: proxyStore,
+    encryptUri: (plaintext) => proxyCodec.encryptUri(plaintext),
+    decryptUri: (stored) => proxyCodec.decryptUri(stored),
+    detect: async (proxyUri) => geo.detect({ proxyUri, force: true }),
+    assertProxyAllowed: async (proxyUri) =>
+      geo.assertProxyAllowed(proxyUri, config.allowPrivateProxy),
+    recordAudit: async (actor, action, detail) =>
+      audit.record({ actor, action, detail: detail ?? null }),
+  };
+
   app.route(
     "/",
     createBrowserGateway({
@@ -854,16 +867,7 @@ function buildApp(parts: AppParts): {
         }
       },
       geoDetect: async (proxy, force) => geo.detect({ proxyUri: proxy, force }),
-      proxies: {
-        store: proxyStore,
-        encryptUri: (plaintext) => proxyCodec.encryptUri(plaintext),
-        decryptUri: (stored) => proxyCodec.decryptUri(stored),
-        detect: async (proxyUri) => geo.detect({ proxyUri, force: true }),
-        assertProxyAllowed: async (proxyUri) =>
-          geo.assertProxyAllowed(proxyUri, config.allowPrivateProxy),
-        recordAudit: async (actor, action, detail) =>
-          audit.record({ actor, action, detail: detail ?? null }),
-      },
+      proxies: proxyLibrary,
       backupCodec: fpb1BackupCodec,
       operations,
       // No metricsResources: the local server caps CPU and memory
@@ -957,6 +961,7 @@ function buildApp(parts: AppParts): {
       takeoverUrl: async (record, mode) =>
         takeoverPageUrl(record.id, mode, signer.sign(record.id, mode)),
       geoDetect: async (proxy) => geo.detect({ proxyUri: proxy, force: false }),
+      listProxies: () => listProxyResources({ service, identify, proxies: proxyLibrary }),
       vault: {
         listEntries: async (caller, q) =>
           (await vault.list({ q })).entries.map((entry) => ({

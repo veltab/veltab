@@ -18,6 +18,7 @@ import type { VaultService } from "./vault";
 export { mcpRoutes, type McpDeps } from "./mcp";
 export { assertProfileAllowed, profileAllowed } from "./scope";
 export {
+  listProxyResources,
   proxyRoutes,
   resolveLibraryProxyUri,
   type ProxyGeoResult,
