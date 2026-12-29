@@ -7,7 +7,13 @@
  * checks.
  */
 
-import type { EngineId, PlacementRegion } from "@veltab/contract";
+import type {
+  EngineId,
+  PlacementRegion,
+  StreamEventInput,
+} from "@veltab/contract";
+
+export type { StreamEventInput };
 
 export type BrowserState = "running" | "starting" | "stopped" | "stopping" | "failed" | "unknown";
 
@@ -727,6 +733,14 @@ export interface BrowserAdapter {
   }>;
   /** Real operation stream for one browser (optional capability). */
   profileOperations?(id: string): Promise<ProfileOperation[]>;
+  /**
+   * Append one client-reported stream event (a watch-stream
+   * disconnect episode from the embedded player) to the
+   * profile's operation stream. Telemetry, best-effort: callers
+   * fire and forget, and editions whose backend predates the
+   * route simply drop the event.
+   */
+  recordStreamEvent?(id: string, event: StreamEventInput): Promise<void>;
   /** Measured runtime metrics for one browser (optional capability). */
   profileMetrics?(id: string): Promise<ProfileMetrics | null>;
   /**

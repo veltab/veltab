@@ -409,3 +409,36 @@ describe("http adapter node events", () => {
     }
   });
 });
+
+describe("http adapter stream events", () => {
+  test("recordStreamEvent posts the event to the profile's stream-events route", async () => {
+    const calls: { url: string; method?: string; body?: unknown }[] = [];
+    const adapter = createHttpAdapter({
+      capabilities: {},
+      fetch: async (input, init) => {
+        calls.push({
+          url: String(input),
+          method: init?.method,
+          body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        });
+        return jsonResponse({ ok: true });
+      },
+    });
+    await adapter.recordStreamEvent!("p1", {
+      kind: "streamDisconnect",
+      status: "error",
+      detail: { reason: "Connection closed", code: 1006, secondsConnected: 813 },
+    });
+    expect(calls).toEqual([
+      {
+        url: "/v1/profiles/p1/stream-events",
+        method: "POST",
+        body: {
+          kind: "streamDisconnect",
+          status: "error",
+          detail: { reason: "Connection closed", code: 1006, secondsConnected: 813 },
+        },
+      },
+    ]);
+  });
+});

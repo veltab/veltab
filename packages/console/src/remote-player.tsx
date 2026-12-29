@@ -23,6 +23,19 @@
  * a per-instance watcher id (drives the viewer count; Cloud
  * meters watch minutes per watcher from the same heartbeat).
  *
+ * Two reconnect layers, kept apart (ADR-0057): the framed
+ * client's own auto-reconnect runs first, and while it owns
+ * recovery the shell shows only a small non-covering hint —
+ * the opaque "Reconnecting" mask is reserved for shell-owned
+ * recovery (client retries exhausted, or a drop that never
+ * entered them), when the frame underneath is being remounted
+ * or re-issued. Disconnect episodes are also reported to the
+ * profile's operation stream (streamDisconnect when an
+ * established stream drops, streamRecovered when it is back,
+ * naming the side that recovered it), best-effort through
+ * adapter.recordStreamEvent: a stream drop used to leave no
+ * server-side trace anywhere.
+ *
  * Server-side enforcement is unchanged in spirit and stronger
  * in mechanism: watch sessions are proxied to the read-only
  * Kasm user (the server drops their input), and a smooth-tier
@@ -78,7 +91,11 @@ import {
   VideoOff,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { BrowserAdapter, RemoteSession } from "./adapter";
+import type {
+  BrowserAdapter,
+  RemoteSession,
+  StreamEventInput,
+} from "./adapter";
 import { CameraCapture, cameraChannelVisible } from "./camera-capture";
 import { messages, type Locale } from "./i18n/index";
 import { useUpgradeGate } from "./upgrade-gate";
@@ -95,6 +112,7 @@ import {
   CONTENT_GATE_POLL_MS,
   directPasteMessage,
   discardPendingSession,
+  dropReportFromKasmMessage,
   formatLeaseClock,
   frameReportDecision,
   isDirectPasteKey,
@@ -109,18 +127,23 @@ import {
   promotePendingSession,
   reconnectAttemptReissues,
   reconnectDelayMs,
+  reconnectOverlayMode,
   sessionRequestDecision,
   sessionSwapKey,
   shouldExitControlView,
   STALE_CONTROL_NULL_LEASE_POLLS,
   statusFromKasmState,
+  streamDisconnectEvent,
+  streamRecoveredEvent,
   WATCH_HEARTBEAT_MS,
   withPendingConnected,
   withPendingSession,
   type FrameContentVerdict,
+  type KasmDropReport,
   type PlayerQuality,
   type PlayerScale,
   type PlayerStatus,
+  type ReconnectOwner,
   type SessionSwapState,
 } from "./remote-player-logic";
 
@@ -132,6 +155,7 @@ export {
   contentGateDecision,
   CONTENT_GATE_CAP_MS,
   CONTENT_GATE_POLL_MS,
+  dropReportFromKasmMessage,
   formatLeaseClock,
   frameReportDecision,
   MAX_RECONNECT_ATTEMPTS,
@@ -139,16 +163,21 @@ export {
   nextNullLeasePolls,
   reconnectAttemptReissues,
   reconnectDelayMs,
+  reconnectOverlayMode,
   sessionRequestDecision,
   sessionSwapKey,
   shouldExitControlView,
   STALE_CONTROL_NULL_LEASE_POLLS,
+  streamDisconnectEvent,
+  streamRecoveredEvent,
   WATCH_HEARTBEAT_MS,
   withPendingConnected,
   type FrameContentVerdict,
+  type KasmDropReport,
   type PlayerQuality,
   type PlayerScale,
   type PlayerStatus,
+  type ReconnectOwner,
   type SessionSwapState,
 };
 
@@ -309,6 +338,29 @@ export function RemotePlayer({
   const [leaseNow, setLeaseNow] = useState(() => Date.now());
   const statusRef = useRef(status);
   statusRef.current = status;
+  // Who owns recovery while the live stream is down (ADR-0057):
+  // "client" while the framed client's own auto-reconnect is
+  // working (small hint, no mask), "shell" once the shell's
+  // re-issue loop takes over (opaque mask). Rests at "shell"
+  // before a session first connects, so a fresh frame's own
+  // connecting screen is never exposed by the hint path.
+  const [reconnectOwner, setReconnectOwner] =
+    useState<ReconnectOwner>("shell");
+  // Operation-stream telemetry for disconnect episodes: when
+  // the live stream last connected, the framed client's latest
+  // drop report (newer client builds send one per drop; older
+  // builds send none and the episode runs on state transitions
+  // alone), and the open episode, if any.
+  const connectedAtRef = useRef<number | null>(null);
+  const dropReportRef = useRef<{
+    report: KasmDropReport;
+    at: number;
+  } | null>(null);
+  const episodeRef = useRef<{
+    startedAt: number;
+    clientAttempt: number | null;
+    shellTookOver: boolean;
+  } | null>(null);
 
   const clearTimers = useCallback(() => {
     for (const timer of timersRef.current) clearTimeout(timer);
@@ -598,6 +650,9 @@ export function RemotePlayer({
     postToPendingFrame(kasmRefreshMessage());
     clearPendingTimer();
     clearContentGate();
+    // The promoted stream connected while it was pending; its
+    // connected clock starts at the swap the viewer sees.
+    connectedAtRef.current = Date.now();
     const promotedKey = framesRef.current.swap.pendingKey;
     pendingAttemptRef.current = 0;
     pendingRetryArmedRef.current = false;
@@ -736,6 +791,74 @@ export function RemotePlayer({
   );
   handlePendingFailureRef.current = handlePendingFailure;
 
+  // Append one stream event to the profile's operation stream.
+  // Best-effort by design: an adapter without the method, a
+  // backend without the route, or a transient failure all drop
+  // the event silently — telemetry never disturbs the player.
+  const reportStreamEvent = useCallback(
+    (event: StreamEventInput) => {
+      const record = adapter.recordStreamEvent;
+      if (!record) return;
+      void record.call(adapter, profileId, event).catch(() => {});
+    },
+    [adapter, profileId],
+  );
+
+  // Open a disconnect episode and record its streamDisconnect
+  // entry. The client's drop report counts only when it just
+  // arrived for this drop; without one (older client builds)
+  // the entry carries the path's floors instead of the client's
+  // own numbers, and reason/code stay absent.
+  const openStreamEpisode = useCallback(
+    (input: {
+      shellTookOver: boolean;
+      attemptFloor: number;
+      autoReconnectFloor: boolean;
+    }) => {
+      if (episodeRef.current || intentionalRef.current) return;
+      const now = Date.now();
+      const drop =
+        dropReportRef.current && now - dropReportRef.current.at < 10_000
+          ? dropReportRef.current.report
+          : null;
+      episodeRef.current = {
+        startedAt: now,
+        clientAttempt: drop?.attempt ?? null,
+        shellTookOver: input.shellTookOver,
+      };
+      reportStreamEvent(
+        streamDisconnectEvent({
+          drop,
+          secondsConnected:
+            connectedAtRef.current !== null
+              ? (now - connectedAtRef.current) / 1000
+              : null,
+          attempt: drop?.attempt ?? input.attemptFloor,
+          autoReconnect: drop?.autoReconnect ?? input.autoReconnectFloor,
+        }),
+      );
+    },
+    [reportStreamEvent],
+  );
+
+  // Close the open episode with its streamRecovered entry,
+  // naming the side that brought the stream back. Read the
+  // shell attempt counter before the connected handler resets
+  // it for the next loop.
+  const closeStreamEpisode = useCallback(() => {
+    const episode = episodeRef.current;
+    if (!episode) return;
+    episodeRef.current = null;
+    reportStreamEvent(
+      streamRecoveredEvent({
+        recoveredBy: episode.shellTookOver ? "shell" : "client",
+        downSeconds: (Date.now() - episode.startedAt) / 1000,
+        clientAttempt: episode.clientAttempt,
+        shellAttempts: attemptRef.current,
+      }),
+    );
+  }, [reportStreamEvent]);
+
   // One failed attempt: show the reconnecting state and retry
   // after the backoff delay. Retries never run out while the
   // player is mounted (ADR-0042) — the first ones remount the
@@ -745,6 +868,11 @@ export function RemotePlayer({
   // schedules the next attempt.
   const scheduleReconnect = useCallback(() => {
     if (intentionalRef.current) return;
+    // The shell's loop owns recovery from here: the opaque
+    // mask may cover the player, and an open episode resolves
+    // as shell-recovered when the stream returns.
+    setReconnectOwner("shell");
+    if (episodeRef.current) episodeRef.current.shellTookOver = true;
     setLiveStatus("reconnecting");
     attemptRef.current += 1;
     const attempt = attemptRef.current;
@@ -825,13 +953,52 @@ export function RemotePlayer({
         return;
       }
       switch (data.action) {
+        case "stream_disconnect": {
+          // The framed client's own drop report (newer client
+          // builds): stash it for the episode the matching
+          // connection_state transition is about to open.
+          const report = dropReportFromKasmMessage(data.value);
+          if (report) dropReportRef.current = { report, at: Date.now() };
+          return;
+        }
         case "connection_state": {
           const next = statusFromKasmState(data.value);
           if (!next) return;
           if (next === "connected") {
+            // Close any open episode before the attempt
+            // counter resets: the recovery entry reads it.
+            closeStreamEpisode();
+            connectedAtRef.current = Date.now();
             attemptRef.current = 0;
+            setReconnectOwner("client");
             setLiveStatus("connected");
+          } else if (next === "reconnecting") {
+            // The client's own auto-reconnect is working the
+            // drop: it owns recovery (hint, no mask). A drop
+            // of an established stream opens its episode here;
+            // a still-connecting frame's retry opens none —
+            // it was never a stream.
+            setReconnectOwner("client");
+            if (statusRef.current === "connected") {
+              openStreamEpisode({
+                shellTookOver: false,
+                attemptFloor: 1,
+                autoReconnectFloor: true,
+              });
+            }
+            setLiveStatus("reconnecting");
           } else if (next === "disconnected") {
+            // The client's retries are exhausted (or never
+            // applied): the shell's loop takes over below.
+            if (episodeRef.current) {
+              episodeRef.current.shellTookOver = true;
+            } else if (statusRef.current === "connected") {
+              openStreamEpisode({
+                shellTookOver: true,
+                attemptFloor: 0,
+                autoReconnectFloor: false,
+              });
+            }
             if (!intentionalRef.current) scheduleReconnect();
           } else {
             setLiveStatus(next);
@@ -880,7 +1047,7 @@ export function RemotePlayer({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [armContentGate, handlePendingFailure, postToFrame, promotePending, scheduleReconnect, setLiveStatus]);
+  }, [armContentGate, closeStreamEpisode, handlePendingFailure, openStreamEpisode, postToFrame, promotePending, scheduleReconnect, setLiveStatus]);
 
   // Direct paste, parent-document posture: Ctrl+V over the
   // player (control mode only) reads the local clipboard under
@@ -954,6 +1121,16 @@ export function RemotePlayer({
     attemptRef.current = 0;
     intentionalRef.current = false;
     clearTimers();
+    // A new live session supersedes any open disconnect
+    // episode: the switch itself is what ended it, so it
+    // closes without a recovery entry (the lease operations
+    // around the switch already tell that story in the
+    // stream). Episode state and the connected clock restart
+    // with the session.
+    episodeRef.current = null;
+    dropReportRef.current = null;
+    connectedAtRef.current = null;
+    setReconnectOwner("shell");
     captureRef.current?.stop();
     captureRef.current = null;
     setCameraOn(false);
@@ -1074,6 +1251,11 @@ export function RemotePlayer({
     attemptRef.current = 0;
     clearTimers();
     intentionalRef.current = false;
+    // A manual retry is shell-driven recovery: an open
+    // episode resolves as shell-recovered, and the mask may
+    // cover the frame this retry remounts or re-issues.
+    if (episodeRef.current) episodeRef.current.shellTookOver = true;
+    setReconnectOwner("shell");
     setLiveStatus("connecting");
     if (onReconnectSession) {
       void onReconnectSession()
@@ -1087,6 +1269,9 @@ export function RemotePlayer({
   const disconnect = () => {
     intentionalRef.current = true;
     clearTimers();
+    // An intentional end closes any open episode silently:
+    // the disconnect entry stands, no recovery is owed.
+    episodeRef.current = null;
     stopCamera();
     postToFrame({ action: "terminate" });
     // A buffered switch dies with the view.
@@ -1453,7 +1638,24 @@ export function RemotePlayer({
             </span>
           </div>
         )}
-        {status === "reconnecting" && (
+        {reconnectOverlayMode({ status, owner: reconnectOwner }) ===
+          "hint" && (
+          // Client-owned recovery (ADR-0057): the framed
+          // client is inside its own reconnect attempts, so
+          // the shell adds only this small non-covering hint —
+          // masking the whole player for a few seconds of
+          // client recovery reads as a total failure. The
+          // toolbar keeps the manual Reconnect action.
+          <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-2.5 py-1 text-[11px] font-medium text-foreground shadow-sm backdrop-blur">
+            <Loader2 className="size-3.5 animate-spin" />
+            {t.playerReconnecting}
+          </div>
+        )}
+        {reconnectOverlayMode({ status, owner: reconnectOwner }) ===
+          "mask" && (
+          // Shell-owned recovery: the frame underneath is
+          // being remounted or re-issued, so the opaque mask
+          // covers it exactly like the connecting mask does.
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
             <span className="flex items-center gap-2 text-[15px] font-medium">
               <Loader2 className="size-4 animate-spin" />

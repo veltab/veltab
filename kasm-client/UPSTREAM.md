@@ -150,6 +150,19 @@ before; the console shell never selects a video mode either.
   `vp.x2 = vp.x + vp.serverWidth` and
   `vp.y2 = vp.y + vp.serverHeight` in `viewportChangeSize`.
   `verify.mjs` guards both lines.
+- **`app/ui.js` — `stream_disconnect` parent report (ADR-0057).**
+  `disconnectFinished` is the one handler every disconnect
+  funnels through; when the drop ends an established stream it
+  now also sends the parent shell a `stream_disconnect` message
+  carrying the close reason/code the RFB layer captured, the
+  auto-reconnect attempt the drop schedules, and whether the
+  client's own reconnect will work it. The shell records the
+  episode in the profile's operation stream — a dropped stream
+  otherwise left no trace outside the frame (the pre-existing
+  `disconnectrx` report is suppressed exactly while automatic
+  reconnect handles a drop, so it never covered this case).
+  Failed reconnect attempts re-enter with `wasConnected` false
+  and are not reported again. `verify.mjs` guards the report.
 
 ## Licenses (do not strip notices)
 
@@ -188,7 +201,8 @@ directory in a Node stage and copies `dist/` over
 
 - Embed seam unchanged: parent→client `setvideoquality`,
   `resize`, `clipboardsnd`, `terminate`; client→parent
-  `connection_state`, `clipboardrx`, `fullscreen`, `disconnectrx`.
+  `connection_state`, `clipboardrx`, `fullscreen`, `disconnectrx`,
+  `stream_disconnect`.
 - Watch (view-only user) receives frames and cannot send input;
   takeover user can.
 - Server-side quality caps still bind (client cannot exceed the

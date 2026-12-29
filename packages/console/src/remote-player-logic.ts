@@ -18,7 +18,9 @@
  *    "terminate".
  *  - postMessage client -> parent: "connection_state",
  *    "clipboardrx", "clipboardreq", "fullscreen",
- *    "disconnectrx".
+ *    "disconnectrx", "stream_disconnect" (newer client builds:
+ *    the client's own report of an established-stream drop,
+ *    with its close reason/code — see dropReportFromKasmMessage).
  *
  * Server-side enforcement is separate and stronger: watch
  * sessions are proxied to the read-only Kasm user, and a smooth
@@ -26,7 +28,7 @@
  * so these client presets can never raise quality above the
  * server cap (see docs/adr/0007-kasmvnc-player.md).
  */
-import type { RemoteSession } from "./adapter";
+import type { RemoteSession, StreamEventInput } from "./adapter";
 
 export type PlayerQuality = "smooth" | "clear";
 export type PlayerScale = "fit" | "original" | "stretch";
@@ -749,6 +751,135 @@ export function kasmQualityMessage(quality: PlayerQuality): {
     qualityLevel: preset.videoQuality,
     frameRate: preset.frameRate,
   };
+}
+
+/**
+ * Who owns recovery while the live stream is down. The framed
+ * Kasm client runs its own auto-reconnect first (the shell sets
+ * reconnect=true in the embed URL); the shell's re-issue loop is
+ * the backstop that takes over when the client's retries are
+ * exhausted or the drop never entered them. The same union names
+ * the recoveredBy field of the streamRecovered event.
+ */
+export type ReconnectOwner = "client" | "shell";
+
+/**
+ * What the shell may put over the picture while reconnecting.
+ * While the client is inside its own reconnect attempts the
+ * shell must not opaque-mask the player: a few seconds of
+ * client recovery covered by the full "Reconnecting" mask
+ * reads as a total failure. At most a small, non-covering hint
+ * shows. The opaque mask is reserved for shell-owned recovery,
+ * where the frame underneath is being remounted or re-issued
+ * and there is no client picture left to protect.
+ */
+export function reconnectOverlayMode(input: {
+  status: PlayerStatus;
+  owner: ReconnectOwner;
+}): "mask" | "hint" | "none" {
+  if (input.status !== "reconnecting") return "none";
+  return input.owner === "shell" ? "mask" : "hint";
+}
+
+/**
+ * The framed client's own disconnect report (the
+ * "stream_disconnect" message newer client builds send at the
+ * moment an established stream drops): the WebSocket close
+ * reason/code it captured, whether the close was clean, the
+ * auto-reconnect attempt it scheduled, and whether it will
+ * retry at all. Older client builds never send it — the shell
+ * then runs the same episode bookkeeping from connection_state
+ * transitions alone, with reason/code absent.
+ */
+export interface KasmDropReport {
+  reason: string | null;
+  code: number | null;
+  clean: boolean;
+  attempt: number | null;
+  autoReconnect: boolean;
+}
+
+/** Parse a stream_disconnect message value; null when unusable. */
+export function dropReportFromKasmMessage(
+  value: unknown,
+): KasmDropReport | null {
+  if (value === null || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  return {
+    reason:
+      typeof record["reason"] === "string" && record["reason"] !== ""
+        ? record["reason"]
+        : null,
+    code:
+      typeof record["code"] === "number" && Number.isFinite(record["code"])
+        ? Math.floor(record["code"])
+        : null,
+    clean: record["clean"] === true,
+    attempt:
+      typeof record["attempt"] === "number" &&
+      Number.isFinite(record["attempt"]) &&
+      record["attempt"] >= 0
+        ? Math.floor(record["attempt"])
+        : null,
+    autoReconnect: record["autoReconnect"] === true,
+  };
+}
+
+/**
+ * The streamDisconnect operation-stream event for one drop
+ * episode. Recorded when the episode opens; a drop is a
+ * failure in the stream, so the status is "error". Fields the
+ * client did not provide stay absent — never invented.
+ */
+export function streamDisconnectEvent(input: {
+  drop: KasmDropReport | null;
+  secondsConnected: number | null;
+  /** Effective client attempt (the report's, or the path's floor). */
+  attempt: number;
+  /** Whether the client's own auto-reconnect is working the drop. */
+  autoReconnect: boolean;
+}): StreamEventInput {
+  const detail: Record<string, unknown> = {
+    attempt: Math.max(0, Math.floor(input.attempt)),
+    autoReconnect: input.autoReconnect,
+  };
+  if (input.drop) {
+    if (input.drop.reason !== null) detail["reason"] = input.drop.reason;
+    if (input.drop.code !== null) detail["code"] = input.drop.code;
+    detail["clean"] = input.drop.clean;
+  }
+  if (input.secondsConnected !== null) {
+    detail["secondsConnected"] = Math.max(
+      0,
+      Math.round(input.secondsConnected),
+    );
+  }
+  return { kind: "streamDisconnect", status: "error", detail };
+}
+
+/**
+ * The streamRecovered event closing one episode: which side
+ * recovered the stream, how long it was down, and how many
+ * attempts each side spent on it.
+ */
+export function streamRecoveredEvent(input: {
+  recoveredBy: ReconnectOwner;
+  downSeconds: number;
+  clientAttempt: number | null;
+  shellAttempts: number;
+}): StreamEventInput {
+  const detail: Record<string, unknown> = {
+    recoveredBy: input.recoveredBy,
+    downSeconds: Math.max(0, Math.round(input.downSeconds)),
+    shellAttempts: Math.max(0, Math.floor(input.shellAttempts)),
+  };
+  if (input.clientAttempt !== null) {
+    detail["clientAttempt"] = Math.max(
+      0,
+      Math.floor(input.clientAttempt),
+    );
+  }
+  return { kind: "streamRecovered", status: "ok", detail };
 }
 
 /** Map a Kasm client connection_state value to a shell status. */

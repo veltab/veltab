@@ -32,6 +32,7 @@ import type {
   ProxyPatch,
   RemoteSession,
   SelfcheckItem,
+  StreamEventInput,
   UpdateBrowserInput,
   UsageSummary,
   VaultEntry,
@@ -536,6 +537,10 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
         `/v1/profiles/${encodeURIComponent(id)}/operations?limit=10`,
       );
       return body.operations ?? [];
+    },
+
+    recordStreamEvent: async (id, event) => {
+      await post(`/v1/profiles/${encodeURIComponent(id)}/stream-events`, event);
     },
 
     profileMetrics: async (id) => {
