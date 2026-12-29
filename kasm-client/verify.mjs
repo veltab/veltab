@@ -147,11 +147,21 @@ for (const action of [
   "refresh",
   "connection_state",
   "disconnectrx",
+  "stream_disconnect",
   "fullscreen",
   "terminate",
 ]) {
   check(ui.includes(`'${action}'`) || ui.includes(`"${action}"`), `app/ui.js lost seam action ${action}`);
 }
+// Stream-drop telemetry (ADR-0057): disconnectFinished reports a
+// drop of an established stream to the parent shell exactly once
+// (stream_disconnect, carrying the RFB close reason/code), so the
+// shell can record it in the profile's operation stream. Without
+// the report a dropped stream leaves no trace outside the frame.
+check(
+  ui.includes("reportDrop(true)") && ui.includes("reportDrop(false)"),
+  "app/ui.js disconnectFinished no longer reports established-stream drops (stream_disconnect) to the shell",
+);
 check(ui.includes("case 'resize'") || ui.includes('case "resize"'), "app/ui.js lost seam action resize");
 
 /* 3. Locale coverage ---------------------------------------------- */

@@ -208,4 +208,76 @@ describe("gateway insights routes", () => {
     expect(store.some((row) => row.kind === "start" && row.status === "error")).toBe(true);
     expect(store.every((row) => typeof row.latencyMs === "number")).toBe(true);
   });
+
+  test("stream-events appends a sanitized client event to the stream", async () => {
+    const { call, service, store } = makeGateway();
+    const record = await service.create({
+      displayName: "streamed",
+      timezone: "UTC",
+      language: "en",
+    });
+    const response = await call("POST", `/v1/profiles/${record.id}/stream-events`, {
+      kind: "streamDisconnect",
+      status: "error",
+      detail: {
+        reason: "x".repeat(500),
+        code: 1006,
+        clean: false,
+        autoReconnect: true,
+        secondsConnected: 812.6,
+        attempt: 1,
+        // Not on the allowlist: dropped, never stored.
+        sessionToken: "must-not-be-stored",
+        nested: { nope: true },
+      },
+    });
+    expect(response.status).toBe(200);
+    const row = store.find((candidate) => candidate.kind === "streamDisconnect");
+    expect(row).toBeDefined();
+    expect(row!.profileId).toBe(record.id);
+    expect(row!.status).toBe("error");
+    expect(row!.latencyMs).toBeNull();
+    expect(row!.actor).toBe("admin");
+    expect(row!.detail).toEqual({
+      reason: "x".repeat(200),
+      code: 1006,
+      clean: false,
+      autoReconnect: true,
+      secondsConnected: 813,
+      attempt: 1,
+    });
+    // And it reads back through the operations route.
+    const body = (await (
+      await call("GET", `/v1/profiles/${record.id}/operations`)
+    ).json()) as { operations: { kind: string }[] };
+    expect(body.operations.map((op) => op.kind)).toContain("streamDisconnect");
+  });
+
+  test("stream-events rejects forged kinds and unknown profiles", async () => {
+    const { call, service, store } = makeGateway();
+    const record = await service.create({
+      displayName: "guarded",
+      timezone: "UTC",
+      language: "en",
+    });
+    const forged = await call("POST", `/v1/profiles/${record.id}/stream-events`, {
+      kind: "start",
+      status: "ok",
+      detail: {},
+    });
+    expect(forged.status).toBe(400);
+    const badStatus = await call("POST", `/v1/profiles/${record.id}/stream-events`, {
+      kind: "streamRecovered",
+      status: "bogus",
+      detail: {},
+    });
+    expect(badStatus.status).toBe(400);
+    const missing = await call("POST", "/v1/profiles/missing/stream-events", {
+      kind: "streamRecovered",
+      status: "ok",
+      detail: { recoveredBy: "client", downSeconds: 7 },
+    });
+    expect(missing.status).toBe(404);
+    expect(store.filter((row) => row.kind.startsWith("stream"))).toEqual([]);
+  });
 });

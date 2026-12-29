@@ -1,7 +1,8 @@
 /**
  * The Veltab wire contract, shared by both editions: the profile
  * resource shape, the engine catalog, the guest (image) contract,
- * the MCP tool surface, the feature matrix, and conformance cases.
+ * the MCP tool surface, the feature matrix, client stream-event
+ * reports, and conformance cases.
  *
  * This file IS the source (no codegen). Both editions serve `/v1`
  * with the shapes below and no other aliases; the cloud is a
@@ -10,6 +11,16 @@
  * and i18n parity in each edition.
  */
 
+export {
+  parseStreamEventBody,
+  sanitizeStreamEventDetail,
+  STREAM_EVENT_KINDS,
+} from "./stream-events";
+export type {
+  StreamEventInput,
+  StreamEventKind,
+  StreamEventStatus,
+} from "./stream-events";
 export { DEFAULT_ENGINE, ENGINES, engineById, enginesWith, isEngineId } from "./engines";
 export type { EngineCapabilities, EngineDefinition, EngineId } from "./engines";
 export { guestEnv, GUEST_ENV, PORTS, SIDECAR_LIMITS, SIDECAR_ROUTES } from "./guest";

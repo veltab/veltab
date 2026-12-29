@@ -9,6 +9,7 @@ import {
   CONTENT_GATE_CAP_MS,
   directPasteMessage,
   discardPendingSession,
+  dropReportFromKasmMessage,
   formatLeaseClock,
   frameReportDecision,
   isDirectPasteKey,
@@ -25,6 +26,7 @@ import {
   QUALITY_PRESETS,
   reconnectAttemptReissues,
   reconnectDelayMs,
+  reconnectOverlayMode,
   reissueFallbackMode,
   reissueMode,
   restoreLiveMode,
@@ -34,6 +36,8 @@ import {
   shouldHoldLiveSession,
   STALE_CONTROL_NULL_LEASE_POLLS,
   statusFromKasmState,
+  streamDisconnectEvent,
+  streamRecoveredEvent,
   WATCH_HEARTBEAT_MS,
   withPendingConnected,
   withPendingSession,
@@ -237,6 +241,112 @@ describe("remote player helpers", () => {
     expect(statusFromKasmState("connecting")).toBe("connecting");
     expect(statusFromKasmState("disconnected")).toBe("disconnected");
     expect(statusFromKasmState("bogus")).toBeNull();
+  });
+
+  test("reconnect overlay: mask only for shell-owned recovery", () => {
+    // Client inside its own attempts: a hint, never the mask.
+    expect(
+      reconnectOverlayMode({ status: "reconnecting", owner: "client" }),
+    ).toBe("hint");
+    // Shell loop owns recovery: the opaque mask.
+    expect(
+      reconnectOverlayMode({ status: "reconnecting", owner: "shell" }),
+    ).toBe("mask");
+    // Every other status leaves the picture alone either way.
+    for (const status of ["connecting", "connected", "disconnected", "error"] as const) {
+      expect(reconnectOverlayMode({ status, owner: "client" })).toBe("none");
+      expect(reconnectOverlayMode({ status, owner: "shell" })).toBe("none");
+    }
+  });
+
+  test("drop reports parse defensively", () => {
+    expect(
+      dropReportFromKasmMessage({
+        reason: "Connection closed",
+        code: 1006,
+        clean: false,
+        attempt: 2,
+        autoReconnect: true,
+      }),
+    ).toEqual({
+      reason: "Connection closed",
+      code: 1006,
+      clean: false,
+      attempt: 2,
+      autoReconnect: true,
+    });
+    // Absent fields stay null/false, never invented.
+    expect(dropReportFromKasmMessage({})).toEqual({
+      reason: null,
+      code: null,
+      clean: false,
+      attempt: null,
+      autoReconnect: false,
+    });
+    expect(dropReportFromKasmMessage(null)).toBeNull();
+    expect(dropReportFromKasmMessage("drop")).toBeNull();
+    expect(dropReportFromKasmMessage(42)).toBeNull();
+  });
+
+  test("stream events carry only what the client provided", () => {
+    const withDrop = streamDisconnectEvent({
+      drop: {
+        reason: "Connection closed",
+        code: 1006,
+        clean: false,
+        attempt: 1,
+        autoReconnect: true,
+      },
+      secondsConnected: 812.6,
+      attempt: 1,
+      autoReconnect: true,
+    });
+    expect(withDrop).toEqual({
+      kind: "streamDisconnect",
+      status: "error",
+      detail: {
+        attempt: 1,
+        autoReconnect: true,
+        reason: "Connection closed",
+        code: 1006,
+        clean: false,
+        secondsConnected: 813,
+      },
+    });
+    // Older client (no report): reason/code/clean are absent.
+    const withoutDrop = streamDisconnectEvent({
+      drop: null,
+      secondsConnected: null,
+      attempt: 1,
+      autoReconnect: true,
+    });
+    expect(withoutDrop.detail).toEqual({ attempt: 1, autoReconnect: true });
+
+    expect(
+      streamRecoveredEvent({
+        recoveredBy: "client",
+        downSeconds: 7.4,
+        clientAttempt: 1,
+        shellAttempts: 0,
+      }),
+    ).toEqual({
+      kind: "streamRecovered",
+      status: "ok",
+      detail: {
+        recoveredBy: "client",
+        downSeconds: 7,
+        shellAttempts: 0,
+        clientAttempt: 1,
+      },
+    });
+    expect(
+      streamRecoveredEvent({
+        recoveredBy: "shell",
+        downSeconds: 40,
+        clientAttempt: null,
+        shellAttempts: 3,
+      }).detail,
+    ).toEqual({ recoveredBy: "shell", downSeconds: 40, shellAttempts: 3 });
   });
 
   test("reconnect backoff grows exponentially and caps", () => {

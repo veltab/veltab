@@ -2333,21 +2333,46 @@ const UI = {
         UI.monitors = [];
         UI.sortedMonitors = [];
 
+        // Veltab shell telemetry: a drop of an established
+        // stream is reported to the parent shell exactly once,
+        // here — the one handler every disconnect funnels
+        // through — with the close reason/code the RFB layer
+        // captured and the auto-reconnect attempt this drop
+        // schedules. The shell records it in the profile's
+        // operation stream; without it a dropped stream leaves
+        // no trace outside this frame. Failed reconnect
+        // attempts re-enter below with wasConnected false and
+        // are not reported again.
+        const dropDetail = (e && e.detail) || {};
+        const reportDrop = (autoReconnect) => {
+            if (!wasConnected) return;
+            UI.sendMessage('stream_disconnect', {
+                reason: dropDetail.reason ?? null,
+                code: dropDetail.code ?? null,
+                clean: !!dropDetail.clean,
+                attempt: UI.reconnectAttempts,
+                autoReconnect: autoReconnect,
+            });
+        };
+
         if (UI.shouldAutoReconnectDisconnect(e)) {
             UI.suppressDisconnectRx = true;
 
             if (!UI.hasReconnectRetriesRemaining()) {
+                reportDrop(false);
                 UI.reconnectRetriesExceeded();
                 return;
             }
 
             UI.reconnectAttempts++;
+            reportDrop(true);
             UI.updateVisualState('reconnecting');
 
             const delay = parseInt(UI.getSetting('reconnect_delay'));
             UI.reconnectCallback = setTimeout(UI.reconnect, delay);
             return;
         } else if (!e.detail.clean) {
+            reportDrop(false);
             UI.updateVisualState('disconnected');
             if (wasConnected) {
                 UI.showStatus(_("Something went wrong, connection is closed"),
@@ -2356,6 +2381,7 @@ const UI = {
                 UI.showStatus(_("Failed to connect to server"), 'error');
             }
         } else {
+            reportDrop(false);
             UI.updateVisualState('disconnected');
             UI.showStatus(_("Disconnected"), 'normal');
         }

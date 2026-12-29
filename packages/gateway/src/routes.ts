@@ -12,7 +12,11 @@
  */
 
 import { Hono } from "hono";
-import { DEFAULTS, type ProfileResource } from "@veltab/contract";
+import {
+  DEFAULTS,
+  parseStreamEventBody,
+  type ProfileResource,
+} from "@veltab/contract";
 import type { BrowserService } from "@veltab/browser";
 import { ApiError, errorBodyOf, httpCodeOf } from "./errors";
 import { assertProfileAllowed, profileAllowed } from "./scope";
@@ -585,6 +589,40 @@ export function profileRoutes(deps: ProfileRouteDeps): Hono {
   // values stay null — never invented.
   if (deps.operations) {
     const operations = deps.operations;
+    // Client-reported stream events: the console's player posts
+    // watch-stream disconnect episodes for its own profile. The
+    // body is a closed wire shape (@veltab/contract); only the
+    // sanitized event reaches the store. Any authenticated,
+    // profile-scoped caller may report — watching is the viewer
+    // role's whole job, and a drop on a viewer's stream is the
+    // telemetry this exists for — but recording is telemetry,
+    // never a command: a failed append answers the error and
+    // the player treats it as best-effort.
+    app.post("/v1/profiles/:id/stream-events", async (context) => {
+      const identity = await deps.identify(context.req.raw);
+      const id = context.req.param("id");
+      await requireRecord(id);
+      assertProfileAllowed(identity, id);
+      const parsed = parseStreamEventBody(await readJson(context.req.raw));
+      if (!parsed) {
+        throw new ApiError(
+          "INVALID_ARGUMENT",
+          "kind must be streamDisconnect or streamRecovered, status ok or error, detail an object",
+        );
+      }
+      const at = new Date().toISOString();
+      await operations.record({
+        id: `op_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+        profileId: id,
+        kind: parsed.kind,
+        status: parsed.status,
+        latencyMs: null,
+        actor: identity.actor,
+        detail: parsed.detail,
+        at,
+      });
+      return context.json({ ok: true });
+    });
     app.get("/v1/profiles/:id/operations", async (context) => {
       await deps.identify(context.req.raw);
       const id = context.req.param("id");
