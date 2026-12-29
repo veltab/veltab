@@ -164,13 +164,23 @@ network:
 user_session:
   concurrent_connections_prompt: false
   idle_timeout: never
+pointer:
+  # New key in server 1.5.x, default false; pinned so clients are
+  # never forced into direct-drive relative mouse (game mode).
+  game_mode: false
+server:
+  # New key in server 1.5.x, default false; pinned so the kasm
+  # server configuration stays owned by this generated file —
+  # environment variables must not override it (the 1.4.0 server
+  # had no such override path at all).
+  allow_environment_variables_to_override_config_settings: false
 security:
   brute_force_protection:
     # The gateway is the auth boundary and injects Basic Auth on
     # every proxied request; Kasm's own blacklist would otherwise
     # lock out the shared loopback/gateway address after a few
-    # unauthenticated asset requests. 0 disables it (verified
-    # against the 1.4.0 server: -BlacklistThreshold 0).
+    # unauthenticated asset requests. 0 disables it (the key and
+    # its -BlacklistThreshold mapping are unchanged in 1.5.2).
     blacklist_threshold: 0
 runtime_configuration:
   allow_client_to_override_kasm_server_settings: {override}

@@ -1,7 +1,7 @@
 # UPSTREAM — KasmVNC web client fork
 
 This directory is a vendored fork of the KasmVNC web client
-(kasmtech/noVNC), the client that ships with the KasmVNC 1.4.0
+(kasmtech/noVNC), the client that ships with the KasmVNC 1.5.2
 server in the browser image. The server deliberately breaks the
 RFB spec, so stock noVNC cannot drive it (see
 `docs/adr/0007-kasmvnc-player.md`); we fork the official client
@@ -12,7 +12,7 @@ the console.
 
 - Upstream repo: https://github.com/kasmtech/noVNC
 - Pinned commit: `fa18a555e4f75ee4254f5da1098e0b8ba57ce48d`
-  (master; the client that ships with KasmVNC server 1.4.0 is
+  (master; the client that ships with KasmVNC server 1.5.2 is
   master-shaped and Vite-built. Do **not** use the `v1.3.0` tag —
   it is the previous webpack generation and does not match the
   shipped client.)
@@ -25,38 +25,37 @@ the console.
 
 ## Server compatibility (read before replaying upstream)
 
-The deployed KasmVNC **server is 1.4.0** (official bookworm .deb),
-while this client tracks a newer upstream master. Post-1.4.0
-client→server protocol additions are fatal against the 1.4.0
-server: it drops the connection on the unknown message type. The
-fork gates every such send in `core/rfb.js` (`RFB.messages`
-builders are no-ops); `verify.mjs` guards them all:
+The deployed KasmVNC **server is 1.5.2** (official bookworm .deb,
+ADR-0054) — the same protocol generation as this client. The
+client sends its full native message set; `core/rfb.js` is
+byte-identical to the pinned upstream commit again, and
+`verify.mjs` asserts the native sends stay present.
 
-- **184 (`videoEncodersRequest`)** — sent right after ClientInit;
-  the server dropped the connection ~2 s after connect (verified
-  by A/B against the stock 1.4.0 client and by frame-level
-  traces, 2026-12-15). Gated at the send site in
-  `_negotiateStdRFB`.
-- **185 (`keepAlive`)** — sent by the UI's session-timeout
-  interval every 5 s; it killed **every** connection ~5 s after
-  connect, leaving the console player in a permanent reconnect
-  loop (wire-verified 2026-12-15: one 0xb9 byte, server close
-  ~70 ms later, every cycle). The interval's local idle-timeout
-  detection still runs; only the wire byte is suppressed.
-- **189 (`latencyMeasurementRequest`)** — sent on input events;
-  the first click or keypress of a takeover would have dropped
-  the connection the same way.
-- **178 (`requestStats`, also the 190/191 stat requests)** —
-  stats-panel telemetry, trimmed from our UI.
-- **188 (`directMouseEvent`)** — pointer-lock direct drive
-  (game mode, trimmed from our UI).
-- **193 (`touchEvent`)** — native multi-touch forwarding.
-  Gesture-to-mouse touch (the default path) is unaffected.
+History, kept because it is load-bearing in reverse: while the
+server was 1.4.0, post-1.4.0 client→server protocol additions
+were fatal (the 1.4.0 server drops the connection on the unknown
+message type), so the fork gated six sends in `core/rfb.js`
+(the `RFB.messages` builders were no-ops, and the 184 send site
+was removed): **184 `videoEncodersRequest`** (dropped the
+connection ~2 s after connect), **185 `keepAlive`** (the UI's 5 s
+session interval killed every connection ~5 s after connect,
+wire-verified 2026-12-15), **189 `latencyMeasurementRequest`**
+(sent on input events), **178 `requestStats`** (also the 190/191
+stat requests), **188 `directMouseEvent`**, and **193
+`touchEvent`**. All six existed only to protect the 1.4.0 server
+and were removed with the 1.5.2 upgrade. **If the server is ever
+downgraded below the protocol change, the gates must come back
+first** — the failure mode is silent connection drops seconds
+after connect, not an error message.
 
-Other post-1.4.0 additions (extra SetEncodings entries, the
-fido2/ssh_agent unix-relay subscriptions) are tolerated by the
-1.4.0 server and stay as upstream. When the server is upgraded
-past the protocol change, drop the gates and this section.
+Restoring 184 does **not** enable the 1.5.x video streaming mode
+(H.264/H.265/AV1) in our image: the server only offers video
+encoders it can actually run, which requires FFmpeg at runtime
+(`video_mode_available` is false without it), and the browser
+image ships no FFmpeg libraries — the 1.5.2 .deb declares none
+and Xkasmvnc loads them dynamically. With no encoder to offer,
+the client's stream mode stays on JPEG/WebP images, exactly as
+before; the console shell never selects a video mode either.
 
 ## Local patches
 
