@@ -132,6 +132,24 @@ before; the console shell never selects a video mode either.
   `_handleVidChunk` helper is gone (inlined into the chain's
   settle path). `verify.mjs` guards the chain, the `skip`
   queueing, and the loss refresh.
+- **`core/display.js` — `viewportChangeSize` maintains the
+  primary screen extent (ADR-0055).** `screens[0].x2/y2` are
+  the clip extent `_processRectScreens` intersects every rect
+  against. Every writer of `serverWidth/serverHeight`
+  recomputes them (`getScreenSize`, `addScreen`) except
+  `viewportChangeSize`, which `Display.resize()` calls at
+  ServerInit — before any `getScreenSize` pass. A connection
+  established under Scale = Original (resize=off) never runs
+  `getScreenSize` afterwards (`_updateScale` only sets
+  `display.scale`), so the extent stayed at its constructor
+  value 0 and every rect not touching the top/left edge got
+  zero screen locations: the frame completed, decoded, and
+  queued normally, then painted nothing (the permanent black
+  content area that survived ADR-0051/0052/0053 and the
+  server 1.5.2 upgrade). The patch recomputes
+  `vp.x2 = vp.x + vp.serverWidth` and
+  `vp.y2 = vp.y + vp.serverHeight` in `viewportChangeSize`.
+  `verify.mjs` guards both lines.
 
 ## Licenses (do not strip notices)
 

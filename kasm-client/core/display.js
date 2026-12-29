@@ -656,6 +656,16 @@ export default class Display {
             const vp = this._screens[0];
             vp.serverWidth = width;
             vp.serverHeight = height;
+            // Keep the screen extent in sync: _processRectScreens clips
+            // rects against (x, x2) x (y, y2). Every other writer of
+            // serverWidth/serverHeight (getScreenSize, addScreen) also
+            // recomputes x2/y2; without this, a connection that never
+            // passes through getScreenSize after ServerInit (Scale =
+            // Original, resize=off) keeps x2/y2 at 0 and every rect not
+            // touching the top/left edge gets zero screen locations and
+            // is silently discarded at paint time.
+            vp.x2 = vp.x + vp.serverWidth;
+            vp.y2 = vp.y + vp.serverHeight;
 
             // The position might need to be updated if we've grown
             this.viewportChangePos(0, 0);

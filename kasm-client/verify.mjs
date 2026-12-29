@@ -119,6 +119,21 @@ check(
   displaySrc.includes("_requestLossRefresh"),
   "core/display.js lost the throttled full-refresh request on rect loss",
 );
+// Primary-screen extent: viewportChangeSize is the one writer of
+// screens[0].serverWidth/serverHeight that must also recompute
+// x2/y2 (ADR-0055). Without it, a connection established under
+// Scale = Original (resize=off) never passes through getScreenSize
+// after ServerInit, keeps x2/y2 at 0, and _processRectScreens
+// assigns zero screen locations to every rect not touching the
+// top/left edge — the frame completes but paints nothing.
+check(
+  displaySrc.includes("vp.x2 = vp.x + vp.serverWidth;"),
+  "core/display.js viewportChangeSize no longer maintains screens[0].x2 (rects would clip against a 0-width screen extent)",
+);
+check(
+  displaySrc.includes("vp.y2 = vp.y + vp.serverHeight;"),
+  "core/display.js viewportChangeSize no longer maintains screens[0].y2 (rects would clip against a 0-height screen extent)",
+);
 
 /* 2. postMessage seam --------------------------------------------- */
 const ui = read("app/ui.js");
