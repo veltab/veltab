@@ -204,6 +204,11 @@ export function BrowserRail({
       void loadAll();
       return;
     }
+    if (event.type === "profile-changed") {
+      // Payload-free invalidation: refetch the rail's inventory.
+      void loadAll();
+      return;
+    }
     if (event.type === "profile-upsert") {
       const prev = profilesRef.current;
       const exists = prev.some((p) => p.id === event.profile.id);

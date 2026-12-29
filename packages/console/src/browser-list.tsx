@@ -74,6 +74,7 @@ import {
   QuotaStopNotice,
   screenLabel,
   setLiveIntent,
+  STARTING_POLL_INTERVAL_MS,
   StatusPill,
   useAccountEvents,
   useVisiblePolling,
@@ -842,6 +843,12 @@ export function BrowserList({
       reloadRef.current();
       return;
     }
+    if (event.type === "profile-changed") {
+      // Payload-free invalidation (a state flip written outside
+      // a request path): the only correct answer is a refetch.
+      reloadRef.current();
+      return;
+    }
     if (event.type === "profile-upsert") {
       const prev = profilesRef.current;
       const exists = prev.some((p) => p.id === event.profile.id);
@@ -949,12 +956,30 @@ export function BrowserList({
     };
   }, [loaded, profiles, controllers, adapter]);
 
+  // While anything visible is starting, poll at the short
+  // cadence with FULL loads: the list version is derived from
+  // profile rows only, so a stage transition (which lives in the
+  // runtime, not the row) would never invalidate a conditional
+  // poll — the card's stage would sit frozen until the state
+  // flip. Starts are bounded (seconds), so the full reads are
+  // too. The moment nothing is starting, the conditional 120 s
+  // poll resumes.
+  const anyStarting =
+    profiles.some((profile) => profile.state === "starting") ||
+    Object.values(pendingState).some((state) => state === "starting");
   useVisiblePolling(
     () => {
       if (!nextToken) void load({ poll: true });
     },
     pollMs,
-    Boolean(pollMs) && active,
+    Boolean(pollMs) && active && !anyStarting,
+  );
+  useVisiblePolling(
+    () => {
+      if (!nextToken) void load();
+    },
+    STARTING_POLL_INTERVAL_MS,
+    Boolean(pollMs) && active && anyStarting,
   );
 
   useEffect(() => {

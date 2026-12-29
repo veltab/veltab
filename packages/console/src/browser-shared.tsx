@@ -560,16 +560,21 @@ export function takeLiveIntent(
 /**
  * One account-level console event (sync contract, owned by the
  * sync layer; list/detail consumers subscribe via
- * useAccountEvents). The payload is always the complete list
+ * useAccountEvents). The upsert payload is always the complete list
  * summary for the profile — never a field-level patch — so
  * consumers merge by id: upsert replaces the row, removed drops
- * it. Events are a hint that state changed, not a replacement for
- * the list/detail reads: consumers keep a low-frequency fallback
+ * it. The `profile-changed` variant is the payload-free exception:
+ * a state flip written outside the API's request path (a runtime
+ * write-back, a background reconciler) announces only that the
+ * profile changed, and consumers answer by refetching it. Events
+ * are a hint that state changed, not a replacement for the
+ * list/detail reads: consumers keep a low-frequency fallback
  * poll (see FALLBACK_POLL_INTERVAL_MS) for missed events.
  */
 export type ConsoleEvent =
   | { type: "profile-upsert"; profile: BrowserProfile }
   | { type: "profile-removed"; profileId: string }
+  | { type: "profile-changed"; profileId: string }
   | {
       type: "node-failover";
       nodeId: string;
@@ -587,6 +592,17 @@ export type ConsoleEvent =
  * exists.
  */
 export const FALLBACK_POLL_INTERVAL_MS = 120_000;
+
+/**
+ * Short poll cadence while any visible profile is `starting`:
+ * the start's stage progression and its completion must render
+ * live even when every pushed event is lost (a start completed
+ * by a server-side write-back publishes only the payload-free
+ * `profile-changed` invalidation, and pre-change backends
+ * publish nothing for it at all). Consumers return to
+ * FALLBACK_POLL_INTERVAL_MS as soon as nothing is starting.
+ */
+export const STARTING_POLL_INTERVAL_MS = 4_000;
 
 /**
  * Subscribe to an adapter's account event stream, if it has one.

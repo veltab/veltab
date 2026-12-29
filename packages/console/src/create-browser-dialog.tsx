@@ -14,7 +14,6 @@
  * proxy field validates format inline instead (scheme + host,
  * mirroring the server rules); egress checks stay in browser detail.
  */
-import type { PlacementRegion } from "@veltab/contract";
 import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import {
@@ -77,6 +76,10 @@ import {
   engineToSend,
   fallbackEngine,
 } from "./engine-selection";
+import {
+  PLACEMENT_AUTO,
+  placementRegionToSend,
+} from "./placement-selection";
 import { AdvancedSection, TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
 import type { ToastFn } from "./toast";
@@ -167,7 +170,7 @@ export function CreateBrowserDialog({
   const [placement, setPlacement] = useState("cloud");
   // Cloud placement region (capability: placementRegions);
   // "auto" sends nothing and keeps automatic placement.
-  const [placementRegion, setPlacementRegion] = useState("auto");
+  const [placementRegion, setPlacementRegion] = useState(PLACEMENT_AUTO);
   const nameRef = useRef<HTMLInputElement>(null);
   const proxyRef = useRef<HTMLInputElement>(null);
   const startUrlRef = useRef<HTMLInputElement>(null);
@@ -205,7 +208,7 @@ export function CreateBrowserDialog({
   useEffect(() => {
     if (!open) return;
     setPlacement("cloud");
-    setPlacementRegion("auto");
+    setPlacementRegion(PLACEMENT_AUTO);
     if (!caps.nodes || !adapter.listPlaceableNodes) {
       setNodes([]);
       return;
@@ -314,6 +317,15 @@ export function CreateBrowserDialog({
       displayed: shownEngine,
       defaultEngine: adapter.platformDefaultEngine ? defaultEngine : null,
     });
+    // What the picker shows is what gets stored: an explicit
+    // region goes out verbatim, Auto sends nothing (the server
+    // stores null). The mapping is unit-tested in
+    // placement-selection.ts.
+    const sendPlacementRegion = placementRegionToSend({
+      capability: Boolean(caps.placementRegions),
+      selectedPlacement,
+      placementRegion,
+    });
     try {
       await adapter.create({
         displayName: displayName.trim(),
@@ -330,10 +342,8 @@ export function CreateBrowserDialog({
         ...(caps.nodes && selectedPlacement.startsWith("node:")
           ? { placement: selectedPlacement }
           : {}),
-        ...(caps.placementRegions &&
-        selectedPlacement === "cloud" &&
-        placementRegion !== "auto"
-          ? { placementRegion: placementRegion as PlacementRegion }
+        ...(sendPlacementRegion
+          ? { placementRegion: sendPlacementRegion }
           : {}),
         tags,
         startImmediately: startNow,
@@ -342,7 +352,7 @@ export function CreateBrowserDialog({
       setDisplayName("");
       setEngine(defaultEngine);
       setPlacement("cloud");
-      setPlacementRegion("auto");
+      setPlacementRegion(PLACEMENT_AUTO);
       setCameraPassthrough(false);
       setProxyUri("");
       setProxyChoice("manual");
@@ -504,7 +514,7 @@ export function CreateBrowserDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="auto">{t.regionAuto}</SelectItem>
+                      <SelectItem value={PLACEMENT_AUTO}>{t.regionAuto}</SelectItem>
                       {PLACEMENT_REGION_IDS.map((id) => (
                         <SelectItem key={id} value={id}>
                           {placementRegionLabel(t, id)}
