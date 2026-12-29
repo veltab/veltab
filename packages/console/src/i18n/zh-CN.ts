@@ -31,6 +31,13 @@ export const zhCN: Messages = {
   stopping: "停止中…",
   deleting: "删除中…",
   startingLabel: "启动中…",
+  startStageProvision: "调度容器",
+  startStagePrepare: "准备环境",
+  startStageBrowser: "打开浏览器",
+  startStageReady: "就绪",
+  startElapsed: (seconds) => `已等待 ${seconds} 秒`,
+  startEstimate: (lowSeconds, highSeconds) => `通常约 ${lowSeconds}–${highSeconds} 秒`,
+  startOvertime: "比通常久一点，仍在启动中",
   deleteProfileBody: "将永久删除该浏览器及其全部登录态，无法恢复。",
   startImmediately: "创建后立即启动",
   advancedSettings: "高级配置",
@@ -53,8 +60,7 @@ export const zhCN: Messages = {
   hasAccount: "已有账号？",
   signOut: "退出登录",
   summary: (total, running, starting = 0) =>
-    `${total} 个浏览器，${running} 个运行中` +
-    (starting ? `，${starting} 个启动中` : ""),
+    `${total} 个浏览器，${running} 个运行中` + (starting ? `，${starting} 个启动中` : ""),
   listSummary: (total, running, ai, human, failed) =>
     `${total} 实例` +
     (running ? ` · ${running} 运行中` : "") +
@@ -162,12 +168,13 @@ export const zhCN: Messages = {
   connection: "连接信息",
   cdpEndpoint: "CDP 地址",
   playwrightEndpoint: "Playwright 地址",
-  playwrightClientNote: "仅支持配套补丁版 Playwright（<1.63），同时只允许一个客户端连接；浏览器运行中可连接。",
-  playwrightSecurityNote: "持有此地址与 API key 即可完全控制该浏览器并导出登录状态；key 泄露请立即吊销。",
+  playwrightClientNote:
+    "仅支持配套补丁版 Playwright（<1.63），同时只允许一个客户端连接；浏览器运行中可连接。",
+  playwrightSecurityNote:
+    "持有此地址与 API key 即可完全控制该浏览器并导出登录状态；key 泄露请立即吊销。",
   mcpEndpoint: "MCP 地址",
   browserSettings: "浏览器设置",
-  stopFirstHint:
-    "运行中无法修改时区、语言或平台，请先停止。代理可以修改，下次启动生效。",
+  stopFirstHint: "运行中无法修改时区、语言或平台，请先停止。代理可以修改，下次启动生效。",
   saveAndRestart: "保存并重启",
   proxyAppliesNextStart: "代理将在下次启动时生效。",
   proxyHint: "清空即移除代理；不修改则保持原样。",
@@ -191,8 +198,7 @@ export const zhCN: Messages = {
   ownNode: "自有",
   platformNode: "平台",
   newNodeToken: "生成注册 Token",
-  nodeTokenOnce:
-    "仅显示一次。填入节点 Agent 的云端注册配置，启动后节点会自动上线。",
+  nodeTokenOnce: "仅显示一次。填入节点 Agent 的云端注册配置，启动后节点会自动上线。",
   nodeTokenExpires: (when) => `有效期至 ${when}`,
   confirmDeleteNode: (name) => `确定删除节点 ${name}？`,
   scope: "权限",
@@ -288,8 +294,7 @@ export const zhCN: Messages = {
   checkProxy: "检测代理",
   calibrateTzLang: "自动校准时区/语言",
   fingerprintSelfcheck: "指纹自检",
-  startForEnvCheckHint:
-    "启动浏览器后可运行代理出口检测、时区自动校准与指纹自检。",
+  startForEnvCheckHint: "启动浏览器后可运行代理出口检测、时区自动校准与指纹自检。",
   platformLabel: "系统",
   screenLabel: "分辨率",
   regionLabel: "区域",
@@ -462,7 +467,8 @@ export const zhCN: Messages = {
   notifyEventTest: "测试",
   notifyGenerateSecret: "生成新密钥",
   notifySecretOnce: "仅显示一次，请立即复制。",
-  notifySecretUnreadable: "保存的签名密钥已无法解密（服务器凭据已变更），生成新密钥可恢复签名投递。",
+  notifySecretUnreadable:
+    "保存的签名密钥已无法解密（服务器凭据已变更），生成新密钥可恢复签名投递。",
   notifyDeliveries: "投递记录",
   notifyDeliveriesEmpty: "暂无投递记录",
   notifyDelivered: "已送达",
@@ -475,8 +481,7 @@ export const zhCN: Messages = {
   latestEngine: "最新版本",
   updateAvailable: "有新版本",
   selectedCount: (n) => `已选 ${n} 项`,
-  backupResult: (restored, skipped) =>
-    `已恢复 ${restored} 个，跳过 ${skipped} 个`,
+  backupResult: (restored, skipped) => `已恢复 ${restored} 个，跳过 ${skipped} 个`,
   tagline: "一页一世界，彼此零关联",
   username: "用户名",
   signInFailed: "登录失败",
@@ -555,8 +560,7 @@ export const zhCN: Messages = {
   billingUsageMetersTitle: "本期用量",
   billingResident: "常驻浏览器",
   billingResidentHint: "不自动停机，不扣小时额度。",
-  billingResidentSlots: (used: number, total: number) =>
-  `已用 ${used} / ${total} 位`,
+  billingResidentSlots: (used: number, total: number) => `已用 ${used} / ${total} 位`,
   billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} 小时`,
   billingResidentIncluded: (n: number) => `含 ${n} 个常驻位`,
   billingResidentAddon: "加购位",
@@ -570,23 +574,19 @@ export const zhCN: Messages = {
   billingHourPacks: "小时包",
   billingConfirmTitle: "确认购买",
   billingConfirmAction: "确认",
-  billingPackStripeCharge: (price: string) =>
-  `将跳转到 Stripe 结账，立即支付 $${price}。`,
-  billingPackBalanceCharge: (price: string) =>
-  `将立即从钱包余额扣除 $${price}。`,
+  billingPackStripeCharge: (price: string) => `将跳转到 Stripe 结账，立即支付 $${price}。`,
+  billingPackBalanceCharge: (price: string) => `将立即从钱包余额扣除 $${price}。`,
   billingResidentAddCharge: (price: number) =>
-  `按 $${price}/位/月计入当前订阅，本周期剩余天数按比例收费，立即生效。`,
+    `按 $${price}/位/月计入当前订阅，本周期剩余天数按比例收费，立即生效。`,
   billingResidentRemoveNote: "减少后立即生效，本周期按比例抵扣。",
   billingPackBestValue: "更划算",
   billingBuyWithCard: "已保存的卡",
-  billingPackCardCharge: (price: string) =>
-  `将立即从已保存的卡扣款 $${price}，无需跳转结账。`,
+  billingPackCardCharge: (price: string) => `将立即从已保存的卡扣款 $${price}，无需跳转结账。`,
   billingPayByCard: "周期订阅",
   billingPayByPass: "单次支付",
   billingPassDays: (days: number) => `${days} 天`,
   billingPassOneTime: "一次性付清 · 不自动续费 · Stripe 或支付宝均可",
-  billingPassCharge: (price: string) =>
-  `一次性支付 $${price}，立即生效，不自动续费。`,
+  billingPassCharge: (price: string) => `一次性支付 $${price}，立即生效，不自动续费。`,
   billingPassExtends: (date: string) => `将从当前到期日（${date}）起顺延。`,
   billingPassReplaces: "立即生效，替换当前套餐。",
   billingPassSubscriptionNote: "你已有周期订阅，不能再单次购买套餐。",
@@ -594,13 +594,12 @@ export const zhCN: Messages = {
   billingPassBought: "套餐已生效",
   billingPassBuy: (days: number, price: number) => `购买 ${days} 天 · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
-  `套餐包含 ${base} 位 · 加购 ${addon} 位 · 共 ${total} 位`,
+    `套餐包含 ${base} 位 · 加购 ${addon} 位 · 共 ${total} 位`,
   billingAddonMonthlyTotal: (amount: number) => `加购合计 $${amount}/月`,
   billingHourPackHint: "包含额度用完后先抵小时包，90 天有效。",
   billingPackBuy: (hours: number, price: number) => `${hours} 小时 · $${price}`,
   billingPackTitle: (hours: number) => `${hours} 小时包`,
-  billingPackLeft: (hours: string, date: string) =>
-  `剩 ${hours} 小时 · ${date} 到期`,
+  billingPackLeft: (hours: string, date: string) => `剩 ${hours} 小时 · ${date} 到期`,
   billingPacksUnavailable: "小时包暂未开通。",
   billingPaidOnly: "付费套餐可用。",
   billingHoursLeftLabel: "剩余时长",
@@ -609,7 +608,7 @@ export const zhCN: Messages = {
   billingOverageBilling: "超额计费",
   billingOverageOffNote: "已关闭：时长用完后，运行中的浏览器会停止。",
   billingOverageOnNote: (rate: number) =>
-  `已开启：超出时长按 $${rate}/小时计费，周期结束时从你的卡扣款，不超过封顶金额。`,
+    `已开启：超出时长按 $${rate}/小时计费，周期结束时从你的卡扣款，不超过封顶金额。`,
   billingOverageNeedsCard: "超额计费需要先绑定支付方式。订阅付费套餐即可添加。",
   billingViewPlans: "查看套餐",
   billingOverageCap: "超量封顶",
@@ -618,11 +617,11 @@ export const zhCN: Messages = {
   billingCapPlaceholder: "如 20",
   billingCapInvalid: "填美元金额，如 20。",
   billingPlanDescription: (id: string) =>
-  id === "pro"
-    ? "多账号矩阵与 AI 批量接管"
-    : id === "team"
-      ? "工作室协同与高并发集群"
-      : "轻量脚本与单账号验证",
+    id === "pro"
+      ? "多账号矩阵与 AI 批量接管"
+      : id === "team"
+        ? "工作室协同与高并发集群"
+        : "轻量脚本与单账号验证",
   billingPlanSwitchTo: (name: string) => `切换至 ${name}`,
   billingCurrentPlanActive: "当前生效中",
   billingBillingHint: "从当前套餐直接升级或切换，支持随时调整。",
@@ -632,8 +631,7 @@ export const zhCN: Messages = {
   billingTabsPacks: "小时包",
   billingTabsResident: "常驻位",
   billingOverageRate: (rate: number) => `超额 $${rate}/小时`,
-  billingOverageSummary: (hours: string, usd: string) =>
-  `本月超额 ${hours} 小时 · 已计 $${usd}`,
+  billingOverageSummary: (hours: string, usd: string) => `本月超额 ${hours} 小时 · 已计 $${usd}`,
   billingNoOverage: "本月暂无超额用量。",
   billingHardStop: "达到额度后自动停止",
   billingIncludedHours: (hours: number) => `${hours} 小时 / 月`,
@@ -641,12 +639,9 @@ export const zhCN: Messages = {
   billingIncludedConcurrent: (concurrent: number) => `${concurrent} 并发`,
   billingStripeManaged: "由 Stripe 安全扣款，支持随时升降级。",
   billingBalanceTitle: "可用时长",
-  billingBalanceLegendIncluded: (used: string, total: string) =>
-  `套餐已用 ${used}/${total} 小时`,
-  billingBalanceLegendPacks: (left: string, total: string) =>
-  `小时包剩 ${left}/${total} 小时`,
-  billingBalanceProjected: (date: string) =>
-  `按本周期目前的用量速度，约 ${date} 用完`,
+  billingBalanceLegendIncluded: (used: string, total: string) => `套餐已用 ${used}/${total} 小时`,
+  billingBalanceLegendPacks: (left: string, total: string) => `小时包剩 ${left}/${total} 小时`,
+  billingBalanceProjected: (date: string) => `按本周期目前的用量速度，约 ${date} 用完`,
   billingBalanceEstimate: "估算",
   billingBalanceLowTitle: "时长快用完了",
   billingBalanceLowBody: "买个小时包或升级套餐，别让浏览器停下来。",
@@ -657,17 +652,15 @@ export const zhCN: Messages = {
   billingPackExpiringSoon: "即将到期",
   billingOverageConfirmTitle: "开启超额计费？",
   billingOverageConfirmBody: (rate: number) =>
-  `超出时长按 $${rate}/小时计费，周期结束时从你的卡扣款。必须设置封顶金额：本月超量到顶后，运行中的浏览器会停。`,
+    `超出时长按 $${rate}/小时计费，周期结束时从你的卡扣款。必须设置封顶金额：本月超量到顶后，运行中的浏览器会停。`,
   billingOverageConfirmCapLabel: "每月封顶（$）",
   billingOverageEnable: "开启",
-  billingCapProgress: (used: string, cap: string) =>
-  `本月超量 $${used} / 封顶 $${cap}`,
+  billingCapProgress: (used: string, cap: string) => `本月超量 $${used} / 封顶 $${cap}`,
   billingCapNearLimit: (pct: number) => `本月超量已到封顶的 ${pct}%，接近上限。`,
   billingPackConfirmTitle: (hours: number) => `购买 ${hours} 小时包？`,
   billingPackPayBalance: (price: string) => `立即从你的余额扣除 $${price}。`,
   billingPackPayCard: (price: string) => `立即从你的卡扣款 $${price}。`,
-  billingPackPayAlipay: (price: string) =>
-  `用支付宝一次性付款 $${price}，不自动续费。`,
+  billingPackPayAlipay: (price: string) => `用支付宝一次性付款 $${price}，不自动续费。`,
   billingPayWithAlipay: "支付宝",
   billingPayCardPath: "银行卡 · 订阅",
   billingPayAlipayPath: "支付宝 · 预付",
@@ -679,14 +672,12 @@ export const zhCN: Messages = {
   billingRenewPass: "续费",
   billingPassDowngradeNote: "到期后自动回到 Free",
   billingResidentBreakdown: (included: number, addon: number, total: number) =>
-  `套餐含 ${included} · 另购 ${addon} · 共 ${total} 位`,
+    `套餐含 ${included} · 另购 ${addon} · 共 ${total} 位`,
   billingChangePlan: "变更套餐",
   billingBackToBilling: "返回账单",
   billingPlanStripNextCharge: (date: string) => `下次扣款 ${date}`,
   billingPlanStripMeta: (hours: number, slots: number) =>
-  slots > 0
-    ? `每月含 ${hours} 小时 · 常驻位 ×${slots}`
-    : `每月含 ${hours} 小时`,
+    slots > 0 ? `每月含 ${hours} 小时 · 常驻位 ×${slots}` : `每月含 ${hours} 小时`,
   billingAddOnsTitle: "附加项",
   billingPaymentMethodsTitle: "支付方式",
   billingCardOnFileNote: "已绑定银行卡 · 订阅与超额从这张卡扣",
@@ -707,14 +698,12 @@ export const zhCN: Messages = {
   billingMethodCheckoutSub: "跳转安全结账",
   billingConfirmPay: (price: string) => `确认支付 $${price}`,
   billingConfirmAlipay: (price: string) => `前往支付宝付款 $${price}`,
-  billingPlanPayCard: (price: string) =>
-  `从你的卡扣款 $${price}，自动续费，随时可取消。`,
+  billingPlanPayCard: (price: string) => `从你的卡扣款 $${price}，自动续费，随时可取消。`,
   billingPassPayAlipay: (price: string, plan: string, days: number) =>
-  `用支付宝一次性付款 $${price}：${plan} ${days} 天，不自动续费。`,
-  billingResidentPayNote: (total: number) =>
-  `常驻位共 ${total} 个，差额按比例计费，从你的卡扣款。`,
+    `用支付宝一次性付款 $${price}：${plan} ${days} 天，不自动续费。`,
+  billingResidentPayNote: (total: number) => `常驻位共 ${total} 个，差额按比例计费，从你的卡扣款。`,
   billingPackOwned: (count: number, left: string, date: string) =>
-  `现有 ${count} 个包 · 剩 ${left} 小时（${date} 到期）`,
+    `现有 ${count} 个包 · 剩 ${left} 小时（${date} 到期）`,
   billingPackNextExpiry: (date: string) => `最近 ${date} 到期`,
   billingPackValidityNote: "90 天有效",
   billingSidebarLowHours: (hours: string) => `剩余 ${hours} 小时`,
@@ -722,7 +711,8 @@ export const zhCN: Messages = {
   billingHoursAvailable: "小时可用",
   billingBuyAction: "购买",
   billingOverageSuspendedTitle: "超额扣费已暂停",
-  billingOverageSuspendedBody: "有一笔期末超额账单未付清。付清后超额自动恢复；未付清期间，时长用完浏览器会停。",
+  billingOverageSuspendedBody:
+    "有一笔期末超额账单未付清。付清后超额自动恢复；未付清期间，时长用完浏览器会停。",
   billingOveragePayAction: "去付款",
   billingRailStripe: "Stripe",
   billingRailStripeMethods: "银行卡（含 Apple Pay / Google Pay）",
@@ -739,10 +729,8 @@ export const zhCN: Messages = {
   billingAlipayVerifying: "正在核对付款结果…",
   billingAlipayConfirmingNote: "已检测到付款，正在确认中，请不要重复付款。",
   billingAlipayPaidNote: "支付已完成。",
-  billingAlipayFailedNote:
-    "支付宝授权未完成或已失效。重新获取支付入口即可再试，不会重复扣款。",
-  billingAlipayProcessingBlock:
-    "有一笔支付宝付款正在确认中，先完成它或等它结束再付款。",
+  billingAlipayFailedNote: "支付宝授权未完成或已失效。重新获取支付入口即可再试，不会重复扣款。",
+  billingAlipayProcessingBlock: "有一笔支付宝付款正在确认中，先完成它或等它结束再付款。",
   billingDailyUsageTitle: "每日用量",
   billingDailyUsageTotal: (hours: string) => `合计 ${hours} 小时`,
   upgradeNow: "升级 Pro",

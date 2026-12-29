@@ -8,11 +8,7 @@
  * AIP-193 status plus the machine-readable reason/metadata the
  * console's apiErrorText understands.
  */
-import type {
-  CreateProfileRequest,
-  ProfileResource,
-  UpdateProfileRequest,
-} from "@veltab/contract";
+import type { CreateProfileRequest, ProfileResource, UpdateProfileRequest } from "@veltab/contract";
 import type {
   ApiKeyInfo,
   ApiKeyStats,
@@ -49,13 +45,7 @@ type ProfileResourceWithNodes = ProfileResource & {
   hostKind?: "containers" | "node";
   nodeId?: string | null;
   nodeName?: string | null;
-  nodeStatus?:
-    | "pending"
-    | "online"
-    | "suspect"
-    | "offline"
-    | "revoked"
-    | null;
+  nodeStatus?: "pending" | "online" | "suspect" | "offline" | "revoked" | null;
   failover?: {
     nodeId?: string;
     nodeName?: string | null;
@@ -88,14 +78,14 @@ interface NodeStatusWirePayload {
 
 type WireEvent =
   | ConsoleEvent
-  | {
+  | ({
       type: "node.failover";
       payload?: NodeFailoverWirePayload;
-    } & NodeFailoverWirePayload
-  | {
+    } & NodeFailoverWirePayload)
+  | ({
       type: "node.status";
       payload?: NodeStatusWirePayload;
-    } & NodeStatusWirePayload;
+    } & NodeStatusWirePayload);
 
 /** An HTTP failure with the AIP-193 body fields attached. */
 export class HttpApiError extends Error {
@@ -130,6 +120,7 @@ function normalizeProfile(resource: ProfileResourceWithNodes): BrowserProfile {
     state: resource.state,
     stopReason: resource.stopReason ?? null,
     startFailure: resource.startFailure ?? null,
+    startProgress: resource.startProgress ?? null,
     controller: resource.controller ?? "unknown",
     seed: resource.fingerprintSeed,
     timezone: resource.timezone,
@@ -209,7 +200,8 @@ export async function importBackup(
 }
 
 export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
-  const doFetch = options.fetch ?? ((input, init) => fetch(input, { credentials: "include", ...init }));
+  const doFetch =
+    options.fetch ?? ((input, init) => fetch(input, { credentials: "include", ...init }));
 
   const request = async (path: string, init?: RequestInit): Promise<Response> => {
     const response = await doFetch(path, init);
@@ -219,7 +211,10 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
     let metadata: Record<string, string> | undefined;
     try {
       const body = (await response.json()) as {
-        error?: { message?: string; details?: { reason?: string; metadata?: Record<string, string> }[] };
+        error?: {
+          message?: string;
+          details?: { reason?: string; metadata?: Record<string, string> }[];
+        };
       };
       message = body.error?.message ?? message;
       const info = body.error?.details?.find((detail) => detail.reason);
@@ -304,9 +299,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
     if (body.notModified) {
       return { profiles: [], notModified: true, version: body.version };
     }
-    const profiles = (body.profiles ?? []).map((row) =>
-      rememberCdpReady(normalizeProfile(row)),
-    );
+    const profiles = (body.profiles ?? []).map((row) => rememberCdpReady(normalizeProfile(row)));
     return {
       profiles,
       totalSize: body.totalSize ?? profiles.length,
@@ -325,17 +318,12 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       if (params?.pageToken) query.set("page_token", params.pageToken);
       if (params?.pageSize) query.set("page_size", String(params.pageSize));
       const fullSuffix = query.size ? `?${query.toString()}` : "";
-      if (params?.knownVersion)
-        query.set("known_version", params.knownVersion);
+      if (params?.knownVersion) query.set("known_version", params.knownVersion);
       const suffix = query.size ? `?${query.toString()}` : "";
 
       if (!params?.knownVersion) {
         const cached = listCache.get(fullSuffix);
-        if (
-          cached &&
-          cached.generation === listGeneration &&
-          cached.expiresAt > Date.now()
-        ) {
+        if (cached && cached.generation === listGeneration && cached.expiresAt > Date.now()) {
           return cached.result;
         }
       }
@@ -363,13 +351,11 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
     },
 
     get: async (id: string): Promise<BrowserProfile> => {
-      const body = await json<
-        ProfileResourceWithNodes | { profile?: ProfileResourceWithNodes }
-      >(`/v1/profiles/${encodeURIComponent(id)}`);
+      const body = await json<ProfileResourceWithNodes | { profile?: ProfileResourceWithNodes }>(
+        `/v1/profiles/${encodeURIComponent(id)}`,
+      );
       const resource =
-        "profile" in body && body.profile
-          ? body.profile
-          : (body as ProfileResourceWithNodes);
+        "profile" in body && body.profile ? body.profile : (body as ProfileResourceWithNodes);
       if (!resource || !resource.id) {
         throw new HttpApiError(404, "profile not found");
       }
@@ -387,9 +373,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
         ...(input.screen ? { screen: input.screen } : {}),
         ...(input.engine ? { engine: input.engine } : {}),
         ...(input.placement ? { placement: input.placement } : {}),
-        ...(input.placementRegion
-          ? { placementRegion: input.placementRegion }
-          : {}),
+        ...(input.placementRegion ? { placementRegion: input.placementRegion } : {}),
         ...(input.cameraPassthrough ? { cameraPassthrough: true } : {}),
         tags: input.tags,
         start: input.startImmediately,
@@ -408,10 +392,8 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       );
     },
 
-    start: (id: string) =>
-      mutate(() => post(`/v1/profiles/${encodeURIComponent(id)}:start`)),
-    stop: (id: string) =>
-      mutate(() => post(`/v1/profiles/${encodeURIComponent(id)}:stop`)),
+    start: (id: string) => mutate(() => post(`/v1/profiles/${encodeURIComponent(id)}:start`)),
+    stop: (id: string) => mutate(() => post(`/v1/profiles/${encodeURIComponent(id)}:stop`)),
     remove: (id: string) =>
       mutate(() =>
         request(`/v1/profiles/${encodeURIComponent(id)}`, {
@@ -423,12 +405,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       mutate(() => post<BatchResult>("/v1/profiles:batch", { action, ids })),
 
     clone: (id: string, name?: string) =>
-      mutate(() =>
-        post(
-          `/v1/profiles/${encodeURIComponent(id)}:clone`,
-          name ? { name } : {},
-        ),
-      ),
+      mutate(() => post(`/v1/profiles/${encodeURIComponent(id)}:clone`, name ? { name } : {})),
 
     screenshotUrl: (id: string, tick: number): string | null => {
       if (!cdpReadyById.get(id)) return null;
@@ -465,9 +442,10 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
     },
 
     remoteSession: async (id, mode): Promise<RemoteSession> => {
-      const body = await post<
-        Partial<RemoteSession> & { url?: string; mode?: string }
-      >(`/v1/profiles/${encodeURIComponent(id)}:takeoverUrl`, { mode });
+      const body = await post<Partial<RemoteSession> & { url?: string; mode?: string }>(
+        `/v1/profiles/${encodeURIComponent(id)}:takeoverUrl`,
+        { mode },
+      );
       return {
         ...body,
         wsUrl: body.wsUrl ?? "",
@@ -483,8 +461,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
         ...(watcherId ? { watcherId } : {}),
       }),
 
-    proxyCheck: (id) =>
-      post<ProxyCheckResult>(`/v1/profiles/${encodeURIComponent(id)}:proxyCheck`),
+    proxyCheck: (id) => post<ProxyCheckResult>(`/v1/profiles/${encodeURIComponent(id)}:proxyCheck`),
 
     calibrate: (id) =>
       mutate(() =>
@@ -494,9 +471,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       ),
 
     selfcheck: (id) =>
-      post<{ checks: SelfcheckItem[] }>(
-        `/v1/profiles/${encodeURIComponent(id)}:selfcheck`,
-      ),
+      post<{ checks: SelfcheckItem[] }>(`/v1/profiles/${encodeURIComponent(id)}:selfcheck`),
 
     listSnapshots: (id) =>
       json<{ snapshots?: BrowserSnapshot[] }>(
@@ -507,9 +482,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       post(`/v1/profiles/${encodeURIComponent(id)}:snapshot`, { label }),
 
     restoreSnapshot: (id, snapshotId) =>
-      mutate(() =>
-        post(`/v1/profiles/${encodeURIComponent(id)}:restore`, { snapshotId }),
-      ),
+      mutate(() => post(`/v1/profiles/${encodeURIComponent(id)}:restore`, { snapshotId })),
 
     deleteSnapshot: (id, snapshotId) =>
       request(
@@ -518,9 +491,9 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       ),
 
     listExtensions: (id) =>
-      json<{ extensions?: string[] }>(
-        `/v1/profiles/${encodeURIComponent(id)}/extensions`,
-      ).then((body) => body.extensions ?? []),
+      json<{ extensions?: string[] }>(`/v1/profiles/${encodeURIComponent(id)}/extensions`).then(
+        (body) => body.extensions ?? [],
+      ),
 
     installExtension: (id, file) => {
       const form = new FormData();
@@ -532,10 +505,9 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
     },
 
     removeExtension: (id, name) =>
-      request(
-        `/v1/profiles/${encodeURIComponent(id)}/extensions/${encodeURIComponent(name)}`,
-        { method: "DELETE" },
-      ),
+      request(`/v1/profiles/${encodeURIComponent(id)}/extensions/${encodeURIComponent(name)}`, {
+        method: "DELETE",
+      }),
 
     logs: async (id) => {
       const response = await request(`/v1/profiles/${encodeURIComponent(id)}/logs`);
@@ -552,12 +524,9 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
     },
 
     disk: (id) =>
-      json<{ totalMb: number; cacheMb: number }>(
-        `/v1/profiles/${encodeURIComponent(id)}/disk`,
-      ),
+      json<{ totalMb: number; cacheMb: number }>(`/v1/profiles/${encodeURIComponent(id)}/disk`),
 
-    cleanCache: (id) =>
-      post(`/v1/profiles/${encodeURIComponent(id)}:cleanCache`),
+    cleanCache: (id) => post(`/v1/profiles/${encodeURIComponent(id)}:cleanCache`),
 
     profileOperations: async (id) => {
       // The operation-stream panel renders the latest 10 entries.
@@ -569,9 +538,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
 
     profileMetrics: async (id) => {
       try {
-        return await json<ProfileMetrics>(
-          `/v1/profiles/${encodeURIComponent(id)}/metrics`,
-        );
+        return await json<ProfileMetrics>(`/v1/profiles/${encodeURIComponent(id)}/metrics`);
       } catch (error) {
         // 404: the edition predates the metrics route. Any other
         // failure (412 FAILED_PRECONDITION, 5xx) propagates so the
@@ -592,9 +559,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       return {
         entries: (body.entries ?? []).map((entry) => ({
           ...entry,
-          detail:
-            entry.detail ??
-            (typeof entry.profileId === "string" ? entry.profileId : null),
+          detail: entry.detail ?? (typeof entry.profileId === "string" ? entry.profileId : null),
         })),
         nextPageToken: body.nextPageToken,
       };
@@ -606,9 +571,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       ),
 
     listProxies: () =>
-      json<{ proxies?: ProxyInfo[] }>("/v1/proxies").then(
-        (body) => body.proxies ?? [],
-      ),
+      json<{ proxies?: ProxyInfo[] }>("/v1/proxies").then((body) => body.proxies ?? []),
 
     createProxy: (input: ProxyInput) => post<ProxyInfo>("/v1/proxies", input),
 
@@ -625,8 +588,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       });
     },
 
-    testProxy: (id: string) =>
-      post<ProxyInfo>(`/v1/proxies/${encodeURIComponent(id)}:test`, {}),
+    testProxy: (id: string) => post<ProxyInfo>(`/v1/proxies/${encodeURIComponent(id)}:test`, {}),
 
     batchTestProxies: (ids?: string[]) =>
       post<{ results?: ProxyInfo[] }>(
@@ -660,11 +622,9 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
       ).then((body) => body.vaultEntries ?? body.entries ?? []);
     },
 
-    getVaultEntry: (entryId) =>
-      json<VaultEntry>(`/v1/vaultEntries/${encodeURIComponent(entryId)}`),
+    getVaultEntry: (entryId) => json<VaultEntry>(`/v1/vaultEntries/${encodeURIComponent(entryId)}`),
 
-    createVaultEntry: (input: VaultEntryInput) =>
-      post<VaultEntry>("/v1/vaultEntries", input),
+    createVaultEntry: (input: VaultEntryInput) => post<VaultEntry>("/v1/vaultEntries", input),
 
     updateVaultEntry: (entryId, input: VaultEntryInput) =>
       json<VaultEntry>(`/v1/vaultEntries/${encodeURIComponent(entryId)}`, {
@@ -680,9 +640,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
     },
 
     revealVaultTotp: (entryId) =>
-      post<VaultTotpCode>(
-        `/v1/vaultEntries/${encodeURIComponent(entryId)}:totp`,
-      ),
+      post<VaultTotpCode>(`/v1/vaultEntries/${encodeURIComponent(entryId)}:totp`),
 
     listPlaceableNodes: async (): Promise<PlaceableNode[]> => {
       try {
@@ -704,9 +662,9 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
     },
 
     revealVaultPassword: (entryId) =>
-      post<{ password: string }>(
-        `/v1/vaultEntries/${encodeURIComponent(entryId)}:reveal`,
-      ).then((body) => body.password),
+      post<{ password: string }>(`/v1/vaultEntries/${encodeURIComponent(entryId)}:reveal`).then(
+        (body) => body.password,
+      ),
 
     usage: () => json<UsageSummary>("/v1/usage"),
 
@@ -723,10 +681,9 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
           body: JSON.stringify(input),
         }),
       remove: async (id, purge) => {
-        await request(
-          `/v1/apiKeys/${encodeURIComponent(id)}${purge ? "?purge=1" : ""}`,
-          { method: "DELETE" },
-        );
+        await request(`/v1/apiKeys/${encodeURIComponent(id)}${purge ? "?purge=1" : ""}`, {
+          method: "DELETE",
+        });
       },
     },
 
@@ -751,10 +708,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
           socket.onmessage = (event) => {
             try {
               const parsed = JSON.parse(String(event.data)) as WireEvent;
-              if (
-                parsed.type === "profile-upsert" ||
-                parsed.type === "profile-removed"
-              ) {
+              if (parsed.type === "profile-upsert" || parsed.type === "profile-removed") {
                 cb(parsed);
                 return;
               }
@@ -767,9 +721,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
                   nodeId: payload.nodeId,
                   nodeName: payload.nodeName ?? null,
                   profileIds: Array.isArray(payload.startedProfileIds)
-                    ? payload.startedProfileIds.filter(
-                        (id): id is string => typeof id === "string",
-                      )
+                    ? payload.startedProfileIds.filter((id): id is string => typeof id === "string")
                     : [],
                   dataAsOf:
                     typeof dataAsOf === "number" && Number.isFinite(dataAsOf)
@@ -780,10 +732,7 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
               }
               if (parsed.type === "node.status") {
                 const payload = parsed.payload ?? parsed;
-                if (
-                  typeof payload.nodeId !== "string" ||
-                  typeof payload.status !== "string"
-                ) {
+                if (typeof payload.nodeId !== "string" || typeof payload.status !== "string") {
                   return;
                 }
                 cb({

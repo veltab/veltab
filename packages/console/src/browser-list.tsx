@@ -8,11 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@veltab/ui/components/ui/dropdown-menu";
 import { Input } from "@veltab/ui/components/ui/input";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@veltab/ui/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@veltab/ui/components/ui/input-group";
 import {
   Dialog,
   DialogContent,
@@ -61,14 +57,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import {
-  Fragment,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type {
   BrowserAdapter,
   BrowserController,
@@ -94,13 +83,11 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { CreateBrowserDialog } from "./create-browser-dialog";
 import { messages, type Locale, type Messages } from "./i18n/index";
 import { PageHeader } from "./page-header";
-import {
-  QuotaHoursDialog,
-  useQuotaBuyAction,
-  useQuotaGate,
-} from "./quota-gate";
+import { QuotaHoursDialog, useQuotaBuyAction, useQuotaGate } from "./quota-gate";
 import { isValidProxy } from "./proxy-uri";
 import { SnapshotsDialog } from "./snapshots-dialog";
+import { StartProgressBlock } from "./start-progress";
+import { hasStartProgress } from "./start-progress-logic";
 import type { ToastFn } from "./toast";
 import { useUpgradeGate } from "./upgrade-gate";
 
@@ -137,10 +124,7 @@ function sameProfile(a: BrowserProfile, b: BrowserProfile): boolean {
   const keys = new Set([...Object.keys(aRec), ...Object.keys(bRec)]);
   for (const key of keys) {
     if (key === "tags") {
-      if (
-        a.tags.length !== b.tags.length ||
-        a.tags.some((tag, i) => tag !== b.tags[i])
-      )
+      if (a.tags.length !== b.tags.length || a.tags.some((tag, i) => tag !== b.tags[i]))
         return false;
     } else if (key === "lease") {
       const al = a.lease ?? null;
@@ -159,12 +143,7 @@ function sameProfile(a: BrowserProfile, b: BrowserProfile): boolean {
       const ac = a.connection ?? null;
       const bc = b.connection ?? null;
       if ((ac === null) !== (bc === null)) return false;
-      if (
-        ac &&
-        bc &&
-        (ac.cdpEndpoint !== bc.cdpEndpoint ||
-          ac.mcpEndpoint !== bc.mcpEndpoint)
-      )
+      if (ac && bc && (ac.cdpEndpoint !== bc.cdpEndpoint || ac.mcpEndpoint !== bc.mcpEndpoint))
         return false;
     } else if (aRec[key] !== bRec[key]) {
       return false;
@@ -173,10 +152,7 @@ function sameProfile(a: BrowserProfile, b: BrowserProfile): boolean {
   return true;
 }
 
-export function mergeProfiles(
-  prev: BrowserProfile[],
-  next: BrowserProfile[],
-): BrowserProfile[] {
+export function mergeProfiles(prev: BrowserProfile[], next: BrowserProfile[]): BrowserProfile[] {
   const byId = new Map(prev.map((p) => [p.id, p]));
   let same = prev.length === next.length;
   const merged = next.map((profile, i) => {
@@ -217,25 +193,16 @@ export function sortProfiles(profiles: BrowserProfile[]): BrowserProfile[] {
  * after that derivation (a TDZ ReferenceError crashed the list for
  * every account with profiles in pkg-v0.37.0).
  */
-export function profilePill(
-  p: BrowserProfile,
-  controller: BrowserController,
-): BrowserProfile {
+export function profilePill(p: BrowserProfile, controller: BrowserController): BrowserProfile {
   return controller === p.controller ? p : { ...p, controller };
 }
 
-export function profileMatchesFilter(
-  p: BrowserProfile,
-  filter: Filter,
-): boolean {
+export function profileMatchesFilter(p: BrowserProfile, filter: Filter): boolean {
   if (filter === "all") return true;
   if (filter === "running") return p.state === "running";
-  if (filter === "ai")
-    return p.state === "running" && p.controller === "automation";
-  if (filter === "human")
-    return p.state === "running" && p.controller === "human";
-  if (filter === "failed")
-    return p.state === "failed" || p.state === "unknown";
+  if (filter === "ai") return p.state === "running" && p.controller === "automation";
+  if (filter === "human") return p.state === "running" && p.controller === "human";
+  if (filter === "failed") return p.state === "failed" || p.state === "unknown";
   return p.state === "stopped";
 }
 
@@ -304,11 +271,7 @@ function ProfileThumb({
 
   // Version poll while visible; useVisiblePolling also fires the
   // callback the moment the document becomes visible again.
-  useVisiblePolling(
-    () => void checkVersion(),
-    THUMB_VERSION_POLL_MS,
-    running && visible,
-  );
+  useVisiblePolling(() => void checkVersion(), THUMB_VERSION_POLL_MS, running && visible);
 
   // Entering the viewport checks at once, not on the next tick.
   useEffect(() => {
@@ -326,17 +289,14 @@ function ProfileThumb({
   }, [bumpAt, visible, running, checkVersion]);
 
   const thumbSrc =
-    frameVersion && attempt < 2
-      ? adapter.screenshotThumbUrl(p.id, frameVersion)
-      : null;
-  const src = thumbSrc
-    ? attempt > 0
-      ? `${thumbSrc}&r=${attempt}`
-      : thumbSrc
-    : null;
+    frameVersion && attempt < 2 ? adapter.screenshotThumbUrl(p.id, frameVersion) : null;
+  const src = thumbSrc ? (attempt > 0 ? `${thumbSrc}&r=${attempt}` : thumbSrc) : null;
 
   const stopping = pending === "stopping";
   const starting = p.state === "starting" || pending === "starting";
+  // A tracked start (cloud) shows stage + elapsed + estimate
+  // instead of the bare label; anything else keeps the label.
+  const showProgress = p.state === "starting" && hasStartProgress(p);
   let message: string | null = null;
   let error = false;
   if (p.state === "failed") {
@@ -347,7 +307,7 @@ function ProfileThumb({
   } else if (stopping) {
     message = t.stopping;
   } else if (starting) {
-    message = t.startingLabel;
+    message = showProgress ? null : t.startingLabel;
   } else if (!running) {
     message = t.stopped;
   }
@@ -371,10 +331,7 @@ function ProfileThumb({
     ) : null;
 
   return (
-    <div
-      ref={rootRef}
-      className="relative h-full w-full overflow-hidden bg-muted"
-    >
+    <div ref={rootRef} className="relative h-full w-full overflow-hidden bg-muted">
       {showShot && !shownSrc && (
         <span
           className={cn(
@@ -396,6 +353,7 @@ function ProfileThumb({
           {message}
         </span>
       )}
+      {showProgress && <StartProgressBlock t={t} profile={p} compact={compact} />}
       {showShot && shownSrc && (
         <img
           src={shownSrc}
@@ -507,11 +465,7 @@ function NameEditor({
         {p.displayName}
       </span>
       {p.pinned && !hidePinnedMark && (
-        <span
-          title={t.pinToTop}
-          aria-label={t.pinToTop}
-          className="inline-flex shrink-0 text-link"
-        >
+        <span title={t.pinToTop} aria-label={t.pinToTop} className="inline-flex shrink-0 text-link">
           <Pin className="size-3.5 fill-current text-link" aria-hidden />
         </span>
       )}
@@ -634,26 +588,15 @@ function ProxyEditorDialog({
           />
           <p className="text-[11px] text-muted-foreground">{t.proxyHint}</p>
           {running && (
-            <p className="text-[11px] text-muted-foreground">
-              {t.proxyAppliesNextStart}
-            </p>
+            <p className="text-[11px] text-muted-foreground">{t.proxyAppliesNextStart}</p>
           )}
           {error && <p className="text-xs text-destructive">{error}</p>}
         </div>
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={saving}
-            onClick={onClose}
-          >
+          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
             {t.cancel}
           </Button>
-          <Button
-            type="button"
-            disabled={saving}
-            onClick={() => void submit()}
-          >
+          <Button type="button" disabled={saving} onClick={() => void submit()}>
             {saving && <Loader2 className="animate-spin" />}
             {t.saveProxy}
           </Button>
@@ -686,8 +629,7 @@ export function clearBrowserListCache(adapter: BrowserAdapter): void {
 
 function readListCache(adapter: BrowserAdapter): ListCache | null {
   const cached = listCache.get(adapter);
-  if (!cached || Date.now() - cached.savedAt > LIST_CACHE_TTL_MS)
-    return null;
+  if (!cached || Date.now() - cached.savedAt > LIST_CACHE_TTL_MS) return null;
   return cached;
 }
 
@@ -732,28 +674,16 @@ export function BrowserList({
     list: readListCache(adapter),
     ui: readUiState(adapter),
   }));
-  const [profiles, setProfiles] = useState<BrowserProfile[]>(
-    () => initial.list?.profiles ?? [],
-  );
+  const [profiles, setProfiles] = useState<BrowserProfile[]>(() => initial.list?.profiles ?? []);
   const [query, setQuery] = useState(() => initial.ui?.query ?? "");
-  const [filter, setFilter] = useState<Filter>(
-    () => initial.ui?.filter ?? "all",
-  );
-  const [typeFilter, setTypeFilter] = useState<"all" | "browser" | "phone">(
-    "all",
-  );
+  const [filter, setFilter] = useState<Filter>(() => initial.ui?.filter ?? "all");
+  const [typeFilter, setTypeFilter] = useState<"all" | "browser" | "phone">("all");
   const [view, setView] = useState<ListView>(readViewPreference);
   const [creating, setCreating] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState<BrowserProfile | null>(
-    null,
-  );
+  const [confirmDelete, setConfirmDelete] = useState<BrowserProfile | null>(null);
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
-  const [controllers, setControllers] = useState<
-    Record<string, BrowserController>
-  >({});
-  const [snapshotsFor, setSnapshotsFor] = useState<BrowserProfile | null>(
-    null,
-  );
+  const [controllers, setControllers] = useState<Record<string, BrowserController>>({});
+  const [snapshotsFor, setSnapshotsFor] = useState<BrowserProfile | null>(null);
   const [cloneSource, setCloneSource] = useState<BrowserProfile | null>(null);
   const [proxyFor, setProxyFor] = useState<BrowserProfile | null>(null);
   const [busy, setBusy] = useState<Record<string, string>>({});
@@ -765,12 +695,8 @@ export function BrowserList({
   } | null>(null);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(() => initial.list !== null);
-  const [totalSize, setTotalSize] = useState<number | null>(
-    () => initial.list?.totalSize ?? null,
-  );
-  const [nextToken, setNextToken] = useState<string | null>(
-    () => initial.list?.nextToken ?? null,
-  );
+  const [totalSize, setTotalSize] = useState<number | null>(() => initial.list?.totalSize ?? null);
+  const [nextToken, setNextToken] = useState<string | null>(() => initial.list?.nextToken ?? null);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const loadSeqRef = useRef(0);
   const reloadRef = useRef<() => void>(() => {});
@@ -783,9 +709,7 @@ export function BrowserList({
   const [loadingMore, setLoadingMore] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [usage, setUsage] = useState<UsageSummary | null>(null);
-  const [pendingState, setPendingState] = useState<
-    Record<string, PendingState>
-  >({});
+  const [pendingState, setPendingState] = useState<Record<string, PendingState>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const lastActionRef = useRef<Record<string, () => void>>({});
   const startedAtRef = useRef<Map<string, number>>(new Map());
@@ -826,9 +750,7 @@ export function BrowserList({
     uiStateCache.set(adapter, {
       query,
       filter,
-      scrollY:
-        ui?.scrollY ??
-        (typeof window !== "undefined" ? window.scrollY : 0),
+      scrollY: ui?.scrollY ?? (typeof window !== "undefined" ? window.scrollY : 0),
     });
   }, [adapter, query, filter]);
 
@@ -863,9 +785,7 @@ export function BrowserList({
 
   useEffect(() => {
     setSelected((prev) => {
-      const kept = new Set(
-        [...prev].filter((id) => profiles.some((p) => p.id === id)),
-      );
+      const kept = new Set([...prev].filter((id) => profiles.some((p) => p.id === id)));
       return kept.size === prev.size ? prev : kept;
     });
   }, [profiles]);
@@ -876,9 +796,7 @@ export function BrowserList({
 
   useEffect(() => {
     const map = startedAtRef.current;
-    const runningIds = new Set(
-      profiles.filter((p) => p.state === "running").map((p) => p.id),
-    );
+    const runningIds = new Set(profiles.filter((p) => p.state === "running").map((p) => p.id));
     let changed = false;
     for (const id of [...map.keys()]) {
       if (!runningIds.has(id)) {
@@ -930,9 +848,7 @@ export function BrowserList({
       const next = exists
         ? mergeProfiles(
             prev,
-            prev.map((p) =>
-              p.id === event.profile.id ? event.profile : p,
-            ),
+            prev.map((p) => (p.id === event.profile.id ? event.profile : p)),
           )
         : [...prev, event.profile];
       profilesRef.current = next;
@@ -946,24 +862,18 @@ export function BrowserList({
       if (next.length === prev.length) return;
       profilesRef.current = next;
       setProfiles(next);
-      setTotalSize((size) =>
-        size == null ? size : Math.max(next.length, size - 1),
-      );
+      setTotalSize((size) => (size == null ? size : Math.max(next.length, size - 1)));
     }
   });
 
   const fetchPage = useCallback(
     async (token?: string, knownVersion?: string) => {
       if (!caps.serverSearch && !caps.pagination)
-        return adapter.list(
-          knownVersion ? { knownVersion } : undefined,
-        );
+        return adapter.list(knownVersion ? { knownVersion } : undefined);
       return adapter.list({
         query: query.trim() || undefined,
         state:
-          filter === "running" || filter === "ai" || filter === "human"
-            ? "running"
-            : undefined,
+          filter === "running" || filter === "ai" || filter === "human" ? "running" : undefined,
         pageToken: token,
         pageSize: 200,
         knownVersion,
@@ -1032,8 +942,7 @@ export function BrowserList({
       }
     });
     void Promise.all(workers).then(() => {
-      if (!cancelled)
-        setControllers((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
+      if (!cancelled) setControllers((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
     });
     return () => {
       cancelled = true;
@@ -1085,9 +994,7 @@ export function BrowserList({
       query: queryRef.current,
       filter: filterRef.current,
       scrollY:
-        typeof window !== "undefined"
-          ? window.scrollY
-          : (uiStateCache.get(adapter)?.scrollY ?? 0),
+        typeof window !== "undefined" ? window.scrollY : (uiStateCache.get(adapter)?.scrollY ?? 0),
     });
   };
 
@@ -1111,8 +1018,7 @@ export function BrowserList({
       if (
         openUpgrade &&
         action === "resident" &&
-        (reason === "RESIDENT_SLOTS_EXCEEDED" ||
-          reason === "RESIDENT_SLOTS_EXHAUSTED")
+        (reason === "RESIDENT_SLOTS_EXCEEDED" || reason === "RESIDENT_SLOTS_EXHAUSTED")
       ) {
         openUpgrade("resident-slots");
         return;
@@ -1226,10 +1132,7 @@ export function BrowserList({
     }
   };
 
-  const saveProxy = async (
-    profile: BrowserProfile,
-    proxyUri: string | null,
-  ) => {
+  const saveProxy = async (profile: BrowserProfile, proxyUri: string | null) => {
     clearRowError(profile.id);
     await adapter.update(profile.id, { proxyUri });
     await mergeSingle(profile.id);
@@ -1246,15 +1149,11 @@ export function BrowserList({
       await load();
       const failed = results.filter((r) => !r.ok);
       const failedIds = new Set(failed.map((r) => r.id));
-      setSelected((prev) =>
-        new Set([...prev].filter((id) => failedIds.has(id))),
-      );
+      setSelected((prev) => new Set([...prev].filter((id) => failedIds.has(id))));
       if (failed.length) {
         const details = failed
           .map((r) => {
-            const name =
-              profilesRef.current.find((p) => p.id === r.id)?.displayName ??
-              r.id;
+            const name = profilesRef.current.find((p) => p.id === r.id)?.displayName ?? r.id;
             return `${name} · ${r.error ?? t.actionFailed}`;
           })
           .join("; ");
@@ -1302,9 +1201,7 @@ export function BrowserList({
     });
 
   const controllerOf = (p: BrowserProfile): BrowserController =>
-    p.controller !== "unknown"
-      ? p.controller
-      : (controllers[p.id] ?? "unknown");
+    p.controller !== "unknown" ? p.controller : (controllers[p.id] ?? "unknown");
 
   const typeTabs = caps.instanceTypes === true;
   const phoneSelected = typeTabs && typeFilter === "phone";
@@ -1314,33 +1211,20 @@ export function BrowserList({
     ? []
     : sorted.filter((p) => {
         const controller = controllerOf(p);
-        if (!profileMatchesFilter(profilePill(p, controller), filter))
-          return false;
+        if (!profileMatchesFilter(profilePill(p, controller), filter)) return false;
         if (!needle || caps.serverSearch) return true;
         const [line1, line2] = browserMeta(t, p);
-        return [
-          p.displayName,
-          p.timezone,
-          p.language,
-          p.state,
-          line1,
-          line2,
-          ...p.tags,
-        ].some((value) => value.toLowerCase().includes(needle));
+        return [p.displayName, p.timezone, p.language, p.state, line1, line2, ...p.tags].some(
+          (value) => value.toLowerCase().includes(needle),
+        );
       });
 
   const counts: Record<Filter, number> = {
     all: profiles.length,
     running: profiles.filter((p) => p.state === "running").length,
-    ai: profiles.filter(
-      (p) => p.state === "running" && controllerOf(p) === "automation",
-    ).length,
-    human: profiles.filter(
-      (p) => p.state === "running" && controllerOf(p) === "human",
-    ).length,
-    failed: profiles.filter(
-      (p) => p.state === "failed" || p.state === "unknown",
-    ).length,
+    ai: profiles.filter((p) => p.state === "running" && controllerOf(p) === "automation").length,
+    human: profiles.filter((p) => p.state === "running" && controllerOf(p) === "human").length,
+    failed: profiles.filter((p) => p.state === "failed" || p.state === "unknown").length,
     stopped: profiles.filter((p) => p.state === "stopped").length,
   };
 
@@ -1348,21 +1232,10 @@ export function BrowserList({
   // rendered through the catalog's listSummary template.
   const summaryLine =
     profiles.length > 0
-      ? t.listSummary(
-          counts.all,
-          counts.running,
-          counts.ai,
-          counts.human,
-          counts.failed,
-        )
+      ? t.listSummary(counts.all, counts.running, counts.ai, counts.human, counts.failed)
       : undefined;
 
-  const isEmpty =
-    loaded &&
-    !profiles.length &&
-    !query.trim() &&
-    filter === "all" &&
-    !phoneSelected;
+  const isEmpty = loaded && !profiles.length && !query.trim() && filter === "all" && !phoneSelected;
   const openCreate = () => (onCreate ? onCreate() : setCreating(true));
 
   const typeOptions: readonly (readonly ["all" | "browser" | "phone", string])[] = [
@@ -1387,17 +1260,12 @@ export function BrowserList({
     usage.activeHoursLimit > 0 &&
     usage.activeHours >= usage.activeHoursLimit * 0.8
   ) {
-    const active = usage.activeHours.toFixed(
-      usage.activeHours % 1 ? 2 : 0,
-    );
+    const active = usage.activeHours.toFixed(usage.activeHours % 1 ? 2 : 0);
     quotaWarning = t.quotaHeadsUp(active, String(usage.activeHoursLimit));
   }
 
-  const residentSelected = profiles.filter(
-    (p) => selected.has(p.id) && p.resident,
-  ).length;
-  const allShownSelected =
-    shown.length > 0 && shown.every((p) => selected.has(p.id));
+  const residentSelected = profiles.filter((p) => selected.has(p.id) && p.resident).length;
+  const allShownSelected = shown.length > 0 && shown.every((p) => selected.has(p.id));
   const someShownSelected = shown.some((p) => selected.has(p.id));
   const toggleSelectAll = () => {
     setSelected((prev) => {
@@ -1463,24 +1331,11 @@ export function BrowserList({
   const newTabButton = (p: BrowserProfile) => {
     if (!detailUrl) return null;
     return (
-      <span
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
+      <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              asChild
-              size="icon-sm"
-              variant="ghost"
-              className="text-muted-foreground"
-            >
-              <a
-                href={detailUrl(p)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={t.openInNewTab}
-              >
+            <Button asChild size="icon-sm" variant="ghost" className="text-muted-foreground">
+              <a href={detailUrl(p)} target="_blank" rel="noreferrer" aria-label={t.openInNewTab}>
                 <ExternalLink />
               </a>
             </Button>
@@ -1496,10 +1351,7 @@ export function BrowserList({
   const pinButton = (p: BrowserProfile) => {
     if (!canOperate || !caps.pin) return null;
     return (
-      <span
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
+      <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -1509,23 +1361,13 @@ export function BrowserList({
               aria-label={p.pinned ? t.unpin : t.pinToTop}
               aria-pressed={Boolean(p.pinned)}
               disabled={Boolean(busy[p.id])}
-              className={cn(
-                p.pinned
-                  ? "text-link hover:text-link"
-                  : "text-muted-foreground",
-              )}
-              onClick={() =>
-                void act(p, "pin", () =>
-                  adapter.update(p.id, { pinned: !p.pinned }),
-                )
-              }
+              className={cn(p.pinned ? "text-link hover:text-link" : "text-muted-foreground")}
+              onClick={() => void act(p, "pin", () => adapter.update(p.id, { pinned: !p.pinned }))}
             >
               <Pin className={cn(p.pinned && "fill-current")} />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>
-            {p.pinned ? t.unpin : t.pinToTop}
-          </TooltipContent>
+          <TooltipContent>{p.pinned ? t.unpin : t.pinToTop}</TooltipContent>
         </Tooltip>
       </span>
     );
@@ -1539,10 +1381,7 @@ export function BrowserList({
     const iconClass = "text-muted-foreground";
     return (
       <>
-        <span
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
+        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -1565,10 +1404,7 @@ export function BrowserList({
             <TooltipContent>{t.restart}</TooltipContent>
           </Tooltip>
         </span>
-        <span
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
+        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -1666,10 +1502,7 @@ export function BrowserList({
     const running = p.state === "running";
     const rowBusy = Boolean(busy[p.id]);
     return (
-      <span
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
+      <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -1702,45 +1535,31 @@ export function BrowserList({
             {canOperate && caps.pin && (
               <DropdownMenuItem
                 onClick={() =>
-                  void act(p, "pin", () =>
-                    adapter.update(p.id, { pinned: !p.pinned }),
-                  )
+                  void act(p, "pin", () => adapter.update(p.id, { pinned: !p.pinned }))
                 }
               >
-                <Pin className={cn(p.pinned && "fill-current")} />{" "}
-                {p.pinned ? t.unpin : t.pinToTop}
+                <Pin className={cn(p.pinned && "fill-current")} /> {p.pinned ? t.unpin : t.pinToTop}
               </DropdownMenuItem>
             )}
             {canOperate && caps.resident && (
               <DropdownMenuItem
                 onClick={() =>
-                  void act(p, "resident", () =>
-                    adapter.update(p.id, { resident: !p.resident }),
-                  )
+                  void act(p, "resident", () => adapter.update(p.id, { resident: !p.resident }))
                 }
               >
-                <House className={cn(p.resident && "fill-current")} />{" "}
-                {t.resident}
+                <House className={cn(p.resident && "fill-current")} /> {t.resident}
               </DropdownMenuItem>
             )}
             {canOperate && running && (
-              <DropdownMenuItem
-                disabled={rowBusy}
-                onClick={() => void stopRow(p.id)}
-              >
+              <DropdownMenuItem disabled={rowBusy} onClick={() => void stopRow(p.id)}>
                 <Square /> {t.stop}
               </DropdownMenuItem>
             )}
-            {canOperate &&
-              !running &&
-              (p.state === "stopped" || p.state === "failed") && (
-                <DropdownMenuItem
-                  disabled={rowBusy}
-                  onClick={() => void startRow(p.id)}
-                >
-                  <Play /> {t.start}
-                </DropdownMenuItem>
-              )}
+            {canOperate && !running && (p.state === "stopped" || p.state === "failed") && (
+              <DropdownMenuItem disabled={rowBusy} onClick={() => void startRow(p.id)}>
+                <Play /> {t.start}
+              </DropdownMenuItem>
+            )}
             {canOperate && running && (
               <DropdownMenuItem
                 disabled={rowBusy}
@@ -1788,18 +1607,11 @@ export function BrowserList({
     );
   };
 
-  const renderRowError = (
-    p: BrowserProfile,
-    rowError?: string,
-    className = "",
-  ) => {
+  const renderRowError = (p: BrowserProfile, rowError?: string, className = "") => {
     if (!rowError) return null;
     return (
       <div
-        className={cn(
-          "flex items-center gap-1 text-[11px] leading-4 text-destructive",
-          className,
-        )}
+        className={cn("flex items-center gap-1 text-[11px] leading-4 text-destructive", className)}
       >
         <span className="min-w-0 truncate">{rowError}</span>
         {canOperate && lastActionRef.current[p.id] && (
@@ -1822,9 +1634,7 @@ export function BrowserList({
 
   const profileRuntime = (p: BrowserProfile): number | null => {
     const serverStarted = p.startedAt ? Date.parse(p.startedAt) : NaN;
-    const startedAt = Number.isNaN(serverStarted)
-      ? startedAtRef.current.get(p.id)
-      : serverStarted;
+    const startedAt = Number.isNaN(serverStarted) ? startedAtRef.current.get(p.id) : serverStarted;
     return startedAt != null ? Math.max(0, (now - startedAt) / 1000) : null;
   };
 
@@ -1837,15 +1647,12 @@ export function BrowserList({
     // under it falls back to the reason the backend recorded for
     // the failure (Cloud), so a failed card explains itself
     // without a click — and never shows the same text twice.
-    const recordedError =
-      p.state === "failed" ? (p.startFailure?.message ?? undefined) : undefined;
+    const recordedError = p.state === "failed" ? (p.startFailure?.message ?? undefined) : undefined;
     const isSelected = selected.has(p.id);
     const runtimeSeconds = profileRuntime(p);
     const running = p.state === "running";
     const runtimeLabel =
-      running && runtimeSeconds != null
-        ? formatRuntime(t, runtimeSeconds)
-        : null;
+      running && runtimeSeconds != null ? formatRuntime(t, runtimeSeconds) : null;
     const failed = p.state === "failed" || p.state === "unknown";
     const human = running && controller === "human";
     const host = startUrlHost(p) ?? p.proxyHost ?? t.direct;
@@ -1911,10 +1718,7 @@ export function BrowserList({
         <div className="flex items-center justify-between gap-2 px-4 pt-3">
           <div className="flex min-w-0 items-center gap-2">
             {canOperate && (
-              <span
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => e.stopPropagation()}
-              >
+              <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                 <Checkbox
                   aria-label={p.displayName}
                   checked={isSelected}
@@ -1945,12 +1749,7 @@ export function BrowserList({
           <div className="flex shrink-0 items-center gap-1">
             {pinButton(p)}
             {newTabButton(p)}
-            <StatusPill
-              t={t}
-              profile={pillProfile}
-              pending={pending}
-              className="shrink-0"
-            />
+            <StatusPill t={t} profile={pillProfile} pending={pending} className="shrink-0" />
           </div>
         </div>
         <p
@@ -1990,9 +1789,7 @@ export function BrowserList({
     const runtimeSeconds = profileRuntime(p);
     const running = p.state === "running";
     const runtimeLabel =
-      running && runtimeSeconds != null
-        ? formatRuntime(t, runtimeSeconds)
-        : null;
+      running && runtimeSeconds != null ? formatRuntime(t, runtimeSeconds) : null;
     const detail = startUrlHost(p) ?? p.tags[0] ?? "";
     return (
       <TableRow
@@ -2013,10 +1810,7 @@ export function BrowserList({
       >
         {canOperate && (
           <TableCell className="w-10 py-3 pr-0 pl-3">
-            <span
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-            >
+            <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
               <Checkbox
                 aria-label={p.displayName}
                 checked={isSelected}
@@ -2040,9 +1834,7 @@ export function BrowserList({
               </div>
               {renderRowError(p, rowError)}
               <span className="truncate font-mono text-[11px] leading-4 text-muted-foreground">
-                {p.tags.length
-                  ? p.tags.join(" · ")
-                  : p.proxyHost || p.timezone}
+                {p.tags.length ? p.tags.join(" · ") : p.proxyHost || p.timezone}
               </span>
             </div>
           </div>
@@ -2056,11 +1848,7 @@ export function BrowserList({
           </span>
         </TableCell>
         <TableCell className="py-3">
-          {typeTabs && (
-            <span className="block text-[13px] leading-[18px]">
-              {t.cloudBrowser}
-            </span>
-          )}
+          {typeTabs && <span className="block text-[13px] leading-[18px]">{t.cloudBrowser}</span>}
           <span className="block font-mono text-[11px] leading-4 text-muted-foreground">
             {p.screen ? screenLabel(p.screen) : "—"}
           </span>
@@ -2081,12 +1869,7 @@ export function BrowserList({
               </span>
             )}
           </div>
-          <QuotaStopNotice
-            t={t}
-            profile={p}
-            onBuy={quotaBuyAction}
-            className="mt-1"
-          />
+          <QuotaStopNotice t={t} profile={p} onBuy={quotaBuyAction} className="mt-1" />
         </TableCell>
         <TableCell className="py-3 font-mono text-xs tabular-nums text-muted-foreground">
           {runtimeLabel ?? "—"}
@@ -2345,27 +2128,17 @@ export function BrowserList({
 
         {batchFailure && (
           <p className="mb-3 rounded-md border border-destructive/30 bg-destructive-muted px-3 py-2 text-xs text-destructive-muted-foreground">
-            {t.batchFailedSummary(
-              batchFailure.count,
-              batchFailure.details,
-              batchFailure.action,
-            )}
+            {t.batchFailedSummary(batchFailure.count, batchFailure.details, batchFailure.action)}
           </p>
         )}
 
         {!canOperate && loaded && profiles.length > 0 && (
-          <p className="mb-4 text-xs text-muted-foreground">
-            {t.viewOnlyNotice}
-          </p>
+          <p className="mb-4 text-xs text-muted-foreground">{t.viewOnlyNotice}</p>
         )}
 
         {error && (
           <div className="mb-4">
-            <ErrorRetry
-              message={error}
-              retryLabel={t.retry}
-              onRetry={() => void load()}
-            />
+            <ErrorRetry message={error} retryLabel={t.retry} onRetry={() => void load()} />
           </div>
         )}
 
@@ -2394,8 +2167,11 @@ export function BrowserList({
           </div>
         )}
 
-        {loaded && shown.length > 0 && !error && !phoneSelected && (
-          view === "card" ? (
+        {loaded &&
+          shown.length > 0 &&
+          !error &&
+          !phoneSelected &&
+          (view === "card" ? (
             <section
               aria-label={typeTabs ? t.cloudBrowser : t.browsers}
               className="flex flex-col gap-3"
@@ -2410,9 +2186,7 @@ export function BrowserList({
                     {shown.length}
                   </span>
                 </div>
-                <span className="text-[11px] text-muted-foreground">
-                  {t.previewHint}
-                </span>
+                <span className="text-[11px] text-muted-foreground">{t.previewHint}</span>
               </div>
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
                 {shown.map((p) => renderCard(p))}
@@ -2428,11 +2202,7 @@ export function BrowserList({
                         <Checkbox
                           aria-label={t.selectAll}
                           checked={
-                            allShownSelected
-                              ? true
-                              : someShownSelected
-                                ? "indeterminate"
-                                : false
+                            allShownSelected ? true : someShownSelected ? "indeterminate" : false
                           }
                           onCheckedChange={toggleSelectAll}
                         />
@@ -2461,11 +2231,13 @@ export function BrowserList({
                 <TableBody>{shown.map((p) => renderListRow(p))}</TableBody>
               </Table>
             </div>
-          )
-        )}
+          ))}
 
-        {loaded && !shown.length && !error && !phoneSelected && (
-          isEmpty ? (
+        {loaded &&
+          !shown.length &&
+          !error &&
+          !phoneSelected &&
+          (isEmpty ? (
             <div className="flex flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-border bg-card py-16 text-center">
               <p className="text-sm text-muted-foreground">{t.empty}</p>
               {canOperate && (
@@ -2495,8 +2267,7 @@ export function BrowserList({
                 {t.resetFilters}
               </Button>
             </div>
-          )
-        )}
+          ))}
 
         {nextToken && !phoneSelected && (
           <div className="mt-4 text-center">
@@ -2507,25 +2278,18 @@ export function BrowserList({
               onClick={() => void loadMore()}
             >
               {loadingMore && <Loader2 className="animate-spin" />}
-              {t.more} (
-              {t.showingOf(profiles.length, totalSize ?? profiles.length)})
+              {t.more} ({t.showingOf(profiles.length, totalSize ?? profiles.length)})
             </Button>
           </div>
         )}
 
-        <QuotaHoursDialog
-          t={t}
-          open={quotaDialogOpen}
-          onClose={() => setQuotaDialogOpen(false)}
-        />
+        <QuotaHoursDialog t={t} open={quotaDialogOpen} onClose={() => setQuotaDialogOpen(false)} />
         <ConfirmDialog
           open={confirmDelete !== null}
           title={t.confirmDeleteProfile(confirmDelete?.displayName ?? "")}
           description={t.deleteProfileBody}
           confirmLabel={
-            confirmDelete && busy[confirmDelete.id] === "delete"
-              ? t.deleting
-              : t.delete
+            confirmDelete && busy[confirmDelete.id] === "delete" ? t.deleting : t.delete
           }
           cancelLabel={t.cancel}
           busy={Boolean(confirmDelete && busy[confirmDelete.id])}
@@ -2533,8 +2297,8 @@ export function BrowserList({
           onConfirm={() => {
             const target = confirmDelete;
             if (!target) return;
-            void act(target, "delete", () => adapter.remove(target.id)).then(
-              () => setConfirmDelete(null),
+            void act(target, "delete", () => adapter.remove(target.id)).then(() =>
+              setConfirmDelete(null),
             );
           }}
         />
@@ -2566,11 +2330,7 @@ export function BrowserList({
             profileName={snapshotsFor.displayName}
             canOperate={canOperate}
             toast={toast}
-            snapshotsUrl={
-              detailUrl
-                ? `${detailUrl(snapshotsFor)}/snapshots`
-                : undefined
-            }
+            snapshotsUrl={detailUrl ? `${detailUrl(snapshotsFor)}/snapshots` : undefined}
             onClose={() => setSnapshotsFor(null)}
             onChanged={load}
           />

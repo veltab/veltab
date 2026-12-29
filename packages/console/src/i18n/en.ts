@@ -31,7 +31,15 @@ export const en: Messages = {
   stopping: "Stopping…",
   deleting: "Deleting…",
   startingLabel: "Starting…",
-  deleteProfileBody: "This permanently deletes the browser and all its saved sessions. This cannot be undone.",
+  startStageProvision: "Scheduling container",
+  startStagePrepare: "Preparing environment",
+  startStageBrowser: "Opening browser",
+  startStageReady: "Ready",
+  startElapsed: (seconds) => `${seconds}s elapsed`,
+  startEstimate: (lowSeconds, highSeconds) => `usually about ${lowSeconds}–${highSeconds}s`,
+  startOvertime: "Taking longer than usual — still starting",
+  deleteProfileBody:
+    "This permanently deletes the browser and all its saved sessions. This cannot be undone.",
   startImmediately: "Start immediately after creation",
   advancedSettings: "Advanced settings",
   sectionBasic: "Basic",
@@ -109,14 +117,12 @@ export const en: Messages = {
   snapshotLabel: "Note (optional)",
   noSnapshots: "No snapshots yet",
   restore: "Restore",
-  confirmRestore: (name) =>
-    `Restore snapshot ${name}? Current data will be backed up first.`,
+  confirmRestore: (name) => `Restore snapshot ${name}? Current data will be backed up first.`,
   confirmDeleteSnapshot: (name) => `Delete snapshot ${name}?`,
   preRestore: "Auto-saved before restore",
   more: "Browser actions",
   mcpTitle: "MCP config",
-  mcpHint:
-    "Paste into your MCP client and replace the placeholder with your API key.",
+  mcpHint: "Paste into your MCP client and replace the placeholder with your API key.",
   passwordTab: "Password",
   codeTab: "Email code",
   sendCode: "Send code",
@@ -151,8 +157,7 @@ export const en: Messages = {
   noPermission: "You don't have permission for this action.",
   detail: "Details",
   remoteTitle: "Remote view",
-  remoteRunning:
-    "Watch or take over in a new window. Watching never interrupts automation.",
+  remoteRunning: "Watch or take over in a new window. Watching never interrupts automation.",
   remoteStopped: "Start the browser to watch or take over.",
   takeoverLease: "Takeover",
   leaseNone: "No one has control. Automation can run.",
@@ -161,13 +166,14 @@ export const en: Messages = {
   leaseHeld: "Taken over. Automation is paused.",
   leaseUnknown: "Takeover state unknown (node has not reported it).",
   releaseControl: "Release control",
-  leaseStillHeld:
-    "Still taken over, possibly by someone else. It releases at expiry.",
+  leaseStillHeld: "Still taken over, possibly by someone else. It releases at expiry.",
   connection: "Connection",
   cdpEndpoint: "CDP endpoint",
   playwrightEndpoint: "Playwright endpoint",
-  playwrightClientNote: "Patched Playwright (< 1.63) only, one client at a time. Connects while the browser is running.",
-  playwrightSecurityNote: "Anyone with this URL and your API key fully controls this browser and can export its sign-ins. Revoke the key at once if it leaks.",
+  playwrightClientNote:
+    "Patched Playwright (< 1.63) only, one client at a time. Connects while the browser is running.",
+  playwrightSecurityNote:
+    "Anyone with this URL and your API key fully controls this browser and can export its sign-ins. Revoke the key at once if it leaks.",
   mcpEndpoint: "MCP endpoint",
   browserSettings: "Browser settings",
   stopFirstHint:
@@ -246,8 +252,7 @@ export const en: Messages = {
   authActivationEmailNotice: "We'll email you an activation link.",
   switchThemeLabel: "Switch theme",
   switchLanguageLabel: "Language",
-  calibratedChanged:
-    "Timezone & language calibrated to exit IP (restart to apply).",
+  calibratedChanged: "Timezone & language calibrated to exit IP (restart to apply).",
   calibratedUnchanged: "Timezone & language already match the exit IP.",
   watchingReadOnly: "Watching · view only",
   playerConnecting: "Connecting",
@@ -319,7 +324,8 @@ export const en: Messages = {
   apiKeyPermission: "Permission",
   apiKeyQuickStart: "Quick start",
   apiKeyQuickStartChip: "No SDK · Standard protocols",
-  apiKeyQuickStartHint: "Connect standard CDP / Playwright per browser, or use HTTP MCP from AI clients.",
+  apiKeyQuickStartHint:
+    "Connect standard CDP / Playwright per browser, or use HTTP MCP from AI clients.",
   apiKeyRead: "Read",
   apiKeyRecentSource: "Recent activity",
   apiKeyScopeReadDesc: "View instance status, lists, and read-only page capture",
@@ -468,7 +474,8 @@ export const en: Messages = {
   notifyEventTest: "Test",
   notifyGenerateSecret: "Generate new secret",
   notifySecretOnce: "Shown once — copy it now.",
-  notifySecretUnreadable: "The stored signing secret can no longer be decrypted (server credentials changed). Generate a new secret to restore signed deliveries.",
+  notifySecretUnreadable:
+    "The stored signing secret can no longer be decrypted (server credentials changed). Generate a new secret to restore signed deliveries.",
   notifyDeliveries: "Deliveries",
   notifyDeliveriesEmpty: "No deliveries yet.",
   notifyDelivered: "Delivered",
@@ -481,8 +488,7 @@ export const en: Messages = {
   latestEngine: "Latest",
   updateAvailable: "Update available",
   selectedCount: (n) => `${n} selected`,
-  backupResult: (restored, skipped) =>
-    `Restored ${restored}, skipped ${skipped}`,
+  backupResult: (restored, skipped) => `Restored ${restored}, skipped ${skipped}`,
   tagline: "Every tab, a world apart",
   username: "Username",
   signInFailed: "Sign in failed",
@@ -490,7 +496,8 @@ export const en: Messages = {
   backupRestored: "Backup restored",
   newBrowserProfile: "New browser profile",
   noProfilesTitle: "No browser profiles yet",
-  noProfilesDesc: "Create a persistent fingerprint browser with proxy calibration, MCP automation, and instant human takeover.",
+  noProfilesDesc:
+    "Create a persistent fingerprint browser with proxy calibration, MCP automation, and instant human takeover.",
   browserCreated: "Browser created",
   createFailed: "Create failed",
   proxyCreateLabel: "Proxy (optional; TZ & lang auto-follow exit IP)",
@@ -554,19 +561,16 @@ export const en: Messages = {
   quotaStoppedHours: "Stopped — hours used up",
   quotaStoppedCap: "Stopped — overage cap reached",
   quotaDialogTitle: "Out of hours",
-  quotaDialogBody:
-    "Your available hours are used up, so this browser can't start.",
+  quotaDialogBody: "Your available hours are used up, so this browser can't start.",
   quotaEnableOverage: "Turn on overage billing",
   billingYearlySaveShort: (pct: number) => `Yearly -${pct}%`,
   billingUsageAlert: "You've used over 80% of this month's hours.",
   billingUsageMetersTitle: "Current usage",
   billingResident: "Resident browsers",
   billingResidentHint: "Never auto-stop, and don't use your hours.",
-  billingResidentSlots: (used: number, total: number) =>
-  `${used} of ${total} slots used`,
+  billingResidentSlots: (used: number, total: number) => `${used} of ${total} slots used`,
   billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} h`,
-  billingResidentIncluded: (n: number) =>
-  `${n} resident slot${n > 1 ? "s" : ""} included`,
+  billingResidentIncluded: (n: number) => `${n} resident slot${n > 1 ? "s" : ""} included`,
   billingResidentAddon: "Add-on slots",
   billingResidentAddonPrice: (price: number) => `$${price}/slot/mo`,
   billingResidentUpdated: "Resident slots updated",
@@ -578,49 +582,49 @@ export const en: Messages = {
   billingHourPacks: "Hour packs",
   billingConfirmTitle: "Confirm purchase",
   billingConfirmAction: "Confirm",
-  billingPackStripeCharge: (price: string) =>
-  `You'll be charged $${price} now on Stripe Checkout.`,
+  billingPackStripeCharge: (price: string) => `You'll be charged $${price} now on Stripe Checkout.`,
   billingPackBalanceCharge: (price: string) =>
-  `$${price} will be deducted from your wallet balance now.`,
+    `$${price} will be deducted from your wallet balance now.`,
   billingResidentAddCharge: (price: number) =>
-  `Billed at $${price}/slot/month on your current subscription, prorated for the rest of this cycle, effective immediately.`,
-  billingResidentRemoveNote: "Takes effect immediately; the rest of this cycle is credited pro rata.",
+    `Billed at $${price}/slot/month on your current subscription, prorated for the rest of this cycle, effective immediately.`,
+  billingResidentRemoveNote:
+    "Takes effect immediately; the rest of this cycle is credited pro rata.",
   billingPackBestValue: "Best value",
   billingBuyWithCard: "Saved card",
   billingPackCardCharge: (price: string) =>
-  `Your saved card will be charged $${price} now — no checkout redirect.`,
+    `Your saved card will be charged $${price} now — no checkout redirect.`,
   billingPayByCard: "Recurring subscription",
   billingPayByPass: "One-time payment",
   billingPassDays: (days: number) => `${days} days`,
   billingPassOneTime: "Pay once · no auto-renewal · Stripe or Alipay",
   billingPassCharge: (price: string) =>
-  `One-time payment of $${price}, effective immediately, no auto-renewal.`,
-  billingPassExtends: (date: string) =>
-  `Extends from your current expiry (${date}).`,
+    `One-time payment of $${price}, effective immediately, no auto-renewal.`,
+  billingPassExtends: (date: string) => `Extends from your current expiry (${date}).`,
   billingPassReplaces: "Starts immediately and replaces your current plan.",
-  billingPassSubscriptionNote: "You have an active subscription — a one-time plan purchase can't be added on top.",
+  billingPassSubscriptionNote:
+    "You have an active subscription — a one-time plan purchase can't be added on top.",
   billingPassActiveUntil: (date: string) => `Plan active until ${date}`,
   billingPassBought: "Your plan is active",
-  billingPassBuy: (days: number, price: number) =>
-  `Buy ${days} days · $${price}`,
+  billingPassBuy: (days: number, price: number) => `Buy ${days} days · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
-  `${base} included · ${addon} add-on · ${total} total`,
+    `${base} included · ${addon} add-on · ${total} total`,
   billingAddonMonthlyTotal: (amount: number) => `Add-ons total $${amount}/mo`,
   billingHourPackHint: "Packs apply after your included hours. Valid 90 days.",
   billingPackBuy: (hours: number, price: number) => `${hours} h · $${price}`,
   billingPackTitle: (hours: number) => `${hours} h pack`,
-  billingPackLeft: (hours: string, date: string) =>
-  `${hours} h left · expires ${date}`,
+  billingPackLeft: (hours: string, date: string) => `${hours} h left · expires ${date}`,
   billingPacksUnavailable: "Hour packs aren't available yet.",
   billingPaidOnly: "Available on paid plans.",
   billingHoursLeftLabel: "Hours left",
-  billingHardStopNote: "When your hours run out, running browsers stop. Add an hour pack or upgrade to keep going.",
+  billingHardStopNote:
+    "When your hours run out, running browsers stop. Add an hour pack or upgrade to keep going.",
   billingConsumptionOrder: "Hours are used in order — included hours first, then hour packs.",
   billingOverageBilling: "Overage billing",
   billingOverageOffNote: "Off: when your hours run out, running browsers stop.",
   billingOverageOnNote: (rate: number) =>
-  `On: extra hours are billed to your card at period end ($${rate}/h), up to your cap.`,
-  billingOverageNeedsCard: "Overage billing needs a payment method on file. Subscribe to a paid plan to add one.",
+    `On: extra hours are billed to your card at period end ($${rate}/h), up to your cap.`,
+  billingOverageNeedsCard:
+    "Overage billing needs a payment method on file. Subscribe to a paid plan to add one.",
   billingViewPlans: "View plans",
   billingOverageCap: "Overage cap",
   billingOverageCapHint: "Running browsers stop when this month's overage hits the cap.",
@@ -628,11 +632,11 @@ export const en: Messages = {
   billingCapPlaceholder: "e.g. 20",
   billingCapInvalid: "Enter a dollar amount, e.g. 20.",
   billingPlanDescription: (id: string) =>
-  id === "pro"
-    ? "Multi-account matrices and AI batch takeover"
-    : id === "team"
-      ? "Studio collaboration and high-concurrency clusters"
-      : "Light scripts and single-account checks",
+    id === "pro"
+      ? "Multi-account matrices and AI batch takeover"
+      : id === "team"
+        ? "Studio collaboration and high-concurrency clusters"
+        : "Light scripts and single-account checks",
   billingPlanSwitchTo: (name: string) => `Switch to ${name}`,
   billingCurrentPlanActive: "Current plan",
   billingBillingHint: "Upgrade or change plans anytime.",
@@ -642,8 +646,7 @@ export const en: Messages = {
   billingTabsPacks: "Hour packs",
   billingTabsResident: "Resident slots",
   billingOverageRate: (rate: number) => `Overage $${rate}/h`,
-  billingOverageSummary: (hours: string, usd: string) =>
-  `Overage this month: ${hours} h ($${usd})`,
+  billingOverageSummary: (hours: string, usd: string) => `Overage this month: ${hours} h ($${usd})`,
   billingNoOverage: "No overage this month.",
   billingHardStop: "Stops at the included hours",
   billingIncludedHours: (hours: number) => `${hours} active hours / mo`,
@@ -652,11 +655,11 @@ export const en: Messages = {
   billingStripeManaged: "Billed securely via Stripe. Upgrade or change anytime.",
   billingBalanceTitle: "Runtime balance",
   billingBalanceLegendIncluded: (used: string, total: string) =>
-  `Plan hours used ${used} of ${total}`,
+    `Plan hours used ${used} of ${total}`,
   billingBalanceLegendPacks: (left: string, total: string) =>
-  `Hour packs ${left} of ${total} h left`,
+    `Hour packs ${left} of ${total} h left`,
   billingBalanceProjected: (date: string) =>
-  `At this period's current pace, runs out around ${date}`,
+    `At this period's current pace, runs out around ${date}`,
   billingBalanceEstimate: "Estimate",
   billingBalanceLowTitle: "Running low on hours",
   billingBalanceLowBody: "Add an hour pack or upgrade so your browsers don't stop.",
@@ -667,20 +670,16 @@ export const en: Messages = {
   billingPackExpiringSoon: "Expiring soon",
   billingOverageConfirmTitle: "Turn on overage billing?",
   billingOverageConfirmBody: (rate: number) =>
-  `Extra hours are billed at $${rate}/h to your card at period end. A spend cap is required: running browsers stop when this month's overage hits it.`,
+    `Extra hours are billed at $${rate}/h to your card at period end. A spend cap is required: running browsers stop when this month's overage hits it.`,
   billingOverageConfirmCapLabel: "Monthly cap ($)",
   billingOverageEnable: "Turn on",
-  billingCapProgress: (used: string, cap: string) =>
-  `Overage this month $${used} of $${cap} cap`,
+  billingCapProgress: (used: string, cap: string) => `Overage this month $${used} of $${cap} cap`,
   billingCapNearLimit: (pct: number) =>
-  `Overage is at ${pct}% of your cap this month — close to the limit.`,
+    `Overage is at ${pct}% of your cap this month — close to the limit.`,
   billingPackConfirmTitle: (hours: number) => `Buy the ${hours}-hour pack?`,
-  billingPackPayBalance: (price: string) =>
-  `$${price} is deducted from your balance now.`,
-  billingPackPayCard: (price: string) =>
-  `$${price} is charged to your card now.`,
-  billingPackPayAlipay: (price: string) =>
-  `$${price} paid once with Alipay. No auto-renew.`,
+  billingPackPayBalance: (price: string) => `$${price} is deducted from your balance now.`,
+  billingPackPayCard: (price: string) => `$${price} is charged to your card now.`,
+  billingPackPayAlipay: (price: string) => `$${price} paid once with Alipay. No auto-renew.`,
   billingPayWithAlipay: "Alipay",
   billingPayCardPath: "Card · subscription",
   billingPayAlipayPath: "Alipay · prepaid",
@@ -692,25 +691,25 @@ export const en: Messages = {
   billingRenewPass: "Renew",
   billingPassDowngradeNote: "Returns to Free when it ends",
   billingResidentBreakdown: (included: number, addon: number, total: number) =>
-  `Included ${included} · Purchased ${addon} · Total ${total}`,
+    `Included ${included} · Purchased ${addon} · Total ${total}`,
   billingChangePlan: "Change plan",
   billingBackToBilling: "Back to billing",
   billingPlanStripNextCharge: (date: string) => `Next charge ${date}`,
   billingPlanStripMeta: (hours: number, slots: number) =>
-  slots > 0
-    ? `${hours} h/mo included · ${slots} resident slot${slots > 1 ? "s" : ""}`
-    : `${hours} h/mo included`,
+    slots > 0
+      ? `${hours} h/mo included · ${slots} resident slot${slots > 1 ? "s" : ""}`
+      : `${hours} h/mo included`,
   billingAddOnsTitle: "Add-ons",
   billingPaymentMethodsTitle: "Payment methods",
   billingCardOnFileNote: "Card on file · subscriptions and overage charge to it",
   billingNoCardNote: "No payment method on file",
-  billingAlipayOnlyNote: "Alipay one-time payments · no card on file, so overage billing is unavailable",
+  billingAlipayOnlyNote:
+    "Alipay one-time payments · no card on file, so overage billing is unavailable",
   billingSheetTitle: "Confirm purchase",
   billingSheetTotal: "Total",
   billingSheetMethodLabel: "Payment method",
   billingMethodBalance: "Balance",
-  billingMethodBalanceSub: (balance: string) =>
-  `$${balance} available · charged now`,
+  billingMethodBalanceSub: (balance: string) => `$${balance} available · charged now`,
   billingMethodCard: "Card",
   billingMethodCardSub: "Secure checkout · applies right away",
   billingMethodAlipay: "Alipay",
@@ -722,13 +721,13 @@ export const en: Messages = {
   billingConfirmPay: (price: string) => `Pay $${price}`,
   billingConfirmAlipay: (price: string) => `Continue to Alipay · $${price}`,
   billingPlanPayCard: (price: string) =>
-  `$${price} charged to your card, auto-renews. Cancel anytime.`,
+    `$${price} charged to your card, auto-renews. Cancel anytime.`,
   billingPassPayAlipay: (price: string, plan: string, days: number) =>
-  `$${price} once with Alipay: ${plan} for ${days} days. No auto-renew.`,
+    `$${price} once with Alipay: ${plan} for ${days} days. No auto-renew.`,
   billingResidentPayNote: (total: number) =>
-  `${total} resident slots in total. The difference is prorated and charged to your card.`,
+    `${total} resident slots in total. The difference is prorated and charged to your card.`,
   billingPackOwned: (count: number, left: string, date: string) =>
-  `${count} owned · ${left} h left (expires ${date})`,
+    `${count} owned · ${left} h left (expires ${date})`,
   billingPackNextExpiry: (date: string) => `next expiry ${date}`,
   billingPackValidityNote: "Valid 90 days",
   billingSidebarLowHours: (hours: string) => `${hours} h left`,
@@ -736,7 +735,8 @@ export const en: Messages = {
   billingHoursAvailable: "hours available",
   billingBuyAction: "Buy",
   billingOverageSuspendedTitle: "Overage billing is paused",
-  billingOverageSuspendedBody: "An overage invoice hasn't been paid yet. Overage resumes once it's paid; until then, browsers stop when your hours run out.",
+  billingOverageSuspendedBody:
+    "An overage invoice hasn't been paid yet. Overage resumes once it's paid; until then, browsers stop when your hours run out.",
   billingOveragePayAction: "Pay now",
   billingRailStripe: "Stripe",
   billingRailStripeMethods: "Card (incl. Apple Pay / Google Pay)",
@@ -752,8 +752,7 @@ export const en: Messages = {
   billingAlipayCheckStatus: "I've paid — refresh status",
   billingAlipayReacquire: "Get a fresh payment link",
   billingAlipayVerifying: "Verifying your payment…",
-  billingAlipayConfirmingNote:
-    "Payment detected and confirming — please don't pay again.",
+  billingAlipayConfirmingNote: "Payment detected and confirming — please don't pay again.",
   billingAlipayPaidNote: "Payment complete.",
   billingAlipayFailedNote:
     "The Alipay authorization didn't finish or has expired. Get a fresh payment link to try again — you won't be charged twice.",
@@ -793,10 +792,8 @@ export const en: Messages = {
   node: "Node",
   openInNewTab: "Open in new tab",
   proxyOfName: (name) => `Proxy for ${name}`,
-  quotaHeadsUp: (active, limit) =>
-    `Active this month ${active} / ${limit} h`,
-  containsResident: (n) =>
-    `Includes ${n} resident${n === 1 ? "" : "s"}`,
+  quotaHeadsUp: (active, limit) => `Active this month ${active} / ${limit} h`,
+  containsResident: (n) => `Includes ${n} resident${n === 1 ? "" : "s"}`,
   batchFailedSummary: (n, details, action) =>
     `${n} failed to ${action === "stop" ? "stop" : "start"}: ${details}`,
   sectionIdentity: "Identity & status",
@@ -845,8 +842,7 @@ export const en: Messages = {
   apiErrorSnapshotsNotConfigured: "Snapshots aren't available.",
   apiErrorExtensionInstallFailed: "Extension install failed. Check the file and try again.",
   apiErrorVaultNotConfigured: "The secure store isn't available.",
-  apiErrorVaultApprovalRequired:
-    "This entry is set to ask first, so it can't be revealed here.",
+  apiErrorVaultApprovalRequired: "This entry is set to ask first, so it can't be revealed here.",
   apiErrorGeoDetectFailed: "Couldn't detect the exit location. Check the proxy and try again.",
   apiErrorMaintenance: "Veltab is under maintenance. Try again later.",
   apiErrorRateLimited: "Too many requests. Wait a moment and try again.",
@@ -864,8 +860,7 @@ export const en: Messages = {
   railExpand: "Expand browser list",
   railCollapse: "Collapse browser list",
   railEmpty: "No browsers match",
-  cloneScopeNote:
-    "Settings and sign-in data are copied; the fingerprint seed is generated fresh.",
+  cloneScopeNote: "Settings and sign-in data are copied; the fingerprint seed is generated fresh.",
   cloneNameRequired: "Name cannot be empty",
   cloneNameExists: "A browser with this name already exists — pick another",
   activityCenter: "Activity",
@@ -934,11 +929,9 @@ export const en: Messages = {
   proxyLibNoMatch: "No matching proxies.",
   proxyLibDeleteBody: "Bound browsers will be unbound from this proxy.",
   proxyLibClearAuth: "Remove authentication",
-  proxyLibClearAuthHint:
-    "Saving clears the stored username and password for this proxy.",
+  proxyLibClearAuthHint: "Saving clears the stored username and password for this proxy.",
   proxyLibBindTitle: "Bind browsers",
-  proxyLibBindHint:
-    "Applies immediately; running browsers use the new proxy at the next start.",
+  proxyLibBindHint: "Applies immediately; running browsers use the new proxy at the next start.",
   proxyLibNoBrowsers: "No browsers yet.",
   proxyLibTestOk: "Test finished",
   proxyLibTestFailed: "Proxy unavailable",
@@ -951,8 +944,7 @@ export const en: Messages = {
   instanceTypeLabel: "Instance type",
   comingSoon: "Coming soon",
   cloudPhoneSoonTitle: "Cloud phones are coming soon",
-  cloudPhoneSoonHint:
-    "Android cloud phone instances will be available here in a future release.",
+  cloudPhoneSoonHint: "Android cloud phone instances will be available here in a future release.",
   opStream: "Operation stream",
   opStreamEmpty: "No recent operations",
   opStreamRunning: "Running",
@@ -970,8 +962,7 @@ export const en: Messages = {
   hostingCloud: "Cloud",
   placement: "Hosting location",
   placementRegion: "Region",
-  placementRegionHint:
-    "Preferred region for the cloud browser. Actual placement may vary.",
+  placementRegionHint: "Preferred region for the cloud browser. Actual placement may vary.",
   regionAuto: "Auto",
   regionEnam: "Eastern North America",
   regionWnam: "Western North America",

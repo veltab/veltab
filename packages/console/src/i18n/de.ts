@@ -31,7 +31,15 @@ export const de: Messages = {
   stopping: "Wird gestoppt…",
   deleting: "Wird gelöscht…",
   startingLabel: "Wird gestartet…",
-  deleteProfileBody: "Browser und alle gespeicherten Sitzungen werden endgültig gelöscht. Nicht rückgängig zu machen.",
+  startStageProvision: "Container wird eingeplant",
+  startStagePrepare: "Umgebung wird vorbereitet",
+  startStageBrowser: "Browser wird geöffnet",
+  startStageReady: "Bereit",
+  startElapsed: (seconds) => `${seconds} s vergangen`,
+  startEstimate: (lowSeconds, highSeconds) => `normalerweise etwa ${lowSeconds}–${highSeconds} s`,
+  startOvertime: "Dauert länger als üblich — Start läuft weiter",
+  deleteProfileBody:
+    "Browser und alle gespeicherten Sitzungen werden endgültig gelöscht. Nicht rückgängig zu machen.",
   startImmediately: "Nach dem Erstellen direkt starten",
   advancedSettings: "Erweiterte Einstellungen",
   sectionBasic: "Basis",
@@ -44,8 +52,7 @@ export const de: Messages = {
   nameRequired: "Name eingeben",
   cancel: "Abbrechen",
   signIn: "Anmelden",
-  forgotSub:
-    "Gib deine E-Mail ein – wir senden dir einen Link zum Zurücksetzen.",
+  forgotSub: "Gib deine E-Mail ein – wir senden dir einen Link zum Zurücksetzen.",
   resetSub: "Wähle ein neues Passwort.",
   email: "E-Mail",
   password: "Passwort",
@@ -54,8 +61,7 @@ export const de: Messages = {
   hasAccount: "Bereits ein Konto?",
   signOut: "Abmelden",
   summary: (total, running, starting = 0) =>
-    `${total} Browser, ${running} aktiv` +
-    (starting ? `, ${starting} startet` : ""),
+    `${total} Browser, ${running} aktiv` + (starting ? `, ${starting} startet` : ""),
   listSummary: (total, running, ai, human, failed) =>
     `${total} Instanzen` +
     (running ? ` · ${running} Aktiv` : "") +
@@ -66,15 +72,11 @@ export const de: Messages = {
   emptySteps: [
     ["Browser erstellen", "Zeitzone, Sprache und Proxy festlegen."],
     ["Einmal anmelden", "Sitzungen bleiben dauerhaft angemeldet."],
-    [
-      "KI verbinden",
-      "Über MCP oder CDP. Live zusehen oder jederzeit übernehmen.",
-    ],
+    ["KI verbinden", "Über MCP oder CDP. Live zusehen oder jederzeit übernehmen."],
   ],
   emptyHint: "Erstelle einen Browser und melde dich einmal an.",
   noMatch: "Keine passenden Browser",
-  confirmDeleteProfile: (name) =>
-    `${name} samt gespeicherten Sitzungen löschen?`,
+  confirmDeleteProfile: (name) => `${name} samt gespeicherten Sitzungen löschen?`,
   direct: "Direkt",
   createKey: "Neuer Schlüssel",
   keyName: "Schlüsselname",
@@ -96,8 +98,7 @@ export const de: Messages = {
   overageLine: (rate) => `Mehrverbrauch $${rate.toFixed(2)}/Std.`,
   byoIncluded: "Eigene Nodes kostenlos · Priorisierter Support",
   currentPlan: "Aktueller Tarif",
-  overageDue: (hours, usd) =>
-    `Mehrverbrauch diesen Monat: ${hours} Std. ($${usd})`,
+  overageDue: (hours, usd) => `Mehrverbrauch diesen Monat: ${hours} Std. ($${usd})`,
   upgradeTo: (name) => `Auf ${name} upgraden`,
   grid: "Karten",
   list: "Liste",
@@ -121,8 +122,7 @@ export const de: Messages = {
   preRestore: "Vor Wiederherstellung gesichert",
   more: "Weitere Aktionen",
   mcpTitle: "MCP-Konfiguration",
-  mcpHint:
-    "In deinen MCP-Client einfügen und den Platzhalter durch deinen API-Schlüssel ersetzen.",
+  mcpHint: "In deinen MCP-Client einfügen und den Platzhalter durch deinen API-Schlüssel ersetzen.",
   passwordTab: "Passwort",
   codeTab: "E-Mail-Code",
   sendCode: "Code senden",
@@ -171,8 +171,10 @@ export const de: Messages = {
   connection: "Verbindung",
   cdpEndpoint: "CDP-Endpunkt",
   playwrightEndpoint: "Playwright-Endpunkt",
-  playwrightClientNote: "Nur gepatchtes Playwright (< 1.63), nur ein Client gleichzeitig. Verbindung nur bei laufendem Browser.",
-  playwrightSecurityNote: "Wer diese URL und Ihren API-Key besitzt, kontrolliert diesen Browser vollständig und kann seine Anmeldedaten exportieren. Widerrufen Sie den Key bei einem Leck sofort.",
+  playwrightClientNote:
+    "Nur gepatchtes Playwright (< 1.63), nur ein Client gleichzeitig. Verbindung nur bei laufendem Browser.",
+  playwrightSecurityNote:
+    "Wer diese URL und Ihren API-Key besitzt, kontrolliert diesen Browser vollständig und kann seine Anmeldedaten exportieren. Widerrufen Sie den Key bei einem Leck sofort.",
   mcpEndpoint: "MCP-Endpunkt",
   browserSettings: "Browser-Einstellungen",
   stopFirstHint:
@@ -248,12 +250,10 @@ export const de: Messages = {
   authNewPasswordPlaceholder: "Passwort festlegen",
   authCurrentPasswordPlaceholder: "Passwort eingeben",
   authPasswordMinHint: "Mindestens 8 Zeichen",
-  authActivationEmailNotice:
-    "Wir senden dir einen Aktivierungslink per E-Mail.",
+  authActivationEmailNotice: "Wir senden dir einen Aktivierungslink per E-Mail.",
   switchThemeLabel: "Design wechseln",
   switchLanguageLabel: "Sprache",
-  calibratedChanged:
-    "Zeitzone & Sprache auf Ausgangs-IP abgestimmt (nach Neustart aktiv).",
+  calibratedChanged: "Zeitzone & Sprache auf Ausgangs-IP abgestimmt (nach Neustart aktiv).",
   calibratedUnchanged: "Zeitzone & Sprache passen bereits zur Ausgangs-IP.",
   watchingReadOnly: "Zusehen · nur Ansicht",
   playerConnecting: "Verbinden",
@@ -304,8 +304,7 @@ export const de: Messages = {
   platformLabel: "System",
   screenLabel: "Auflösung",
   regionLabel: "Region",
-  apiKeysSubtitle:
-    "Verwalte Schlüssel zur Authentifizierung von Veltab-Sitzungen und MCP-Clients.",
+  apiKeysSubtitle: "Verwalte Schlüssel zur Authentifizierung von Veltab-Sitzungen und MCP-Clients.",
   apiKeyCalls24h: "CDP- / MCP-Aufrufe in 24h",
   apiKeyChip: "CDP · Playwright · MCP",
   apiKeyChooseInstances: "Instanzen wählen (keine Auswahl = alle Instanzen)",
@@ -325,7 +324,8 @@ export const de: Messages = {
   apiKeyPermission: "Berechtigung",
   apiKeyQuickStart: "Schnellstart",
   apiKeyQuickStartChip: "Kein SDK · Standardprotokolle",
-  apiKeyQuickStartHint: "Standard-CDP / Playwright pro Browser verbinden oder HTTP-MCP aus AI-Clients nutzen.",
+  apiKeyQuickStartHint:
+    "Standard-CDP / Playwright pro Browser verbinden oder HTTP-MCP aus AI-Clients nutzen.",
   apiKeyRead: "Lesen",
   apiKeyRecentSource: "Letzte Aktivität",
   apiKeyScopeReadDesc: "Instanzstatus, Listen und schreibgeschützte Seitenerfassung ansehen",
@@ -409,7 +409,8 @@ export const de: Messages = {
   vaultTotpRemove: "2FA entfernen",
   vaultTotpKeepExisting: "2FA behalten",
   vaultTotpCopy: "Code kopieren",
-  vaultTotpHint: "Verschlüsselt im sicheren Speicher gespeichert; Codes werden alle 30 Sekunden erneuert.",
+  vaultTotpHint:
+    "Verschlüsselt im sicheren Speicher gespeichert; Codes werden alle 30 Sekunden erneuert.",
   vaultTotpFailed: "TOTP-Code konnte nicht erzeugt werden",
   vaultGlobal: "Global",
   vaultChooseInstances: "Instanzen verknüpfen",
@@ -474,7 +475,8 @@ export const de: Messages = {
   notifyEventTest: "Test",
   notifyGenerateSecret: "Neues Geheimnis generieren",
   notifySecretOnce: "Wird nur einmal angezeigt — jetzt kopieren.",
-  notifySecretUnreadable: "Das gespeicherte Signaturgeheimnis kann nicht mehr entschlüsselt werden (Server-Zugangsdaten geändert). Ein neues Geheimnis stellt die signierte Zustellung wieder her.",
+  notifySecretUnreadable:
+    "Das gespeicherte Signaturgeheimnis kann nicht mehr entschlüsselt werden (Server-Zugangsdaten geändert). Ein neues Geheimnis stellt die signierte Zustellung wieder her.",
   notifyDeliveries: "Zustellungen",
   notifyDeliveriesEmpty: "Noch keine Zustellungen.",
   notifyDelivered: "Zugestellt",
@@ -487,8 +489,7 @@ export const de: Messages = {
   latestEngine: "Neueste",
   updateAvailable: "Update verfügbar",
   selectedCount: (n) => `${n} ausgewählt`,
-  backupResult: (restored, skipped) =>
-    `${restored} wiederhergestellt, ${skipped} übersprungen`,
+  backupResult: (restored, skipped) => `${restored} wiederhergestellt, ${skipped} übersprungen`,
   tagline: "Jeder Tab eine eigene Welt",
   username: "Benutzername",
   signInFailed: "Anmeldung fehlgeschlagen",
@@ -496,7 +497,8 @@ export const de: Messages = {
   backupRestored: "Backup wiederhergestellt",
   newBrowserProfile: "Neues Browserprofil",
   noProfilesTitle: "Noch keine Browserprofile",
-  noProfilesDesc: "Erstelle einen persistenten Fingerprint-Browser mit Proxy-Abgleich, MCP-Automatisierung und direkter Übernahme.",
+  noProfilesDesc:
+    "Erstelle einen persistenten Fingerprint-Browser mit Proxy-Abgleich, MCP-Automatisierung und direkter Übernahme.",
   browserCreated: "Browser erstellt",
   createFailed: "Erstellen fehlgeschlagen",
   proxyCreateLabel: "Proxy (optional; Zeitzone & Sprache folgen der Ausgangs-IP)",
@@ -504,7 +506,8 @@ export const de: Messages = {
   humanControl: "Manuell",
   aiOperating: "KI aktiv",
   liveViewTitle: "Live-Browseransicht",
-  liveViewDesc: "Zusehen stört die Automatisierung nicht. Übernehmen pausiert die KI bis zur Freigabe.",
+  liveViewDesc:
+    "Zusehen stört die Automatisierung nicht. Übernehmen pausiert die KI bis zur Freigabe.",
   watchInline: "Eingebettet zusehen",
   takeoverControl: "Übernehmen",
   startBrowser: "Browser starten",
@@ -522,7 +525,8 @@ export const de: Messages = {
   backupFailed: "Sicherung fehlgeschlagen",
   restoreFailed: "Wiederherstellung fehlgeschlagen",
   cloneFailed: "Duplizieren fehlgeschlagen",
-  proxyCheckFailed: "Ausgang konnte nicht geprüft werden. Bitte aktualisieren und erneut versuchen.",
+  proxyCheckFailed:
+    "Ausgang konnte nicht geprüft werden. Bitte aktualisieren und erneut versuchen.",
   selectAll: "Alle auswählen",
   clearSelection: "Auswahl aufheben",
   overwriteHint: "Vorhandene Browser mit gleichem Namen oder gleicher ID werden ersetzt.",
@@ -560,18 +564,17 @@ export const de: Messages = {
   quotaStoppedHours: "Gestoppt · Stunden aufgebraucht",
   quotaStoppedCap: "Gestoppt · Überschuss-Obergrenze erreicht",
   quotaDialogTitle: "Keine Stunden mehr",
-  quotaDialogBody: "Deine verfügbaren Stunden sind aufgebraucht, daher kann dieser Browser nicht starten.",
+  quotaDialogBody:
+    "Deine verfügbaren Stunden sind aufgebraucht, daher kann dieser Browser nicht starten.",
   quotaEnableOverage: "Überschussabrechnung aktivieren",
   billingYearlySaveShort: (pct: number) => `Jährlich -${pct} %`,
   billingUsageAlert: "Du hast über 80 % deiner Stunden in diesem Monat verbraucht.",
   billingUsageMetersTitle: "Aktueller Verbrauch",
   billingResident: "Residente Browser",
   billingResidentHint: "Stoppen nie automatisch und verbrauchen keine Stunden.",
-  billingResidentSlots: (used: number, total: number) =>
-    `${used} von ${total} Plätzen belegt`,
+  billingResidentSlots: (used: number, total: number) => `${used} von ${total} Plätzen belegt`,
   billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} Std.`,
-  billingResidentIncluded: (n: number) =>
-    `${n} Resident-Pl${n > 1 ? "ätze" : "atz"} enthalten`,
+  billingResidentIncluded: (n: number) => `${n} Resident-Pl${n > 1 ? "ätze" : "atz"} enthalten`,
   billingResidentAddon: "Zusatzplätze",
   billingResidentAddonPrice: (price: number) => `$${price}/Platz/Monat`,
   billingResidentUpdated: "Resident-Plätze aktualisiert",
@@ -599,34 +602,29 @@ export const de: Messages = {
   billingPayByCard: "Wiederkehrendes Abo",
   billingPayByPass: "Einmalzahlung",
   billingPassDays: (days: number) => `${days} Tage`,
-  billingPassOneTime:
-    "Einmalzahlung · keine automatische Verlängerung · Stripe oder Alipay",
+  billingPassOneTime: "Einmalzahlung · keine automatische Verlängerung · Stripe oder Alipay",
   billingPassCharge: (price: string) =>
     `Einmalzahlung von $${price}, sofort wirksam, keine automatische Verlängerung.`,
-  billingPassExtends: (date: string) =>
-    `Verlängert ab deinem aktuellen Ablaufdatum (${date}).`,
+  billingPassExtends: (date: string) => `Verlängert ab deinem aktuellen Ablaufdatum (${date}).`,
   billingPassReplaces: "Beginnt sofort und ersetzt deinen aktuellen Plan.",
   billingPassSubscriptionNote:
     "Du hast bereits ein aktives Abo — ein einmaliger Plankauf lässt sich nicht hinzufügen.",
   billingPassActiveUntil: (date: string) => `Plan aktiv bis ${date}`,
   billingPassBought: "Dein Plan ist aktiv",
-  billingPassBuy: (days: number, price: number) =>
-    `${days} Tage kaufen · $${price}`,
+  billingPassBuy: (days: number, price: number) => `${days} Tage kaufen · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
     `${base} enthalten · ${addon} zusätzlich · ${total} gesamt`,
   billingAddonMonthlyTotal: (amount: number) => `Zusätze gesamt $${amount}/Monat`,
   billingHourPackHint: "Pakete greifen nach deinen enthaltenen Stunden. 90 Tage gültig.",
   billingPackBuy: (hours: number, price: number) => `${hours} Std. · $${price}`,
   billingPackTitle: (hours: number) => `${hours}-Stunden-Paket`,
-  billingPackLeft: (hours: string, date: string) =>
-    `${hours} Std. übrig · läuft am ${date} ab`,
+  billingPackLeft: (hours: string, date: string) => `${hours} Std. übrig · läuft am ${date} ab`,
   billingPacksUnavailable: "Stundenpakete sind noch nicht verfügbar.",
   billingPaidOnly: "In kostenpflichtigen Plänen verfügbar.",
   billingHoursLeftLabel: "Verbleibende Stunden",
   billingHardStopNote:
     "Wenn deine Stunden aufgebraucht sind, stoppen laufende Browser. Füge ein Stundenpaket hinzu oder upgrade, um weiterzumachen.",
-  billingConsumptionOrder:
-    "Verbrauchsreihenfolge: zuerst die Planstunden, dann die Stundenpakete.",
+  billingConsumptionOrder: "Verbrauchsreihenfolge: zuerst die Planstunden, dann die Stundenpakete.",
   billingOverageBilling: "Überschussabrechnung",
   billingOverageOffNote: "Aus: Wenn deine Stunden aufgebraucht sind, stoppen laufende Browser.",
   billingOverageOnNote: (rate: number) =>
@@ -689,10 +687,8 @@ export const de: Messages = {
   billingCapNearLimit: (pct: number) =>
     `Der Überschuss liegt in diesem Monat bei ${pct} % deiner Obergrenze — nahe am Limit.`,
   billingPackConfirmTitle: (hours: number) => `Das ${hours}-Stunden-Paket kaufen?`,
-  billingPackPayBalance: (price: string) =>
-    `$${price} werden jetzt von deinem Guthaben abgezogen.`,
-  billingPackPayCard: (price: string) =>
-    `$${price} werden jetzt von deiner Karte abgebucht.`,
+  billingPackPayBalance: (price: string) => `$${price} werden jetzt von deinem Guthaben abgezogen.`,
+  billingPackPayCard: (price: string) => `$${price} werden jetzt von deiner Karte abgebucht.`,
   billingPackPayAlipay: (price: string) =>
     `$${price} einmalig mit Alipay zahlen. Keine automatische Verlängerung.`,
   billingPayWithAlipay: "Alipay",
@@ -717,7 +713,8 @@ export const de: Messages = {
       : `${hours} Std./Monat enthalten`,
   billingAddOnsTitle: "Zusätze",
   billingPaymentMethodsTitle: "Zahlungsmethoden",
-  billingCardOnFileNote: "Karte gespeichert · Abos und Überschuss werden von dieser Karte abgebucht",
+  billingCardOnFileNote:
+    "Karte gespeichert · Abos und Überschuss werden von dieser Karte abgebucht",
   billingNoCardNote: "Keine Zahlungsmethode gespeichert",
   billingAlipayOnlyNote:
     "Alipay-Einmalzahlungen · keine Karte gespeichert, daher ist die Überschussabrechnung nicht verfügbar",
@@ -725,8 +722,7 @@ export const de: Messages = {
   billingSheetTotal: "Gesamt",
   billingSheetMethodLabel: "Zahlungsmethode",
   billingMethodBalance: "Guthaben",
-  billingMethodBalanceSub: (balance: string) =>
-    `$${balance} verfügbar · wird jetzt abgezogen`,
+  billingMethodBalanceSub: (balance: string) => `$${balance} verfügbar · wird jetzt abgezogen`,
   billingMethodCard: "Karte",
   billingMethodCardSub: "Sichere Kaufabwicklung · sofort wirksam",
   billingMethodAlipay: "Alipay",
@@ -769,8 +765,7 @@ export const de: Messages = {
   billingAlipayCheckStatus: "Ich habe bezahlt — Status aktualisieren",
   billingAlipayReacquire: "Neuen Zahlungslink holen",
   billingAlipayVerifying: "Zahlung wird geprüft…",
-  billingAlipayConfirmingNote:
-    "Zahlung erkannt und wird bestätigt — bitte nicht erneut bezahlen.",
+  billingAlipayConfirmingNote: "Zahlung erkannt und wird bestätigt — bitte nicht erneut bezahlen.",
   billingAlipayPaidNote: "Zahlung abgeschlossen.",
   billingAlipayFailedNote:
     "Die Alipay-Autorisierung wurde nicht abgeschlossen oder ist abgelaufen. Hole dir einen neuen Zahlungslink und versuch es erneut — es wird nichts doppelt abgebucht.",
@@ -782,7 +777,8 @@ export const de: Messages = {
   sectionPlatform: "Plattform & Fingerprint",
   engineAdminHint: "Die Engine wird von einem Admin gewechselt.",
   engineSummaryChromium: "Beste Kompatibilität. Unterstützt CDP, Erweiterungen und Kamera.",
-  engineSummaryFirefox: "Eigenständiger Gecko-Fingerabdruck zur Isolation. Verbindung über Playwright.",
+  engineSummaryFirefox:
+    "Eigenständiger Gecko-Fingerabdruck zur Isolation. Verbindung über Playwright.",
   engineDetailNoteChromium: "Standard-Engine mit Chrome-Kompatibilität · CDP & Kamera unterstützt",
   engineDetailNoteFirefox: "Gecko-basierte Engine · Playwright (Juggler) unterstützt, kein CDP",
   engineCapCdp: "CDP-Direktverbindung",
@@ -810,10 +806,8 @@ export const de: Messages = {
   node: "Knoten",
   openInNewTab: "In neuem Tab öffnen",
   proxyOfName: (name) => `Proxy für ${name}`,
-  quotaHeadsUp: (active, limit) =>
-    `Diesen Monat aktiv: ${active} / ${limit} h`,
-  containsResident: (n) =>
-    `Enthält ${n} Resident${n === 1 ? "" : "s"}`,
+  quotaHeadsUp: (active, limit) => `Diesen Monat aktiv: ${active} / ${limit} h`,
+  containsResident: (n) => `Enthält ${n} Resident${n === 1 ? "" : "s"}`,
   batchFailedSummary: (n, details, action) =>
     `${n} nicht ${action === "stop" ? "gestoppt" : "gestartet"}: ${details}`,
   sectionIdentity: "Identität & Status",
@@ -854,11 +848,9 @@ export const de: Messages = {
   apiErrorProfileNameExists: "Ein Browser mit diesem Namen existiert bereits.",
   apiErrorNodeOffline: "Der Node ist offline. Versuche es später erneut.",
   apiErrorNodeDisabled: "Dieser Node ist deaktiviert.",
-  apiErrorNoNodeAvailable:
-    "Gerade ist kein Node verfügbar. Versuche es später erneut.",
+  apiErrorNoNodeAvailable: "Gerade ist kein Node verfügbar. Versuche es später erneut.",
   apiErrorNodeAtCapacity: "Der Node ist voll. Versuche es später erneut.",
-  apiErrorNodeEngineUnsupported:
-    "Dieser Node unterstützt die Engine des Browsers nicht.",
+  apiErrorNodeEngineUnsupported: "Dieser Node unterstützt die Engine des Browsers nicht.",
   apiErrorNodeNotSelected: "Wähle zuerst einen Node.",
   apiErrorLeaseHeld: "Jemand steuert diesen Browser gerade.",
   apiErrorSnapshotFailed: "Snapshot fehlgeschlagen. Versuche es erneut.",
@@ -871,21 +863,16 @@ export const de: Messages = {
     "Dieser Eintrag fragt vor der Nutzung nach und kann hier daher nicht angezeigt werden.",
   apiErrorGeoDetectFailed:
     "Der Ausgangsort konnte nicht ermittelt werden. Prüfe den Proxy und versuche es erneut.",
-  apiErrorMaintenance:
-    "Veltab wird gerade gewartet. Versuche es später erneut.",
-  apiErrorRateLimited:
-    "Zu viele Anfragen. Warte kurz und versuche es erneut.",
-  apiErrorBackend:
-    "Das Browser-Backend hat einen Fehler zurückgegeben. Versuche es erneut.",
+  apiErrorMaintenance: "Veltab wird gerade gewartet. Versuche es später erneut.",
+  apiErrorRateLimited: "Zu viele Anfragen. Warte kurz und versuche es erneut.",
+  apiErrorBackend: "Das Browser-Backend hat einen Fehler zurückgegeben. Versuche es erneut.",
   apiErrorBackendUnsupported: "Dieses Backend unterstützt das noch nicht.",
-  apiErrorAlreadyOnBackend:
-    "Dieser Browser läuft bereits auf diesem Backend.",
+  apiErrorAlreadyOnBackend: "Dieser Browser läuft bereits auf diesem Backend.",
   apiErrorNoProfileData: "Dieser Browser hat noch keine Daten.",
   apiErrorCameraUnavailable: "Kamera-Durchleitung ist gerade nicht verfügbar.",
   apiErrorEmailNotVerified: "Bestätige zuerst deine E-Mail.",
   apiErrorAccountBanned: "Dieses Konto ist gesperrt.",
-  apiErrorServiceUpdating:
-    "Der Dienst wird aktualisiert. Versuche es gleich noch einmal.",
+  apiErrorServiceUpdating: "Der Dienst wird aktualisiert. Versuche es gleich noch einmal.",
   apiErrorBillingNotConfigured: "Abrechnung ist noch nicht eingerichtet.",
   pinToTop: "Oben anheften",
   unpin: "Lösen",
@@ -895,8 +882,7 @@ export const de: Messages = {
   cloneScopeNote:
     "Einstellungen und Anmeldedaten werden übernommen; der Fingerprint-Seed wird neu erzeugt.",
   cloneNameRequired: "Der Name darf nicht leer sein",
-  cloneNameExists:
-    "Ein Browser mit diesem Namen existiert bereits — wähle einen anderen",
+  cloneNameExists: "Ein Browser mit diesem Namen existiert bereits — wähle einen anderen",
   activityCenter: "Aktivität",
   activityTasks: "Aufgaben",
   activityNotifications: "Benachrichtigungen",
@@ -966,8 +952,7 @@ export const de: Messages = {
   proxyLibClearAuthHint:
     "Beim Speichern werden der gespeicherte Benutzername und das Passwort dieses Proxys gelöscht.",
   proxyLibBindTitle: "Browser binden",
-  proxyLibBindHint:
-    "Gilt sofort; laufende Browser nutzen den neuen Proxy beim nächsten Start.",
+  proxyLibBindHint: "Gilt sofort; laufende Browser nutzen den neuen Proxy beim nächsten Start.",
   proxyLibNoBrowsers: "Noch keine Browser.",
   proxyLibTestOk: "Test abgeschlossen",
   proxyLibTestFailed: "Proxy nicht verfügbar",

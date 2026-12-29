@@ -31,6 +31,13 @@ export const ja: Messages = {
   stopping: "停止中…",
   deleting: "削除中…",
   startingLabel: "起動中…",
+  startStageProvision: "コンテナをスケジューリング",
+  startStagePrepare: "環境を準備中",
+  startStageBrowser: "ブラウザを起動中",
+  startStageReady: "準備完了",
+  startElapsed: (seconds) => `${seconds} 秒経過`,
+  startEstimate: (lowSeconds, highSeconds) => `通常約 ${lowSeconds}〜${highSeconds} 秒`,
+  startOvertime: "通常より時間がかかっています — 起動中",
   deleteProfileBody: "ブラウザと保存済みセッションを完全に削除します。元に戻せません。",
   startImmediately: "作成後すぐに起動",
   advancedSettings: "詳細設定",
@@ -68,8 +75,7 @@ export const ja: Messages = {
   ],
   emptyHint: "ブラウザを作成し、一度ログインするだけで常駐します。",
   noMatch: "一致するブラウザがありません",
-  confirmDeleteProfile: (name) =>
-    `${name} と保存済みのログイン情報を削除しますか？`,
+  confirmDeleteProfile: (name) => `${name} と保存済みのログイン情報を削除しますか？`,
   direct: "直接接続",
   createKey: "キーを作成",
   keyName: "キー名",
@@ -115,8 +121,7 @@ export const ja: Messages = {
   preRestore: "復元前の自動保存",
   more: "その他の操作",
   mcpTitle: "MCP 設定",
-  mcpHint:
-    "MCP クライアントに貼り付け、プレースホルダーを API キーに置き換えてください。",
+  mcpHint: "MCP クライアントに貼り付け、プレースホルダーを API キーに置き換えてください。",
   passwordTab: "パスワード",
   codeTab: "認証コード",
   sendCode: "コードを送信",
@@ -151,8 +156,7 @@ export const ja: Messages = {
   noPermission: "この操作を行う権限がありません。",
   detail: "詳細",
   remoteTitle: "リモート画面",
-  remoteRunning:
-    "別ウィンドウで視聴または操作できます。視聴しても自動化は止まりません。",
+  remoteRunning: "別ウィンドウで視聴または操作できます。視聴しても自動化は止まりません。",
   remoteStopped: "起動すると視聴・操作できるようになります。",
   takeoverLease: "操作引き継ぎ",
   leaseNone: "現在だれも操作していません。自動化を実行できます。",
@@ -165,16 +169,17 @@ export const ja: Messages = {
   connection: "接続情報",
   cdpEndpoint: "CDP エンドポイント",
   playwrightEndpoint: "Playwright エンドポイント",
-  playwrightClientNote: "対応するパッチ版 Playwright（<1.63）専用。同時接続は 1 クライアントのみ。ブラウザの実行中に接続できます。",
-  playwrightSecurityNote: "この URL と API キーを持つ人は、このブラウザを完全に操作し、ログイン状態を書き出せます。漏れたら直ちにキーを失効してください。",
+  playwrightClientNote:
+    "対応するパッチ版 Playwright（<1.63）専用。同時接続は 1 クライアントのみ。ブラウザの実行中に接続できます。",
+  playwrightSecurityNote:
+    "この URL と API キーを持つ人は、このブラウザを完全に操作し、ログイン状態を書き出せます。漏れたら直ちにキーを失効してください。",
   mcpEndpoint: "MCP エンドポイント",
   browserSettings: "ブラウザ設定",
   stopFirstHint:
     "稼働中はタイムゾーン・言語・OSを変更できません。先に停止してください。プロキシは編集でき、次回起動時に適用されます。",
   saveAndRestart: "保存して再起動",
   proxyAppliesNextStart: "プロキシは次回起動時に適用されます。",
-  proxyHint:
-    "空にするとプロキシを解除します。未変更の場合はそのまま維持されます。",
+  proxyHint: "空にするとプロキシを解除します。未変更の場合はそのまま維持されます。",
   proxyPlaceholder: "socks5://user:pass@host:port",
   tagsHint: "Enter で追加、絞り込み用",
   statusInfo: "ステータス",
@@ -243,12 +248,10 @@ export const ja: Messages = {
   authNewPasswordPlaceholder: "パスワードを設定",
   authCurrentPasswordPlaceholder: "パスワードを入力",
   authPasswordMinHint: "8 文字以上で入力してください",
-  authActivationEmailNotice:
-    "ご登録のメールアドレスに確認リンクをお送りします。",
+  authActivationEmailNotice: "ご登録のメールアドレスに確認リンクをお送りします。",
   switchThemeLabel: "テーマを切り替え",
   switchLanguageLabel: "表示言語",
-  calibratedChanged:
-    "出口 IP に合わせてタイムゾーンと言語を校正しました（再起動後に反映）。",
+  calibratedChanged: "出口 IP に合わせてタイムゾーンと言語を校正しました（再起動後に反映）。",
   calibratedUnchanged: "タイムゾーンと言語はすでに出口 IP と一致しています。",
   watchingReadOnly: "視聴中 · 読み取り専用",
   playerConnecting: "接続中",
@@ -299,8 +302,7 @@ export const ja: Messages = {
   platformLabel: "OS",
   screenLabel: "画面サイズ",
   regionLabel: "リージョン",
-  apiKeysSubtitle:
-    "ブラウザセッションや MCP クライアントの認証に使う API キーを管理します。",
+  apiKeysSubtitle: "ブラウザセッションや MCP クライアントの認証に使う API キーを管理します。",
   apiKeyCalls24h: "24h の CDP / MCP 呼び出し",
   apiKeyChip: "CDP · Playwright · MCP",
   apiKeyChooseInstances: "使用できるインスタンスを選択（未選択 = すべて）",
@@ -320,7 +322,8 @@ export const ja: Messages = {
   apiKeyPermission: "権限",
   apiKeyQuickStart: "クイックスタート",
   apiKeyQuickStartChip: "SDK 不要 · 標準プロトコル",
-  apiKeyQuickStartHint: "ブラウザごとに標準 CDP / Playwright へ接続するか、AI クライアントから HTTP MCP を使います。",
+  apiKeyQuickStartHint:
+    "ブラウザごとに標準 CDP / Playwright へ接続するか、AI クライアントから HTTP MCP を使います。",
   apiKeyRead: "読み取り",
   apiKeyRecentSource: "最近の呼び出し元",
   apiKeyScopeReadDesc: "インスタンスの状態、一覧、読み取り専用のページ取得を表示",
@@ -404,7 +407,8 @@ export const ja: Messages = {
   vaultTotpRemove: "2FA を削除",
   vaultTotpKeepExisting: "2FA を保持",
   vaultTotpCopy: "コードをコピー",
-  vaultTotpHint: "シークレットはセキュアストアに暗号化して保存され、コードは30秒ごとに更新されます。",
+  vaultTotpHint:
+    "シークレットはセキュアストアに暗号化して保存され、コードは30秒ごとに更新されます。",
   vaultTotpFailed: "コードを生成できませんでした",
   vaultGlobal: "グローバル",
   vaultChooseInstances: "紐付けるインスタンス",
@@ -416,8 +420,7 @@ export const ja: Messages = {
   selectLanguage: "言語を選択",
   searchLanguage: "言語名またはコード（例: ja-JP）で検索…",
   noLanguageFound: "一致する言語がありません",
-  showingOf: (shown, total) =>
-    `${total.toLocaleString()} 件中 ${shown} 件を表示`,
+  showingOf: (shown, total) => `${total.toLocaleString()} 件中 ${shown} 件を表示`,
   nextPage: "次のページ",
   statusUnverified: "未確認",
   statusActive: "有効",
@@ -470,7 +473,8 @@ export const ja: Messages = {
   notifyEventTest: "テスト",
   notifyGenerateSecret: "新しいシークレットを生成",
   notifySecretOnce: "一度だけ表示されます。今すぐコピーしてください。",
-  notifySecretUnreadable: "保存された署名シークレットを復号できません（サーバー資格情報が変更されました）。新しいシークレットを生成すると署名付き配信が復旧します。",
+  notifySecretUnreadable:
+    "保存された署名シークレットを復号できません（サーバー資格情報が変更されました）。新しいシークレットを生成すると署名付き配信が復旧します。",
   notifyDeliveries: "配信履歴",
   notifyDeliveriesEmpty: "まだ配信履歴がありません。",
   notifyDelivered: "配信済み",
@@ -483,8 +487,7 @@ export const ja: Messages = {
   latestEngine: "最新",
   updateAvailable: "更新があります",
   selectedCount: (n) => `${n} 件選択中`,
-  backupResult: (restored, skipped) =>
-    `${restored} 件復元、${skipped} 件スキップ`,
+  backupResult: (restored, skipped) => `${restored} 件復元、${skipped} 件スキップ`,
   tagline: "タブごとに独立した、完全にクリーンな環境を",
   username: "ユーザー名",
   signInFailed: "ログインに失敗しました",
@@ -492,7 +495,8 @@ export const ja: Messages = {
   backupRestored: "バックアップを復元しました",
   newBrowserProfile: "新しいブラウザプロファイル",
   noProfilesTitle: "ブラウザプロファイルがありません",
-  noProfilesDesc: "プロキシ自動校正・MCP 自動化・即時手動引き継ぎに対応した永続ブラウザを作成しましょう。",
+  noProfilesDesc:
+    "プロキシ自動校正・MCP 自動化・即時手動引き継ぎに対応した永続ブラウザを作成しましょう。",
   browserCreated: "ブラウザを作成しました",
   createFailed: "作成に失敗しました",
   proxyCreateLabel: "プロキシ（任意・時差と言語は出口 IP に自動同期）",
@@ -563,8 +567,7 @@ export const ja: Messages = {
   billingUsageMetersTitle: "今期の利用量",
   billingResident: "常駐ブラウザ",
   billingResidentHint: "自動停止せず、時間枠も消費しません。",
-  billingResidentSlots: (used: number, total: number) =>
-    `${total} 枠中 ${used} 枠を使用中`,
+  billingResidentSlots: (used: number, total: number) => `${total} 枠中 ${used} 枠を使用中`,
   billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} 時間`,
   billingResidentIncluded: (n: number) => `常駐枠 ${n} 件を含む`,
   billingResidentAddon: "追加枠",
@@ -593,19 +596,16 @@ export const ja: Messages = {
   billingPayByCard: "定期サブスクリプション",
   billingPayByPass: "単回払い",
   billingPassDays: (days: number) => `${days} 日間`,
-  billingPassOneTime:
-    "一回払い · 自動更新なし · Stripe または Alipay で支払い可能",
+  billingPassOneTime: "一回払い · 自動更新なし · Stripe または Alipay で支払い可能",
   billingPassCharge: (price: string) =>
     `$${price} の一回払いです。即時反映され、自動更新はありません。`,
-  billingPassExtends: (date: string) =>
-    `現在の有効期限（${date}）から延長されます。`,
+  billingPassExtends: (date: string) => `現在の有効期限（${date}）から延長されます。`,
   billingPassReplaces: "即時反映され、現在のプランと置き換わります。",
   billingPassSubscriptionNote:
     "すでにサブスクリプションが有効なため、プランの単回購入は追加できません。",
   billingPassActiveUntil: (date: string) => `プランの有効期限は ${date} まで`,
   billingPassBought: "プランが有効になりました",
-  billingPassBuy: (days: number, price: number) =>
-    `${days} 日間を購入 · $${price}`,
+  billingPassBuy: (days: number, price: number) => `${days} 日間を購入 · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
     `プランに ${base} 枠 · 追加 ${addon} 枠 · 合計 ${total} 枠`,
   billingAddonMonthlyTotal: (amount: number) => `追加分合計 $${amount}/月`,
@@ -613,8 +613,7 @@ export const ja: Messages = {
     "プランの時間を使い切った後、時間パックから差し引かれます。有効期間は 90 日です。",
   billingPackBuy: (hours: number, price: number) => `${hours} 時間 · $${price}`,
   billingPackTitle: (hours: number) => `${hours} 時間パック`,
-  billingPackLeft: (hours: string, date: string) =>
-    `残り ${hours} 時間 · ${date} に期限切れ`,
+  billingPackLeft: (hours: string, date: string) => `残り ${hours} 時間 · ${date} に期限切れ`,
   billingPacksUnavailable: "時間パックはまだ利用できません。",
   billingPaidOnly: "有料プランで利用できます。",
   billingHoursLeftLabel: "残り時間",
@@ -676,15 +675,12 @@ export const ja: Messages = {
     `超過分は $${rate}/時間で課金され、期末にカードへ請求されます。上限の設定が必須です：今月の超過分が上限に達すると、実行中のブラウザは停止します。`,
   billingOverageConfirmCapLabel: "月間上限（$）",
   billingOverageEnable: "有効にする",
-  billingCapProgress: (used: string, cap: string) =>
-    `今月の超過 $${used} / 上限 $${cap}`,
-  billingCapNearLimit: (pct: number) =>
-    `今月の超過は上限の ${pct}% に達し、上限に近づいています。`,
+  billingCapProgress: (used: string, cap: string) => `今月の超過 $${used} / 上限 $${cap}`,
+  billingCapNearLimit: (pct: number) => `今月の超過は上限の ${pct}% に達し、上限に近づいています。`,
   billingPackConfirmTitle: (hours: number) => `${hours} 時間パックを購入しますか？`,
   billingPackPayBalance: (price: string) => `残高から $${price} が今すぐ差し引かれます。`,
   billingPackPayCard: (price: string) => `カードに $${price} が今すぐ請求されます。`,
-  billingPackPayAlipay: (price: string) =>
-    `Alipay で $${price} を一回払い。自動更新はありません。`,
+  billingPackPayAlipay: (price: string) => `Alipay で $${price} を一回払い。自動更新はありません。`,
   billingPayWithAlipay: "Alipay",
   billingPayCardPath: "カード · サブスクリプション",
   billingPayAlipayPath: "Alipay · 前払い",
@@ -702,15 +698,12 @@ export const ja: Messages = {
   billingBackToBilling: "請求に戻る",
   billingPlanStripNextCharge: (date: string) => `次回請求は ${date}`,
   billingPlanStripMeta: (hours: number, slots: number) =>
-    slots > 0
-      ? `月 ${hours} 時間を含む · 常駐枠 ×${slots}`
-      : `月 ${hours} 時間を含む`,
+    slots > 0 ? `月 ${hours} 時間を含む · 常駐枠 ×${slots}` : `月 ${hours} 時間を含む`,
   billingAddOnsTitle: "追加オプション",
   billingPaymentMethodsTitle: "支払い方法",
   billingCardOnFileNote: "カード登録済み · サブスクリプションと超過分はこのカードに請求されます",
   billingNoCardNote: "登録済みの支払い方法はありません",
-  billingAlipayOnlyNote:
-    "Alipay の一回払い · 登録済みカードがないため、超過課金は利用できません",
+  billingAlipayOnlyNote: "Alipay の一回払い · 登録済みカードがないため、超過課金は利用できません",
   billingSheetTitle: "購入の確認",
   billingSheetTotal: "合計",
   billingSheetMethodLabel: "支払い方法",
@@ -758,8 +751,7 @@ export const ja: Messages = {
   billingAlipayCheckStatus: "支払い済み — 状態を更新",
   billingAlipayReacquire: "新しい支払いリンクを取得",
   billingAlipayVerifying: "支払い結果を確認中…",
-  billingAlipayConfirmingNote:
-    "支払いを検出し、確認中です。二重に支払わないでください。",
+  billingAlipayConfirmingNote: "支払いを検出し、確認中です。二重に支払わないでください。",
   billingAlipayPaidNote: "支払いが完了しました。",
   billingAlipayFailedNote:
     "Alipay の認証が完了しなかったか、有効期限が切れました。新しい支払いリンクを取得すれば再試行できます。二重に請求されることはありません。",
@@ -799,8 +791,7 @@ export const ja: Messages = {
   node: "ノード",
   openInNewTab: "新しいタブで開く",
   proxyOfName: (name) => `${name} のプロキシ`,
-  quotaHeadsUp: (active, limit) =>
-    `今月のアクティブ ${active} / ${limit} 時間`,
+  quotaHeadsUp: (active, limit) => `今月のアクティブ ${active} / ${limit} 時間`,
   containsResident: (n) => `常駐 ${n} 件を含む`,
   batchFailedSummary: (n, details, action) =>
     `${n} 件が${action === "stop" ? "停止" : "起動"}できませんでした：${details}`,
@@ -842,12 +833,9 @@ export const ja: Messages = {
   apiErrorProfileNameExists: "同じ名前のブラウザがすでにあります。",
   apiErrorNodeOffline: "ノードがオフラインです。後でもう一度お試しください。",
   apiErrorNodeDisabled: "このノードは無効になっています。",
-  apiErrorNoNodeAvailable:
-    "現在利用できるノードがありません。後でもう一度お試しください。",
-  apiErrorNodeAtCapacity:
-    "ノードの容量がいっぱいです。後でもう一度お試しください。",
-  apiErrorNodeEngineUnsupported:
-    "このノードはブラウザのエンジンに対応していません。",
+  apiErrorNoNodeAvailable: "現在利用できるノードがありません。後でもう一度お試しください。",
+  apiErrorNodeAtCapacity: "ノードの容量がいっぱいです。後でもう一度お試しください。",
+  apiErrorNodeEngineUnsupported: "このノードはブラウザのエンジンに対応していません。",
   apiErrorNodeNotSelected: "先にノードを選んでください。",
   apiErrorLeaseHeld: "このブラウザは現在操作中です。",
   apiErrorSnapshotFailed: "スナップショットに失敗しました。もう一度お試しください。",
@@ -860,21 +848,16 @@ export const ja: Messages = {
     "この項目は「使用前に確認」に設定されているため、ここでは表示できません。",
   apiErrorGeoDetectFailed:
     "出口の位置を特定できませんでした。プロキシを確認してもう一度お試しください。",
-  apiErrorMaintenance:
-    "Veltab はメンテナンス中です。後でもう一度お試しください。",
-  apiErrorRateLimited:
-    "リクエストが多すぎます。少し待ってからもう一度お試しください。",
-  apiErrorBackend:
-    "ブラウザバックエンドでエラーが発生しました。もう一度お試しください。",
+  apiErrorMaintenance: "Veltab はメンテナンス中です。後でもう一度お試しください。",
+  apiErrorRateLimited: "リクエストが多すぎます。少し待ってからもう一度お試しください。",
+  apiErrorBackend: "ブラウザバックエンドでエラーが発生しました。もう一度お試しください。",
   apiErrorBackendUnsupported: "このバックエンドはまだこの操作に対応していません。",
-  apiErrorAlreadyOnBackend:
-    "このブラウザはすでにそのバックエンド上にあります。",
+  apiErrorAlreadyOnBackend: "このブラウザはすでにそのバックエンド上にあります。",
   apiErrorNoProfileData: "このブラウザにはまだデータがありません。",
   apiErrorCameraUnavailable: "カメラのパススルーは現在利用できません。",
   apiErrorEmailNotVerified: "先にメールアドレスを確認してください。",
   apiErrorAccountBanned: "このアカウントは停止されています。",
-  apiErrorServiceUpdating:
-    "サービスを更新中です。少し待ってからもう一度お試しください。",
+  apiErrorServiceUpdating: "サービスを更新中です。少し待ってからもう一度お試しください。",
   apiErrorBillingNotConfigured: "課金はまだ設定されていません。",
   pinToTop: "先頭に固定",
   unpin: "固定を解除",
@@ -884,16 +867,14 @@ export const ja: Messages = {
   cloneScopeNote:
     "設定とサインインデータはコピーされ、フィンガープリント シードは新しく生成されます。",
   cloneNameRequired: "名前を入力してください",
-  cloneNameExists:
-    "同じ名前のブラウザがすでにあります。別の名前にしてください",
+  cloneNameExists: "同じ名前のブラウザがすでにあります。別の名前にしてください",
   activityCenter: "アクティビティ",
   activityTasks: "タスク",
   activityNotifications: "通知",
   activityEmpty: "対応が必要なものはありません",
   activeKeys: "有効なキー",
   keyScopes: "スコープ",
-  expiringSoon: (days) =>
-    days <= 0 ? "本日で期限切れ" : `あと ${days} 日で期限切れ`,
+  expiringSoon: (days) => (days <= 0 ? "本日で期限切れ" : `あと ${days} 日で期限切れ`),
   proxies: "プロキシ",
   proxiesHint: "ブラウザごとの出口 · ブラウザ設定から編集",
   proxiesEmpty: "プロキシを使用しているブラウザはまだありません",
@@ -947,8 +928,7 @@ export const ja: Messages = {
   proxyLibStatusUnknown: "未テスト",
   proxyLibUnbound: "未紐づけのブラウザ",
   proxyLibEmpty: "プロキシはまだありません — 右上から追加してください。",
-  proxyLibEmptyHint:
-    "プロキシを一元管理し、一括テストして1つ以上のブラウザに紐づけられます。",
+  proxyLibEmptyHint: "プロキシを一元管理し、一括テストして1つ以上のブラウザに紐づけられます。",
   proxyLibNoMatch: "一致するプロキシがありません。",
   proxyLibDeleteBody: "削除すると、紐づいたブラウザの割り当てが解除されます。",
   proxyLibClearAuth: "認証を削除",
@@ -967,8 +947,7 @@ export const ja: Messages = {
   instanceTypeLabel: "インスタンスタイプ",
   comingSoon: "近日公開",
   cloudPhoneSoonTitle: "クラウドスマホは近日公開予定",
-  cloudPhoneSoonHint:
-    "Android クラウドスマホのインスタンスは今後のリリースでここに表示されます。",
+  cloudPhoneSoonHint: "Android クラウドスマホのインスタンスは今後のリリースでここに表示されます。",
   opStream: "操作ストリーム",
   opStreamEmpty: "最近の操作はありません",
   opStreamRunning: "実行中",
@@ -986,8 +965,7 @@ export const ja: Messages = {
   hostingCloud: "クラウド",
   placement: "配置先",
   placementRegion: "リージョン",
-  placementRegionHint:
-    "クラウドブラウザの配置先の希望です。実際の配置は異なる場合があります。",
+  placementRegionHint: "クラウドブラウザの配置先の希望です。実際の配置は異なる場合があります。",
   regionAuto: "自動",
   regionEnam: "北米東部",
   regionWnam: "北米西部",

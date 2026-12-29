@@ -31,6 +31,13 @@ export const ko: Messages = {
   stopping: "중지 중…",
   deleting: "삭제 중…",
   startingLabel: "시작 중…",
+  startStageProvision: "컨테이너 예약 중",
+  startStagePrepare: "환경 준비 중",
+  startStageBrowser: "브라우저 여는 중",
+  startStageReady: "준비 완료",
+  startElapsed: (seconds) => `${seconds}초 경과`,
+  startEstimate: (lowSeconds, highSeconds) => `보통 약 ${lowSeconds}–${highSeconds}초`,
+  startOvertime: "보통보다 오래 걸리고 있어요 — 계속 시작 중",
   deleteProfileBody: "브라우저와 저장된 세션을 영구 삭제합니다. 되돌릴 수 없습니다.",
   startImmediately: "생성 후 바로 시작",
   advancedSettings: "고급 설정",
@@ -53,8 +60,7 @@ export const ko: Messages = {
   hasAccount: "이미 계정이 있으신가요?",
   signOut: "로그아웃",
   summary: (total, running, starting = 0) =>
-    `브라우저 ${total}개 · ${running}개 실행 중` +
-    (starting ? ` · ${starting}개 시작 중` : ""),
+    `브라우저 ${total}개 · ${running}개 실행 중` + (starting ? ` · ${starting}개 시작 중` : ""),
   listSummary: (total, running, ai, human, failed) =>
     `${total} 인스턴스` +
     (running ? ` · ${running} 실행 중` : "") +
@@ -109,8 +115,7 @@ export const ko: Messages = {
   snapshotLabel: "메모 (선택)",
   noSnapshots: "저장된 스냅샷이 없습니다",
   restore: "복원",
-  confirmRestore: (name) =>
-    `스냅샷 ${name}(으)로 복원할까요? 현재 상태는 먼저 자동 백업됩니다.`,
+  confirmRestore: (name) => `스냅샷 ${name}(으)로 복원할까요? 현재 상태는 먼저 자동 백업됩니다.`,
   confirmDeleteSnapshot: (name) => `스냅샷 ${name}을(를) 삭제할까요?`,
   preRestore: "복원 전 자동 백업",
   more: "더 보기",
@@ -164,16 +169,17 @@ export const ko: Messages = {
   connection: "연결 정보",
   cdpEndpoint: "CDP 엔드포인트",
   playwrightEndpoint: "Playwright 엔드포인트",
-  playwrightClientNote: "전용 패치 Playwright(<1.63)만 지원합니다. 동시 연결은 클라이언트 1개만 가능하며, 브라우저가 실행 중일 때 연결됩니다.",
-  playwrightSecurityNote: "이 URL과 API 키를 가진 사람은 이 브라우저를 완전히 제어하고 로그인 상태를 내보낼 수 있습니다. 유출되면 즉시 키를 폐지하세요.",
+  playwrightClientNote:
+    "전용 패치 Playwright(<1.63)만 지원합니다. 동시 연결은 클라이언트 1개만 가능하며, 브라우저가 실행 중일 때 연결됩니다.",
+  playwrightSecurityNote:
+    "이 URL과 API 키를 가진 사람은 이 브라우저를 완전히 제어하고 로그인 상태를 내보낼 수 있습니다. 유출되면 즉시 키를 폐지하세요.",
   mcpEndpoint: "MCP 엔드포인트",
   browserSettings: "브라우저 설정",
   stopFirstHint:
     "실행 중에는 시간대, 언어, 플랫폼을 변경할 수 없습니다. 먼저 중지하세요. 프록시는 편집할 수 있으며 다음 시작 시 적용됩니다.",
   saveAndRestart: "저장하고 다시 시작",
   proxyAppliesNextStart: "프록시는 다음 시작 시 적용됩니다.",
-  proxyHint:
-    "비워 두면 프록시가 해제됩니다. 수정하지 않으면 기존 설정이 유지됩니다.",
+  proxyHint: "비워 두면 프록시가 해제됩니다. 수정하지 않으면 기존 설정이 유지됩니다.",
   proxyPlaceholder: "socks5://user:pass@host:port",
   tagsHint: "Enter로 추가, 필터용",
   statusInfo: "상태",
@@ -245,8 +251,7 @@ export const ko: Messages = {
   authActivationEmailNotice: "입력하신 이메일로 인증 링크를 보내드립니다.",
   switchThemeLabel: "테마 전환",
   switchLanguageLabel: "표시 언어",
-  calibratedChanged:
-    "출구 IP에 맞춰 시간대와 언어를 보정했습니다 (재시작 후 적용).",
+  calibratedChanged: "출구 IP에 맞춰 시간대와 언어를 보정했습니다 (재시작 후 적용).",
   calibratedUnchanged: "시간대와 언어가 이미 출구 IP와 일치합니다.",
   watchingReadOnly: "보기 중 · 읽기 전용",
   playerConnecting: "연결 중",
@@ -297,8 +302,7 @@ export const ko: Messages = {
   platformLabel: "OS",
   screenLabel: "해상도",
   regionLabel: "리전",
-  apiKeysSubtitle:
-    "브라우저 세션과 MCP 클라이언트 인증에 사용하는 API 키를 관리합니다.",
+  apiKeysSubtitle: "브라우저 세션과 MCP 클라이언트 인증에 사용하는 API 키를 관리합니다.",
   apiKeyCalls24h: "24h CDP / MCP 호출",
   apiKeyChip: "CDP · Playwright · MCP",
   apiKeyChooseInstances: "사용할 인스턴스 선택 (없으면 전체)",
@@ -318,7 +322,8 @@ export const ko: Messages = {
   apiKeyPermission: "권한",
   apiKeyQuickStart: "빠른 시작",
   apiKeyQuickStartChip: "SDK 불필요 · 표준 프로토콜",
-  apiKeyQuickStartHint: "브라우저별 표준 CDP / Playwright에 연결하거나 AI 클라이언트에서 HTTP MCP를 사용하세요.",
+  apiKeyQuickStartHint:
+    "브라우저별 표준 CDP / Playwright에 연결하거나 AI 클라이언트에서 HTTP MCP를 사용하세요.",
   apiKeyRead: "읽기",
   apiKeyRecentSource: "최근 호출 출처",
   apiKeyScopeReadDesc: "인스턴스 상태, 목록, 읽기 전용 페이지 캡처 조회",
@@ -467,7 +472,8 @@ export const ko: Messages = {
   notifyEventTest: "테스트",
   notifyGenerateSecret: "새 시크릿 생성",
   notifySecretOnce: "한 번만 표시됩니다. 지금 복사하세요.",
-  notifySecretUnreadable: "저장된 서명 비밀을 더 이상 복호화할 수 없습니다(서버 자격 증명 변경). 새 비밀을 생성하면 서명 배달이 복원됩니다.",
+  notifySecretUnreadable:
+    "저장된 서명 비밀을 더 이상 복호화할 수 없습니다(서버 자격 증명 변경). 새 비밀을 생성하면 서명 배달이 복원됩니다.",
   notifyDeliveries: "전송 기록",
   notifyDeliveriesEmpty: "아직 전송 기록이 없습니다.",
   notifyDelivered: "전송됨",
@@ -480,8 +486,7 @@ export const ko: Messages = {
   latestEngine: "최신",
   updateAvailable: "업데이트 가능",
   selectedCount: (n) => `${n}개 선택됨`,
-  backupResult: (restored, skipped) =>
-    `${restored}개 복원, ${skipped}개 건너뜀`,
+  backupResult: (restored, skipped) => `${restored}개 복원, ${skipped}개 건너뜀`,
   tagline: "탭마다 완전히 독립된 브라우저 환경",
   username: "사용자 이름",
   signInFailed: "로그인 실패",
@@ -489,7 +494,8 @@ export const ko: Messages = {
   backupRestored: "백업을 복원했습니다",
   newBrowserProfile: "새 브라우저 프로필",
   noProfilesTitle: "브라우저 프로필이 없습니다",
-  noProfilesDesc: "프록시 자동 보정, MCP 자동화, 즉시 수동 제어를 지원하는 영구 지문 브라우저를 만들어 보세요.",
+  noProfilesDesc:
+    "프록시 자동 보정, MCP 자동화, 즉시 수동 제어를 지원하는 영구 지문 브라우저를 만들어 보세요.",
   browserCreated: "브라우저가 생성되었습니다",
   createFailed: "생성 실패",
   proxyCreateLabel: "프록시 (선택, 시간대/언어는 출구 IP에 자동 맞춤)",
@@ -560,8 +566,7 @@ export const ko: Messages = {
   billingUsageMetersTitle: "이번 기간 사용량",
   billingResident: "상주 브라우저",
   billingResidentHint: "자동으로 중지되지 않고 시간 한도를 차감하지 않습니다.",
-  billingResidentSlots: (used: number, total: number) =>
-    `${total}개 중 ${used}개 사용 중`,
+  billingResidentSlots: (used: number, total: number) => `${total}개 중 ${used}개 사용 중`,
   billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap}시간`,
   billingResidentIncluded: (n: number) => `상주 슬롯 ${n}개 포함`,
   billingResidentAddon: "추가 슬롯",
@@ -571,15 +576,12 @@ export const ko: Messages = {
   billingMakeResident: "상주로 설정",
   billingUnmakeResident: "상주 해제",
   billingResidentFull: "상주 슬롯이 모두 찼습니다.",
-  billingResidentNone:
-    "현재 요금제에는 상주 슬롯이 없습니다. 업그레이드하거나 슬롯을 추가하세요.",
+  billingResidentNone: "현재 요금제에는 상주 슬롯이 없습니다. 업그레이드하거나 슬롯을 추가하세요.",
   billingHourPacks: "시간 팩",
   billingConfirmTitle: "구매 확인",
   billingConfirmAction: "확인",
-  billingPackStripeCharge: (price: string) =>
-    `Stripe 결제로 이동하며 $${price}가 즉시 결제됩니다.`,
-  billingPackBalanceCharge: (price: string) =>
-    `지갑 잔액에서 $${price}가 즉시 차감됩니다.`,
+  billingPackStripeCharge: (price: string) => `Stripe 결제로 이동하며 $${price}가 즉시 결제됩니다.`,
+  billingPackBalanceCharge: (price: string) => `지갑 잔액에서 $${price}가 즉시 차감됩니다.`,
   billingResidentAddCharge: (price: number) =>
     `현재 구독에 $${price}/슬롯/월로 청구되며, 이번 기간의 남은 일수는 일할 계산되고 즉시 적용됩니다.`,
   billingResidentRemoveNote: "즉시 적용되며, 이번 기간의 나머지는 일할 계산되어 상계됩니다.",
@@ -591,12 +593,10 @@ export const ko: Messages = {
   billingPayByPass: "일회성 결제",
   billingPassDays: (days: number) => `${days}일`,
   billingPassOneTime: "일회성 결제 · 자동 갱신 없음 · Stripe 또는 Alipay 가능",
-  billingPassCharge: (price: string) =>
-    `$${price} 일회성 결제, 즉시 적용, 자동 갱신 없음.`,
+  billingPassCharge: (price: string) => `$${price} 일회성 결제, 즉시 적용, 자동 갱신 없음.`,
   billingPassExtends: (date: string) => `현재 만료일(${date})부터 연장됩니다.`,
   billingPassReplaces: "즉시 적용되며 현재 요금제를 대체합니다.",
-  billingPassSubscriptionNote:
-    "이미 정기 구독 중이라 요금제를 일회성으로 추가 구매할 수 없습니다.",
+  billingPassSubscriptionNote: "이미 정기 구독 중이라 요금제를 일회성으로 추가 구매할 수 없습니다.",
   billingPassActiveUntil: (date: string) => `${date}까지 요금제 적용`,
   billingPassBought: "요금제가 적용되었습니다",
   billingPassBuy: (days: number, price: number) => `${days}일 구매 · $${price}`,
@@ -606,8 +606,7 @@ export const ko: Messages = {
   billingHourPackHint: "포함 시간을 모두 쓰면 시간 팩에서 차감됩니다. 90일간 유효합니다.",
   billingPackBuy: (hours: number, price: number) => `${hours}시간 · $${price}`,
   billingPackTitle: (hours: number) => `${hours}시간 팩`,
-  billingPackLeft: (hours: string, date: string) =>
-    `${hours}시간 남음 · ${date} 만료`,
+  billingPackLeft: (hours: string, date: string) => `${hours}시간 남음 · ${date} 만료`,
   billingPacksUnavailable: "시간 팩은 아직 제공되지 않습니다.",
   billingPaidOnly: "유료 요금제에서 사용할 수 있습니다.",
   billingHoursLeftLabel: "남은 시간",
@@ -652,10 +651,8 @@ export const ko: Messages = {
   billingBalanceTitle: "사용 가능한 시간",
   billingBalanceLegendIncluded: (used: string, total: string) =>
     `요금제 시간 ${used}/${total}시간 사용`,
-  billingBalanceLegendPacks: (left: string, total: string) =>
-    `시간 팩 ${left}/${total}시간 남음`,
-  billingBalanceProjected: (date: string) =>
-    `이번 기간의 현재 속도 기준, 약 ${date}에 소진됩니다`,
+  billingBalanceLegendPacks: (left: string, total: string) => `시간 팩 ${left}/${total}시간 남음`,
+  billingBalanceProjected: (date: string) => `이번 기간의 현재 속도 기준, 약 ${date}에 소진됩니다`,
   billingBalanceEstimate: "추정치",
   billingBalanceLowTitle: "시간이 얼마 남지 않았습니다",
   billingBalanceLowBody: "시간 팩을 사거나 업그레이드해 브라우저가 멈추지 않게 하세요.",
@@ -669,8 +666,7 @@ export const ko: Messages = {
     `초과 시간은 $${rate}/시간으로 과금되어 기간 종료 시 카드로 청구됩니다. 상한 설정이 필수입니다: 이번 달 초과 금액이 상한에 도달하면 실행 중인 브라우저가 중지됩니다.`,
   billingOverageConfirmCapLabel: "월 상한($)",
   billingOverageEnable: "켜기",
-  billingCapProgress: (used: string, cap: string) =>
-    `이번 달 초과 $${used} / 상한 $${cap}`,
+  billingCapProgress: (used: string, cap: string) => `이번 달 초과 $${used} / 상한 $${cap}`,
   billingCapNearLimit: (pct: number) =>
     `이번 달 초과 금액이 상한의 ${pct}%에 도달해 한도에 가깝습니다.`,
   billingPackConfirmTitle: (hours: number) => `${hours}시간 팩을 구매할까요?`,
@@ -682,8 +678,7 @@ export const ko: Messages = {
   billingPayCardPath: "카드 · 구독",
   billingPayAlipayPath: "Alipay · 선불",
   billingCardPathNote: "자동 갱신되며 언제든 취소할 수 있습니다.",
-  billingAlipayPathNote:
-    "일회성 결제, 자동 갱신 없음. 요금제와 한도는 구독과 완전히 같습니다.",
+  billingAlipayPathNote: "일회성 결제, 자동 갱신 없음. 요금제와 한도는 구독과 완전히 같습니다.",
   billingPassTerm: (days: number) => `${days}일`,
   billingPassUntil: (date: string) => `요금제는 ${date}까지 유효`,
   billingPassLabel: "일회성 구매(자동 갱신 없음)",
@@ -695,15 +690,12 @@ export const ko: Messages = {
   billingBackToBilling: "청구로 돌아가기",
   billingPlanStripNextCharge: (date: string) => `다음 결제일 ${date}`,
   billingPlanStripMeta: (hours: number, slots: number) =>
-    slots > 0
-      ? `월 ${hours}시간 포함 · 상주 슬롯 ×${slots}`
-      : `월 ${hours}시간 포함`,
+    slots > 0 ? `월 ${hours}시간 포함 · 상주 슬롯 ×${slots}` : `월 ${hours}시간 포함`,
   billingAddOnsTitle: "추가 항목",
   billingPaymentMethodsTitle: "결제 수단",
   billingCardOnFileNote: "카드 등록됨 · 구독과 초과분은 이 카드로 청구됩니다",
   billingNoCardNote: "등록된 결제 수단이 없습니다",
-  billingAlipayOnlyNote:
-    "Alipay 일회성 결제 · 등록된 카드가 없어 초과 과금을 사용할 수 없습니다",
+  billingAlipayOnlyNote: "Alipay 일회성 결제 · 등록된 카드가 없어 초과 과금을 사용할 수 없습니다",
   billingSheetTitle: "구매 확인",
   billingSheetTotal: "합계",
   billingSheetMethodLabel: "결제 수단",
@@ -751,8 +743,7 @@ export const ko: Messages = {
   billingAlipayCheckStatus: "결제 완료 — 상태 새로고침",
   billingAlipayReacquire: "새 결제 링크 받기",
   billingAlipayVerifying: "결제 결과 확인 중…",
-  billingAlipayConfirmingNote:
-    "결제가 감지되어 확인 중입니다. 다시 결제하지 마세요.",
+  billingAlipayConfirmingNote: "결제가 감지되어 확인 중입니다. 다시 결제하지 마세요.",
   billingAlipayPaidNote: "결제가 완료되었습니다.",
   billingAlipayFailedNote:
     "Alipay 승인이 완료되지 않았거나 만료되었습니다. 새 결제 링크를 받으면 다시 시도할 수 있으며, 이중 청구되지 않습니다.",
@@ -792,8 +783,7 @@ export const ko: Messages = {
   node: "노드",
   openInNewTab: "새 탭에서 열기",
   proxyOfName: (name) => `${name}의 프록시`,
-  quotaHeadsUp: (active, limit) =>
-    `이번 달 활동 ${active} / ${limit}시간`,
+  quotaHeadsUp: (active, limit) => `이번 달 활동 ${active} / ${limit}시간`,
   containsResident: (n) => `상주 ${n}개 포함`,
   batchFailedSummary: (n, details, action) =>
     `${n}개가 ${action === "stop" ? "중지" : "시작"}되지 않았습니다: ${details}`,
@@ -828,15 +818,13 @@ export const ko: Messages = {
     `상주 슬롯을 모두 사용했습니다(총 ${total}개). 다른 브라우저의 상주를 해제하거나 슬롯을 추가하세요.`,
   apiErrorConcurrentLimit: (limit) =>
     `현재 플랜에서는 최대 ${limit}개 브라우저를 동시에 실행할 수 있습니다. 하나를 중지하거나 업그레이드하세요.`,
-  apiErrorActiveHours:
-    "이번 달 포함 시간을 모두 사용했습니다. 계속 실행하려면 업그레이드하세요.",
+  apiErrorActiveHours: "이번 달 포함 시간을 모두 사용했습니다. 계속 실행하려면 업그레이드하세요.",
   apiErrorProfileNotRunning: "브라우저가 실행 중이 아닙니다.",
   apiErrorProfileRunning: "브라우저가 이미 실행 중입니다.",
   apiErrorProfileNameExists: "같은 이름의 브라우저가 이미 있습니다.",
   apiErrorNodeOffline: "노드가 오프라인입니다. 잠시 후 다시 시도하세요.",
   apiErrorNodeDisabled: "이 노드는 사용 중지되었습니다.",
-  apiErrorNoNodeAvailable:
-    "지금 사용할 수 있는 노드가 없습니다. 잠시 후 다시 시도하세요.",
+  apiErrorNoNodeAvailable: "지금 사용할 수 있는 노드가 없습니다. 잠시 후 다시 시도하세요.",
   apiErrorNodeAtCapacity: "노드가 가득 찼습니다. 잠시 후 다시 시도하세요.",
   apiErrorNodeEngineUnsupported: "이 노드는 브라우저 엔진을 지원하지 않습니다.",
   apiErrorNodeNotSelected: "먼저 노드를 선택하세요.",
@@ -847,13 +835,10 @@ export const ko: Messages = {
   apiErrorExtensionInstallFailed:
     "확장 프로그램 설치에 실패했습니다. 파일을 확인하고 다시 시도하세요.",
   apiErrorVaultNotConfigured: "보안 저장소를 사용할 수 없습니다.",
-  apiErrorVaultApprovalRequired:
-    "이 항목은 사용 전에 묻도록 설정되어 있어 여기서 볼 수 없습니다.",
-  apiErrorGeoDetectFailed:
-    "출구 위치를 확인하지 못했습니다. 프록시를 확인하고 다시 시도하세요.",
+  apiErrorVaultApprovalRequired: "이 항목은 사용 전에 묻도록 설정되어 있어 여기서 볼 수 없습니다.",
+  apiErrorGeoDetectFailed: "출구 위치를 확인하지 못했습니다. 프록시를 확인하고 다시 시도하세요.",
   apiErrorMaintenance: "Veltab이 점검 중입니다. 잠시 후 다시 시도하세요.",
-  apiErrorRateLimited:
-    "요청이 너무 많습니다. 잠시 기다렸다가 다시 시도하세요.",
+  apiErrorRateLimited: "요청이 너무 많습니다. 잠시 기다렸다가 다시 시도하세요.",
   apiErrorBackend: "브라우저 백엔드에서 오류가 발생했습니다. 다시 시도하세요.",
   apiErrorBackendUnsupported: "이 백엔드는 아직 해당 기능을 지원하지 않습니다.",
   apiErrorAlreadyOnBackend: "브라우저가 이미 해당 백엔드에 있습니다.",
@@ -861,16 +846,14 @@ export const ko: Messages = {
   apiErrorCameraUnavailable: "카메라 전달을 지금은 사용할 수 없습니다.",
   apiErrorEmailNotVerified: "먼저 이메일을 인증하세요.",
   apiErrorAccountBanned: "이 계정은 정지되었습니다.",
-  apiErrorServiceUpdating:
-    "서비스가 업데이트 중입니다. 잠시 후 다시 시도하세요.",
+  apiErrorServiceUpdating: "서비스가 업데이트 중입니다. 잠시 후 다시 시도하세요.",
   apiErrorBillingNotConfigured: "결제가 아직 설정되지 않았습니다.",
   pinToTop: "상단에 고정",
   unpin: "고정 해제",
   railExpand: "브라우저 목록 펼치기",
   railCollapse: "브라우저 목록 접기",
   railEmpty: "일치하는 브라우저가 없습니다",
-  cloneScopeNote:
-    "설정과 로그인 데이터는 그대로 복사되며, 핑거프린트 시드는 새로 생성됩니다.",
+  cloneScopeNote: "설정과 로그인 데이터는 그대로 복사되며, 핑거프린트 시드는 새로 생성됩니다.",
   cloneNameRequired: "이름을 비워둘 수 없습니다",
   cloneNameExists: "같은 이름의 브라우저가 이미 있습니다 — 다른 이름을 사용하세요",
   activityCenter: "활동",
@@ -953,8 +936,7 @@ export const ko: Messages = {
   instanceTypeLabel: "인스턴스 유형",
   comingSoon: "출시 예정",
   cloudPhoneSoonTitle: "클라우드 폰 출시 예정",
-  cloudPhoneSoonHint:
-    "Android 클라우드 폰 인스턴스가 향후 릴리스에서 여기에 표시됩니다.",
+  cloudPhoneSoonHint: "Android 클라우드 폰 인스턴스가 향후 릴리스에서 여기에 표시됩니다.",
   opStream: "작업 스트림",
   opStreamEmpty: "최근 작업 없음",
   opStreamRunning: "실행 중",
@@ -972,8 +954,7 @@ export const ko: Messages = {
   hostingCloud: "클라우드",
   placement: "배치 위치",
   placementRegion: "지역",
-  placementRegionHint:
-    "클라우드 브라우저 배치 선호 지역이며, 실제 배치는 달라질 수 있습니다.",
+  placementRegionHint: "클라우드 브라우저 배치 선호 지역이며, 실제 배치는 달라질 수 있습니다.",
   regionAuto: "자동",
   regionEnam: "북미 동부",
   regionWnam: "북미 서부",
