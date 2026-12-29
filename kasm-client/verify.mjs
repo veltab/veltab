@@ -95,6 +95,7 @@ for (const action of [
   "clipboardres",
   "clipboardrx",
   "setvideoquality",
+  "refresh",
   "connection_state",
   "disconnectrx",
   "fullscreen",

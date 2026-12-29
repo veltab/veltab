@@ -13,7 +13,9 @@
  *  - postMessage parent -> client: "setvideoquality"
  *    ({qualityLevel, frameRate}), "resize" ({value}),
  *    "clipboardsnd" ({value}), "clipboardpaste" ({value}),
- *    "clipboardres" ({value}), "terminate".
+ *    "clipboardres" ({value}), "refresh" (the client answers
+ *    with its own full framebuffer refresh request),
+ *    "terminate".
  *  - postMessage client -> parent: "connection_state",
  *    "clipboardrx", "clipboardreq", "fullscreen",
  *    "disconnectrx".
@@ -675,6 +677,22 @@ export function clipboardRequestAnswer(
   text: string | null,
 ): { action: string; value: string } {
   return { action: "clipboardres", value: text ?? "" };
+}
+
+/**
+ * postMessage payload asking the framed client for a full
+ * framebuffer refresh. The client answers with its own
+ * non-incremental framebuffer update request — the same one
+ * it sends when its quality settings change — so the server
+ * re-sends the whole frame and the client repaints it through
+ * the normal path. The shell posts this to a pending frame at
+ * promotion (ADR-0051): the client's painting is purely
+ * update-driven, so without it a promoted stream whose first
+ * frame never reached the canvas stays black on a static
+ * remote screen, which sends no further updates.
+ */
+export function kasmRefreshMessage(): { action: string } {
+  return { action: "refresh" };
 }
 
 /** postMessage payload switching quality on the live client. */
