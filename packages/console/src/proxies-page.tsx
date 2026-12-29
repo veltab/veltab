@@ -57,11 +57,12 @@ import {
 import { cn } from "@veltab/ui/lib/utils";
 import { Activity, Copy, Loader2, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BrowserAdapter, BrowserProfile, ProxyInfo, ProxyProtocol } from "./adapter";
+import type { BrowserAdapter, ProxyInfo, ProxyProtocol } from "./adapter";
 import { apiErrorText } from "./api-error";
 import { ErrorRetry } from "./browser-shared";
 import { messages, type Locale } from "./i18n/index";
 import { PageHeader } from "./page-header";
+import { defaultProxyPort, parseProxyUriParts } from "./proxy-uri";
 import type { ToastFn } from "./toast";
 
 const PROTOCOLS: ProxyProtocol[] = ["http", "https", "socks4", "socks5", "socks5h"];
@@ -70,26 +71,31 @@ type StatusFilter = "all" | "ok" | "failed";
 
 interface ProxyForm {
   displayName: string;
+  /** Paste-a-link field; parsed into the fields below, never submitted. */
+  uri: string;
   protocol: ProxyProtocol;
   host: string;
   port: string;
   username: string;
   password: string;
-  region: string;
   note: string;
-  profileIds: string[];
+}
+
+interface ProxyFormErrors {
+  name?: string;
+  host?: string;
+  port?: string;
 }
 
 const EMPTY_FORM: ProxyForm = {
   displayName: "",
+  uri: "",
   protocol: "socks5",
   host: "",
   port: "1080",
   username: "",
   password: "",
-  region: "",
   note: "",
-  profileIds: [],
 };
 
 export function ProxiesPage({
@@ -108,7 +114,6 @@ export function ProxiesPage({
 }) {
   const t = messages(locale);
   const [proxies, setProxies] = useState<ProxyInfo[] | null>(null);
-  const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [protocol, setProtocol] = useState<string>("all");
@@ -120,19 +125,12 @@ export function ProxiesPage({
   const [editing, setEditing] = useState<ProxyInfo | null>(null);
   const [clearAuth, setClearAuth] = useState(false);
   const [form, setForm] = useState<ProxyForm>(EMPTY_FORM);
+  const [formErrors, setFormErrors] = useState<ProxyFormErrors>({});
+  const [uriInvalid, setUriInvalid] = useState(false);
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
   }, [t]);
-
-  const loadProfiles = useCallback(async () => {
-    try {
-      const result = await adapter.list({ pageSize: 200 });
-      setProfiles(result.profiles);
-    } catch {
-      // The bind picker simply stays empty.
-    }
-  }, [adapter]);
 
   const load = useCallback(async () => {
     if (!adapter.listProxies) return;
@@ -148,8 +146,7 @@ export function ProxiesPage({
 
   useEffect(() => {
     void load();
-    void loadProfiles();
-  }, [load, loadProfiles]);
+  }, [load]);
 
   const all = proxies ?? [];
   const counts = {
@@ -178,24 +175,50 @@ export function ProxiesPage({
     setEditing(null);
     setForm(EMPTY_FORM);
     setClearAuth(false);
+    setFormErrors({});
+    setUriInvalid(false);
     setDialogOpen(true);
   };
 
   const openEdit = (item: ProxyInfo) => {
     setEditing(item);
     setClearAuth(false);
+    setFormErrors({});
+    setUriInvalid(false);
     setForm({
       displayName: item.displayName,
+      uri: "",
       protocol: item.protocol,
       host: item.host,
       port: String(item.port),
       username: "",
       password: "",
-      region: item.region ?? "",
       note: item.note,
-      profileIds: item.profiles.map((profile) => profile.id),
     });
     setDialogOpen(true);
+  };
+
+  /** Paste-a-link: a full proxy URI fills every connection field. */
+  const onUriChange = (value: string) => {
+    const parts = value.trim() ? parseProxyUriParts(value) : null;
+    setUriInvalid(value.includes("://") && !parts);
+    if (parts) {
+      setClearAuth(false);
+      setFormErrors((current) => ({ ...current, host: undefined, port: undefined }));
+    }
+    setForm((current) =>
+      parts
+        ? {
+            ...current,
+            uri: value,
+            protocol: parts.protocol,
+            host: parts.host,
+            port: String(parts.port ?? defaultProxyPort(parts.protocol)),
+            username: parts.username,
+            password: parts.password,
+          }
+        : { ...current, uri: value },
+    );
   };
 
   const copyAddress = async (item: ProxyInfo) => {
@@ -258,22 +281,18 @@ export function ProxiesPage({
   const submit = async () => {
     if (!adapter.createProxy || !adapter.updateProxy) return;
     const port = Number(form.port);
-    if (
-      !form.displayName.trim() ||
-      !form.host.trim() ||
-      !Number.isInteger(port) ||
-      port < 1 ||
-      port > 65535
-    ) {
-      toast?.(t.error, "error");
-      return;
+    const nextErrors: ProxyFormErrors = {};
+    if (!form.displayName.trim()) nextErrors.name = t.proxyLibNameRequired;
+    if (!form.host.trim()) nextErrors.host = t.proxyLibHostRequired;
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      nextErrors.port = t.proxyLibPortInvalid;
     }
+    setFormErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setBusy(true);
     let serverMutated = false;
     try {
       if (editing) {
-        const previous = new Set(editing.profiles.map((profile) => profile.id));
-        const next = new Set(form.profileIds);
         await adapter.updateProxy(editing.id, {
           displayName: form.displayName.trim(),
           protocol: form.protocol,
@@ -285,50 +304,29 @@ export function ProxiesPage({
                 ...(form.username ? { username: form.username } : {}),
                 ...(form.password ? { password: form.password } : {}),
               }),
-          region: form.region.trim() || null,
           note: form.note,
         });
         serverMutated = true;
-        for (const profileId of new Set([...previous, ...next])) {
-          if (next.has(profileId) && !previous.has(profileId)) {
-            // eslint-disable-next-line no-await-in-loop
-            await adapter.bindProxy?.(editing.id, profileId);
-            serverMutated = true;
-          } else if (!next.has(profileId) && previous.has(profileId)) {
-            // eslint-disable-next-line no-await-in-loop
-            await adapter.unbindProxy?.(editing.id, profileId);
-            serverMutated = true;
-          }
-        }
       } else {
-        const created = await adapter.createProxy({
+        await adapter.createProxy({
           displayName: form.displayName.trim(),
           protocol: form.protocol,
           host: form.host.trim(),
           port,
           ...(form.username ? { username: form.username } : {}),
           ...(form.password ? { password: form.password } : {}),
-          ...(form.region.trim() ? { region: form.region.trim() } : {}),
           note: form.note,
         });
         serverMutated = true;
-        for (const profileId of form.profileIds) {
-          // eslint-disable-next-line no-await-in-loop
-          await adapter.bindProxy?.(created.id, profileId);
-        }
       }
       setDialogOpen(false);
       toast?.(t.saved, "success");
       await load();
-      await loadProfiles();
-      onBindingsChange?.();
     } catch (e) {
       toast?.(apiErrorText(e, t, t.error), "error");
       if (serverMutated) {
         setDialogOpen(false);
         await load();
-        await loadProfiles();
-        onBindingsChange?.();
       }
     } finally {
       setBusy(false);
@@ -341,7 +339,6 @@ export function ProxiesPage({
     try {
       await adapter.deleteProxy(item.id);
       await load();
-      await loadProfiles();
       onBindingsChange?.();
     } catch (e) {
       toast?.(apiErrorText(e, t, t.error), "error");
@@ -720,13 +717,18 @@ export function ProxiesPage({
                     value={form.displayName}
                     placeholder={t.proxyLibNamePlaceholder}
                     autoFocus
-                    onChange={(e) =>
+                    aria-invalid={!!formErrors.name}
+                    onChange={(e) => {
+                      setFormErrors((current) => ({ ...current, name: undefined }));
                       setForm((current) => ({
                         ...current,
                         displayName: e.target.value,
-                      }))
-                    }
+                      }));
+                    }}
                   />
+                  {formErrors.name && (
+                    <p className="text-[11px] text-destructive">{formErrors.name}</p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="proxy-protocol">{t.protocol}</Label>
@@ -752,6 +754,21 @@ export function ProxiesPage({
                   </Select>
                 </div>
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="proxy-uri">{t.proxyLibUri}</Label>
+                <Input
+                  id="proxy-uri"
+                  value={form.uri}
+                  placeholder={t.proxyLibUriPlaceholder}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={uriInvalid}
+                  onChange={(e) => onUriChange(e.target.value)}
+                />
+                {uriInvalid && (
+                  <p className="text-[11px] text-destructive">{t.proxyLibUriInvalid}</p>
+                )}
+              </div>
               <div className="grid gap-3 sm:grid-cols-[1fr_110px]">
                 <div className="space-y-1.5">
                   <Label htmlFor="proxy-host">{t.proxyLibHost}</Label>
@@ -759,13 +776,18 @@ export function ProxiesPage({
                     id="proxy-host"
                     value={form.host}
                     placeholder={t.proxyLibHostPlaceholder}
-                    onChange={(e) =>
+                    aria-invalid={!!formErrors.host}
+                    onChange={(e) => {
+                      setFormErrors((current) => ({ ...current, host: undefined }));
                       setForm((current) => ({
                         ...current,
                         host: e.target.value,
-                      }))
-                    }
+                      }));
+                    }}
                   />
+                  {formErrors.host && (
+                    <p className="text-[11px] text-destructive">{formErrors.host}</p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="proxy-port">{t.proxyLibPort}</Label>
@@ -773,13 +795,18 @@ export function ProxiesPage({
                     id="proxy-port"
                     inputMode="numeric"
                     value={form.port}
-                    onChange={(e) =>
+                    aria-invalid={!!formErrors.port}
+                    onChange={(e) => {
+                      setFormErrors((current) => ({ ...current, port: undefined }));
                       setForm((current) => ({
                         ...current,
                         port: e.target.value,
-                      }))
-                    }
+                      }));
+                    }}
                   />
+                  {formErrors.port && (
+                    <p className="text-[11px] text-destructive">{formErrors.port}</p>
+                  )}
                 </div>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -830,68 +857,19 @@ export function ProxiesPage({
                   </div>
                 </div>
               )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="proxy-region">{t.proxyLibRegion}</Label>
-                  <Input
-                    id="proxy-region"
-                    value={form.region}
-                    placeholder={t.proxyLibRegionPlaceholder}
-                    onChange={(e) =>
-                      setForm((current) => ({
-                        ...current,
-                        region: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="proxy-note">{t.proxyLibNote}</Label>
-                  <Input
-                    id="proxy-note"
-                    value={form.note}
-                    placeholder={t.proxyLibNotePlaceholder}
-                    onChange={(e) =>
-                      setForm((current) => ({
-                        ...current,
-                        note: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label>{t.proxyLibBindTitle}</Label>
-                <p className="text-[11px] text-muted-foreground">{t.proxyLibBindHint}</p>
-                {profiles.length === 0 ? (
-                  <p className="text-[12px] text-muted-foreground">{t.proxyLibNoBrowsers}</p>
-                ) : (
-                  <div className="grid max-h-40 gap-1 overflow-y-auto rounded-md border border-border p-2 sm:grid-cols-2">
-                    {profiles.map((profile) => {
-                      const checked = form.profileIds.includes(profile.id);
-                      return (
-                        <label
-                          key={profile.id}
-                          className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 text-[12px] hover:bg-muted"
-                        >
-                          <Checkbox
-                            checked={checked}
-                            onCheckedChange={(value) =>
-                              setForm((current) => ({
-                                ...current,
-                                profileIds:
-                                  value === true
-                                    ? [...current.profileIds, profile.id]
-                                    : current.profileIds.filter((id) => id !== profile.id),
-                              }))
-                            }
-                          />
-                          <span className="truncate">{profile.displayName}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
+              <div className="space-y-1.5">
+                <Label htmlFor="proxy-note">{t.proxyLibNote}</Label>
+                <Input
+                  id="proxy-note"
+                  value={form.note}
+                  placeholder={t.proxyLibNotePlaceholder}
+                  onChange={(e) =>
+                    setForm((current) => ({
+                      ...current,
+                      note: e.target.value,
+                    }))
+                  }
+                />
               </div>
             </div>
             <DialogFooter>
