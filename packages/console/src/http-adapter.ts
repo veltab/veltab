@@ -134,6 +134,8 @@ function normalizeProfile(resource: ProfileResourceWithNodes): BrowserProfile {
     seed: resource.fingerprintSeed,
     timezone: resource.timezone,
     language: resource.language,
+    timezoneAuto: resource.timezoneAuto ?? false,
+    languageAuto: resource.languageAuto ?? false,
     proxyHost: resource.proxyHost ?? null,
     proxyId: resource.proxyId ?? null,
     hasProxy: Boolean(resource.proxyUri),

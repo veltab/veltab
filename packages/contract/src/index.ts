@@ -230,6 +230,16 @@ export interface ProfileResource {
   timezone: string;
   /** BCP 47 locale shown to sites. */
   language: string;
+  /**
+   * True while the timezone follows the instance's own egress
+   * ("auto"): the stored value is the last calibrated one (or the
+   * neutral placeholder before the first start), and every start
+   * re-derives it from the exit IP. Absent on servers that do not
+   * track the auto lifecycle.
+   */
+  timezoneAuto?: boolean;
+  /** Same lifecycle as timezoneAuto, for the language. */
+  languageAuto?: boolean;
   /** Masked proxy URI (scheme://***@host); never send it back. */
   proxyUri?: string | null;
   /** Bound proxy-library entry id (proxies/<id>); null when direct fill-in or none. */
