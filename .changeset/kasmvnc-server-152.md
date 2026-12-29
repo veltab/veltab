@@ -1,5 +1,0 @@
----
-"@veltab/console": patch
----
-
-Upgrade the browser image's KasmVNC server from 1.4.0 to 1.5.2 and remove the six protocol send-gates the vendored client carried against the old server (ADR-0054). Client and server are now the same protocol generation: `core/rfb.js` is byte-identical to the pinned upstream commit again — videoEncodersRequest (184) is sent after ClientInit, and the keepAlive (185), latencyMeasurementRequest (189), requestStats (178), directMouseEvent (188) and touchEvent (193) builders write their native wire bytes instead of returning silently. The server config needed no key migrations (audited against both versions' shipped defaults); the generated yaml additionally pins two new-in-1.5.x defaults off — `pointer.game_mode` and `server.allow_environment_variables_to_override_config_settings`. The 1.5.x video streaming mode stays off: the server can only offer video encoders when FFmpeg is loadable at runtime, and the image ships no FFmpeg libraries, so the player remains in JPEG/WebP image mode exactly as before. The client half ships with the browser image; the console shell is unchanged.
