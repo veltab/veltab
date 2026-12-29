@@ -107,7 +107,14 @@ import { CloneBrowserDialog } from "./clone-browser-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { messages, type Locale, type Messages } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
-import { composeProxyUri, isValidProxy, parseProxyUri, type ProxyScheme } from "./proxy-uri";
+import {
+  composeProxyUri,
+  defaultProxyPort,
+  isValidProxy,
+  parseProxyUri,
+  parseProxyUriParts,
+  type ProxyScheme,
+} from "./proxy-uri";
 import { RemotePlayer } from "./remote-player";
 import { StartProgressSteps } from "./start-progress";
 import { hasStartProgress } from "./start-progress-logic";
@@ -162,7 +169,9 @@ function screenPatch(
 
 function splitProxy(value: string): { scheme: ProxyScheme; address: string } {
   const parsed = parseProxyUri(value);
-  return parsed ?? { scheme: "http", address: value };
+  // No stored proxy (or an unparseable one): the form starts on SOCKS5,
+  // the protocol users overwhelmingly paste in.
+  return parsed ?? { scheme: "socks5", address: value };
 }
 
 function isMaskedAddress(address: string): boolean {
@@ -981,12 +990,16 @@ function ProxyFields({
   const sourceAddress = source.address;
   const [scheme, setScheme] = useState<ProxyScheme>(sourceScheme);
   const [address, setAddress] = useState(sourceAddress);
+  const [link, setLink] = useState("");
+  const [linkInvalid, setLinkInvalid] = useState(false);
   const dirtyRef = useRef(false);
 
   useEffect(() => {
     if (!dirtyRef.current) {
       setScheme(sourceScheme);
       setAddress(sourceAddress);
+      setLink("");
+      setLinkInvalid(false);
     }
   }, [sourceScheme, sourceAddress]);
 
@@ -1034,8 +1047,50 @@ function ProxyFields({
     void submit(scheme, address);
   };
 
+  /** Paste-a-link: a full proxy URI fills the protocol and address fields. */
+  const onLinkChange = (value: string) => {
+    setLink(value);
+    const parts = value.trim() ? parseProxyUriParts(value) : null;
+    setLinkInvalid(value.includes("://") && !parts);
+    if (!parts) return;
+    const nextScheme: ProxyScheme = parts.protocol === "socks5h" ? "socks5" : parts.protocol;
+    // The address field carries the credentials inline; re-encode them so
+    // the composed URI round-trips even when they contain reserved chars.
+    const auth = parts.username
+      ? `${encodeURIComponent(parts.username)}${parts.password ? `:${encodeURIComponent(parts.password)}` : ""}@`
+      : "";
+    const host = parts.host.includes(":") ? `[${parts.host}]` : parts.host;
+    const nextAddress = `${auth}${host}:${parts.port ?? defaultProxyPort(parts.protocol)}`;
+    dirtyRef.current = true;
+    setScheme(nextScheme);
+    setAddress(nextAddress);
+    void submit(nextScheme, nextAddress);
+  };
+
   return (
     <>
+      <Row label={t.proxyLibUri}>
+        <Input
+          value={link}
+          disabled={disabled || action.saving}
+          aria-label={t.proxyLibUri}
+          spellCheck={false}
+          placeholder={t.proxyLibUriPlaceholder}
+          className={`h-7 px-2 font-mono text-xs ${FIELD_CLASS}`}
+          aria-invalid={linkInvalid ? true : undefined}
+          onChange={(e) => onLinkChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setLink("");
+              setLinkInvalid(false);
+            }
+          }}
+        />
+        {linkInvalid && (
+          <p className="px-2 pt-0.5 text-xs text-destructive">{t.proxyLibUriInvalid}</p>
+        )}
+      </Row>
       <Row label={t.protocol}>
         <Select
           value={scheme}
