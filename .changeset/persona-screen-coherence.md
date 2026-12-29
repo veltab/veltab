@@ -1,5 +1,0 @@
----
-"@veltab/browser": minor
----
-
-Pin the Chromium persona screen to the framebuffer (ADR-0056). The browser image's entrypoint now launches Chromium with the engine's screen override flags (`--fingerprint-screen-width/-height`, `--fingerprint-avail-width/-height`) derived from the same geometry the framebuffer is built from, so the screen a page reads always equals the display the profile actually runs — an unpinned persona draw could report a screen smaller than the page's own viewport, a geometry no real machine produces. `screenForSeed` is rewritten to replicate the engine's persona draw exactly (SplitMix64 master seed, MT19937-64, the five weighted draws in source order over the 9-entry screen pool) and now returns a `PersonaScreen` object (`{width, height, availWidth, availHeight}`) instead of a `"WxHxD"` string; the old 5-entry `SCREENS` table is removed. A 10,000-seed oracle test gates the replication at 100% agreement with the engine reference. The fingerprint selfcheck gains a screen item asserting the reported screen equals the pinned launch screen, the avail height is the full height or height − 40, and the viewport never exceeds the screen.
