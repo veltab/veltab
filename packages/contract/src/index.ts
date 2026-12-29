@@ -10,26 +10,10 @@
  * and i18n parity in each edition.
  */
 
-export {
-  DEFAULT_ENGINE,
-  ENGINES,
-  engineById,
-  enginesWith,
-  isEngineId,
-} from "./engines";
-export type {
-  EngineCapabilities,
-  EngineDefinition,
-  EngineId,
-} from "./engines";
+export { DEFAULT_ENGINE, ENGINES, engineById, enginesWith, isEngineId } from "./engines";
+export type { EngineCapabilities, EngineDefinition, EngineId } from "./engines";
 export { guestEnv, GUEST_ENV, PORTS, SIDECAR_LIMITS, SIDECAR_ROUTES } from "./guest";
-export type {
-  GpuCaps,
-  GuestSpec,
-  InstanceResources,
-  QualityTier,
-  ServiceName,
-} from "./guest";
+export type { GpuCaps, GuestSpec, InstanceResources, QualityTier, ServiceName } from "./guest";
 export {
   canonicalJson,
   isNodeLinkCommandType,
@@ -115,7 +99,8 @@ export const SEMANTICS = {
     "Creating a profile does not start it unless start=true (REST /v1 and MCP in both editions).",
   errorShape:
     "Errors use the AIP-193 google.rpc.Status JSON shape: {error:{code,message,status,details?}} where code is the HTTP status and status is the canonical google.rpc code name. Machine-readable reasons ride in details[0] as google.rpc.ErrorInfo.",
-  lease: "Watch mode is a view-only stream that never disturbs automation. Control mode holds a human lease for leaseMinutes (heartbeat extends it); while a human lease is held, automation page operations and CDP are refused and the error names the lease holder class, never a private holder id in Cloud responses. Releasing requires the holder or an explicit force flag from an authorized caller.",
+  lease:
+    "Watch mode is a view-only stream that never disturbs automation. Control mode holds a human lease for leaseMinutes (heartbeat extends it); while a human lease is held, automation page operations and CDP are refused and the error names the lease holder class, never a private holder id in Cloud responses. Releasing requires the holder or an explicit force flag from an authorized caller.",
   profileName:
     "Profile names are unique per account (Cloud) / per instance (open source). Creating, renaming, or cloning to an existing name fails with 409 ALREADY_EXISTS and reason PROFILE_NAME_EXISTS.",
   seed: "Fingerprint seeds are integers in [seedMin, seedMax]. An absent seed on create means 'assign a random seed in range'; an explicit seed outside the range (including 0) is INVALID_ARGUMENT on create, update, clone, and MCP.",
@@ -161,12 +146,7 @@ export interface ApiErrorBody {
 }
 
 /** Live lifecycle state of a profile. */
-export type ProfileState =
-  | "stopped"
-  | "starting"
-  | "running"
-  | "stopping"
-  | "failed";
+export type ProfileState = "stopped" | "starting" | "running" | "stopping" | "failed";
 
 /** Who currently drives the browser, if anyone. */
 export type ProfileController = "idle" | "automation" | "human" | "unknown";
@@ -288,6 +268,25 @@ export interface ProfileResource {
     message: string;
     /** RFC 3339 time the failure was recorded; null if unknown. */
     at: string | null;
+  } | null;
+  /**
+   * Cloud only: live progress of an in-flight start, present
+   * only while state is "starting" (absent/null otherwise and
+   * on editions that do not track it). `dispatchedAt` is when
+   * the start was dispatched — the moment the wait began;
+   * `stage` is the pipeline stage the runtime currently
+   * reports (null until it reports one); `path` is whether the
+   * start restores a golden snapshot or boots the image;
+   * `estimate` is the usual duration range in seconds, built
+   * from recent real starts of the same engine and path — an
+   * estimate, never a promise.
+   */
+  startProgress?: {
+    dispatchedAt: string | null;
+    stage: "sidecar" | "restore" | "extensions" | "browser" | null;
+    stageAt: string | null;
+    path: "snapshot" | "image" | null;
+    estimate: { lowSeconds: number; highSeconds: number };
   } | null;
   controller: ProfileController;
   lease?: ProfileLease | null;
@@ -440,8 +439,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "veltab_takeover_url",
-    description:
-      "Human takeover URL. mode watch (default, view-only) or control (lease).",
+    description: "Human takeover URL. mode watch (default, view-only) or control (lease).",
     inputSchema: {
       type: "object",
       properties: {
@@ -464,7 +462,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "veltab_playwright_url",
     description:
-      "Playwright (Juggler) endpoint for firefox profiles. Patched Playwright (< 1.63) only: firefox.connect(url, { headers: { Authorization: \"Bearer <API key>\" } }). One client at a time; the browser must be running. Not available for chromium profiles (use veltab_cdp_url).",
+      'Playwright (Juggler) endpoint for firefox profiles. Patched Playwright (< 1.63) only: firefox.connect(url, { headers: { Authorization: "Bearer <API key>" } }). One client at a time; the browser must be running. Not available for chromium profiles (use veltab_cdp_url).',
     inputSchema: {
       type: "object",
       properties: { id: { type: "string" } },

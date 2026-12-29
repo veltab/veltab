@@ -31,6 +31,13 @@ export const ru: Messages = {
   stopping: "Остановка…",
   deleting: "Удаление…",
   startingLabel: "Запуск…",
+  startStageProvision: "Планирование контейнера",
+  startStagePrepare: "Подготовка окружения",
+  startStageBrowser: "Открытие браузера",
+  startStageReady: "Готово",
+  startElapsed: (seconds) => `прошло ${seconds} с`,
+  startEstimate: (lowSeconds, highSeconds) => `обычно около ${lowSeconds}–${highSeconds} с`,
+  startOvertime: "Дольше обычного — запуск продолжается",
   deleteProfileBody: "Браузер и все сохранённые сессии будут удалены безвозвратно.",
   startImmediately: "Запустить сразу после создания",
   advancedSettings: "Расширенные настройки",
@@ -53,8 +60,7 @@ export const ru: Messages = {
   hasAccount: "Уже есть аккаунт?",
   signOut: "Выйти",
   summary: (total, running, starting = 0) =>
-    `Браузеров: ${total}, запущено: ${running}` +
-    (starting ? `, запускается: ${starting}` : ""),
+    `Браузеров: ${total}, запущено: ${running}` + (starting ? `, запускается: ${starting}` : ""),
   listSummary: (total, running, ai, human, failed) =>
     `${total} Экземпляры` +
     (running ? ` · ${running} Запущен` : "") +
@@ -65,15 +71,11 @@ export const ru: Messages = {
   emptySteps: [
     ["Создайте браузер", "Выберите часовой пояс, язык и прокси."],
     ["Войдите один раз", "Сессии и авторизация сохраняются."],
-    [
-      "Подключите ИИ",
-      "Через MCP или CDP. Наблюдайте или перехватывайте управление.",
-    ],
+    ["Подключите ИИ", "Через MCP или CDP. Наблюдайте или перехватывайте управление."],
   ],
   emptyHint: "Создайте браузер и войдите один раз.",
   noMatch: "Подходящих браузеров не найдено",
-  confirmDeleteProfile: (name) =>
-    `Удалить ${name} вместе с сохранёнными сессиями?`,
+  confirmDeleteProfile: (name) => `Удалить ${name} вместе с сохранёнными сессиями?`,
   direct: "Напрямую",
   createKey: "Новый ключ",
   keyName: "Название ключа",
@@ -154,8 +156,7 @@ export const ru: Messages = {
   noPermission: "У вас нет прав для этого действия.",
   detail: "Подробнее",
   remoteTitle: "Удалённый экран",
-  remoteRunning:
-    "Смотрите или управляйте в новом окне. Просмотр не мешает автоматизации.",
+  remoteRunning: "Смотрите или управляйте в новом окне. Просмотр не мешает автоматизации.",
   remoteStopped: "Запустите браузер, чтобы смотреть или управлять им.",
   takeoverLease: "Перехват",
   leaseNone: "Управление свободно — автоматизация работает.",
@@ -164,21 +165,21 @@ export const ru: Messages = {
   leaseHeld: "Ручное управление. Автоматизация на паузе.",
   leaseUnknown: "Статус неизвестен (узел не прислал данные).",
   releaseControl: "Освободить управление",
-  leaseStillHeld:
-    "Управление всё ещё занято. Освободится автоматически по истечении срока.",
+  leaseStillHeld: "Управление всё ещё занято. Освободится автоматически по истечении срока.",
   connection: "Подключение",
   cdpEndpoint: "Адрес CDP",
   playwrightEndpoint: "Адрес Playwright",
-  playwrightClientNote: "Только пропатченный Playwright (< 1.63), одновременно — один клиент. Подключение доступно при запущенном браузере.",
-  playwrightSecurityNote: "Владелец этого URL и API-ключа полностью управляет этим браузером и может экспортировать его сессии. При утечке немедленно отзовите ключ.",
+  playwrightClientNote:
+    "Только пропатченный Playwright (< 1.63), одновременно — один клиент. Подключение доступно при запущенном браузере.",
+  playwrightSecurityNote:
+    "Владелец этого URL и API-ключа полностью управляет этим браузером и может экспортировать его сессии. При утечке немедленно отзовите ключ.",
   mcpEndpoint: "Адрес MCP",
   browserSettings: "Настройки браузера",
   stopFirstHint:
     "Часовой пояс, язык и платформу нельзя изменить во время работы — сначала остановите. Прокси можно редактировать, он применится при следующем запуске.",
   saveAndRestart: "Сохранить и перезапустить",
   proxyAppliesNextStart: "Прокси применится при следующем запуске.",
-  proxyHint:
-    "Очистите поле, чтобы удалить прокси. Без изменений — останется прежний.",
+  proxyHint: "Очистите поле, чтобы удалить прокси. Без изменений — останется прежний.",
   proxyPlaceholder: "socks5://user:pass@host:port",
   tagsHint: "Enter — добавить, для фильтра",
   statusInfo: "Статус",
@@ -302,8 +303,7 @@ export const ru: Messages = {
   platformLabel: "Система",
   screenLabel: "Экран",
   regionLabel: "Регион",
-  apiKeysSubtitle:
-    "Управляйте ключами для авторизации браузерных сессий Veltab и MCP-клиентов.",
+  apiKeysSubtitle: "Управляйте ключами для авторизации браузерных сессий Veltab и MCP-клиентов.",
   apiKeyCalls24h: "Вызовы CDP / MCP за 24ч",
   apiKeyChip: "CDP · Playwright · MCP",
   apiKeyChooseInstances: "Выберите экземпляры (пусто = все)",
@@ -323,7 +323,8 @@ export const ru: Messages = {
   apiKeyPermission: "Права доступа",
   apiKeyQuickStart: "Быстрый старт",
   apiKeyQuickStartChip: "Без SDK · Стандартные протоколы",
-  apiKeyQuickStartHint: "Подключайте стандартный CDP / Playwright по браузерам или HTTP MCP из AI-клиентов.",
+  apiKeyQuickStartHint:
+    "Подключайте стандартный CDP / Playwright по браузерам или HTTP MCP из AI-клиентов.",
   apiKeyRead: "Чтение",
   apiKeyRecentSource: "Последний источник вызовов",
   apiKeyScopeReadDesc: "Просмотр состояния, списков и снимков страниц только для чтения",
@@ -407,7 +408,8 @@ export const ru: Messages = {
   vaultTotpRemove: "Убрать 2FA",
   vaultTotpKeepExisting: "Оставить 2FA",
   vaultTotpCopy: "Копировать код",
-  vaultTotpHint: "Секрет хранится в зашифрованном виде в защищённом хранилище; коды обновляются каждые 30 секунд.",
+  vaultTotpHint:
+    "Секрет хранится в зашифрованном виде в защищённом хранилище; коды обновляются каждые 30 секунд.",
   vaultTotpFailed: "Не удалось сгенерировать код TOTP",
   vaultGlobal: "Глобально",
   vaultChooseInstances: "Привязать инстансы",
@@ -472,7 +474,8 @@ export const ru: Messages = {
   notifyEventTest: "Тест",
   notifyGenerateSecret: "Сгенерировать новый секрет",
   notifySecretOnce: "Показывается один раз — скопируйте сейчас.",
-  notifySecretUnreadable: "Сохранённый секрет подписи больше нельзя расшифровать (учётные данные сервера изменились). Новый секрет восстановит подписанную доставку.",
+  notifySecretUnreadable:
+    "Сохранённый секрет подписи больше нельзя расшифровать (учётные данные сервера изменились). Новый секрет восстановит подписанную доставку.",
   notifyDeliveries: "Доставки",
   notifyDeliveriesEmpty: "Доставок пока нет.",
   notifyDelivered: "Доставлено",
@@ -485,8 +488,7 @@ export const ru: Messages = {
   latestEngine: "Последняя",
   updateAvailable: "Доступно обновление",
   selectedCount: (n) => `Выбрано: ${n}`,
-  backupResult: (restored, skipped) =>
-    `Восстановлено: ${restored}, пропущено: ${skipped}`,
+  backupResult: (restored, skipped) => `Восстановлено: ${restored}, пропущено: ${skipped}`,
   tagline: "Каждая вкладка — изолированный мир",
   username: "Логин",
   signInFailed: "Ошибка входа",
@@ -494,7 +496,8 @@ export const ru: Messages = {
   backupRestored: "Бэкап восстановлен",
   newBrowserProfile: "Новый профиль браузера",
   noProfilesTitle: "Профилей пока нет",
-  noProfilesDesc: "Создайте постоянный антидетект-браузер с калибровкой по прокси, MCP-автоматизацией и мгновенным перехватом.",
+  noProfilesDesc:
+    "Создайте постоянный антидетект-браузер с калибровкой по прокси, MCP-автоматизацией и мгновенным перехватом.",
   browserCreated: "Браузер создан",
   createFailed: "Не удалось создать",
   proxyCreateLabel: "Прокси (необязательно; пояс и язык подстроятся под IP)",
@@ -565,8 +568,7 @@ export const ru: Messages = {
   billingUsageMetersTitle: "Использование за текущий период",
   billingResident: "Постоянные браузеры",
   billingResidentHint: "Никогда не останавливаются сами и не расходуют ваши часы.",
-  billingResidentSlots: (used: number, total: number) =>
-    `Занято ${used} из ${total} мест`,
+  billingResidentSlots: (used: number, total: number) => `Занято ${used} из ${total} мест`,
   billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} ч`,
   billingResidentIncluded: (n: number) => `Включено постоянных мест: ${n}`,
   billingResidentAddon: "Дополнительные места",
@@ -583,8 +585,7 @@ export const ru: Messages = {
   billingConfirmAction: "Подтвердить",
   billingPackStripeCharge: (price: string) =>
     `Вы перейдёте к оплате Stripe, и $${price} будет списано сейчас.`,
-  billingPackBalanceCharge: (price: string) =>
-    `$${price} будет списано с вашего баланса сейчас.`,
+  billingPackBalanceCharge: (price: string) => `$${price} будет списано с вашего баланса сейчас.`,
   billingResidentAddCharge: (price: number) =>
     `Оплачивается по $${price}/место/мес в рамках текущей подписки, пропорционально оставшимся дням этого периода, действует сразу.`,
   billingResidentRemoveNote:
@@ -596,27 +597,23 @@ export const ru: Messages = {
   billingPayByCard: "Регулярная подписка",
   billingPayByPass: "Разовый платёж",
   billingPassDays: (days: number) => `${days} дн.`,
-  billingPassOneTime:
-    "Разовый платёж · без автопродления · Stripe или Alipay",
+  billingPassOneTime: "Разовый платёж · без автопродления · Stripe или Alipay",
   billingPassCharge: (price: string) =>
     `Разовый платёж $${price}, действует сразу, без автопродления.`,
-  billingPassExtends: (date: string) =>
-    `Продлевается от текущей даты окончания (${date}).`,
+  billingPassExtends: (date: string) => `Продлевается от текущей даты окончания (${date}).`,
   billingPassReplaces: "Начинается сразу и заменяет текущий план.",
   billingPassSubscriptionNote:
     "У вас уже есть активная подписка — разовую покупку плана добавить нельзя.",
   billingPassActiveUntil: (date: string) => `План активен до ${date}`,
   billingPassBought: "Ваш план активен",
-  billingPassBuy: (days: number, price: number) =>
-    `Купить ${days} дн. · $${price}`,
+  billingPassBuy: (days: number, price: number) => `Купить ${days} дн. · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
     `Включено ${base} · дополнительно ${addon} · всего ${total}`,
   billingAddonMonthlyTotal: (amount: number) => `Дополнительно итого $${amount}/мес`,
   billingHourPackHint: "Пакеты расходуются после включённых часов. Действуют 90 дней.",
   billingPackBuy: (hours: number, price: number) => `${hours} ч · $${price}`,
   billingPackTitle: (hours: number) => `Пакет на ${hours} ч`,
-  billingPackLeft: (hours: string, date: string) =>
-    `Осталось ${hours} ч · истекает ${date}`,
+  billingPackLeft: (hours: string, date: string) => `Осталось ${hours} ч · истекает ${date}`,
   billingPacksUnavailable: "Пакеты часов пока недоступны.",
   billingPaidOnly: "Доступно в платных планах.",
   billingHoursLeftLabel: "Осталось часов",
@@ -668,8 +665,7 @@ export const ru: Messages = {
     `При текущем темпе этого периода закончится примерно ${date}`,
   billingBalanceEstimate: "Оценка",
   billingBalanceLowTitle: "Часы заканчиваются",
-  billingBalanceLowBody:
-    "Добавьте пакет часов или повысьте план, чтобы браузеры не остановились.",
+  billingBalanceLowBody: "Добавьте пакет часов или повысьте план, чтобы браузеры не остановились.",
   billingBalanceOutTitle: "Часы закончились — браузеры остановлены",
   billingBalanceOutBody: "Купите пакет часов или повысьте план, чтобы продолжить.",
   billingBuyPackAction: "Купить пакет часов",
@@ -685,12 +681,9 @@ export const ru: Messages = {
   billingCapNearLimit: (pct: number) =>
     `Превышение в этом месяце достигло ${pct} % вашего лимита — близко к пределу.`,
   billingPackConfirmTitle: (hours: number) => `Купить пакет на ${hours} часов?`,
-  billingPackPayBalance: (price: string) =>
-    `$${price} списывается с вашего баланса сейчас.`,
-  billingPackPayCard: (price: string) =>
-    `$${price} списывается с вашей карты сейчас.`,
-  billingPackPayAlipay: (price: string) =>
-    `$${price} разово через Alipay. Без автопродления.`,
+  billingPackPayBalance: (price: string) => `$${price} списывается с вашего баланса сейчас.`,
+  billingPackPayCard: (price: string) => `$${price} списывается с вашей карты сейчас.`,
+  billingPackPayAlipay: (price: string) => `$${price} разово через Alipay. Без автопродления.`,
   billingPayWithAlipay: "Alipay",
   billingPayCardPath: "Карта · подписка",
   billingPayAlipayPath: "Alipay · предоплата",
@@ -708,9 +701,7 @@ export const ru: Messages = {
   billingBackToBilling: "Назад к оплате",
   billingPlanStripNextCharge: (date: string) => `Следующее списание ${date}`,
   billingPlanStripMeta: (hours: number, slots: number) =>
-    slots > 0
-      ? `${hours} ч/мес включено · постоянных мест: ${slots}`
-      : `${hours} ч/мес включено`,
+    slots > 0 ? `${hours} ч/мес включено · постоянных мест: ${slots}` : `${hours} ч/мес включено`,
   billingAddOnsTitle: "Дополнительно",
   billingPaymentMethodsTitle: "Способы оплаты",
   billingCardOnFileNote: "Карта сохранена · подписки и превышение списываются с этой карты",
@@ -721,8 +712,7 @@ export const ru: Messages = {
   billingSheetTotal: "Итого",
   billingSheetMethodLabel: "Способ оплаты",
   billingMethodBalance: "Баланс",
-  billingMethodBalanceSub: (balance: string) =>
-    `Доступно $${balance} · списывается сейчас`,
+  billingMethodBalanceSub: (balance: string) => `Доступно $${balance} · списывается сейчас`,
   billingMethodCard: "Карта",
   billingMethodCardSub: "Безопасная оплата · применяется сразу",
   billingMethodAlipay: "Alipay",
@@ -765,8 +755,7 @@ export const ru: Messages = {
   billingAlipayCheckStatus: "Я оплатил — обновить статус",
   billingAlipayReacquire: "Получить новую ссылку на оплату",
   billingAlipayVerifying: "Проверяем ваш платёж…",
-  billingAlipayConfirmingNote:
-    "Платёж обнаружен и подтверждается — не платите повторно.",
+  billingAlipayConfirmingNote: "Платёж обнаружен и подтверждается — не платите повторно.",
   billingAlipayPaidNote: "Платёж завершён.",
   billingAlipayFailedNote:
     "Авторизация Alipay не завершилась или истекла. Получите новую ссылку на оплату и попробуйте снова — повторного списания не будет.",
@@ -806,8 +795,7 @@ export const ru: Messages = {
   node: "Узел",
   openInNewTab: "Открыть в новой вкладке",
   proxyOfName: (name) => `Прокси для ${name}`,
-  quotaHeadsUp: (active, limit) =>
-    `Активно в этом месяце: ${active} / ${limit} ч`,
+  quotaHeadsUp: (active, limit) => `Активно в этом месяце: ${active} / ${limit} ч`,
   containsResident: (n) => `Включая постоянных: ${n}`,
   batchFailedSummary: (n, details, action) =>
     `${n} не ${action === "stop" ? "остановлено" : "запущено"}: ${details}`,
@@ -865,11 +853,9 @@ export const ru: Messages = {
   apiErrorGeoDetectFailed:
     "Не удалось определить точку выхода. Проверьте прокси и повторите попытку.",
   apiErrorMaintenance: "Veltab на обслуживании. Попробуйте позже.",
-  apiErrorRateLimited:
-    "Слишком много запросов. Подождите немного и повторите.",
+  apiErrorRateLimited: "Слишком много запросов. Подождите немного и повторите.",
   apiErrorBackend: "Бэкенд браузера вернул ошибку. Попробуйте ещё раз.",
-  apiErrorBackendUnsupported:
-    "Этот бэкенд пока не поддерживает эту операцию.",
+  apiErrorBackendUnsupported: "Этот бэкенд пока не поддерживает эту операцию.",
   apiErrorAlreadyOnBackend: "Браузер уже работает на этом бэкенде.",
   apiErrorNoProfileData: "У этого браузера пока нет данных.",
   apiErrorCameraUnavailable: "Доступ к камере сейчас недоступен.",
@@ -882,8 +868,7 @@ export const ru: Messages = {
   railExpand: "Развернуть список браузеров",
   railCollapse: "Свернуть список браузеров",
   railEmpty: "Подходящих браузеров нет",
-  cloneScopeNote:
-    "Настройки и данные входа копируются, а сид отпечатка создаётся заново.",
+  cloneScopeNote: "Настройки и данные входа копируются, а сид отпечатка создаётся заново.",
   cloneNameRequired: "Имя не может быть пустым",
   cloneNameExists: "Браузер с таким именем уже есть — выберите другое",
   activityCenter: "Активность",
@@ -892,8 +877,7 @@ export const ru: Messages = {
   activityEmpty: "Ничего не требует внимания",
   activeKeys: "Активные ключи",
   keyScopes: "Области",
-  expiringSoon: (days) =>
-    days <= 0 ? "Истекает сегодня" : `Истечёт через ${days} дн.`,
+  expiringSoon: (days) => (days <= 0 ? "Истекает сегодня" : `Истечёт через ${days} дн.`),
   proxies: "Прокси",
   proxiesHint: "Выход для каждого браузера · меняется в настройках браузера",
   proxiesEmpty: "Пока нет браузеров с прокси",
@@ -969,8 +953,7 @@ export const ru: Messages = {
   instanceTypeLabel: "Тип экземпляра",
   comingSoon: "Скоро",
   cloudPhoneSoonTitle: "Облачные телефоны скоро появятся",
-  cloudPhoneSoonHint:
-    "Android-телефоны в облаке появятся здесь в одном из будущих обновлений.",
+  cloudPhoneSoonHint: "Android-телефоны в облаке появятся здесь в одном из будущих обновлений.",
   opStream: "Поток операций",
   opStreamEmpty: "Нет недавних операций",
   opStreamRunning: "Выполняется",

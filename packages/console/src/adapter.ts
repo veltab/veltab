@@ -69,6 +69,21 @@ export interface BrowserProfile {
     message: string;
     at: string | null;
   } | null;
+  /**
+   * Live progress of an in-flight start, when the backend
+   * tracks it (Cloud): dispatch moment, current pipeline
+   * stage, the path the start is taking, and the usual
+   * duration range from recent real starts. Undefined/null
+   * when no start is in flight or the edition does not track
+   * progress — surfaces fall back to the plain starting label.
+   */
+  startProgress?: {
+    dispatchedAt: string | null;
+    stage: "sidecar" | "restore" | "extensions" | "browser" | null;
+    stageAt: string | null;
+    path: "snapshot" | "image" | null;
+    estimate: { lowSeconds: number; highSeconds: number };
+  } | null;
   controller: BrowserController;
   seed?: number | string | null;
   timezone: string;
@@ -727,10 +742,7 @@ export interface BrowserAdapter {
   /** One secure store entry including its note (capability: vault). */
   getVaultEntry?(entryId: string): Promise<VaultEntry>;
   createVaultEntry?(input: VaultEntryInput): Promise<VaultEntry>;
-  updateVaultEntry?(
-    entryId: string,
-    input: VaultEntryInput,
-  ): Promise<VaultEntry>;
+  updateVaultEntry?(entryId: string, input: VaultEntryInput): Promise<VaultEntry>;
   deleteVaultEntry?(entryId: string): Promise<void>;
   /** Live TOTP code for an entry with a configured secret (capability: vault). */
   revealVaultTotp?(entryId: string): Promise<VaultTotpCode>;

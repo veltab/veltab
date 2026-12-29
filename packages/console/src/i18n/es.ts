@@ -31,6 +31,13 @@ export const es: Messages = {
   stopping: "Deteniendo…",
   deleting: "Eliminando…",
   startingLabel: "Iniciando…",
+  startStageProvision: "Programando el contenedor",
+  startStagePrepare: "Preparando el entorno",
+  startStageBrowser: "Abriendo el navegador",
+  startStageReady: "Listo",
+  startElapsed: (seconds) => `${seconds} s transcurridos`,
+  startEstimate: (lowSeconds, highSeconds) => `normalmente unos ${lowSeconds}–${highSeconds} s`,
+  startOvertime: "Tardando más de lo normal — sigue iniciando",
   deleteProfileBody: "Elimina el navegador y todas sus sesiones guardadas. No se puede deshacer.",
   startImmediately: "Iniciar inmediatamente al crear",
   advancedSettings: "Ajustes avanzados",
@@ -115,8 +122,7 @@ export const es: Messages = {
   preRestore: "Respaldo automático previo",
   more: "Más acciones",
   mcpTitle: "Configuración MCP",
-  mcpHint:
-    "Pégala en tu cliente MCP y reemplaza el marcador con tu clave de API.",
+  mcpHint: "Pégala en tu cliente MCP y reemplaza el marcador con tu clave de API.",
   passwordTab: "Contraseña",
   codeTab: "Código por correo",
   sendCode: "Enviar código",
@@ -161,21 +167,21 @@ export const es: Messages = {
   leaseHeld: "Control manual activo. La automatización está en pausa.",
   leaseUnknown: "Estado de control desconocido (el nodo no lo reportó).",
   releaseControl: "Liberar control",
-  leaseStillHeld:
-    "Sigue bajo control manual. Se liberará automáticamente al expirar.",
+  leaseStillHeld: "Sigue bajo control manual. Se liberará automáticamente al expirar.",
   connection: "Conexión",
   cdpEndpoint: "Endpoint CDP",
   playwrightEndpoint: "Endpoint de Playwright",
-  playwrightClientNote: "Solo Playwright parcheado (< 1.63), un solo cliente a la vez. Conecta mientras el navegador está en ejecución.",
-  playwrightSecurityNote: "Quien tenga esta URL y tu clave API controla por completo este navegador y puede exportar sus sesiones. Revoca la clave de inmediato si se filtra.",
+  playwrightClientNote:
+    "Solo Playwright parcheado (< 1.63), un solo cliente a la vez. Conecta mientras el navegador está en ejecución.",
+  playwrightSecurityNote:
+    "Quien tenga esta URL y tu clave API controla por completo este navegador y puede exportar sus sesiones. Revoca la clave de inmediato si se filtra.",
   mcpEndpoint: "Endpoint MCP",
   browserSettings: "Ajustes del navegador",
   stopFirstHint:
     "La zona horaria, el idioma y el sistema no se pueden cambiar mientras está en ejecución: deténlo primero. El proxy sí se puede editar y se aplicará en el próximo inicio.",
   saveAndRestart: "Guardar y reiniciar",
   proxyAppliesNextStart: "El proxy se aplicará en el próximo inicio.",
-  proxyHint:
-    "Déjalo vacío para quitar el proxy. Sin cambios mantiene el actual.",
+  proxyHint: "Déjalo vacío para quitar el proxy. Sin cambios mantiene el actual.",
   proxyPlaceholder: "socks5://user:pass@host:port",
   tagsHint: "Enter para añadir, para filtrar",
   statusInfo: "Estado",
@@ -244,14 +250,12 @@ export const es: Messages = {
   authNewPasswordPlaceholder: "Crea una contraseña",
   authCurrentPasswordPlaceholder: "Ingresa tu contraseña",
   authPasswordMinHint: "Al menos 8 caracteres",
-  authActivationEmailNotice:
-    "Te enviaremos un enlace de activación por correo.",
+  authActivationEmailNotice: "Te enviaremos un enlace de activación por correo.",
   switchThemeLabel: "Cambiar tema",
   switchLanguageLabel: "Idioma",
   calibratedChanged:
     "Zona horaria e idioma calibrados según la IP de salida (reinicia para aplicar).",
-  calibratedUnchanged:
-    "La zona horaria y el idioma ya coinciden con la IP de salida.",
+  calibratedUnchanged: "La zona horaria y el idioma ya coinciden con la IP de salida.",
   watchingReadOnly: "Viendo · solo lectura",
   playerConnecting: "Conectando",
   playerSwitching: "Cambiando",
@@ -322,7 +326,8 @@ export const es: Messages = {
   apiKeyPermission: "Permiso",
   apiKeyQuickStart: "Inicio rápido",
   apiKeyQuickStartChip: "Sin SDK · Protocolos estándar",
-  apiKeyQuickStartHint: "Conecta CDP / Playwright estándar por navegador o usa HTTP MCP desde clientes de IA.",
+  apiKeyQuickStartHint:
+    "Conecta CDP / Playwright estándar por navegador o usa HTTP MCP desde clientes de IA.",
   apiKeyRead: "Lectura",
   apiKeyRecentSource: "Actividad reciente",
   apiKeyScopeReadDesc: "Ver estado, listas y capturas de página de solo lectura",
@@ -418,8 +423,7 @@ export const es: Messages = {
   selectLanguage: "Seleccionar idioma",
   searchLanguage: "Buscar idioma o código (ej. es-ES)…",
   noLanguageFound: "No se encontró ningún idioma",
-  showingOf: (shown, total) =>
-    `Mostrando ${shown} de ${total.toLocaleString()}`,
+  showingOf: (shown, total) => `Mostrando ${shown} de ${total.toLocaleString()}`,
   nextPage: "Página siguiente",
   statusUnverified: "Sin verificar",
   statusActive: "Activo",
@@ -472,7 +476,8 @@ export const es: Messages = {
   notifyEventTest: "Prueba",
   notifyGenerateSecret: "Generar un secreto nuevo",
   notifySecretOnce: "Se muestra una sola vez: cópialo ahora.",
-  notifySecretUnreadable: "El secreto de firma guardado ya no se puede descifrar (cambiaron las credenciales del servidor). Genera un secreto nuevo para restaurar las entregas firmadas.",
+  notifySecretUnreadable:
+    "El secreto de firma guardado ya no se puede descifrar (cambiaron las credenciales del servidor). Genera un secreto nuevo para restaurar las entregas firmadas.",
   notifyDeliveries: "Entregas",
   notifyDeliveriesEmpty: "Aún no hay entregas.",
   notifyDelivered: "Entregado",
@@ -485,8 +490,7 @@ export const es: Messages = {
   latestEngine: "Última",
   updateAvailable: "Actualización disponible",
   selectedCount: (n) => `${n} seleccionados`,
-  backupResult: (restored, skipped) =>
-    `Restaurados ${restored}, omitidos ${skipped}`,
+  backupResult: (restored, skipped) => `Restaurados ${restored}, omitidos ${skipped}`,
   tagline: "Cada pestaña, un mundo aparte",
   username: "Usuario",
   signInFailed: "Error al iniciar sesión",
@@ -494,7 +498,8 @@ export const es: Messages = {
   backupRestored: "Respaldo restaurado",
   newBrowserProfile: "Nuevo perfil de navegador",
   noProfilesTitle: "Aún no hay perfiles",
-  noProfilesDesc: "Crea un navegador con huella persistente, calibración por proxy, automatización MCP y control manual inmediato.",
+  noProfilesDesc:
+    "Crea un navegador con huella persistente, calibración por proxy, automatización MCP y control manual inmediato.",
   browserCreated: "Navegador creado",
   createFailed: "Error al crear",
   proxyCreateLabel: "Proxy (opcional; zona e idioma siguen la IP de salida)",
@@ -502,7 +507,8 @@ export const es: Messages = {
   humanControl: "Manual",
   aiOperating: "IA operando",
   liveViewTitle: "Vista en vivo",
-  liveViewDesc: "Observar no interrumpe la automatización. Tomar el control pausa la IA hasta que lo liberes.",
+  liveViewDesc:
+    "Observar no interrumpe la automatización. Tomar el control pausa la IA hasta que lo liberes.",
   watchInline: "Ver aquí",
   takeoverControl: "Tomar control",
   startBrowser: "Iniciar navegador",
@@ -565,8 +571,7 @@ export const es: Messages = {
   billingUsageMetersTitle: "Uso del periodo actual",
   billingResident: "Navegadores residentes",
   billingResidentHint: "Nunca se detienen solos y no consumen tus horas.",
-  billingResidentSlots: (used: number, total: number) =>
-    `${used} de ${total} puestos usados`,
+  billingResidentSlots: (used: number, total: number) => `${used} de ${total} puestos usados`,
   billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} h`,
   billingResidentIncluded: (n: number) =>
     `${n} puesto${n > 1 ? "s" : ""} residente${n > 1 ? "s" : ""} incluido${n > 1 ? "s" : ""}`,
@@ -584,8 +589,7 @@ export const es: Messages = {
   billingConfirmAction: "Confirmar",
   billingPackStripeCharge: (price: string) =>
     `Irás al pago de Stripe y se te cobrarán $${price} ahora.`,
-  billingPackBalanceCharge: (price: string) =>
-    `Se deducirán $${price} de tu saldo ahora.`,
+  billingPackBalanceCharge: (price: string) => `Se deducirán $${price} de tu saldo ahora.`,
   billingResidentAddCharge: (price: number) =>
     `Se factura a $${price}/puesto/mes en tu suscripción actual, prorrateado por lo que queda del ciclo, con efecto inmediato.`,
   billingResidentRemoveNote:
@@ -597,27 +601,23 @@ export const es: Messages = {
   billingPayByCard: "Suscripción periódica",
   billingPayByPass: "Pago único",
   billingPassDays: (days: number) => `${days} días`,
-  billingPassOneTime:
-    "Pago único · sin renovación automática · Stripe o Alipay",
+  billingPassOneTime: "Pago único · sin renovación automática · Stripe o Alipay",
   billingPassCharge: (price: string) =>
     `Pago único de $${price}, con efecto inmediato y sin renovación automática.`,
-  billingPassExtends: (date: string) =>
-    `Se extiende desde tu vencimiento actual (${date}).`,
+  billingPassExtends: (date: string) => `Se extiende desde tu vencimiento actual (${date}).`,
   billingPassReplaces: "Empieza de inmediato y reemplaza tu plan actual.",
   billingPassSubscriptionNote:
     "Ya tienes una suscripción activa: no se puede añadir una compra única del plan.",
   billingPassActiveUntil: (date: string) => `Plan activo hasta el ${date}`,
   billingPassBought: "Tu plan está activo",
-  billingPassBuy: (days: number, price: number) =>
-    `Comprar ${days} días · $${price}`,
+  billingPassBuy: (days: number, price: number) => `Comprar ${days} días · $${price}`,
   billingSlotBreakdown: (base: number, addon: number, total: number) =>
     `${base} incluidos · ${addon} adicionales · ${total} en total`,
   billingAddonMonthlyTotal: (amount: number) => `Adicionales en total $${amount}/mes`,
   billingHourPackHint: "Los paquetes se usan tras agotar tus horas incluidas. Validez de 90 días.",
   billingPackBuy: (hours: number, price: number) => `${hours} h · $${price}`,
   billingPackTitle: (hours: number) => `Paquete de ${hours} h`,
-  billingPackLeft: (hours: string, date: string) =>
-    `Quedan ${hours} h · vence el ${date}`,
+  billingPackLeft: (hours: string, date: string) => `Quedan ${hours} h · vence el ${date}`,
   billingPacksUnavailable: "Los paquetes de horas aún no están disponibles.",
   billingPaidOnly: "Disponible en planes de pago.",
   billingHoursLeftLabel: "Horas restantes",
@@ -626,7 +626,8 @@ export const es: Messages = {
   billingConsumptionOrder:
     "Orden de consumo: primero las horas del plan, luego los paquetes de horas.",
   billingOverageBilling: "Facturación por excedente",
-  billingOverageOffNote: "Desactivada: cuando se agoten tus horas, los navegadores en ejecución se detendrán.",
+  billingOverageOffNote:
+    "Desactivada: cuando se agoten tus horas, los navegadores en ejecución se detendrán.",
   billingOverageOnNote: (rate: number) =>
     `Activada: las horas extra se facturan a tu tarjeta al final del periodo ($${rate}/h), hasta tu límite.`,
   billingOverageNeedsCard:
@@ -687,10 +688,8 @@ export const es: Messages = {
   billingCapNearLimit: (pct: number) =>
     `El excedente va por el ${pct} % de tu límite este mes: está cerca del tope.`,
   billingPackConfirmTitle: (hours: number) => `¿Comprar el paquete de ${hours} horas?`,
-  billingPackPayBalance: (price: string) =>
-    `Se deducen $${price} de tu saldo ahora.`,
-  billingPackPayCard: (price: string) =>
-    `Se cobran $${price} a tu tarjeta ahora.`,
+  billingPackPayBalance: (price: string) => `Se deducen $${price} de tu saldo ahora.`,
+  billingPackPayCard: (price: string) => `Se cobran $${price} a tu tarjeta ahora.`,
   billingPackPayAlipay: (price: string) =>
     `$${price} en un pago único con Alipay. Sin renovación automática.`,
   billingPayWithAlipay: "Alipay",
@@ -715,7 +714,8 @@ export const es: Messages = {
       : `${hours} h/mes incluidas`,
   billingAddOnsTitle: "Adicionales",
   billingPaymentMethodsTitle: "Métodos de pago",
-  billingCardOnFileNote: "Tarjeta guardada · las suscripciones y el excedente se cobran a esta tarjeta",
+  billingCardOnFileNote:
+    "Tarjeta guardada · las suscripciones y el excedente se cobran a esta tarjeta",
   billingNoCardNote: "Sin método de pago guardado",
   billingAlipayOnlyNote:
     "Pagos únicos con Alipay · sin tarjeta guardada, así que la facturación por excedente no está disponible",
@@ -723,8 +723,7 @@ export const es: Messages = {
   billingSheetTotal: "Total",
   billingSheetMethodLabel: "Método de pago",
   billingMethodBalance: "Saldo",
-  billingMethodBalanceSub: (balance: string) =>
-    `$${balance} disponibles · se cobra ahora`,
+  billingMethodBalanceSub: (balance: string) => `$${balance} disponibles · se cobra ahora`,
   billingMethodCard: "Tarjeta",
   billingMethodCardSub: "Pago seguro · se aplica al instante",
   billingMethodAlipay: "Alipay",
@@ -767,8 +766,7 @@ export const es: Messages = {
   billingAlipayCheckStatus: "Ya pagué — actualizar estado",
   billingAlipayReacquire: "Obtener un nuevo enlace de pago",
   billingAlipayVerifying: "Verificando tu pago…",
-  billingAlipayConfirmingNote:
-    "Pago detectado y en confirmación — no pagues de nuevo.",
+  billingAlipayConfirmingNote: "Pago detectado y en confirmación — no pagues de nuevo.",
   billingAlipayPaidNote: "Pago completado.",
   billingAlipayFailedNote:
     "La autorización de Alipay no se completó o ha caducado. Obtén un nuevo enlace de pago para intentarlo de nuevo — no se te cobrará dos veces.",
@@ -808,10 +806,8 @@ export const es: Messages = {
   node: "Nodo",
   openInNewTab: "Abrir en nueva pestaña",
   proxyOfName: (name) => `Proxy de ${name}`,
-  quotaHeadsUp: (active, limit) =>
-    `Activo este mes ${active} / ${limit} h`,
-  containsResident: (n) =>
-    `Incluye ${n} residente${n === 1 ? "" : "s"}`,
+  quotaHeadsUp: (active, limit) => `Activo este mes ${active} / ${limit} h`,
+  containsResident: (n) => `Incluye ${n} residente${n === 1 ? "" : "s"}`,
   batchFailedSummary: (n, details, action) =>
     `${n} no se ${action === "stop" ? "detuvieron" : "iniciaron"}: ${details}`,
   sectionIdentity: "Identidad y estado",
@@ -845,18 +841,15 @@ export const es: Messages = {
     `Los ${total} cupos de residente están ocupados. Desmarca otro navegador o añade un cupo.`,
   apiErrorConcurrentLimit: (limit) =>
     `Tu plan ejecuta ${limit} navegadores a la vez. Detén uno o mejora el plan.`,
-  apiErrorActiveHours:
-    "Ya usaste las horas activas incluidas. Mejora el plan para seguir.",
+  apiErrorActiveHours: "Ya usaste las horas activas incluidas. Mejora el plan para seguir.",
   apiErrorProfileNotRunning: "Este navegador no está en ejecución.",
   apiErrorProfileRunning: "Este navegador ya está en ejecución.",
   apiErrorProfileNameExists: "Ya existe un navegador con este nombre.",
   apiErrorNodeOffline: "El nodo está desconectado. Inténtalo más tarde.",
   apiErrorNodeDisabled: "Este nodo está desactivado.",
-  apiErrorNoNodeAvailable:
-    "No hay ningún nodo disponible ahora. Inténtalo más tarde.",
+  apiErrorNoNodeAvailable: "No hay ningún nodo disponible ahora. Inténtalo más tarde.",
   apiErrorNodeAtCapacity: "El nodo está lleno. Inténtalo más tarde.",
-  apiErrorNodeEngineUnsupported:
-    "Este nodo no admite el motor de este navegador.",
+  apiErrorNodeEngineUnsupported: "Este nodo no admite el motor de este navegador.",
   apiErrorNodeNotSelected: "Elige primero un nodo.",
   apiErrorLeaseHeld: "Alguien está controlando este navegador ahora.",
   apiErrorSnapshotFailed: "Falló la instantánea. Inténtalo de nuevo.",
@@ -870,18 +863,15 @@ export const es: Messages = {
   apiErrorGeoDetectFailed:
     "No se pudo detectar la ubicación de salida. Revisa el proxy e inténtalo de nuevo.",
   apiErrorMaintenance: "Veltab está en mantenimiento. Inténtalo más tarde.",
-  apiErrorRateLimited:
-    "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
-  apiErrorBackend:
-    "El backend del navegador devolvió un error. Inténtalo de nuevo.",
+  apiErrorRateLimited: "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+  apiErrorBackend: "El backend del navegador devolvió un error. Inténtalo de nuevo.",
   apiErrorBackendUnsupported: "Este backend aún no admite eso.",
   apiErrorAlreadyOnBackend: "Este navegador ya está en ese backend.",
   apiErrorNoProfileData: "Este navegador aún no tiene datos.",
   apiErrorCameraUnavailable: "El paso de cámara no está disponible ahora.",
   apiErrorEmailNotVerified: "Verifica primero tu correo.",
   apiErrorAccountBanned: "Esta cuenta está suspendida.",
-  apiErrorServiceUpdating:
-    "El servicio se está actualizando. Inténtalo en un momento.",
+  apiErrorServiceUpdating: "El servicio se está actualizando. Inténtalo en un momento.",
   apiErrorBillingNotConfigured: "La facturación aún no está configurada.",
   pinToTop: "Fijar arriba",
   unpin: "Desfijar",

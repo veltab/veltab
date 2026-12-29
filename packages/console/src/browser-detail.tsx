@@ -48,14 +48,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   BrowserAdapter,
   BrowserProfile,
@@ -113,13 +106,10 @@ import { CloneBrowserDialog } from "./clone-browser-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { messages, type Locale, type Messages } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
-import {
-  composeProxyUri,
-  isValidProxy,
-  parseProxyUri,
-  type ProxyScheme,
-} from "./proxy-uri";
+import { composeProxyUri, isValidProxy, parseProxyUri, type ProxyScheme } from "./proxy-uri";
 import { RemotePlayer } from "./remote-player";
+import { StartProgressSteps } from "./start-progress";
+import { hasStartProgress } from "./start-progress-logic";
 import {
   modeAfterControlExit,
   nextNullLeasePolls,
@@ -133,11 +123,7 @@ import {
 } from "./remote-player-logic";
 import { SnapshotsDialog } from "./snapshots-dialog";
 import type { ToastFn } from "./toast";
-import {
-  QuotaHoursDialog,
-  useQuotaBuyAction,
-  useQuotaGate,
-} from "./quota-gate";
+import { QuotaHoursDialog, useQuotaBuyAction, useQuotaGate } from "./quota-gate";
 import { useUpgradeGate } from "./upgrade-gate";
 
 const DETAIL_RAIL_OPEN_KEY = "veltab.detailRail.open";
@@ -290,10 +276,7 @@ function DetailSkeleton({ visible }: { visible: boolean }) {
   );
 }
 
-function useFieldAction(
-  t: Messages,
-  onError?: (error: unknown) => boolean,
-) {
+function useFieldAction(t: Messages, onError?: (error: unknown) => boolean) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -420,12 +403,7 @@ function useCommittedField<T>({
 }
 
 function FieldSaved() {
-  return (
-    <Check
-      aria-hidden
-      className="size-3.5 shrink-0 text-[var(--vt-status-running)]"
-    />
-  );
+  return <Check aria-hidden className="size-3.5 shrink-0 text-[var(--vt-status-running)]" />;
 }
 
 function Row({
@@ -439,13 +417,9 @@ function Row({
 }) {
   return (
     <div className="flex min-h-8 items-center gap-2 py-2">
-      <span className="w-20 shrink-0 text-[11px] leading-4 text-muted-foreground">
-        {label}
-      </span>
+      <span className="w-20 shrink-0 text-[11px] leading-4 text-muted-foreground">{label}</span>
       <div className="min-w-0 flex-1 text-[12px] leading-[18px]">{children}</div>
-      {action && (
-        <span className="flex shrink-0 items-center gap-1">{action}</span>
-      )}
+      {action && <span className="flex shrink-0 items-center gap-1">{action}</span>}
     </div>
   );
 }
@@ -472,11 +446,7 @@ function Section({
     <section className="pb-4">
       <h2 className="flex items-baseline gap-2 pb-2 text-[13px] leading-[18px] font-semibold tracking-tight">
         {title}
-        {hint && (
-          <span className="text-[11px] font-normal text-muted-foreground">
-            {hint}
-          </span>
-        )}
+        {hint && <span className="text-[11px] font-normal text-muted-foreground">{hint}</span>}
       </h2>
       <div className="divide-y divide-border/70">{children}</div>
     </section>
@@ -529,25 +499,23 @@ function TopNameInput({
             aria-label={t.name}
             spellCheck={false}
             className="col-start-1 row-start-1 h-7 min-w-0 truncate border-transparent bg-transparent px-1.5 text-[15px] font-semibold hover:border-input focus-visible:border-ring focus-visible:bg-muted/40"
-          aria-invalid={field.error ? true : undefined}
-          onChange={(e) => field.markEdited(e.target.value)}
-          onBlur={submit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              submit();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              field.reset();
-            }
+            aria-invalid={field.error ? true : undefined}
+            onChange={(e) => field.markEdited(e.target.value)}
+            onBlur={submit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                submit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                field.reset();
+              }
             }}
           />
         </div>
         {field.saved && <FieldSaved />}
       </div>
-      {field.error && (
-        <p className="px-2 text-xs text-destructive">{field.error}</p>
-      )}
+      {field.error && <p className="px-2 text-xs text-destructive">{field.error}</p>}
     </div>
   );
 }
@@ -586,9 +554,7 @@ function InputFieldRow({
         aria-label={label}
         spellCheck={mono ? false : undefined}
         placeholder={placeholder}
-        className={`h-7 px-2 ${
-          mono ? "font-mono text-xs" : "text-[13px]"
-        } ${FIELD_CLASS}`}
+        className={`h-7 px-2 ${mono ? "font-mono text-xs" : "text-[13px]"} ${FIELD_CLASS}`}
         aria-invalid={field.error ? true : undefined}
         onChange={(e) => field.markEdited(e.target.value)}
         onBlur={() => void field.submitValue()}
@@ -602,9 +568,7 @@ function InputFieldRow({
           }
         }}
       />
-      {field.error && (
-        <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
-      )}
+      {field.error && <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>}
     </Row>
   );
 }
@@ -658,9 +622,7 @@ function NumberFieldRow({
         />
         <span className="text-xs text-muted-foreground">{unit}</span>
       </div>
-      {field.error && (
-        <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
-      )}
+      {field.error && <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>}
     </Row>
   );
 }
@@ -691,10 +653,7 @@ function SelectFieldRow({
           void field.submitValue(next);
         }}
       >
-        <SelectTrigger
-          aria-label={label}
-          className={`h-7 w-full px-2 text-[13px] ${FIELD_CLASS}`}
-        >
+        <SelectTrigger aria-label={label} className={`h-7 w-full px-2 text-[13px] ${FIELD_CLASS}`}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -705,9 +664,7 @@ function SelectFieldRow({
           ))}
         </SelectContent>
       </Select>
-      {field.error && (
-        <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
-      )}
+      {field.error && <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>}
     </Row>
   );
 }
@@ -770,9 +727,7 @@ function TimezoneFieldRow({
                   disabled={calibrateDisabled || calibrating}
                   onClick={() => void calibrate()}
                 >
-                  <RefreshCw
-                    className={calibrating ? "animate-spin" : undefined}
-                  />
+                  <RefreshCw className={calibrating ? "animate-spin" : undefined} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>{t.calibrateTzLang}</TooltipContent>
@@ -793,9 +748,7 @@ function TimezoneFieldRow({
             }}
           />
         </div>
-        {field.error && (
-          <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
-        )}
+        {field.error && <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>}
       </Row>
       {calMessage && (
         <p
@@ -841,9 +794,7 @@ function LanguageFieldRow({
           }}
         />
       </div>
-      {field.error && (
-        <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>
-      )}
+      {field.error && <p className="px-2 pt-0.5 text-xs text-destructive">{field.error}</p>}
     </Row>
   );
 }
@@ -882,16 +833,10 @@ function SwitchFieldRow({
       }
     >
       <div className="flex items-center gap-2">
-        {valueText && (
-          <span className="truncate text-xs text-muted-foreground">
-            {valueText}
-          </span>
-        )}
+        {valueText && <span className="truncate text-xs text-muted-foreground">{valueText}</span>}
         {field.saved && <FieldSaved />}
       </div>
-      {field.error && (
-        <p className="pt-0.5 text-xs text-destructive">{field.error}</p>
-      )}
+      {field.error && <p className="pt-0.5 text-xs text-destructive">{field.error}</p>}
     </Row>
   );
 }
@@ -935,9 +880,7 @@ function TagsRow({
       setNewTag("");
       return;
     }
-    if (
-      localTags.some((tag) => tag.toLowerCase() === value.toLowerCase())
-    ) {
+    if (localTags.some((tag) => tag.toLowerCase() === value.toLowerCase())) {
       setNewTag("");
       return;
     }
@@ -979,9 +922,7 @@ function TagsRow({
                 aria-label={`${t.remove} ${tag}`}
                 disabled={disabled || action.saving}
                 className="size-4 p-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                onClick={() =>
-                  void commit(localTags.filter((item) => item !== tag))
-                }
+                onClick={() => void commit(localTags.filter((item) => item !== tag))}
               >
                 <X className="size-3" />
               </Button>
@@ -1013,13 +954,9 @@ function TagsRow({
             }}
           />
         )}
-        {localTags.length === 0 && !adding && (
-          <span className="text-muted-foreground">—</span>
-        )}
+        {localTags.length === 0 && !adding && <span className="text-muted-foreground">—</span>}
       </div>
-      {action.error && (
-        <p className="pt-0.5 text-xs text-destructive">{action.error}</p>
-      )}
+      {action.error && <p className="pt-0.5 text-xs text-destructive">{action.error}</p>}
     </Row>
   );
 }
@@ -1055,10 +992,7 @@ function ProxyFields({
   const submit = async (nextScheme: string, nextAddress: string) => {
     if (action.saving) return;
     const trimmed = nextAddress.trim();
-    if (
-      trimmed === sourceAddress.trim() &&
-      nextScheme === sourceScheme
-    ) {
+    if (trimmed === sourceAddress.trim() && nextScheme === sourceScheme) {
       dirtyRef.current = false;
       action.setError("");
       setScheme(sourceScheme);
@@ -1152,11 +1086,7 @@ function ProxyFields({
             }
           }}
         />
-        {action.error && (
-          <p className="px-2 pt-0.5 text-xs text-destructive">
-            {action.error}
-          </p>
-        )}
+        {action.error && <p className="px-2 pt-0.5 text-xs text-destructive">{action.error}</p>}
       </Row>
     </>
   );
@@ -1202,11 +1132,7 @@ function IconCopyButton({
           disabled={disabled}
           onClick={() => void copy()}
         >
-          {copied ? (
-            <Check className="text-[var(--vt-status-running)]" />
-          ) : (
-            <Copy />
-          )}
+          {copied ? <Check className="text-[var(--vt-status-running)]" /> : <Copy />}
         </Button>
       </TooltipTrigger>
       <TooltipContent>{copied ? t.copied : (label ?? t.copy)}</TooltipContent>
@@ -1282,22 +1208,18 @@ export function BrowserDetail({
   // hand-opened dialog to the profile it was opened on.
   const [dialogState, setDialogState] = useState(initialDetailDialogState);
   const [dialogContext, setDialogContext] = useState({ profileId, urlDialog });
-  if (
-    dialogContext.profileId !== profileId ||
-    dialogContext.urlDialog !== urlDialog
-  ) {
+  if (dialogContext.profileId !== profileId || dialogContext.urlDialog !== urlDialog) {
     setDialogContext({ profileId, urlDialog });
     setDialogState(initialDetailDialogState);
   }
   const dialog = resolveDetailDialog(dialogState, urlDialog);
   const openDialog = (next: DetailDialog) =>
     setDialogState((state) => openDetailDialog(state, next));
-  const closeDialog = () =>
-    setDialogState((state) => closeDetailDialog(state, urlDialog));
+  const closeDialog = () => setDialogState((state) => closeDetailDialog(state, urlDialog));
   const [railOpen, setRailOpen] = useState(true);
-  const [inspectorTab, setInspectorTab] = useState<
-    "runtime" | "fingerprint" | "assets"
-  >(() => urlTab ?? "runtime");
+  const [inspectorTab, setInspectorTab] = useState<"runtime" | "fingerprint" | "assets">(
+    () => urlTab ?? "runtime",
+  );
   // URL-driven tab sub-views (deep links, Back/Forward between
   // detail URLs): when the host's route segment changes, follow
   // it. Unlike the dialogs above, the tab has no second writer,
@@ -1330,16 +1252,12 @@ export function BrowserDetail({
   const liveEntryAttemptRef = useRef(0);
   const [liveEntryTick, setLiveEntryTick] = useState(0);
   const [selfcheck, setSelfcheck] = useState<SelfcheckItem[] | null>(null);
-  const [proxyResult, setProxyResult] = useState<ProxyCheckResult | null>(
-    null,
-  );
+  const [proxyResult, setProxyResult] = useState<ProxyCheckResult | null>(null);
   const [proxyNeedsRestart, setProxyNeedsRestart] = useState(false);
   const [libraryProxies, setLibraryProxies] = useState<ProxyInfo[]>([]);
   const [vaultCount, setVaultCount] = useState<number | null>(null);
   const [extensionsCount, setExtensionsCount] = useState<number | null>(null);
-  const [latestSnapshotAt, setLatestSnapshotAt] = useState<
-    string | null | undefined
-  >(undefined);
+  const [latestSnapshotAt, setLatestSnapshotAt] = useState<string | null | undefined>(undefined);
   const [diskSummary, setDiskSummary] = useState<
     { totalMb: number; cacheMb: number } | null | undefined
   >(undefined);
@@ -1432,10 +1350,7 @@ export function BrowserDetail({
     try {
       const next = await withTimeout(adapter.get(profileId), 15000);
       if (seq !== loadSeqRef.current) return;
-      nullLeasePollsRef.current = nextNullLeasePolls(
-        nullLeasePollsRef.current,
-        next.lease != null,
-      );
+      nullLeasePollsRef.current = nextNullLeasePolls(nullLeasePollsRef.current, next.lease != null);
       setDetail(next);
       setError("");
       hydratedRef.current = true;
@@ -1472,8 +1387,7 @@ export function BrowserDetail({
   };
 
   useEffect(() => {
-    const seed =
-      initialRef.current?.id === profileId ? initialRef.current : null;
+    const seed = initialRef.current?.id === profileId ? initialRef.current : null;
     setDetail(seed);
     hydratedRef.current = false;
     setHydrated(false);
@@ -1529,26 +1443,18 @@ export function BrowserDetail({
         nullLeasePollsRef.current,
         event.profile.lease != null,
       );
-      setDetail((current) =>
-        current ? mergeProfileEvent(current, event.profile) : current,
-      );
+      setDetail((current) => (current ? mergeProfileEvent(current, event.profile) : current));
     });
     return () => unsubscribe?.();
   }, [adapter, profileId, load]);
 
   useVisiblePolling(() => void load(), DETAIL_FALLBACK_POLL_MS);
 
-  const hasInsights = Boolean(
-    caps.insights && adapter.profileOperations && adapter.profileMetrics,
-  );
+  const hasInsights = Boolean(caps.insights && adapter.profileOperations && adapter.profileMetrics);
   const insightsSeqRef = useRef(0);
   const insightsInFlightRef = useRef<number | null>(null);
   const loadInsights = useCallback(async () => {
-    if (
-      !hasInsights ||
-      !adapter.profileOperations ||
-      !adapter.profileMetrics
-    ) {
+    if (!hasInsights || !adapter.profileOperations || !adapter.profileMetrics) {
       return;
     }
     if (insightsInFlightRef.current !== null) return;
@@ -1563,12 +1469,8 @@ export function BrowserDetail({
       // Keep the last good data on a failed refresh so a flaky
       // poll never flashes the panel into a lying empty state.
       if (opsResult.status === "fulfilled") setOperations(opsResult.value);
-      if (metricsResult.status === "fulfilled")
-        setMetrics(metricsResult.value);
-      setInsightsFailed(
-        opsResult.status === "rejected" ||
-          metricsResult.status === "rejected",
-      );
+      if (metricsResult.status === "fulfilled") setMetrics(metricsResult.value);
+      setInsightsFailed(opsResult.status === "rejected" || metricsResult.status === "rejected");
     } finally {
       if (insightsInFlightRef.current === seq) {
         insightsInFlightRef.current = null;
@@ -1671,9 +1573,12 @@ export function BrowserDetail({
   // Keep human control lease alive while embedded control is open.
   useEffect(() => {
     if (live?.mode !== "control") return;
-    const timer = setInterval(() => {
-      void adapter.lease(profileId, "heartbeat").catch(() => {});
-    }, 2 * 60 * 1000);
+    const timer = setInterval(
+      () => {
+        void adapter.lease(profileId, "heartbeat").catch(() => {});
+      },
+      2 * 60 * 1000,
+    );
     return () => clearInterval(timer);
   }, [live?.mode, adapter, profileId]);
 
@@ -1699,10 +1604,7 @@ export function BrowserDetail({
     async (reason: ControlExitReason): Promise<boolean> => {
       liveEntryInFlightRef.current = true;
       try {
-        const session = await adapter.remoteSession(
-          profileId,
-          modeAfterControlExit(reason),
-        );
+        const session = await adapter.remoteSession(profileId, modeAfterControlExit(reason));
         liveEntryAttemptRef.current = 0;
         setLive(session);
         return true;
@@ -1760,16 +1662,7 @@ export function BrowserDetail({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [
-    live,
-    detailState,
-    hydrated,
-    busy,
-    liveDisconnected,
-    adapter,
-    profileId,
-    liveEntryTick,
-  ]);
+  }, [live, detailState, hydrated, busy, liveDisconnected, adapter, profileId, liveEntryTick]);
 
   // Leave the control view and re-enter as a watcher — the
   // same landing as Return to AI. The exit is latched so a
@@ -1893,10 +1786,7 @@ export function BrowserDetail({
   const handleResidentError = (e: unknown): boolean => {
     if (!openUpgrade) return false;
     const reason = errorReason(e);
-    if (
-      reason === "RESIDENT_SLOTS_EXCEEDED" ||
-      reason === "RESIDENT_SLOTS_EXHAUSTED"
-    ) {
+    if (reason === "RESIDENT_SLOTS_EXCEEDED" || reason === "RESIDENT_SLOTS_EXHAUSTED") {
       openUpgrade("resident-slots");
       return true;
     }
@@ -1965,10 +1855,7 @@ export function BrowserDetail({
     liveIntentRef.current = true;
     if (intent !== "control") return;
     if (detail.state !== "running" || !canOperate) return;
-    if (
-      detail.lease?.holderType === "human" &&
-      detail.lease?.heldBySelf !== true
-    ) {
+    if (detail.lease?.holderType === "human" && detail.lease?.heldBySelf !== true) {
       setConfirmForce(true);
       return;
     }
@@ -1994,12 +1881,7 @@ export function BrowserDetail({
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button
-            asChild
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t.openInNewTab}
-          >
+          <Button asChild size="icon-sm" variant="ghost" aria-label={t.openInNewTab}>
             <a href={href} target="_blank" rel="noreferrer">
               <ExternalLink />
             </a>
@@ -2064,9 +1946,7 @@ export function BrowserDetail({
           <PanelLeft />
         </Button>
       </TooltipTrigger>
-      <TooltipContent>
-        {railOpen ? t.railCollapse : t.railExpand}
-      </TooltipContent>
+      <TooltipContent>{railOpen ? t.railCollapse : t.railExpand}</TooltipContent>
     </Tooltip>
   ) : null;
 
@@ -2085,9 +1965,7 @@ export function BrowserDetail({
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
           <div className="flex min-w-0 items-center gap-2 text-foreground">
             {brand ?? (
-              <span className="truncate text-[15px] font-semibold tracking-tight">
-                Veltab
-              </span>
+              <span className="truncate text-[15px] font-semibold tracking-tight">Veltab</span>
             )}
           </div>
           {railToggle}
@@ -2136,9 +2014,7 @@ export function BrowserDetail({
           <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
             <div className="flex min-w-0 items-center gap-2 text-foreground">
               {brand ?? (
-                <span className="truncate text-[15px] font-semibold tracking-tight">
-                  Veltab
-                </span>
+                <span className="truncate text-[15px] font-semibold tracking-tight">Veltab</span>
               )}
             </div>
             {railToggle}
@@ -2189,11 +2065,7 @@ export function BrowserDetail({
             {desktopRail}
             <div className="min-w-0 flex-1">
               {error ? (
-                <ErrorRetry
-                  message={error}
-                  retryLabel={t.retry}
-                  onRetry={() => void load()}
-                />
+                <ErrorRetry message={error} retryLabel={t.retry} onRetry={() => void load()} />
               ) : (
                 <DetailSkeleton visible={skeletonVisible} />
               )}
@@ -2206,10 +2078,8 @@ export function BrowserDetail({
   }
   const locked = busy || !hydrated;
   const sources = fieldSources(detail);
-  const origin =
-    typeof window !== "undefined" ? window.location.origin : "";
-  const cdpEndpoint =
-    detail.connection?.cdpEndpoint ?? `${origin}/cdp/${detail.id}`;
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const cdpEndpoint = detail.connection?.cdpEndpoint ?? `${origin}/cdp/${detail.id}`;
   const playwrightEndpoint = detail.connection?.playwrightEndpoint ?? null;
   const engineNoteText = engineDetailNote(t, detail.engine);
   const engineVersionText = (() => {
@@ -2229,9 +2099,7 @@ export function BrowserDetail({
     detail.hostKind !== "node" && detail.failover
       ? [
           t.failoverNote,
-          detail.failover.dataAsOf
-            ? t.dataAsOf(formatDate(detail.failover.dataAsOf))
-            : null,
+          detail.failover.dataAsOf ? t.dataAsOf(formatDate(detail.failover.dataAsOf)) : null,
         ]
           .filter(Boolean)
           .join(" · ")
@@ -2252,9 +2120,7 @@ export function BrowserDetail({
   );
   const lease = detail.lease;
   const otherHolds =
-    live?.mode !== "control" &&
-    lease?.holderType === "human" &&
-    lease?.heldBySelf !== true;
+    live?.mode !== "control" && lease?.holderType === "human" && lease?.heldBySelf !== true;
   const whoText =
     live?.mode === "control"
       ? null
@@ -2286,9 +2152,7 @@ export function BrowserDetail({
     running && !live && !previewFailed
       ? adapter.screenshotUrl(profileId, Math.floor(now / 60000))
       : null;
-  const selfcheckIssues = (selfcheck ?? []).filter(
-    (item) => item.status !== "pass",
-  ).length;
+  const selfcheckIssues = (selfcheck ?? []).filter((item) => item.status !== "pass").length;
   const selfcheckSummary =
     selfcheck && selfcheck.length > 0
       ? selfcheckIssues === 0
@@ -2301,33 +2165,24 @@ export function BrowserDetail({
     proxyResult?.ok && proxyResult.geo ? (
       <>
         <span>
-          {[proxyResult.geo.country, proxyResult.geo.city]
-            .filter(Boolean)
-            .join(" · ") ||
+          {[proxyResult.geo.country, proxyResult.geo.city].filter(Boolean).join(" · ") ||
             detail.region ||
             "—"}
         </span>{" "}
-        <span className="text-xs text-[var(--vt-status-running)]">
-          {t.proxyConnected}
-        </span>
+        <span className="text-xs text-[var(--vt-status-running)]">{t.proxyConnected}</span>
       </>
     ) : (
       <span className="truncate">{detail.region || "—"}</span>
     );
   const proxyDetailParts = proxyResult?.ok
-    ? [
+    ? ([
         proxyResult.geo?.ip,
         proxyResult.geo?.timezone,
-        proxyResult.latencyMs !== undefined
-          ? `${proxyResult.latencyMs} ms`
-          : null,
-      ].filter(Boolean) as string[]
+        proxyResult.latencyMs !== undefined ? `${proxyResult.latencyMs} ms` : null,
+      ].filter(Boolean) as string[])
     : [];
 
-  const runtimeText =
-    running && runtimeSeconds != null
-      ? formatRuntime(t, runtimeSeconds)
-      : null;
+  const runtimeText = running && runtimeSeconds != null ? formatRuntime(t, runtimeSeconds) : null;
   const metaItems: { key: string; text: string; className?: string }[] = [];
   if (whoText) metaItems.push({ key: "who", text: whoText });
   if (runtimeText) {
@@ -2360,9 +2215,7 @@ export function BrowserDetail({
           {index > 0 && (
             <span
               aria-hidden
-              className={
-                item.key === "exit" && running ? "max-lg:hidden" : undefined
-              }
+              className={item.key === "exit" && running ? "max-lg:hidden" : undefined}
             >
               ·
             </span>
@@ -2393,15 +2246,11 @@ export function BrowserDetail({
       <span className="max-w-40 truncate font-medium">
         {lease?.holder ? t.humanTakingOver(lease.holder) : t.humanTakeover}
       </span>
-      {leaseExpiresAt && (
-        <LeaseCountdown expiresAt={leaseExpiresAt} format={t.leaseLeft} />
-      )}
+      {leaseExpiresAt && <LeaseCountdown expiresAt={leaseExpiresAt} format={t.leaseLeft} />}
     </span>
   ) : live && live.mode === "control" ? (
     <span className="flex min-w-0 items-center gap-1">
-      {leaseExpiresAt && (
-        <LeaseCountdown expiresAt={leaseExpiresAt} format={t.leaseLeft} />
-      )}
+      {leaseExpiresAt && <LeaseCountdown expiresAt={leaseExpiresAt} format={t.leaseLeft} />}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -2469,10 +2318,7 @@ export function BrowserDetail({
 
   return (
     <TooltipProvider>
-      <section
-        aria-busy={!hydrated}
-        className="flex min-h-0 flex-1 overflow-hidden bg-card"
-      >
+      <section aria-busy={!hydrated} className="flex min-h-0 flex-1 overflow-hidden bg-card">
         {desktopRail}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <header className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-2">
@@ -2515,11 +2361,7 @@ export function BrowserDetail({
             />
             <StatusPill
               t={t}
-              profile={
-                live?.mode === "control"
-                  ? { ...detail, controller: "idle" }
-                  : detail
-              }
+              profile={live?.mode === "control" ? { ...detail, controller: "idle" } : detail}
             />
             {!hydrated && !error && (
               <Loader2
@@ -2550,10 +2392,7 @@ export function BrowserDetail({
               >
                 <RefreshCw className="size-4" /> {t.restart}
               </Button>
-              <Separator
-                orientation="vertical"
-                className="mx-1 h-5 shrink-0"
-              />
+              <Separator orientation="vertical" className="mx-1 h-5 shrink-0" />
               <Button
                 type="button"
                 variant={running ? "outline" : "default"}
@@ -2564,11 +2403,7 @@ export function BrowserDetail({
                     "border-destructive/40 text-destructive hover:bg-destructive-muted/40 hover:text-destructive",
                 )}
                 aria-label={running ? t.stop : t.start}
-                disabled={
-                  !canOperate ||
-                  locked ||
-                  (!running && detail.state === "starting")
-                }
+                disabled={!canOperate || locked || (!running && detail.state === "starting")}
                 onClick={() => {
                   if (running) {
                     void act(
@@ -2607,13 +2442,7 @@ export function BrowserDetail({
 
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto bg-muted/40 p-4">
-              {error && (
-                <ErrorRetry
-                  message={error}
-                  retryLabel={t.retry}
-                  onRetry={load}
-                />
-              )}
+              {error && <ErrorRetry message={error} retryLabel={t.retry} onRetry={load} />}
               <div className="relative flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-[var(--vt-card-shadow)]">
                 {running && live ? (
                   <RemotePlayer
@@ -2623,12 +2452,8 @@ export function BrowserDetail({
                     session={live}
                     leaseExpiresAt={leaseExpiresAt}
                     viewerCount={detail.viewerCount ?? null}
-                    heldBySelf={
-                      live.mode === "watch" && lease?.heldBySelf === true
-                    }
-                    onTakeOverHere={
-                      canOperate ? () => void startLive("control") : undefined
-                    }
+                    heldBySelf={live.mode === "watch" && lease?.heldBySelf === true}
+                    onTakeOverHere={canOperate ? () => void startLive("control") : undefined}
                     onDisconnect={() => {
                       // The one settled no-live state (ADR-0042):
                       // latch it so neither the keeper nor a
@@ -2648,19 +2473,13 @@ export function BrowserDetail({
                         deliberateControlExit: controlExitRef.current,
                       });
                       try {
-                        const session = await adapter.remoteSession(
-                          profileId,
-                          wanted,
-                        );
+                        const session = await adapter.remoteSession(profileId, wanted);
                         setLive(session);
                         return session;
                       } catch (error) {
                         const fallback = reissueFallbackMode(wanted);
                         if (!fallback) throw error;
-                        const session = await adapter.remoteSession(
-                          profileId,
-                          fallback,
-                        );
+                        const session = await adapter.remoteSession(profileId, fallback);
                         setLive(session);
                         return session;
                       }
@@ -2686,16 +2505,14 @@ export function BrowserDetail({
                             "size-2 shrink-0 rounded-full",
                             running
                               ? "bg-success"
-                              : detail.state === "failed" ||
-                                  detail.state === "unknown"
+                              : detail.state === "failed" || detail.state === "unknown"
                                 ? "bg-destructive"
                                 : "bg-muted-foreground/50",
                           )}
                         />
                         {headerStateLabel}
                       </span>
-                      {detail.state === "failed" &&
-                      detail.startFailure?.message ? (
+                      {detail.state === "failed" && detail.startFailure?.message ? (
                         <span
                           className="min-w-0 truncate text-destructive"
                           title={detail.startFailure.message}
@@ -2708,9 +2525,7 @@ export function BrowserDetail({
                           {metrics.statusLatencyMs} ms
                         </span>
                       )}
-                      <span className="text-[11px] text-muted-foreground">
-                        {metaStrip}
-                      </span>
+                      <span className="text-[11px] text-muted-foreground">{metaStrip}</span>
                       <span className="flex-1" />
                       {running && !liveDisconnected ? (
                         // No live session yet, but the page owes
@@ -2758,11 +2573,7 @@ export function BrowserDetail({
                         <Button
                           type="button"
                           size="sm"
-                          variant={
-                            detail.state === "failed"
-                              ? "destructive"
-                              : "default"
-                          }
+                          variant={detail.state === "failed" ? "destructive" : "default"}
                           className={cn(
                             "h-7 gap-1 px-2.5 text-[11px] font-medium",
                             detail.state === "failed" &&
@@ -2782,21 +2593,14 @@ export function BrowserDetail({
                     </div>
                     {quotaStopReason(detail) && (
                       <div className="flex shrink-0 items-center border-b border-border bg-card px-3 py-2">
-                        <QuotaStopNotice
-                          t={t}
-                          profile={detail}
-                          onBuy={quotaBuyAction}
-                        />
+                        <QuotaStopNotice t={t} profile={detail} onBuy={quotaBuyAction} />
                       </div>
                     )}
                     <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/40 p-4">
                       {previewShot ? (
                         <div className="flex h-full min-h-[320px] w-full flex-col overflow-hidden rounded-[12px] border border-border bg-card shadow-[var(--vt-card-shadow)]">
                           <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border bg-sidebar px-3">
-                            <span
-                              className="flex shrink-0 items-center gap-1"
-                              aria-hidden
-                            >
+                            <span className="flex shrink-0 items-center gap-1" aria-hidden>
                               <span className="size-1.5 rounded-full bg-border" />
                               <span className="size-1.5 rounded-full bg-border" />
                               <span className="size-1.5 rounded-full bg-border" />
@@ -2840,18 +2644,20 @@ export function BrowserDetail({
                               <Play className="size-5" />
                             )}
                           </span>
-                          <p className="text-[13px] font-medium">
-                            {headerStateLabel}
-                          </p>
-                          <p className="max-w-sm text-xs text-muted-foreground">
-                            {running
-                              ? t.runningReadyHint
-                              : detail.state === "starting"
-                                ? t.startingLabel
-                                : detail.state === "failed"
-                                  ? t.failed
-                                  : t.startForEnvCheckHint}
-                          </p>
+                          <p className="text-[13px] font-medium">{headerStateLabel}</p>
+                          {detail.state === "starting" && hasStartProgress(detail) ? (
+                            <StartProgressSteps t={t} profile={detail} />
+                          ) : (
+                            <p className="max-w-sm text-xs text-muted-foreground">
+                              {running
+                                ? t.runningReadyHint
+                                : detail.state === "starting"
+                                  ? t.startingLabel
+                                  : detail.state === "failed"
+                                    ? t.failed
+                                    : t.startForEnvCheckHint}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2861,15 +2667,11 @@ export function BrowserDetail({
               {hasInsights && (
                 <div className="shrink-0 overflow-hidden rounded-lg border border-border bg-card">
                   <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-                    <h2 className="text-[12px] leading-4 font-medium">
-                      {t.opStream}
-                    </h2>
+                    <h2 className="text-[12px] leading-4 font-medium">{t.opStream}</h2>
                     <span
                       className={cn(
                         "flex items-center gap-1.5 text-[11px]",
-                        running
-                          ? "text-success-muted-foreground"
-                          : "text-muted-foreground",
+                        running ? "text-success-muted-foreground" : "text-muted-foreground",
                       )}
                     >
                       <span
@@ -2891,9 +2693,7 @@ export function BrowserDetail({
                           onRetry={() => void loadInsights()}
                         />
                       ) : (
-                        <p className="py-2 text-[11px] text-muted-foreground">
-                          {t.opStreamEmpty}
-                        </p>
+                        <p className="py-2 text-[11px] text-muted-foreground">{t.opStreamEmpty}</p>
                       )
                     ) : (
                       <ul className="divide-y divide-border/60">
@@ -2905,9 +2705,7 @@ export function BrowserDetail({
                             <span className="shrink-0 text-muted-foreground tabular-nums">
                               {formatOpTime(op.at)}
                             </span>
-                            <span className="min-w-0 flex-1 truncate">
-                              {op.kind}()
-                            </span>
+                            <span className="min-w-0 flex-1 truncate">{op.kind}()</span>
                             <span
                               className={cn(
                                 "shrink-0 font-sans text-[10px] font-medium",
@@ -2916,9 +2714,7 @@ export function BrowserDetail({
                                   : "text-destructive",
                               )}
                             >
-                              {op.status === "ok"
-                                ? "OK"
-                                : t.opStreamFailed}
+                              {op.status === "ok" ? "OK" : t.opStreamFailed}
                             </span>
                             {op.latencyMs != null && (
                               <span className="shrink-0 text-muted-foreground tabular-nums">
@@ -2932,9 +2728,7 @@ export function BrowserDetail({
                   </div>
                 </div>
               )}
-              {notice && (
-                <p className="text-xs text-muted-foreground">{notice}</p>
-              )}
+              {notice && <p className="text-xs text-muted-foreground">{notice}</p>}
             </main>
 
             <aside
@@ -2978,608 +2772,559 @@ export function BrowserDetail({
               <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
                 {inspectorTab === "runtime" && (
                   <>
-            {metrics && (
-              <Section title={t.metricsTitle}>
-                {metrics.statusLatencyMs != null && (
-                  <Row label={t.metricsStatusLatency}>
-                    <span className="block truncate font-mono text-xs tabular-nums">
-                      {metrics.statusLatencyMs} ms
-                    </span>
-                  </Row>
-                )}
-                {metrics.uptimeSeconds != null && (
-                  <Row label={t.metricsUptime}>
-                    <span className="block truncate font-mono text-xs tabular-nums">
-                      {formatRuntime(t, metrics.uptimeSeconds)}
-                    </span>
-                  </Row>
-                )}
-                {metrics.avgOperationLatencyMs != null && (
-                  <Row label={t.metricsAvgLatency}>
-                    <span className="block truncate font-mono text-xs tabular-nums">
-                      {metrics.avgOperationLatencyMs} ms
-                    </span>
-                  </Row>
-                )}
-                {metrics.p95OperationLatencyMs != null && (
-                  <Row label={t.metricsP95Latency}>
-                    <span className="block truncate font-mono text-xs tabular-nums">
-                      {metrics.p95OperationLatencyMs} ms
-                    </span>
-                  </Row>
-                )}
-                {metrics.operationsLast24h != null && (
-                  <Row label={t.metricsOperations24h}>
-                    <span className="block truncate font-mono text-xs tabular-nums">
-                      {metrics.operationsLast24h}
-                      {metrics.operationsErrors24h
-                        ? ` · ${metrics.operationsErrors24h} ${t.opStreamFailed}`
-                        : ""}
-                    </span>
-                  </Row>
-                )}
-                {metrics.resources && (
-                  <Row label={t.metricsResources}>
-                    <span className="block font-mono text-[11px] leading-4 tabular-nums">
-                      {metrics.resources.vcpu} vCPU ·{" "}
-                      {Math.round(metrics.resources.memoryMib / 1024)} GiB{" "}
-                      {t.metricsMemory} ·{" "}
-                      {Math.round(metrics.resources.diskMb / 1024)} GiB{" "}
-                      {t.metricsDisk}
-                    </span>
-                  </Row>
-                )}
-              </Section>
-            )}
-            <Section title={t.sectionIdentity}>
-              <TagsRow
-                t={t}
-                tags={detail.tags}
-                canEdit={canOperate}
-                disabled={!canOperate || !hydrated}
-                onCommit={async (tags) => {
-                  await updateValue({ tags });
-                }}
-              />
-              <Row label={t.engine}>
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate">
-                      {engineLabel(detail.engine) ?? "—"}
-                    </span>
-                    {engineVersionText && (
-                      <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                        {engineVersionText}
-                      </span>
+                    {metrics && (
+                      <Section title={t.metricsTitle}>
+                        {metrics.statusLatencyMs != null && (
+                          <Row label={t.metricsStatusLatency}>
+                            <span className="block truncate font-mono text-xs tabular-nums">
+                              {metrics.statusLatencyMs} ms
+                            </span>
+                          </Row>
+                        )}
+                        {metrics.uptimeSeconds != null && (
+                          <Row label={t.metricsUptime}>
+                            <span className="block truncate font-mono text-xs tabular-nums">
+                              {formatRuntime(t, metrics.uptimeSeconds)}
+                            </span>
+                          </Row>
+                        )}
+                        {metrics.avgOperationLatencyMs != null && (
+                          <Row label={t.metricsAvgLatency}>
+                            <span className="block truncate font-mono text-xs tabular-nums">
+                              {metrics.avgOperationLatencyMs} ms
+                            </span>
+                          </Row>
+                        )}
+                        {metrics.p95OperationLatencyMs != null && (
+                          <Row label={t.metricsP95Latency}>
+                            <span className="block truncate font-mono text-xs tabular-nums">
+                              {metrics.p95OperationLatencyMs} ms
+                            </span>
+                          </Row>
+                        )}
+                        {metrics.operationsLast24h != null && (
+                          <Row label={t.metricsOperations24h}>
+                            <span className="block truncate font-mono text-xs tabular-nums">
+                              {metrics.operationsLast24h}
+                              {metrics.operationsErrors24h
+                                ? ` · ${metrics.operationsErrors24h} ${t.opStreamFailed}`
+                                : ""}
+                            </span>
+                          </Row>
+                        )}
+                        {metrics.resources && (
+                          <Row label={t.metricsResources}>
+                            <span className="block font-mono text-[11px] leading-4 tabular-nums">
+                              {metrics.resources.vcpu} vCPU ·{" "}
+                              {Math.round(metrics.resources.memoryMib / 1024)} GiB {t.metricsMemory}{" "}
+                              · {Math.round(metrics.resources.diskMb / 1024)} GiB {t.metricsDisk}
+                            </span>
+                          </Row>
+                        )}
+                      </Section>
                     )}
-                  </span>
-                  {engineNoteText && (
-                    <span className="text-xs text-muted-foreground">
-                      {engineNoteText}
-                    </span>
-                  )}
-                </span>
-              </Row>
-              {caps.nodes && (
-                <Row label={t.hosting}>
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate">
-                        {detail.hostKind === "node"
-                          ? (detail.nodeName ?? "—")
-                          : detail.placementRegion
-                            ? `${t.hostingCloud} · ${placementRegionLabel(t, detail.placementRegion)}`
-                            : t.hostingCloud}
-                      </span>
-                      {hostingStatus && (
-                        <span className="shrink-0 text-xs text-muted-foreground">
-                          {hostingStatus}
+                    <Section title={t.sectionIdentity}>
+                      <TagsRow
+                        t={t}
+                        tags={detail.tags}
+                        canEdit={canOperate}
+                        disabled={!canOperate || !hydrated}
+                        onCommit={async (tags) => {
+                          await updateValue({ tags });
+                        }}
+                      />
+                      <Row label={t.engine}>
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="truncate">{engineLabel(detail.engine) ?? "—"}</span>
+                            {engineVersionText && (
+                              <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                                {engineVersionText}
+                              </span>
+                            )}
+                          </span>
+                          {engineNoteText && (
+                            <span className="text-xs text-muted-foreground">{engineNoteText}</span>
+                          )}
                         </span>
+                      </Row>
+                      {caps.nodes && (
+                        <Row label={t.hosting}>
+                          <span className="flex min-w-0 flex-col gap-0.5">
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="truncate">
+                                {detail.hostKind === "node"
+                                  ? (detail.nodeName ?? "—")
+                                  : detail.placementRegion
+                                    ? `${t.hostingCloud} · ${placementRegionLabel(t, detail.placementRegion)}`
+                                    : t.hostingCloud}
+                              </span>
+                              {hostingStatus && (
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                  {hostingStatus}
+                                </span>
+                              )}
+                            </span>
+                            {failoverNote && (
+                              <span className="text-xs text-muted-foreground">{failoverNote}</span>
+                            )}
+                          </span>
+                        </Row>
                       )}
-                    </span>
-                    {failoverNote && (
-                      <span className="text-xs text-muted-foreground">
-                        {failoverNote}
-                      </span>
-                    )}
-                  </span>
-                </Row>
-              )}
-              <Row label={t.createdAt}>
-                <span className="block truncate font-mono text-xs text-muted-foreground">
-                  {formatDate(detail.createdAt)}
-                </span>
-              </Row>
-              {caps.resident && (
-                <SwitchFieldRow
-                  t={t}
-                  label={t.resident}
-                  source={Boolean(detail.resident)}
-                  disabled={!canOperate || locked}
-                  onError={handleResidentError}
-                  onCommit={async (checked) => {
-                    await updateValue(
-                      { resident: checked },
-                      (p) => ({ ...p, resident: checked }),
-                    );
-                  }}
-                />
-              )}
-              <InputFieldRow
-                t={t}
-                id="detail-start-url"
-                label={t.startUrl}
-                source={detail.startUrl ?? ""}
-                onCommit={async (value) => {
-                  await updateValue({ startUrl: value ? value : null });
-                }}
-                disabled={!canOperate || !hydrated}
-                mono
-              />
-            </Section>
+                      <Row label={t.createdAt}>
+                        <span className="block truncate font-mono text-xs text-muted-foreground">
+                          {formatDate(detail.createdAt)}
+                        </span>
+                      </Row>
+                      {caps.resident && (
+                        <SwitchFieldRow
+                          t={t}
+                          label={t.resident}
+                          source={Boolean(detail.resident)}
+                          disabled={!canOperate || locked}
+                          onError={handleResidentError}
+                          onCommit={async (checked) => {
+                            await updateValue({ resident: checked }, (p) => ({
+                              ...p,
+                              resident: checked,
+                            }));
+                          }}
+                        />
+                      )}
+                      <InputFieldRow
+                        t={t}
+                        id="detail-start-url"
+                        label={t.startUrl}
+                        source={detail.startUrl ?? ""}
+                        onCommit={async (value) => {
+                          await updateValue({ startUrl: value ? value : null });
+                        }}
+                        disabled={!canOperate || !hydrated}
+                        mono
+                      />
+                    </Section>
 
-            <Section
-              title={t.sectionProxy}
-              hint={
-                running && caps.proxyWhileRunning
-                  ? t.proxyAppliesNextStart
-                  : undefined
-              }
-            >
-              {caps.proxies && libraryProxies.length > 0 && (
-                <Row label={t.proxyLibFromLibrary}>
-                  <Select
-                    value={detail.proxyId ?? "direct"}
-                    disabled={
-                      !canOperate ||
-                      !hydrated ||
-                      (running && !caps.proxyWhileRunning)
-                    }
-                    onValueChange={(next) => void rebindProxy(next)}
-                  >
-                    <SelectTrigger
-                      aria-label={t.proxyLibFromLibrary}
-                      className={`h-7 w-full px-2 text-[13px] ${FIELD_CLASS}`}
+                    <Section
+                      title={t.sectionProxy}
+                      hint={running && caps.proxyWhileRunning ? t.proxyAppliesNextStart : undefined}
                     >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="direct">
-                        {t.proxyLibManual}
-                      </SelectItem>
-                      {libraryProxies.map((proxy) => (
-                        <SelectItem key={proxy.id} value={proxy.id}>
-                          {proxy.displayName} · {proxy.protocol}://
-                          {proxy.address}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Row>
-              )}
-              <ProxyFields
-                t={t}
-                sourceValue={detail.proxyUriMasked ?? ""}
-                disabled={
-                  !canOperate ||
-                  !hydrated ||
-                  (running && !caps.proxyWhileRunning)
-                }
-                running={running}
-                onSave={async (proxyUri, wasRunning) => {
-                  await adapter.update(profileId, { proxyUri });
-                  await load();
-                  await onChanged?.();
-                  if (wasRunning && caps.proxyWhileRunning) {
-                    setProxyNeedsRestart(true);
-                  }
-                }}
-              />
-              {running && !caps.proxyWhileRunning && (
-                <p className="py-1 text-xs text-muted-foreground">
-                  {t.stopFirstHint}
-                </p>
-              )}
-              <Row
-                label={t.exitPlace}
-                action={
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t.checkProxy}
-                        disabled={locked || !canOperate}
-                        onClick={() =>
-                          void act(async () => {
-                            const result =
-                              await adapter.proxyCheck(profileId);
-                            if (!result.ok && result.error) {
-                              // Raw probe errors are diagnostics for
-                              // the log only; the row renders the
-                              // localized failure copy (ADR-0046).
-                              console.error(
-                                "proxy check failed:",
-                                result.error,
-                              );
+                      {caps.proxies && libraryProxies.length > 0 && (
+                        <Row label={t.proxyLibFromLibrary}>
+                          <Select
+                            value={detail.proxyId ?? "direct"}
+                            disabled={
+                              !canOperate || !hydrated || (running && !caps.proxyWhileRunning)
                             }
-                            setProxyResult(result);
-                          }, "proxyCheck")
+                            onValueChange={(next) => void rebindProxy(next)}
+                          >
+                            <SelectTrigger
+                              aria-label={t.proxyLibFromLibrary}
+                              className={`h-7 w-full px-2 text-[13px] ${FIELD_CLASS}`}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="direct">{t.proxyLibManual}</SelectItem>
+                              {libraryProxies.map((proxy) => (
+                                <SelectItem key={proxy.id} value={proxy.id}>
+                                  {proxy.displayName} · {proxy.protocol}://
+                                  {proxy.address}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </Row>
+                      )}
+                      <ProxyFields
+                        t={t}
+                        sourceValue={detail.proxyUriMasked ?? ""}
+                        disabled={!canOperate || !hydrated || (running && !caps.proxyWhileRunning)}
+                        running={running}
+                        onSave={async (proxyUri, wasRunning) => {
+                          await adapter.update(profileId, { proxyUri });
+                          await load();
+                          await onChanged?.();
+                          if (wasRunning && caps.proxyWhileRunning) {
+                            setProxyNeedsRestart(true);
+                          }
+                        }}
+                      />
+                      {running && !caps.proxyWhileRunning && (
+                        <p className="py-1 text-xs text-muted-foreground">{t.stopFirstHint}</p>
+                      )}
+                      <Row
+                        label={t.exitPlace}
+                        action={
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={t.checkProxy}
+                                disabled={locked || !canOperate}
+                                onClick={() =>
+                                  void act(async () => {
+                                    const result = await adapter.proxyCheck(profileId);
+                                    if (!result.ok && result.error) {
+                                      // Raw probe errors are diagnostics for
+                                      // the log only; the row renders the
+                                      // localized failure copy (ADR-0046).
+                                      console.error("proxy check failed:", result.error);
+                                    }
+                                    setProxyResult(result);
+                                  }, "proxyCheck")
+                                }
+                              >
+                                <RefreshCw />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t.checkProxy}</TooltipContent>
+                          </Tooltip>
                         }
                       >
-                        <RefreshCw />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t.checkProxy}</TooltipContent>
-                  </Tooltip>
-                }
-              >
-                <span className="block truncate">{proxyExitValue}</span>
-              </Row>
-              {proxyResult && (
-                <div className="py-1 pl-[calc(5rem+0.75rem)]">
-                  {proxyResult.ok ? (
-                    proxyDetailParts.length > 0 && (
-                      <p className="truncate font-mono text-xs text-muted-foreground">
-                        {proxyDetailParts.join(" · ")}
-                      </p>
-                    )
-                  ) : (
-                    <p className="text-xs text-destructive">
-                      {t.proxyCheckFailed}
-                    </p>
-                  )}
-                </div>
-              )}
-              {running && caps.proxyWhileRunning && canOperate && proxyNeedsRestart && (
-                <div className="py-1">
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    className="h-auto px-0 text-xs"
-                    disabled={locked}
-                    onClick={() => void saveAndRestart()}
-                  >
-                    {t.saveAndRestart}
-                  </Button>
-                </div>
-              )}
-            </Section>
+                        <span className="block truncate">{proxyExitValue}</span>
+                      </Row>
+                      {proxyResult && (
+                        <div className="py-1 pl-[calc(5rem+0.75rem)]">
+                          {proxyResult.ok ? (
+                            proxyDetailParts.length > 0 && (
+                              <p className="truncate font-mono text-xs text-muted-foreground">
+                                {proxyDetailParts.join(" · ")}
+                              </p>
+                            )
+                          ) : (
+                            <p className="text-xs text-destructive">{t.proxyCheckFailed}</p>
+                          )}
+                        </div>
+                      )}
+                      {running && caps.proxyWhileRunning && canOperate && proxyNeedsRestart && (
+                        <div className="py-1">
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="xs"
+                            className="h-auto px-0 text-xs"
+                            disabled={locked}
+                            onClick={() => void saveAndRestart()}
+                          >
+                            {t.saveAndRestart}
+                          </Button>
+                        </div>
+                      )}
+                    </Section>
                   </>
                 )}
                 {inspectorTab === "fingerprint" && (
                   <>
-            <Section title={t.sectionPlatform}>
-              <Row label={t.platformLabel}>
-                {platformLabel(sources.platform) ?? sources.platform}
-              </Row>
-              {showScreen && (
-                <SelectFieldRow
-                  t={t}
-                  label={t.screenLabel}
-                  source={sources.screen}
-                  options={[...new Set([sources.screen, ...SCREEN_OPTIONS])].map(
-                    (value) => ({ value, label: screenLabel(value) }),
-                  )}
-                  disabled={running || !canOperate || !hydrated}
-                  onCommit={async (screen) => {
-                    const base = fieldSources(detail);
-                    await updateValue(
-                      screenPatch({ screen }, base, showScreen),
-                    );
-                  }}
-                />
-              )}
-              <TimezoneFieldRow
-                t={t}
-                locale={locale}
-                source={sources.timezone}
-                actual={detail.timezone}
-                disabled={running || !canOperate || !hydrated}
-                calibrateDisabled={locked || !canOperate}
-                onCommit={async (timezone) => {
-                  await updateValue({ timezone });
-                }}
-                onCalibrate={calibrate}
-              />
-              <LanguageFieldRow
-                t={t}
-                locale={locale}
-                source={sources.language}
-                actual={detail.language}
-                disabled={running || !canOperate || !hydrated}
-                onCommit={async (language) => {
-                  await updateValue({ language });
-                }}
-              />
-              <Row
-                label={t.fingerprintSeed}
-                action={
-                  <IconCopyButton
-                    t={t}
-                    value={detail.seed != null ? String(detail.seed) : ""}
-                    disabled={detail.seed == null}
-                  />
-                }
-              >
-                <span className="block truncate font-mono text-xs">
-                  {detail.seed != null ? String(detail.seed) : "—"}
-                </span>
-              </Row>
-              {caps.cameraPassthrough &&
-                engineSupportsCamera(detail.engine) && (
-                <SwitchFieldRow
-                  t={t}
-                  label={t.cameraPassthrough}
-                  source={Boolean(detail.cameraPassthrough)}
-                  valueText={t.useLocalCamera}
-                  disabled={!canOperate || locked}
-                  onCommit={async (checked) => {
-                    await updateValue(
-                      { cameraPassthrough: checked },
-                      (p) => ({ ...p, cameraPassthrough: checked }),
-                    );
-                  }}
-                />
-              )}
-            </Section>
+                    <Section title={t.sectionPlatform}>
+                      <Row label={t.platformLabel}>
+                        {platformLabel(sources.platform) ?? sources.platform}
+                      </Row>
+                      {showScreen && (
+                        <SelectFieldRow
+                          t={t}
+                          label={t.screenLabel}
+                          source={sources.screen}
+                          options={[...new Set([sources.screen, ...SCREEN_OPTIONS])].map(
+                            (value) => ({ value, label: screenLabel(value) }),
+                          )}
+                          disabled={running || !canOperate || !hydrated}
+                          onCommit={async (screen) => {
+                            const base = fieldSources(detail);
+                            await updateValue(screenPatch({ screen }, base, showScreen));
+                          }}
+                        />
+                      )}
+                      <TimezoneFieldRow
+                        t={t}
+                        locale={locale}
+                        source={sources.timezone}
+                        actual={detail.timezone}
+                        disabled={running || !canOperate || !hydrated}
+                        calibrateDisabled={locked || !canOperate}
+                        onCommit={async (timezone) => {
+                          await updateValue({ timezone });
+                        }}
+                        onCalibrate={calibrate}
+                      />
+                      <LanguageFieldRow
+                        t={t}
+                        locale={locale}
+                        source={sources.language}
+                        actual={detail.language}
+                        disabled={running || !canOperate || !hydrated}
+                        onCommit={async (language) => {
+                          await updateValue({ language });
+                        }}
+                      />
+                      <Row
+                        label={t.fingerprintSeed}
+                        action={
+                          <IconCopyButton
+                            t={t}
+                            value={detail.seed != null ? String(detail.seed) : ""}
+                            disabled={detail.seed == null}
+                          />
+                        }
+                      >
+                        <span className="block truncate font-mono text-xs">
+                          {detail.seed != null ? String(detail.seed) : "—"}
+                        </span>
+                      </Row>
+                      {caps.cameraPassthrough && engineSupportsCamera(detail.engine) && (
+                        <SwitchFieldRow
+                          t={t}
+                          label={t.cameraPassthrough}
+                          source={Boolean(detail.cameraPassthrough)}
+                          valueText={t.useLocalCamera}
+                          disabled={!canOperate || locked}
+                          onCommit={async (checked) => {
+                            await updateValue({ cameraPassthrough: checked }, (p) => ({
+                              ...p,
+                              cameraPassthrough: checked,
+                            }));
+                          }}
+                        />
+                      )}
+                    </Section>
                   </>
                 )}
                 {inspectorTab === "assets" && (
                   <>
-            <Section title={t.advancedSettings}>
-              <Row
-                label={t.fingerprintSelfcheck}
-                action={
-                  <>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t.fingerprintSelfcheck}
-                          disabled={!running || locked || !canOperate}
-                          onClick={() =>
-                            void act(async () => {
-                              const res = await adapter.selfcheck(profileId);
-                              setSelfcheck(res.checks ?? []);
-                            }, "selfcheck")
+                    <Section title={t.advancedSettings}>
+                      <Row
+                        label={t.fingerprintSelfcheck}
+                        action={
+                          <>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label={t.fingerprintSelfcheck}
+                                  disabled={!running || locked || !canOperate}
+                                  onClick={() =>
+                                    void act(async () => {
+                                      const res = await adapter.selfcheck(profileId);
+                                      setSelfcheck(res.checks ?? []);
+                                    }, "selfcheck")
+                                  }
+                                >
+                                  <RefreshCw />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t.fingerprintSelfcheck}</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label={t.detail}
+                                  disabled={locked}
+                                  onClick={() => openDialog("selfcheck")}
+                                >
+                                  <ChevronRight />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t.detail}</TooltipContent>
+                            </Tooltip>
+                          </>
+                        }
+                      >
+                        <span
+                          className={`block truncate ${
+                            selfcheck && selfcheckIssues > 0 ? "text-destructive" : undefined
+                          }`}
+                        >
+                          {selfcheckSummary}
+                        </span>
+                      </Row>
+                      {caps.vault && adapter.listVaultEntries && (
+                        <Row
+                          label={t.vaultCredentials}
+                          action={
+                            <>
+                              {newTabAction("vault")}
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    aria-label={t.vaultCredentials}
+                                    disabled={locked}
+                                    onClick={() => openDialog("vault")}
+                                  >
+                                    <ChevronRight />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>{t.vaultCredentials}</TooltipContent>
+                              </Tooltip>
+                            </>
                           }
                         >
-                          <RefreshCw />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t.fingerprintSelfcheck}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t.detail}
-                          disabled={locked}
-                          onClick={() => openDialog("selfcheck")}
+                          <span className="block truncate">
+                            {vaultCount == null ? "—" : t.vaultCount(vaultCount)}
+                          </span>
+                        </Row>
+                      )}
+                      <Row
+                        label={t.extensions}
+                        action={
+                          <>
+                            {newTabAction("extensions")}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label={t.extensions}
+                                  disabled={locked}
+                                  onClick={() => openDialog("extensions")}
+                                >
+                                  <ChevronRight />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t.extensions}</TooltipContent>
+                            </Tooltip>
+                          </>
+                        }
+                      >
+                        <span className="block truncate">
+                          {extensionsCount == null ? "—" : t.extensionCount(extensionsCount)}
+                        </span>
+                      </Row>
+                      <Row
+                        label={t.snapshots}
+                        action={
+                          <>
+                            {newTabAction("snapshots")}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label={t.snapshots}
+                                  disabled={locked}
+                                  onClick={() => openDialog("snapshots")}
+                                >
+                                  <ChevronRight />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t.snapshots}</TooltipContent>
+                            </Tooltip>
+                          </>
+                        }
+                      >
+                        <span className="block truncate font-mono text-xs">
+                          {latestSnapshotAt === undefined
+                            ? "—"
+                            : latestSnapshotAt === null
+                              ? t.none
+                              : formatDate(latestSnapshotAt)}
+                        </span>
+                      </Row>
+                      {caps.idleAutoSnapshot && (
+                        <>
+                          <NumberFieldRow
+                            t={t}
+                            id="detail-auto-snapshot"
+                            label={t.autoSnapshotLabel}
+                            source={
+                              detail.autoSnapshotHours == null
+                                ? ""
+                                : String(detail.autoSnapshotHours)
+                            }
+                            unit={t.hoursUnit}
+                            disabled={!canOperate || !hydrated}
+                            onCommit={async (value) => {
+                              const trimmed = value.trim();
+                              const parsed = trimmed === "" ? null : Number(trimmed);
+                              if (parsed != null && (!Number.isFinite(parsed) || parsed < 0)) {
+                                throw new Error(t.actionFailed);
+                              }
+                              await updateValue({ autoSnapshotHours: parsed });
+                            }}
+                          />
+                          <NumberFieldRow
+                            t={t}
+                            id="detail-idle-stop"
+                            label={t.idleStopLabel}
+                            source={
+                              detail.idleStopMinutes == null ? "" : String(detail.idleStopMinutes)
+                            }
+                            unit={t.minutesUnit}
+                            disabled={!canOperate || !hydrated}
+                            onCommit={async (value) => {
+                              const trimmed = value.trim();
+                              const parsed = trimmed === "" ? null : Number(trimmed);
+                              if (parsed != null && (!Number.isFinite(parsed) || parsed < 0)) {
+                                throw new Error(t.actionFailed);
+                              }
+                              await updateValue({ idleStopMinutes: parsed });
+                            }}
+                          />
+                        </>
+                      )}
+                      <Row
+                        label={t.logsDisk}
+                        action={
+                          <>
+                            {newTabAction("logs")}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label={t.logsDisk}
+                                  disabled={locked}
+                                  onClick={() => openDialog("logs")}
+                                >
+                                  <ChevronRight />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t.logsDisk}</TooltipContent>
+                            </Tooltip>
+                          </>
+                        }
+                      >
+                        <span className="block truncate font-mono text-xs">
+                          {diskSummary == null ? "—" : `${diskSummary.totalMb} MB`}
+                        </span>
+                      </Row>
+                      {engineSupportsCdp(detail.engine) && (
+                        <Row
+                          label={t.cdpEndpoint}
+                          action={<IconCopyButton t={t} value={cdpEndpoint} />}
+                        />
+                      )}
+                      {engineSupportsPlaywright(detail.engine) && playwrightEndpoint && (
+                        <Row
+                          label={t.playwrightEndpoint}
+                          action={<IconCopyButton t={t} value={playwrightEndpoint} />}
                         >
-                          <ChevronRight />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t.detail}</TooltipContent>
-                    </Tooltip>
-                  </>
-                }
-              >
-                <span
-                  className={`block truncate ${
-                    selfcheck && selfcheckIssues > 0
-                      ? "text-destructive"
-                      : undefined
-                  }`}
-                >
-                  {selfcheckSummary}
-                </span>
-              </Row>
-              {caps.vault && adapter.listVaultEntries && (
-                <Row
-                  label={t.vaultCredentials}
-                  action={
-                    <>
-                      {newTabAction("vault")}
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label={t.vaultCredentials}
-                            disabled={locked}
-                            onClick={() => openDialog("vault")}
-                          >
-                            <ChevronRight />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t.vaultCredentials}</TooltipContent>
-                      </Tooltip>
-                    </>
-                  }
-                >
-                  <span className="block truncate">
-                    {vaultCount == null ? "—" : t.vaultCount(vaultCount)}
-                  </span>
-                </Row>
-              )}
-              <Row
-                label={t.extensions}
-                action={
-                  <>
-                    {newTabAction("extensions")}
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t.extensions}
-                          disabled={locked}
-                          onClick={() => openDialog("extensions")}
-                        >
-                          <ChevronRight />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t.extensions}</TooltipContent>
-                    </Tooltip>
-                  </>
-                }
-              >
-                <span className="block truncate">
-                  {extensionsCount == null
-                    ? "—"
-                    : t.extensionCount(extensionsCount)}
-                </span>
-              </Row>
-              <Row
-                label={t.snapshots}
-                action={
-                  <>
-                    {newTabAction("snapshots")}
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t.snapshots}
-                          disabled={locked}
-                          onClick={() => openDialog("snapshots")}
-                        >
-                          <ChevronRight />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t.snapshots}</TooltipContent>
-                    </Tooltip>
-                  </>
-                }
-              >
-                <span className="block truncate font-mono text-xs">
-                  {latestSnapshotAt === undefined
-                    ? "—"
-                    : latestSnapshotAt === null
-                      ? t.none
-                      : formatDate(latestSnapshotAt)}
-                </span>
-              </Row>
-              {caps.idleAutoSnapshot && (
-                <>
-                  <NumberFieldRow
-                    t={t}
-                    id="detail-auto-snapshot"
-                    label={t.autoSnapshotLabel}
-                    source={
-                      detail.autoSnapshotHours == null
-                        ? ""
-                        : String(detail.autoSnapshotHours)
-                    }
-                    unit={t.hoursUnit}
-                    disabled={!canOperate || !hydrated}
-                    onCommit={async (value) => {
-                      const trimmed = value.trim();
-                      const parsed = trimmed === "" ? null : Number(trimmed);
-                      if (
-                        parsed != null &&
-                        (!Number.isFinite(parsed) || parsed < 0)
-                      ) {
-                        throw new Error(t.actionFailed);
-                      }
-                      await updateValue({ autoSnapshotHours: parsed });
-                    }}
-                  />
-                  <NumberFieldRow
-                    t={t}
-                    id="detail-idle-stop"
-                    label={t.idleStopLabel}
-                    source={
-                      detail.idleStopMinutes == null
-                        ? ""
-                        : String(detail.idleStopMinutes)
-                    }
-                    unit={t.minutesUnit}
-                    disabled={!canOperate || !hydrated}
-                    onCommit={async (value) => {
-                      const trimmed = value.trim();
-                      const parsed = trimmed === "" ? null : Number(trimmed);
-                      if (
-                        parsed != null &&
-                        (!Number.isFinite(parsed) || parsed < 0)
-                      ) {
-                        throw new Error(t.actionFailed);
-                      }
-                      await updateValue({ idleStopMinutes: parsed });
-                    }}
-                  />
-                </>
-              )}
-              <Row
-                label={t.logsDisk}
-                action={
-                  <>
-                    {newTabAction("logs")}
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t.logsDisk}
-                          disabled={locked}
-                          onClick={() => openDialog("logs")}
-                        >
-                          <ChevronRight />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t.logsDisk}</TooltipContent>
-                    </Tooltip>
-                  </>
-                }
-              >
-                <span className="block truncate font-mono text-xs">
-                  {diskSummary == null ? "—" : `${diskSummary.totalMb} MB`}
-                </span>
-              </Row>
-              {engineSupportsCdp(detail.engine) && (
-                <Row
-                  label={t.cdpEndpoint}
-                  action={<IconCopyButton t={t} value={cdpEndpoint} />}
-                />
-              )}
-              {engineSupportsPlaywright(detail.engine) &&
-                playwrightEndpoint && (
-                  <Row
-                    label={t.playwrightEndpoint}
-                    action={
-                      <IconCopyButton t={t} value={playwrightEndpoint} />
-                    }
-                  >
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <span className="block truncate font-mono text-xs">
-                        {playwrightEndpoint}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {t.playwrightClientNote}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {t.playwrightSecurityNote}
-                      </span>
-                    </span>
-                  </Row>
-                )}
-              <Row
-                label={t.mcpTitle}
-                action={<IconCopyButton t={t} value={mcpConfig} />}
-              />
-            </Section>
+                          <span className="flex min-w-0 flex-col gap-0.5">
+                            <span className="block truncate font-mono text-xs">
+                              {playwrightEndpoint}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {t.playwrightClientNote}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {t.playwrightSecurityNote}
+                            </span>
+                          </span>
+                        </Row>
+                      )}
+                      <Row label={t.mcpTitle} action={<IconCopyButton t={t} value={mcpConfig} />} />
+                    </Section>
                   </>
                 )}
               </div>
@@ -3613,11 +3358,7 @@ export function BrowserDetail({
           </div>
         </div>
 
-        <QuotaHoursDialog
-          t={t}
-          open={quotaDialogOpen}
-          onClose={() => setQuotaDialogOpen(false)}
-        />
+        <QuotaHoursDialog t={t} open={quotaDialogOpen} onClose={() => setQuotaDialogOpen(false)} />
         <ConfirmDialog
           open={confirmForce}
           title={t.forceTakeover}
@@ -3717,10 +3458,7 @@ export function BrowserDetail({
                 let latest: string | null = null;
                 for (const row of rows) {
                   if (!row.createdAt) continue;
-                  if (
-                    !latest ||
-                    Date.parse(row.createdAt) > Date.parse(latest)
-                  ) {
+                  if (!latest || Date.parse(row.createdAt) > Date.parse(latest)) {
                     latest = row.createdAt;
                   }
                 }

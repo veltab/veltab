@@ -1,13 +1,4 @@
-export const LOCALES = [
-  "en",
-  "zh-CN",
-  "zh-TW",
-  "ja",
-  "ko",
-  "de",
-  "es",
-  "ru",
-] as const;
+export const LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ko", "de", "es", "ru"] as const;
 
 export type Locale = (typeof LOCALES)[number];
 
@@ -38,12 +29,7 @@ export function resolveLocale(input: string | null | undefined): Locale {
     .map((part) => part.split(";")[0]?.trim().toLowerCase() ?? "")
     .filter(Boolean);
   for (const tag of tags) {
-    if (
-      tag === "zh-tw" ||
-      tag === "zh-hk" ||
-      tag === "zh-mo" ||
-      tag.includes("hant")
-    ) {
+    if (tag === "zh-tw" || tag === "zh-hk" || tag === "zh-mo" || tag.includes("hant")) {
       return "zh-TW";
     }
     if (tag === "zh" || tag.startsWith("zh-")) return "zh-CN";
@@ -95,6 +81,13 @@ export interface Messages {
   readonly stopping: string;
   readonly deleting: string;
   readonly startingLabel: string;
+  readonly startStageProvision: string;
+  readonly startStagePrepare: string;
+  readonly startStageBrowser: string;
+  readonly startStageReady: string;
+  readonly startElapsed: (seconds: number) => string;
+  readonly startEstimate: (lowSeconds: number, highSeconds: number) => string;
+  readonly startOvertime: string;
   readonly deleteProfileBody: string;
   readonly startImmediately: string;
   readonly advancedSettings: string;
@@ -145,11 +138,7 @@ export interface Messages {
   readonly billingSoon: string;
   readonly perMonth: string;
   readonly perYear: string;
-  readonly planLine: (
-    profiles: number,
-    concurrent: number,
-    hours: number,
-  ) => string;
+  readonly planLine: (profiles: number, concurrent: number, hours: number) => string;
   readonly overageLine: (rate: number) => string;
   readonly byoIncluded: string;
   readonly currentPlan: string;
@@ -806,11 +795,7 @@ export interface Messages {
   readonly proxyOfName: (name: string) => string;
   readonly quotaHeadsUp: (active: string, limit: string) => string;
   readonly containsResident: (n: number) => string;
-  readonly batchFailedSummary: (
-    n: number,
-    details: string,
-    action?: "start" | "stop",
-  ) => string;
+  readonly batchFailedSummary: (n: number, details: string, action?: "start" | "stop") => string;
 
   readonly sectionIdentity: string;
   readonly addTag: string;

@@ -31,6 +31,13 @@ export const zhTW: Messages = {
   stopping: "停止中…",
   deleting: "刪除中…",
   startingLabel: "啟動中…",
+  startStageProvision: "調度容器",
+  startStagePrepare: "準備環境",
+  startStageBrowser: "開啟瀏覽器",
+  startStageReady: "就緒",
+  startElapsed: (seconds) => `已等待 ${seconds} 秒`,
+  startEstimate: (lowSeconds, highSeconds) => `通常約 ${lowSeconds}–${highSeconds} 秒`,
+  startOvertime: "比通常久一點，仍在啟動中",
   deleteProfileBody: "將永久刪除該瀏覽器及其全部登入狀態，無法復原。",
   startImmediately: "建立後立即啟動",
   advancedSettings: "進階設定",
@@ -53,8 +60,7 @@ export const zhTW: Messages = {
   hasAccount: "已經有帳號？",
   signOut: "登出",
   summary: (total, running, starting = 0) =>
-    `共 ${total} 個瀏覽器，${running} 個執行中` +
-    (starting ? `，${starting} 個啟動中` : ""),
+    `共 ${total} 個瀏覽器，${running} 個執行中` + (starting ? `，${starting} 個啟動中` : ""),
   listSummary: (total, running, ai, human, failed) =>
     `${total} 實例` +
     (running ? ` · ${running} 執行中` : "") +
@@ -109,8 +115,7 @@ export const zhTW: Messages = {
   snapshotLabel: "備註（選填）",
   noSnapshots: "尚無快照",
   restore: "還原",
-  confirmRestore: (name) =>
-    `確定要還原至快照 ${name}？系統會先自動備份目前資料。`,
+  confirmRestore: (name) => `確定要還原至快照 ${name}？系統會先自動備份目前資料。`,
   confirmDeleteSnapshot: (name) => `確定要刪除快照 ${name}？`,
   preRestore: "還原前自動備份",
   more: "更多操作",
@@ -163,12 +168,13 @@ export const zhTW: Messages = {
   connection: "連線資訊",
   cdpEndpoint: "CDP 端點",
   playwrightEndpoint: "Playwright 位址",
-  playwrightClientNote: "僅支援配套修補版 Playwright（<1.63），同時只允許一個用戶端連線；瀏覽器執行中可連線。",
-  playwrightSecurityNote: "持有此網址與 API key 即可完全控制該瀏覽器並匯出登入狀態；key 外洩請立即撤銷。",
+  playwrightClientNote:
+    "僅支援配套修補版 Playwright（<1.63），同時只允許一個用戶端連線；瀏覽器執行中可連線。",
+  playwrightSecurityNote:
+    "持有此網址與 API key 即可完全控制該瀏覽器並匯出登入狀態；key 外洩請立即撤銷。",
   mcpEndpoint: "MCP 端點",
   browserSettings: "瀏覽器設定",
-  stopFirstHint:
-    "執行中無法變更時區、語言或平台，請先停止。代理可以修改，下次啟動生效。",
+  stopFirstHint: "執行中無法變更時區、語言或平台，請先停止。代理可以修改，下次啟動生效。",
   saveAndRestart: "儲存並重新啟動",
   proxyAppliesNextStart: "代理將在下次啟動時生效。",
   proxyHint: "清空即可移除代理；未變更則維持原設定。",
@@ -192,8 +198,7 @@ export const zhTW: Messages = {
   ownNode: "自有",
   platformNode: "平台",
   newNodeToken: "產生註冊 Token",
-  nodeTokenOnce:
-    "僅顯示一次。填入節點 Agent 的雲端註冊設定後，啟動即會自動上線。",
+  nodeTokenOnce: "僅顯示一次。填入節點 Agent 的雲端註冊設定後，啟動即會自動上線。",
   nodeTokenExpires: (when) => `有效期限至 ${when}`,
   confirmDeleteNode: (name) => `確定要刪除節點 ${name}？`,
   scope: "權限",
@@ -289,8 +294,7 @@ export const zhTW: Messages = {
   checkProxy: "檢測代理",
   calibrateTzLang: "自動校正時區/語言",
   fingerprintSelfcheck: "指紋檢測",
-  startForEnvCheckHint:
-    "啟動瀏覽器後可執行代理出口檢測、時區自動校正與指紋檢測。",
+  startForEnvCheckHint: "啟動瀏覽器後可執行代理出口檢測、時區自動校正與指紋檢測。",
   platformLabel: "作業系統",
   screenLabel: "解析度",
   regionLabel: "區域",
@@ -463,7 +467,8 @@ export const zhTW: Messages = {
   notifyEventTest: "測試",
   notifyGenerateSecret: "產生新金鑰",
   notifySecretOnce: "僅顯示一次，請立即複製。",
-  notifySecretUnreadable: "保存的簽名金鑰已無法解密（伺服器憑據已變更），產生新金鑰可恢復簽名投遞。",
+  notifySecretUnreadable:
+    "保存的簽名金鑰已無法解密（伺服器憑據已變更），產生新金鑰可恢復簽名投遞。",
   notifyDeliveries: "投遞記錄",
   notifyDeliveriesEmpty: "尚無投遞記錄",
   notifyDelivered: "已送達",
@@ -476,8 +481,7 @@ export const zhTW: Messages = {
   latestEngine: "最新版本",
   updateAvailable: "有新版本",
   selectedCount: (n) => `已選 ${n} 項`,
-  backupResult: (restored, skipped) =>
-    `已還原 ${restored} 個，跳過 ${skipped} 個`,
+  backupResult: (restored, skipped) => `已還原 ${restored} 個，跳過 ${skipped} 個`,
   tagline: "一頁一世界，彼此零關聯",
   username: "使用者名稱",
   signInFailed: "登入失敗",
@@ -556,8 +560,7 @@ export const zhTW: Messages = {
   billingUsageMetersTitle: "本期用量",
   billingResident: "常駐瀏覽器",
   billingResidentHint: "不自動停機，不扣小時額度。",
-  billingResidentSlots: (used: number, total: number) =>
-    `已用 ${used} / ${total} 位`,
+  billingResidentSlots: (used: number, total: number) => `已用 ${used} / ${total} 位`,
   billingResidentCapOf: (used: string, cap: number) => `${used} / ${cap} 小時`,
   billingResidentIncluded: (n: number) => `含 ${n} 個常駐位`,
   billingResidentAddon: "加購位",
@@ -571,23 +574,19 @@ export const zhTW: Messages = {
   billingHourPacks: "小時包",
   billingConfirmTitle: "確認購買",
   billingConfirmAction: "確認",
-  billingPackStripeCharge: (price: string) =>
-    `將跳轉到 Stripe 結帳，立即支付 $${price}。`,
-  billingPackBalanceCharge: (price: string) =>
-    `將立即從錢包餘額扣除 $${price}。`,
+  billingPackStripeCharge: (price: string) => `將跳轉到 Stripe 結帳，立即支付 $${price}。`,
+  billingPackBalanceCharge: (price: string) => `將立即從錢包餘額扣除 $${price}。`,
   billingResidentAddCharge: (price: number) =>
     `按 $${price}/位/月計入目前訂閱，本週期剩餘天數按比例收費，立即生效。`,
   billingResidentRemoveNote: "減少後立即生效，本週期按比例抵扣。",
   billingPackBestValue: "更划算",
   billingBuyWithCard: "已保存的卡",
-  billingPackCardCharge: (price: string) =>
-    `將立即從已保存的卡扣款 $${price}，無需跳轉結帳。`,
+  billingPackCardCharge: (price: string) => `將立即從已保存的卡扣款 $${price}，無需跳轉結帳。`,
   billingPayByCard: "週期訂閱",
   billingPayByPass: "單次支付",
   billingPassDays: (days: number) => `${days} 天`,
   billingPassOneTime: "一次性付清 · 不自動續費 · Stripe 或支付寶均可",
-  billingPassCharge: (price: string) =>
-    `一次性支付 $${price}，立即生效，不自動續費。`,
+  billingPassCharge: (price: string) => `一次性支付 $${price}，立即生效，不自動續費。`,
   billingPassExtends: (date: string) => `將從目前到期日（${date}）起順延。`,
   billingPassReplaces: "立即生效，替換目前方案。",
   billingPassSubscriptionNote: "你已有週期訂閱，不能再單次購買方案。",
@@ -600,13 +599,11 @@ export const zhTW: Messages = {
   billingHourPackHint: "包含額度用完後先抵小時包，90 天有效。",
   billingPackBuy: (hours: number, price: number) => `${hours} 小時 · $${price}`,
   billingPackTitle: (hours: number) => `${hours} 小時包`,
-  billingPackLeft: (hours: string, date: string) =>
-    `剩 ${hours} 小時 · ${date} 到期`,
+  billingPackLeft: (hours: string, date: string) => `剩 ${hours} 小時 · ${date} 到期`,
   billingPacksUnavailable: "小時包暫未開通。",
   billingPaidOnly: "付費方案可用。",
   billingHoursLeftLabel: "剩餘時長",
-  billingHardStopNote:
-    "時長用完後，運行中的瀏覽器會停止；買個小時包或升級方案就能繼續。",
+  billingHardStopNote: "時長用完後，運行中的瀏覽器會停止；買個小時包或升級方案就能繼續。",
   billingConsumptionOrder: "抵扣順序：先用方案包含時長，再用小時包。",
   billingOverageBilling: "超額計費",
   billingOverageOffNote: "已關閉：時長用完後，運行中的瀏覽器會停止。",
@@ -634,8 +631,7 @@ export const zhTW: Messages = {
   billingTabsPacks: "小時包",
   billingTabsResident: "常駐位",
   billingOverageRate: (rate: number) => `超額 $${rate}/小時`,
-  billingOverageSummary: (hours: string, usd: string) =>
-    `本月超額 ${hours} 小時 · 已計 $${usd}`,
+  billingOverageSummary: (hours: string, usd: string) => `本月超額 ${hours} 小時 · 已計 $${usd}`,
   billingNoOverage: "本月暫無超額用量。",
   billingHardStop: "達到額度後自動停止",
   billingIncludedHours: (hours: number) => `${hours} 小時 / 月`,
@@ -643,12 +639,9 @@ export const zhTW: Messages = {
   billingIncludedConcurrent: (concurrent: number) => `${concurrent} 併發`,
   billingStripeManaged: "由 Stripe 安全扣款，支援隨時升降級。",
   billingBalanceTitle: "可用時長",
-  billingBalanceLegendIncluded: (used: string, total: string) =>
-    `方案已用 ${used}/${total} 小時`,
-  billingBalanceLegendPacks: (left: string, total: string) =>
-    `小時包剩 ${left}/${total} 小時`,
-  billingBalanceProjected: (date: string) =>
-    `按本週期目前的用量速度，約 ${date} 用完`,
+  billingBalanceLegendIncluded: (used: string, total: string) => `方案已用 ${used}/${total} 小時`,
+  billingBalanceLegendPacks: (left: string, total: string) => `小時包剩 ${left}/${total} 小時`,
+  billingBalanceProjected: (date: string) => `按本週期目前的用量速度，約 ${date} 用完`,
   billingBalanceEstimate: "估算",
   billingBalanceLowTitle: "時長快用完了",
   billingBalanceLowBody: "買個小時包或升級方案，別讓瀏覽器停下來。",
@@ -662,14 +655,12 @@ export const zhTW: Messages = {
     `超出時長按 $${rate}/小時計費，週期結束時從你的卡扣款。必須設置封頂金額：本月超量到頂後，運行中的瀏覽器會停。`,
   billingOverageConfirmCapLabel: "每月封頂（$）",
   billingOverageEnable: "開啟",
-  billingCapProgress: (used: string, cap: string) =>
-    `本月超量 $${used} / 封頂 $${cap}`,
+  billingCapProgress: (used: string, cap: string) => `本月超量 $${used} / 封頂 $${cap}`,
   billingCapNearLimit: (pct: number) => `本月超量已到封頂的 ${pct}%，接近上限。`,
   billingPackConfirmTitle: (hours: number) => `購買 ${hours} 小時包？`,
   billingPackPayBalance: (price: string) => `立即從你的餘額扣除 $${price}。`,
   billingPackPayCard: (price: string) => `立即從你的卡扣款 $${price}。`,
-  billingPackPayAlipay: (price: string) =>
-    `用支付寶一次性付款 $${price}，不自動續費。`,
+  billingPackPayAlipay: (price: string) => `用支付寶一次性付款 $${price}，不自動續費。`,
   billingPayWithAlipay: "支付寶",
   billingPayCardPath: "銀行卡 · 訂閱",
   billingPayAlipayPath: "支付寶 · 預付",
@@ -686,9 +677,7 @@ export const zhTW: Messages = {
   billingBackToBilling: "返回帳單管理",
   billingPlanStripNextCharge: (date: string) => `下次扣款 ${date}`,
   billingPlanStripMeta: (hours: number, slots: number) =>
-    slots > 0
-      ? `每月含 ${hours} 小時 · 常駐位 ×${slots}`
-      : `每月含 ${hours} 小時`,
+    slots > 0 ? `每月含 ${hours} 小時 · 常駐位 ×${slots}` : `每月含 ${hours} 小時`,
   billingAddOnsTitle: "附加項",
   billingPaymentMethodsTitle: "支付方式",
   billingCardOnFileNote: "已綁定銀行卡 · 訂閱與超額從這張卡扣",
@@ -709,12 +698,10 @@ export const zhTW: Messages = {
   billingMethodCheckoutSub: "跳轉安全結帳",
   billingConfirmPay: (price: string) => `確認支付 $${price}`,
   billingConfirmAlipay: (price: string) => `前往支付寶付款 $${price}`,
-  billingPlanPayCard: (price: string) =>
-    `從你的卡扣款 $${price}，自動續費，隨時可取消。`,
+  billingPlanPayCard: (price: string) => `從你的卡扣款 $${price}，自動續費，隨時可取消。`,
   billingPassPayAlipay: (price: string, plan: string, days: number) =>
     `用支付寶一次性付款 $${price}：${plan} ${days} 天，不自動續費。`,
-  billingResidentPayNote: (total: number) =>
-    `常駐位共 ${total} 個，差額按比例計費，從你的卡扣款。`,
+  billingResidentPayNote: (total: number) => `常駐位共 ${total} 個，差額按比例計費，從你的卡扣款。`,
   billingPackOwned: (count: number, left: string, date: string) =>
     `現有 ${count} 個包 · 剩 ${left} 小時（${date} 到期）`,
   billingPackNextExpiry: (date: string) => `最近 ${date} 到期`,
@@ -742,10 +729,8 @@ export const zhTW: Messages = {
   billingAlipayVerifying: "正在核對付款結果…",
   billingAlipayConfirmingNote: "已偵測到付款，正在確認中，請不要重複付款。",
   billingAlipayPaidNote: "支付已完成。",
-  billingAlipayFailedNote:
-    "支付寶授權未完成或已失效。重新取得付款入口即可再試，不會重複扣款。",
-  billingAlipayProcessingBlock:
-    "有一筆支付寶付款正在確認中，先完成它或等它結束再付款。",
+  billingAlipayFailedNote: "支付寶授權未完成或已失效。重新取得付款入口即可再試，不會重複扣款。",
+  billingAlipayProcessingBlock: "有一筆支付寶付款正在確認中，先完成它或等它結束再付款。",
   billingDailyUsageTitle: "每日用量",
   billingDailyUsageTotal: (hours: string) => `合計 ${hours} 小時`,
   upgradeNow: "升級 Pro",
