@@ -1325,17 +1325,21 @@ export default class Display {
                     this._droppedFrames += (rect.frame_id - (newestFrameID + 1));
                     this._forcedFrameCnt++;
                 } else {
-                    Log.Warn("Old frame dropped");
-
-                    // Close VideoFrames in the frame being dropped
-                    const droppedFrame = this._asyncFrameQueue[0];
-                    for (const droppedRect of droppedFrame[2]) {
-                        if (droppedRect.type === 'video_frame') {
-                            droppedRect.frame?.close();
-                        }
-                    }
-
-                    this._asyncFrameQueue.shift();
+                    // Veltab: force-paint what the incomplete frame
+                    // already holds before it is superseded, instead
+                    // of discarding it unpainted. Its rects are
+                    // cumulative deltas against the framebuffer; the
+                    // server believes they were delivered, so a
+                    // discarded rect is only ever re-sent when its
+                    // region changes or on a non-incremental request —
+                    // on a static screen the region stays unpainted
+                    // forever. Force completion paints the rects that
+                    // are in hand, in order (rects still decoding are
+                    // skipped, exactly as in the ready-frame branch
+                    // above), and closes the frame's VideoFrames
+                    // through the normal paint path.
+                    Log.Warn("Old frame force-painted before drop");
+                    this._asyncFrameComplete(0, true);
                     this._droppedFrames += (rect.frame_id - newestFrameID);
                 }
 
@@ -1413,6 +1417,32 @@ export default class Display {
             this._pushAsyncFrame(true);
         } else {
             window.requestAnimationFrame( () => { this._pushAsyncFrame(); });
+        }
+    }
+
+    /*
+    Veltab: force-paint every frame already queued, oldest first.
+    Used when the embedding shell promotes this frame and asks for
+    a refresh: everything the client has received lands on the
+    canvas immediately instead of waiting for the rAF flush, and
+    the full frame requested alongside the flush then repaints
+    into a drained queue. Bounded and progress-checked: a head
+    frame that does not move stops the loop.
+    */
+    flushQueuedFrames() {
+        let guard = 0;
+        while (guard++ <= this._maxAsyncFrameQueue) {
+            const head = this._asyncFrameQueue[0];
+            if (!head || head[0] === 0 || head[2].length === 0) {
+                break;
+            }
+            const headId = head[0];
+            const headCount = head[2].length;
+            this._asyncFrameComplete(0, true);
+            const next = this._asyncFrameQueue[0];
+            if (next && next[0] === headId && next[2].length === headCount) {
+                break;
+            }
         }
     }
 

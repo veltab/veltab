@@ -19,6 +19,8 @@ import {
   modeAfterControlExit,
   newWatcherId,
   nextNullLeasePolls,
+  POST_PROMOTION_CHECK_DELAYS_MS,
+  postPromotionRefreshDecision,
   promotePendingSession,
   QUALITY_PRESETS,
   reconnectAttemptReissues,
@@ -810,5 +812,46 @@ describe("content gate (ADR-0050)", () => {
     expect(
       contentGateDecision({ verdict: "unavailable", waitedMs: 0 }),
     ).toBe("promote");
+  });
+});
+
+describe("post-promotion verification (ADR-0052)", () => {
+  test("a painted canvas ends the checks at once", () => {
+    expect(
+      postPromotionRefreshDecision({ verdict: "content", checkIndex: 0 }),
+    ).toBe("done");
+    expect(
+      postPromotionRefreshDecision({
+        verdict: "content",
+        checkIndex: POST_PROMOTION_CHECK_DELAYS_MS.length - 1,
+      }),
+    ).toBe("done");
+  });
+
+  test("an unreadable canvas ends the checks (no blind refreshes)", () => {
+    expect(
+      postPromotionRefreshDecision({ verdict: "unavailable", checkIndex: 0 }),
+    ).toBe("done");
+  });
+
+  test("a blank canvas refreshes while checks remain", () => {
+    for (
+      let i = 0;
+      i < POST_PROMOTION_CHECK_DELAYS_MS.length - 1;
+      i++
+    ) {
+      expect(
+        postPromotionRefreshDecision({ verdict: "blank", checkIndex: i }),
+      ).toBe("refresh");
+    }
+  });
+
+  test("a blank canvas on the last check is left alone (the desktop may be black)", () => {
+    expect(
+      postPromotionRefreshDecision({
+        verdict: "blank",
+        checkIndex: POST_PROMOTION_CHECK_DELAYS_MS.length - 1,
+      }),
+    ).toBe("done");
   });
 });

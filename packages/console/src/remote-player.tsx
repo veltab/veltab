@@ -104,6 +104,8 @@ import {
   MAX_RECONNECT_ATTEMPTS,
   newWatcherId,
   nextNullLeasePolls,
+  POST_PROMOTION_CHECK_DELAYS_MS,
+  postPromotionRefreshDecision,
   promotePendingSession,
   reconnectAttemptReissues,
   reconnectDelayMs,
@@ -410,19 +412,19 @@ export function RemotePlayer({
   }, []);
 
   /**
-   * One sample of the pending frame's canvas. The framed page
+   * One sample of a frame's canvas. The framed page
    * is served from the console's own origin in both editions
    * (the token-scoped takeover route on the console's host),
    * so its document is readable; the desktop canvas is the
    * largest canvas in it. A document that cannot be read at
-   * all reports "unavailable" — the gate then promotes on the
-   * connect report, exactly the pre-gate behavior, instead of
-   * stranding the switch on a check it cannot perform.
+   * all reports "unavailable" — callers then fall back to
+   * behavior that does not depend on the sample, instead of
+   * stranding the switch on a check they cannot perform.
    */
-  const samplePendingContent = useCallback((): FrameContentVerdict => {
-    const current = framesRef.current;
-    const el = frameElsRef.current[1 - current.liveIndex];
-    if (!el) return "blank";
+  const sampleFrameContent = useCallback(
+    (index: 0 | 1): FrameContentVerdict => {
+      const el = frameElsRef.current[index];
+      if (!el) return "blank";
     let doc: Document | null = null;
     try {
       doc = el.contentDocument;
@@ -464,6 +466,56 @@ export function RemotePlayer({
       return "unavailable";
     }
   }, []);
+
+  const samplePendingContent = useCallback(
+    (): FrameContentVerdict =>
+      sampleFrameContent((1 - framesRef.current.liveIndex) as 0 | 1),
+    [sampleFrameContent],
+  );
+
+  const sampleLiveContent = useCallback(
+    (): FrameContentVerdict =>
+      sampleFrameContent(framesRef.current.liveIndex),
+    [sampleFrameContent],
+  );
+
+  // Post-promotion verification (ADR-0052): the promotion
+  // refresh is posted while the switch's initial burst is
+  // still draining through the promoted client's queue, and
+  // its response can lose rects the same way the first frame
+  // did. Once the burst has drained, re-sample the live
+  // canvas; while it still reads blank, ask the live client
+  // for another full frame — a refresh requested into a
+  // drained queue repaints completely. Bounded by
+  // POST_PROMOTION_CHECK_DELAYS_MS and keyed to the promoted
+  // session, so a superseding session ends the checks.
+  const postPromotionTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearPostPromotionCheck = useCallback(() => {
+    if (postPromotionTimerRef.current) {
+      clearTimeout(postPromotionTimerRef.current);
+      postPromotionTimerRef.current = null;
+    }
+  }, []);
+  const schedulePostPromotionCheck = useCallback(
+    (key: string, checkIndex: number) => {
+      clearPostPromotionCheck();
+      const delay = POST_PROMOTION_CHECK_DELAYS_MS[checkIndex];
+      if (delay === undefined) return;
+      postPromotionTimerRef.current = setTimeout(() => {
+        postPromotionTimerRef.current = null;
+        if (framesRef.current.swap.liveKey !== key) return;
+        const decision = postPromotionRefreshDecision({
+          verdict: sampleLiveContent(),
+          checkIndex,
+        });
+        if (decision !== "refresh") return;
+        postToFrame(kasmRefreshMessage());
+        schedulePostPromotionCheck(key, checkIndex + 1);
+      }, delay);
+    },
+    [clearPostPromotionCheck, postToFrame, sampleLiveContent],
+  );
 
   const armPendingTimeout = useCallback(
     (key: string) => {
@@ -535,10 +587,18 @@ export function RemotePlayer({
   // screen, which sends no further updates. The refresh makes
   // the server re-send the whole frame; the client repaints
   // it through the normal path, whichever scale is selected.
+  // Production re-verification of ADR-0051 showed the refresh
+  // alone is not enough: it is requested while the initial
+  // burst is still draining, so its response can lose rects
+  // the same way. The promoted session therefore also gets
+  // the post-promotion verification above (ADR-0052): while
+  // the live canvas still samples blank after the burst, the
+  // shell asks the live client for another full frame.
   const promotePending = useCallback(() => {
     postToPendingFrame(kasmRefreshMessage());
     clearPendingTimer();
     clearContentGate();
+    const promotedKey = framesRef.current.swap.pendingKey;
     pendingAttemptRef.current = 0;
     pendingRetryArmedRef.current = false;
     swapResyncKeyRef.current = null;
@@ -555,7 +615,13 @@ export function RemotePlayer({
         liveIndex: (1 - prev.liveIndex) as 0 | 1,
       };
     });
-  }, [clearContentGate, clearPendingTimer, postToPendingFrame]);
+    if (promotedKey) schedulePostPromotionCheck(promotedKey, 0);
+  }, [
+    clearContentGate,
+    clearPendingTimer,
+    postToPendingFrame,
+    schedulePostPromotionCheck,
+  ]);
   const promotePendingRef = useRef(promotePending);
   promotePendingRef.current = promotePending;
 
@@ -900,10 +966,16 @@ export function RemotePlayer({
       clearTimers();
       clearPendingTimer();
       clearContentGate();
+      clearPostPromotionCheck();
       captureRef.current?.stop();
       captureRef.current = null;
     },
-    [clearContentGate, clearPendingTimer, clearTimers],
+    [
+      clearContentGate,
+      clearPendingTimer,
+      clearPostPromotionCheck,
+      clearTimers,
+    ],
   );
 
   const stopCamera = useCallback(() => {

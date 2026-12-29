@@ -2598,10 +2598,15 @@ const UI = {
                     // for one full framebuffer refresh, so the
                     // promoted stream repaints completely instead of
                     // waiting for an update a static remote screen
-                    // may never send. This is the client's own
+                    // may never send. First flush everything already
+                    // queued onto the canvas, so the picture the
+                    // client holds is painted now and the requested
+                    // full frame repaints into a drained queue. The
+                    // request itself is the client's own
                     // non-incremental update request — the same one
                     // it sends when its quality settings change.
                     if (UI.rfb) {
+                        UI.rfb._display.flushQueuedFrames();
                         UI.rfb._requestFullRefresh();
                     }
                     break;
