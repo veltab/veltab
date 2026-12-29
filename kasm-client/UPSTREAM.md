@@ -60,6 +60,17 @@ past the protocol change, drop the gates and this section.
 
 ## Local patches
 
+- **`app/ui.js` — `refresh` parent-message action.** The console
+  shell's double-buffered mode switch promotes a frame that was
+  loaded hidden; under the client's `resize=off` mode nothing in
+  the client ever repaints after promotion, so a promoted stream
+  whose first frame was lost among superseded queued frames
+  stays black on a static remote screen. The added seam action
+  calls the client's own `_requestFullRefresh()` (the
+  non-incremental framebuffer update request it already sends
+  when its quality settings change), and the shell posts it to
+  the pending frame at promotion. `verify.mjs` guards the
+  action's presence.
 - **`core/display.js` — image decode race.** Upstream's `imageRect`
   hands the WebSock receive-buffer view straight to the async
   `ImageDecoder`. The receive buffer is a fixed 4 MiB ring that is

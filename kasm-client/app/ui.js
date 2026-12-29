@@ -2592,6 +2592,19 @@ const UI = {
                         UI.rfb.terminate();
                     }
                     break;
+                case 'refresh':
+                    // Veltab: the console shell promotes this frame
+                    // from its hidden slot on a mode switch and asks
+                    // for one full framebuffer refresh, so the
+                    // promoted stream repaints completely instead of
+                    // waiting for an update a static remote screen
+                    // may never send. This is the client's own
+                    // non-incremental update request — the same one
+                    // it sends when its quality settings change.
+                    if (UI.rfb) {
+                        UI.rfb._requestFullRefresh();
+                    }
+                    break;
                 case 'set_streaming_mode':
                     let mode = encodings.pseudoEncodingStreamingModeJpegWebp;
                     if (event.data.value !== 'image') {

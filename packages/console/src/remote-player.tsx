@@ -99,6 +99,7 @@ import {
   frameReportDecision,
   isDirectPasteKey,
   kasmQualityMessage,
+  kasmRefreshMessage,
   kasmResizeMode,
   MAX_RECONNECT_ATTEMPTS,
   newWatcherId,
@@ -524,8 +525,18 @@ export function RemotePlayer({
   // The pending frame has painted real content (or the gate
   // ruled the wait over): it becomes the live frame in place —
   // same element, same stream — and the old frame is unloaded
-  // only now.
+  // only now. Promotion also asks the incoming client for a
+  // full framebuffer refresh (ADR-0051): the gate samples the
+  // canvas backing store, but the client's painting is purely
+  // update-driven — a first frame lost among superseded queued
+  // frames is never repainted, and under the Original scale
+  // (resize=off) no resize path ever forces one either, so the
+  // promoted stream could stay black on a static remote
+  // screen, which sends no further updates. The refresh makes
+  // the server re-send the whole frame; the client repaints
+  // it through the normal path, whichever scale is selected.
   const promotePending = useCallback(() => {
+    postToPendingFrame(kasmRefreshMessage());
     clearPendingTimer();
     clearContentGate();
     pendingAttemptRef.current = 0;
@@ -544,7 +555,7 @@ export function RemotePlayer({
         liveIndex: (1 - prev.liveIndex) as 0 | 1,
       };
     });
-  }, [clearContentGate, clearPendingTimer]);
+  }, [clearContentGate, clearPendingTimer, postToPendingFrame]);
   const promotePendingRef = useRef(promotePending);
   promotePendingRef.current = promotePending;
 

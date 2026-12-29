@@ -14,6 +14,7 @@ import {
   isDirectPasteKey,
   kasmClipboardPasteMessage,
   kasmQualityMessage,
+  kasmRefreshMessage,
   MAX_RECONNECT_ATTEMPTS,
   modeAfterControlExit,
   newWatcherId,
@@ -144,6 +145,10 @@ describe("remote player helpers", () => {
       frameRate: 15,
     });
     expect(kasmQualityMessage("clear").qualityLevel).toBe(3);
+  });
+
+  test("refresh message asks the framed client for a full frame (ADR-0051)", () => {
+    expect(kasmRefreshMessage()).toEqual({ action: "refresh" });
   });
 
   test("direct paste message carries the text for the client", () => {
