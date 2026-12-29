@@ -34,31 +34,167 @@ export function randomSeed(): number {
   return SEED_MIN + Math.floor(Math.random() * (SEED_MAX_EXCLUSIVE - 1));
 }
 
-/** Launch screens, picked by seed (mirrors the image entrypoint). */
-export const SCREENS = [
-  "1920x1080x24",
-  "1536x864x24",
-  "1440x900x24",
-  "1366x768x24",
-  "2560x1440x24",
-] as const;
-
 /**
- * Screen size for any seed value, including out-of-range seeds
- * from old backups, without throwing.
+ * The screen the Chromium engine's persona draw reports for a
+ * seed when nothing pins it: the value sites would see as
+ * screen.width/height and screen.availWidth/availHeight.
+ *
+ * Launches never rely on this draw for geometry: the image
+ * entrypoint pins the engine's screen flags to the framebuffer
+ * (the profile's effective screen), so the reported screen equals
+ * the display by construction (ADR-0056). This function stays the
+ * single source for the unpinned draw — the guest screen fallback
+ * and the reference the selfcheck's coherence assertions are
+ * documented against.
  */
-export function screenForSeed(seed: number): string {
-  const n = SCREENS.length;
-  let idx = Math.trunc(seed) % n;
-  if (idx < 0) idx += n;
-  return SCREENS[idx]!;
+export interface PersonaScreen {
+  width: number;
+  height: number;
+  availWidth: number;
+  availHeight: number;
 }
 
-/** "WxH" for a seed (the value sites see as screen.width/height). */
+const MASK64 = (1n << 64n) - 1n;
+
+/**
+ * The persona master seed: the SplitMix64 finalizer over
+ * seed + the golden-gamma increment, exactly as the engine's
+ * persona derivation computes it.
+ */
+function personaMasterSeed(seed: number): bigint {
+  const finite = Number.isFinite(seed) ? Math.trunc(seed) : 0;
+  let m = (BigInt.asUintN(64, BigInt(finite)) + 0x9e3779b97f4a7c15n) & MASK64;
+  m = ((m ^ (m >> 30n)) * 0xbf58476d1ce4e5b9n) & MASK64;
+  m = ((m ^ (m >> 27n)) * 0x94d049bb133111ebn) & MASK64;
+  return m ^ (m >> 31n);
+}
+
+/**
+ * MT19937-64 over BigInt, bit-exact with the C++ engine's
+ * std::mt19937_64 (same seeding recurrence, twist and tempering),
+ * plus the std::generate_canonical<double, 53> reading the
+ * engine's weighted draws consume: one 64-bit output scaled by
+ * 2^64. The double conversion rounds the output to 53 bits,
+ * exactly like the C++ cast.
+ */
+class PersonaRng {
+  private state: bigint[] = [];
+  private index = 312;
+
+  constructor(seed: bigint) {
+    this.state = new Array<bigint>(312);
+    this.state[0] = seed & MASK64;
+    for (let i = 1; i < 312; i++) {
+      const prev = this.state[i - 1]!;
+      this.state[i] =
+        (6364136223846793005n * (prev ^ (prev >> 62n)) + BigInt(i)) & MASK64;
+    }
+  }
+
+  private twist(): void {
+    for (let i = 0; i < 312; i++) {
+      const x =
+        (this.state[i]! & 0xffffffff80000000n) |
+        (this.state[(i + 1) % 312]! & 0x7fffffffn);
+      let xA = x >> 1n;
+      if (x & 1n) xA ^= 0xb5026f5aa96619e9n;
+      this.state[i] = this.state[(i + 156) % 312]! ^ xA;
+    }
+    this.index = 0;
+  }
+
+  /** Next tempered 64-bit output. */
+  next(): bigint {
+    if (this.index >= 312) this.twist();
+    let y = this.state[this.index++]!;
+    y ^= (y >> 29n) & 0x5555555555555555n;
+    y ^= (y << 17n) & 0x71d67fffeda60000n;
+    y ^= (y << 37n) & 0xfff7eee000000000n;
+    y ^= y >> 43n;
+    return y & MASK64;
+  }
+
+  /** One weighted draw (std::discrete_distribution semantics). */
+  pick(weights: readonly number[]): number {
+    let sum = 0;
+    for (const w of weights) sum += w;
+    const u = Number(this.next()) / 18446744073709551616;
+    let cumulative = 0;
+    for (let i = 0; i < weights.length; i++) {
+      cumulative += weights[i]! / sum;
+      if (cumulative > u) return i;
+    }
+    return weights.length - 1;
+  }
+}
+
+/** Persona draw 1: Windows version pool (weights only matter here). */
+const PERSONA_VERSION_WEIGHTS = [0.55, 0.2, 0.15, 0.1] as const;
+/** Persona draw 2: hardware tier pool. */
+const PERSONA_TIER_WEIGHTS = [0.62, 0.3, 0.06, 0.02] as const;
+/** Persona draw 3: hardware concurrency pool, per tier. */
+const PERSONA_CORE_WEIGHTS: readonly (readonly number[])[] = [
+  [0.55, 0.2, 0.25],
+  [0.6, 0.25, 0.15],
+  [0.3, 0.55, 0.15],
+  [0.3, 0.4, 0.3],
+];
+/** Persona draw 4: device memory pool, per tier. */
+const PERSONA_MEMORY_WEIGHTS: readonly (readonly number[])[] = [
+  [0.3, 0.7],
+  [0.4, 0.6],
+  [0.55, 0.45],
+  [0.65, 0.35],
+];
+
+/**
+ * Persona draw 5: the screen pool. availHeight is height - 40
+ * (a taskbar) except the second entry, a taskbar-less variant
+ * that reports the full height.
+ */
+const PERSONA_SCREENS: readonly (PersonaScreen & { weight: number })[] = [
+  { width: 1920, height: 1080, availWidth: 1920, availHeight: 1040, weight: 0.34 },
+  { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080, weight: 0.06 },
+  { width: 1366, height: 768, availWidth: 1366, availHeight: 728, weight: 0.15 },
+  { width: 1536, height: 864, availWidth: 1536, availHeight: 824, weight: 0.12 },
+  { width: 1440, height: 900, availWidth: 1440, availHeight: 860, weight: 0.05 },
+  { width: 2560, height: 1440, availWidth: 2560, availHeight: 1400, weight: 0.1 },
+  { width: 1680, height: 1050, availWidth: 1680, availHeight: 1010, weight: 0.04 },
+  { width: 1600, height: 900, availWidth: 1600, availHeight: 860, weight: 0.04 },
+  { width: 3840, height: 2160, availWidth: 3840, availHeight: 2120, weight: 0.1 },
+];
+
+/**
+ * The screen the persona draw assigns to a seed, replicating the
+ * engine's derivation draw for draw (version, tier, cores and
+ * memory draws are consumed in source order before the screen
+ * draw, so the whole sequence is reproduced, not just the last
+ * pick). Valid for any seed value, including out-of-range seeds
+ * from old backups, without throwing. Pinned against the engine
+ * reference implementation by a 10,000-seed oracle test
+ * (test/model.test.ts).
+ */
+export function screenForSeed(seed: number): PersonaScreen {
+  const rng = new PersonaRng(personaMasterSeed(seed));
+  rng.pick(PERSONA_VERSION_WEIGHTS);
+  const tier = rng.pick(PERSONA_TIER_WEIGHTS);
+  rng.pick(PERSONA_CORE_WEIGHTS[tier]!);
+  rng.pick(PERSONA_MEMORY_WEIGHTS[tier]!);
+  const drawn = PERSONA_SCREENS[
+    rng.pick(PERSONA_SCREENS.map((s) => s.weight))
+  ]!;
+  return {
+    width: drawn.width,
+    height: drawn.height,
+    availWidth: drawn.availWidth,
+    availHeight: drawn.availHeight,
+  };
+}
+
+/** "WxH" for a seed (the unpinned draw's screen.width/height). */
 export function screenSizeForSeed(seed: number): string {
   const screen = screenForSeed(seed);
-  const cut = screen.lastIndexOf("x");
-  return cut > 0 ? screen.slice(0, cut) : screen;
+  return `${screen.width}x${screen.height}`;
 }
 
 const LANGUAGE_TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;

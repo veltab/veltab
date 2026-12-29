@@ -444,6 +444,20 @@ ARGS=(
   --window-position=0,0
   --window-size="$(echo "$SCREEN" | cut -dx -f1),$(echo "$SCREEN" | cut -dx -f2)"
   --start-maximized
+  # Pin the engine's reported screen to the framebuffer geometry
+  # (ADR-0056): unpinned, the persona draw reports its own seed
+  # screen (e.g. 1600x900) while the window and the KasmVNC
+  # framebuffer run at $SCREEN — a page could read a screen
+  # smaller than its own viewport (innerWidth > screen.width),
+  # a geometry no real machine produces. The override flags take
+  # priority over the persona draw, and deriving them from the
+  # same SCREEN_W/SCREEN_H the framebuffer is built from makes
+  # screen == display by construction. availHeight reserves the
+  # 40px Windows taskbar the persona pool models.
+  --fingerprint-screen-width="$SCREEN_W"
+  --fingerprint-screen-height="$SCREEN_H"
+  --fingerprint-avail-width="$SCREEN_W"
+  --fingerprint-avail-height="$((SCREEN_H - 40))"
   --no-first-run
   --disable-session-crashed-bubble
   --hide-crash-restore-bubble
