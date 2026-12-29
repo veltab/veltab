@@ -515,6 +515,48 @@ export function contentGateDecision(input: {
 }
 
 /**
+ * Delays (ms) before each successive post-promotion check of
+ * the promoted frame's canvas (ADR-0052): the first check runs
+ * 1.2 s after promotion, the second 3 s after the first. The
+ * promotion refresh (ADR-0051) is requested at the busiest
+ * moment of the switch — the initial frame's burst is still
+ * draining through the client's queue — and its response can
+ * lose rects the same way the first frame did. A refresh
+ * requested into a drained queue repaints completely (that is
+ * how toggling Scale healed the picture in production: its
+ * resize flow re-requests a full frame after the burst). The
+ * checks sit past the burst: the first catches a promotion
+ * whose refresh response was lost, the second is the last
+ * word before the shell leaves the stream alone.
+ */
+export const POST_PROMOTION_CHECK_DELAYS_MS: readonly number[] = [
+  1200, 3000,
+];
+
+/**
+ * The post-promotion check's ruling on one sample of the
+ * promoted (now live) frame:
+ * - content: done — the stream painted; no further checks.
+ * - unavailable: done — the sample cannot run in this
+ *   deployment, so the check must not fire refreshes blind;
+ *   the promotion refresh already stands.
+ * - blank: refresh — ask the client for another full frame,
+ *   while checks remain; once the schedule is spent, done:
+ *   the desktop may genuinely be black, and the stream's own
+ *   updates own the picture from there.
+ */
+export function postPromotionRefreshDecision(input: {
+  verdict: FrameContentVerdict;
+  /** 0-based index of the check that produced this sample. */
+  checkIndex: number;
+}): "refresh" | "done" {
+  if (input.verdict !== "blank") return "done";
+  return input.checkIndex < POST_PROMOTION_CHECK_DELAYS_MS.length - 1
+    ? "refresh"
+    : "done";
+}
+
+/**
  * Whether the opaque connecting mask may cover the player.
  * The mask exists to hide the framed client's own connecting
  * screen before the first frame; it may show only when no

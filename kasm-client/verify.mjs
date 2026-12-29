@@ -85,6 +85,21 @@ check(
   displaySrc.includes("falling back to createImageBitmap"),
   "core/display.js imageRect lost the ImageDecoder failure fallback/catch",
 );
+// Frame-queue paint loss: a superseded frame's received rects are
+// force-painted, never discarded unpainted, and the refresh seam
+// flushes the queue before requesting a full frame (ADR-0052).
+check(
+  displaySrc.includes("Old frame force-painted before drop"),
+  "core/display.js discards superseded frames unpainted again (lost rects are never re-sent)",
+);
+check(
+  displaySrc.includes("flushQueuedFrames()"),
+  "core/display.js lost Display.flushQueuedFrames (the refresh seam's queue flush)",
+);
+check(
+  read("app/ui.js").includes("flushQueuedFrames()"),
+  "app/ui.js refresh action no longer flushes the queued frames before requesting a full frame",
+);
 
 /* 2. postMessage seam --------------------------------------------- */
 const ui = read("app/ui.js");

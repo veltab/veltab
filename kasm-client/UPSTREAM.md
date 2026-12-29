@@ -66,11 +66,31 @@ past the protocol change, drop the gates and this section.
   the client ever repaints after promotion, so a promoted stream
   whose first frame was lost among superseded queued frames
   stays black on a static remote screen. The added seam action
-  calls the client's own `_requestFullRefresh()` (the
-  non-incremental framebuffer update request it already sends
-  when its quality settings change), and the shell posts it to
-  the pending frame at promotion. `verify.mjs` guards the
-  action's presence.
+  first flushes the display's queued frames
+  (`Display.flushQueuedFrames()`, below) and then calls the
+  client's own `_requestFullRefresh()` (the non-incremental
+  framebuffer update request it already sends when its quality
+  settings change); the shell posts it to the pending frame at
+  promotion and re-posts it to the live frame when a
+  post-promotion sample still finds the canvas blank.
+  `verify.mjs` guards the action's presence and the flush call.
+- **`core/display.js` — superseded frames are force-painted,
+  never discarded.** Upstream's `_asyncRenderQPush` dropped the
+  oldest queued frame unpainted when a newer frame's rect
+  arrived while it was still incomplete ("Old frame dropped").
+  A dropped rect is a cumulative framebuffer delta the server
+  believes was delivered: it is only re-sent when its region
+  changes or on a non-incremental request, so on a static
+  screen the region stayed unpainted forever — the black
+  content area with window chrome visible that production
+  acceptance kept hitting after a mode switch. The patch
+  force-completes the frame instead (`_asyncFrameComplete(0,
+  true)`, the same path the ready-frame branch already used),
+  painting the rects in hand in order; rects still decoding
+  are skipped by the force path. The same file gains
+  `flushQueuedFrames()`, which force-paints every queued frame
+  oldest-first for the `refresh` seam action above.
+  `verify.mjs` guards both.
 - **`core/display.js` — image decode race.** Upstream's `imageRect`
   hands the WebSock receive-buffer view straight to the async
   `ImageDecoder`. The receive buffer is a fixed 4 MiB ring that is
