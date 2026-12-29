@@ -73,6 +73,28 @@ describe("http adapter node fields", () => {
     expect((await adapter.list()).profiles[0]?.stopReason).toBeNull();
   });
 
+  test("normalizeProfile passes the locale auto flags through", async () => {
+    const adapter = createHttpAdapter({
+      capabilities: {},
+      fetch: async (input) => {
+        if (String(input).startsWith("/v1/profiles/p1")) {
+          return jsonResponse({
+            ...baseResource,
+            timezoneAuto: true,
+            languageAuto: false,
+          });
+        }
+        return jsonResponse({ profiles: [baseResource] });
+      },
+    });
+    const profile = await adapter.get("p1");
+    expect(profile.timezoneAuto).toBe(true);
+    expect(profile.languageAuto).toBe(false);
+    // Servers that do not serve the flags read as pinned.
+    expect((await adapter.list()).profiles[0]?.timezoneAuto).toBe(false);
+    expect((await adapter.list()).profiles[0]?.languageAuto).toBe(false);
+  });
+
   test("normalizeProfile maps containers and missing hostKind to cloud", async () => {
     const adapter = createHttpAdapter({
       capabilities: { nodes: true },
