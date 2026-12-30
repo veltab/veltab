@@ -218,6 +218,7 @@ export interface Messages {
   readonly mcpEndpoint: string;
   readonly browserSettings: string;
   readonly stopFirstHint: string;
+  readonly stopToEditHint: string;
   readonly saveAndRestart: string;
   readonly proxyAppliesNextStart: string;
   readonly proxyHint: string;
@@ -798,6 +799,8 @@ export interface Messages {
   readonly batchFailedSummary: (n: number, details: string, action?: "start" | "stop") => string;
 
   readonly sectionIdentity: string;
+  readonly sectionAssets: string;
+  readonly sectionLifecycle: string;
   readonly addTag: string;
   readonly restricted: string;
   readonly protocol: string;
@@ -882,7 +885,7 @@ export interface Messages {
   readonly themeDark: string;
   readonly tabRuntime: string;
   readonly tabFingerprint: string;
-  readonly tabAssets: string;
+  readonly tabAccess: string;
   readonly colInstance: string;
   readonly colRegion: string;
   readonly colFormFactor: string;

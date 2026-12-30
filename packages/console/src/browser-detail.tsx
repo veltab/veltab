@@ -3,8 +3,10 @@
  * workbench. Top row: back, inline name, status pill, open-in-tab,
  * start/stop. Left column: remote screen with the watch/takeover
  * operation band and a one-line subordinate facts strip. Right rail:
- * four flat config sections (identity & status, proxy, platform &
- * fingerprint, advanced) with per-row saves — no global save bar.
+ * three inspector tabs — runtime (proxy, lifecycle, identity,
+ * then a compact metrics strip), fingerprint (check on top, then
+ * platform fields), access (connection endpoints, then stored
+ * assets) — with per-row saves and no global save bar.
  * Sync is event-driven (adapter subscribeEvents) with a >=120s
  * fallback poll; field drafts follow pushed detail only while not
  * dirty, and row actions update optimistically with rollback.
@@ -20,6 +22,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@veltab/ui/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@veltab/ui/components/ui/dropdown-menu";
 import { Separator } from "@veltab/ui/components/ui/separator";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import { Switch } from "@veltab/ui/components/ui/switch";
@@ -40,12 +48,15 @@ import {
   ExternalLink,
   Eye,
   Hand,
+  Info,
   Loader2,
+  MoreVertical,
   PanelLeft,
   Play,
   Plus,
   RefreshCw,
   Square,
+  Trash2,
   X,
 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -83,7 +94,6 @@ import { BrowserRail } from "./browser-rail";
 import {
   chromeVersionLabel,
   engineLabel,
-  engineDetailNote,
   engineSupportsCamera,
   engineSupportsCdp,
   engineSupportsPlaywright,
@@ -459,6 +469,60 @@ function Section({
         {hint && <span className="text-[11px] font-normal text-muted-foreground">{hint}</span>}
       </h2>
       <div className="divide-y divide-border/70">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * Runtime metrics as one compact strip at the foot of the Runtime
+ * tab: plain label/value pairs in a two-column grid with tabular
+ * numerals and no section rows. Resources span both columns.
+ */
+function MetricsStrip({ t, metrics }: { t: Messages; metrics: ProfileMetrics }) {
+  const items: { label: string; value: string; wide?: boolean }[] = [];
+  if (metrics.statusLatencyMs != null) {
+    items.push({ label: t.metricsStatusLatency, value: `${metrics.statusLatencyMs} ms` });
+  }
+  if (metrics.avgOperationLatencyMs != null) {
+    items.push({ label: t.metricsAvgLatency, value: `${metrics.avgOperationLatencyMs} ms` });
+  }
+  if (metrics.p95OperationLatencyMs != null) {
+    items.push({ label: t.metricsP95Latency, value: `${metrics.p95OperationLatencyMs} ms` });
+  }
+  if (metrics.operationsLast24h != null) {
+    items.push({
+      label: t.metricsOperations24h,
+      value: `${metrics.operationsLast24h}${
+        metrics.operationsErrors24h ? ` · ${metrics.operationsErrors24h} ${t.opStreamFailed}` : ""
+      }`,
+    });
+  }
+  if (metrics.uptimeSeconds != null) {
+    items.push({ label: t.metricsUptime, value: formatRuntime(t, metrics.uptimeSeconds) });
+  }
+  if (metrics.resources) {
+    items.push({
+      label: t.metricsResources,
+      wide: true,
+      value: `${metrics.resources.vcpu} vCPU · ${Math.round(metrics.resources.memoryMib / 1024)} GiB ${t.metricsMemory} · ${Math.round(metrics.resources.diskMb / 1024)} GiB ${t.metricsDisk}`,
+    });
+  }
+  if (items.length === 0) return null;
+  return (
+    <section className="pb-4">
+      <h2 className="pb-2 text-[11px] leading-4 font-medium text-muted-foreground">
+        {t.metricsTitle}
+      </h2>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+        {items.map((item) => (
+          <div key={item.label} className={item.wide ? "col-span-2" : undefined}>
+            <div className="text-[10px] leading-[14px] text-muted-foreground">{item.label}</div>
+            <div className="truncate font-mono text-xs leading-[18px] tabular-nums">
+              {item.value}
+            </div>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
@@ -1515,9 +1579,7 @@ export function BrowserDetail({
   // 120 s fallback resumes the moment it leaves `starting`.
   useVisiblePolling(
     () => void load(),
-    detail?.state === "starting"
-      ? STARTING_POLL_INTERVAL_MS
-      : DETAIL_FALLBACK_POLL_MS,
+    detail?.state === "starting" ? STARTING_POLL_INTERVAL_MS : DETAIL_FALLBACK_POLL_MS,
   );
 
   const hasInsights = Boolean(caps.insights && adapter.profileOperations && adapter.profileMetrics);
@@ -2151,7 +2213,6 @@ export function BrowserDetail({
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const cdpEndpoint = detail.connection?.cdpEndpoint ?? `${origin}/cdp/${detail.id}`;
   const playwrightEndpoint = detail.connection?.playwrightEndpoint ?? null;
-  const engineNoteText = engineDetailNote(t, detail.engine);
   const engineVersionText = (() => {
     const version = chromeVersionLabel(detail.chromeVersion);
     if (!version) return null;
@@ -2815,7 +2876,7 @@ export function BrowserDetail({
                     [
                       ["runtime", t.tabRuntime],
                       ["fingerprint", t.tabFingerprint],
-                      ["assets", t.tabAssets],
+                      ["assets", t.tabAccess],
                     ] as const
                   ).map(([value, label]) => (
                     <Button
@@ -2842,141 +2903,27 @@ export function BrowserDetail({
               <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
                 {inspectorTab === "runtime" && (
                   <>
-                    {metrics && (
-                      <Section title={t.metricsTitle}>
-                        {metrics.statusLatencyMs != null && (
-                          <Row label={t.metricsStatusLatency}>
-                            <span className="block truncate font-mono text-xs tabular-nums">
-                              {metrics.statusLatencyMs} ms
-                            </span>
-                          </Row>
-                        )}
-                        {metrics.uptimeSeconds != null && (
-                          <Row label={t.metricsUptime}>
-                            <span className="block truncate font-mono text-xs tabular-nums">
-                              {formatRuntime(t, metrics.uptimeSeconds)}
-                            </span>
-                          </Row>
-                        )}
-                        {metrics.avgOperationLatencyMs != null && (
-                          <Row label={t.metricsAvgLatency}>
-                            <span className="block truncate font-mono text-xs tabular-nums">
-                              {metrics.avgOperationLatencyMs} ms
-                            </span>
-                          </Row>
-                        )}
-                        {metrics.p95OperationLatencyMs != null && (
-                          <Row label={t.metricsP95Latency}>
-                            <span className="block truncate font-mono text-xs tabular-nums">
-                              {metrics.p95OperationLatencyMs} ms
-                            </span>
-                          </Row>
-                        )}
-                        {metrics.operationsLast24h != null && (
-                          <Row label={t.metricsOperations24h}>
-                            <span className="block truncate font-mono text-xs tabular-nums">
-                              {metrics.operationsLast24h}
-                              {metrics.operationsErrors24h
-                                ? ` · ${metrics.operationsErrors24h} ${t.opStreamFailed}`
-                                : ""}
-                            </span>
-                          </Row>
-                        )}
-                        {metrics.resources && (
-                          <Row label={t.metricsResources}>
-                            <span className="block font-mono text-[11px] leading-4 tabular-nums">
-                              {metrics.resources.vcpu} vCPU ·{" "}
-                              {Math.round(metrics.resources.memoryMib / 1024)} GiB {t.metricsMemory}{" "}
-                              · {Math.round(metrics.resources.diskMb / 1024)} GiB {t.metricsDisk}
-                            </span>
-                          </Row>
-                        )}
-                      </Section>
-                    )}
-                    <Section title={t.sectionIdentity}>
-                      <TagsRow
-                        t={t}
-                        tags={detail.tags}
-                        canEdit={canOperate}
-                        disabled={!canOperate || !hydrated}
-                        onCommit={async (tags) => {
-                          await updateValue({ tags });
-                        }}
-                      />
-                      <Row label={t.engine}>
-                        <span className="flex min-w-0 flex-col gap-0.5">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="truncate">{engineLabel(detail.engine) ?? "—"}</span>
-                            {engineVersionText && (
-                              <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                                {engineVersionText}
-                              </span>
-                            )}
-                          </span>
-                          {engineNoteText && (
-                            <span className="text-xs text-muted-foreground">{engineNoteText}</span>
-                          )}
-                        </span>
-                      </Row>
-                      {caps.nodes && (
-                        <Row label={t.hosting}>
-                          <span className="flex min-w-0 flex-col gap-0.5">
-                            <span className="flex min-w-0 items-center gap-2">
-                              <span className="truncate">
-                                {detail.hostKind === "node"
-                                  ? (detail.nodeName ?? "—")
-                                  : detail.placementRegion
-                                    ? `${t.hostingCloud} · ${placementRegionLabel(t, detail.placementRegion)}`
-                                    : t.hostingCloud}
-                              </span>
-                              {hostingStatus && (
-                                <span className="shrink-0 text-xs text-muted-foreground">
-                                  {hostingStatus}
-                                </span>
-                              )}
-                            </span>
-                            {failoverNote && (
-                              <span className="text-xs text-muted-foreground">{failoverNote}</span>
-                            )}
-                          </span>
-                        </Row>
-                      )}
-                      <Row label={t.createdAt}>
-                        <span className="block truncate font-mono text-xs text-muted-foreground">
-                          {formatDate(detail.createdAt)}
-                        </span>
-                      </Row>
-                      {caps.resident && (
-                        <SwitchFieldRow
-                          t={t}
-                          label={t.resident}
-                          source={Boolean(detail.resident)}
-                          disabled={!canOperate || locked}
-                          onError={handleResidentError}
-                          onCommit={async (checked) => {
-                            await updateValue({ resident: checked }, (p) => ({
-                              ...p,
-                              resident: checked,
-                            }));
-                          }}
-                        />
-                      )}
-                      <InputFieldRow
-                        t={t}
-                        id="detail-start-url"
-                        label={t.startUrl}
-                        source={detail.startUrl ?? ""}
-                        onCommit={async (value) => {
-                          await updateValue({ startUrl: value ? value : null });
-                        }}
-                        disabled={!canOperate || !hydrated}
-                        mono
-                      />
-                    </Section>
-
                     <Section
                       title={t.sectionProxy}
-                      hint={running && caps.proxyWhileRunning ? t.proxyAppliesNextStart : undefined}
+                      hint={
+                        running && caps.proxyWhileRunning ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                size="icon-xs"
+                                variant="ghost"
+                                aria-label={t.proxyAppliesNextStart}
+                              >
+                                <Info />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t.proxyAppliesNextStart}</TooltipContent>
+                          </Tooltip>
+                        ) : running && !caps.proxyWhileRunning ? (
+                          t.stopToEditHint
+                        ) : undefined
+                      }
                     >
                       {caps.proxies && libraryProxies.length > 0 && (
                         <Row label={t.proxyLibFromLibrary}>
@@ -3019,9 +2966,6 @@ export function BrowserDetail({
                           }
                         }}
                       />
-                      {running && !caps.proxyWhileRunning && (
-                        <p className="py-1 text-xs text-muted-foreground">{t.stopFirstHint}</p>
-                      )}
                       <Row
                         label={t.exitPlace}
                         action={
@@ -3083,11 +3027,164 @@ export function BrowserDetail({
                         </div>
                       )}
                     </Section>
+                    <Section title={t.sectionLifecycle}>
+                      <InputFieldRow
+                        t={t}
+                        id="detail-start-url"
+                        label={t.startUrl}
+                        source={detail.startUrl ?? ""}
+                        onCommit={async (value) => {
+                          await updateValue({ startUrl: value ? value : null });
+                        }}
+                        disabled={!canOperate || !hydrated}
+                        mono
+                      />
+                      {caps.resident && (
+                        <SwitchFieldRow
+                          t={t}
+                          label={t.resident}
+                          source={Boolean(detail.resident)}
+                          disabled={!canOperate || locked}
+                          onError={handleResidentError}
+                          onCommit={async (checked) => {
+                            await updateValue({ resident: checked }, (p) => ({
+                              ...p,
+                              resident: checked,
+                            }));
+                          }}
+                        />
+                      )}
+                      {caps.idleAutoSnapshot && (
+                        <NumberFieldRow
+                          t={t}
+                          id="detail-idle-stop"
+                          label={t.idleStopLabel}
+                          source={
+                            detail.idleStopMinutes == null ? "" : String(detail.idleStopMinutes)
+                          }
+                          unit={t.minutesUnit}
+                          disabled={!canOperate || !hydrated}
+                          onCommit={async (value) => {
+                            const trimmed = value.trim();
+                            const parsed = trimmed === "" ? null : Number(trimmed);
+                            if (parsed != null && (!Number.isFinite(parsed) || parsed < 0)) {
+                              throw new Error(t.actionFailed);
+                            }
+                            await updateValue({ idleStopMinutes: parsed });
+                          }}
+                        />
+                      )}
+                    </Section>
+                    <Section title={t.sectionIdentity}>
+                      <TagsRow
+                        t={t}
+                        tags={detail.tags}
+                        canEdit={canOperate}
+                        disabled={!canOperate || !hydrated}
+                        onCommit={async (tags) => {
+                          await updateValue({ tags });
+                        }}
+                      />
+                      <Row label={t.engine}>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate">{engineLabel(detail.engine) ?? "—"}</span>
+                          {engineVersionText && (
+                            <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                              {engineVersionText}
+                            </span>
+                          )}
+                        </span>
+                      </Row>
+                      {caps.nodes && (
+                        <Row label={t.hosting}>
+                          <span className="flex min-w-0 flex-col gap-0.5">
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="truncate">
+                                {detail.hostKind === "node"
+                                  ? (detail.nodeName ?? "—")
+                                  : detail.placementRegion
+                                    ? placementRegionLabel(t, detail.placementRegion)
+                                    : t.hostingCloud}
+                              </span>
+                              {hostingStatus && (
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                  {hostingStatus}
+                                </span>
+                              )}
+                            </span>
+                            {failoverNote && (
+                              <span className="text-xs text-muted-foreground">{failoverNote}</span>
+                            )}
+                          </span>
+                        </Row>
+                      )}
+                      <Row label={t.createdAt}>
+                        <span className="block truncate font-mono text-xs text-muted-foreground">
+                          {formatDate(detail.createdAt)}
+                        </span>
+                      </Row>
+                    </Section>
+                    {metrics && <MetricsStrip t={t} metrics={metrics} />}
                   </>
                 )}
                 {inspectorTab === "fingerprint" && (
                   <>
-                    <Section title={t.sectionPlatform}>
+                    <Section title={t.fingerprintSelfcheck}>
+                      <Row
+                        label={t.statusInfo}
+                        action={
+                          <>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label={t.fingerprintSelfcheck}
+                                  disabled={!running || locked || !canOperate}
+                                  onClick={() =>
+                                    void act(async () => {
+                                      const res = await adapter.selfcheck(profileId);
+                                      setSelfcheck(res.checks ?? []);
+                                    }, "selfcheck")
+                                  }
+                                >
+                                  <RefreshCw />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t.fingerprintSelfcheck}</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label={t.detail}
+                                  disabled={locked}
+                                  onClick={() => openDialog("selfcheck")}
+                                >
+                                  <ChevronRight />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t.detail}</TooltipContent>
+                            </Tooltip>
+                          </>
+                        }
+                      >
+                        <span
+                          className={`block truncate ${
+                            selfcheck && selfcheckIssues > 0 ? "text-destructive" : undefined
+                          }`}
+                        >
+                          {selfcheckSummary}
+                        </span>
+                      </Row>
+                    </Section>
+                    <Section
+                      title={t.sectionPlatform}
+                      hint={running ? t.stopToEditHint : undefined}
+                    >
                       <Row label={t.platformLabel}>
                         {platformLabel(sources.platform) ?? sources.platform}
                       </Row>
@@ -3162,57 +3259,34 @@ export function BrowserDetail({
                 )}
                 {inspectorTab === "assets" && (
                   <>
-                    <Section title={t.advancedSettings}>
-                      <Row
-                        label={t.fingerprintSelfcheck}
-                        action={
-                          <>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  type="button"
-                                  size="icon-sm"
-                                  variant="ghost"
-                                  aria-label={t.fingerprintSelfcheck}
-                                  disabled={!running || locked || !canOperate}
-                                  onClick={() =>
-                                    void act(async () => {
-                                      const res = await adapter.selfcheck(profileId);
-                                      setSelfcheck(res.checks ?? []);
-                                    }, "selfcheck")
-                                  }
-                                >
-                                  <RefreshCw />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>{t.fingerprintSelfcheck}</TooltipContent>
-                            </Tooltip>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  type="button"
-                                  size="icon-sm"
-                                  variant="ghost"
-                                  aria-label={t.detail}
-                                  disabled={locked}
-                                  onClick={() => openDialog("selfcheck")}
-                                >
-                                  <ChevronRight />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>{t.detail}</TooltipContent>
-                            </Tooltip>
-                          </>
-                        }
-                      >
-                        <span
-                          className={`block truncate ${
-                            selfcheck && selfcheckIssues > 0 ? "text-destructive" : undefined
-                          }`}
+                    <Section title={t.connection}>
+                      {engineSupportsCdp(detail.engine) && (
+                        <Row
+                          label={t.cdpEndpoint}
+                          action={<IconCopyButton t={t} value={cdpEndpoint} />}
+                        />
+                      )}
+                      {engineSupportsPlaywright(detail.engine) && playwrightEndpoint && (
+                        <Row
+                          label={t.playwrightEndpoint}
+                          action={<IconCopyButton t={t} value={playwrightEndpoint} />}
                         >
-                          {selfcheckSummary}
-                        </span>
-                      </Row>
+                          <span className="flex min-w-0 flex-col gap-0.5">
+                            <span className="block truncate font-mono text-xs">
+                              {playwrightEndpoint}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {t.playwrightClientNote}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {t.playwrightSecurityNote}
+                            </span>
+                          </span>
+                        </Row>
+                      )}
+                      <Row label={t.mcpTitle} action={<IconCopyButton t={t} value={mcpConfig} />} />
+                    </Section>
+                    <Section title={t.sectionAssets}>
                       {caps.vault && adapter.listVaultEntries && (
                         <Row
                           label={t.vaultCredentials}
@@ -3301,46 +3375,24 @@ export function BrowserDetail({
                         </span>
                       </Row>
                       {caps.idleAutoSnapshot && (
-                        <>
-                          <NumberFieldRow
-                            t={t}
-                            id="detail-auto-snapshot"
-                            label={t.autoSnapshotLabel}
-                            source={
-                              detail.autoSnapshotHours == null
-                                ? ""
-                                : String(detail.autoSnapshotHours)
+                        <NumberFieldRow
+                          t={t}
+                          id="detail-auto-snapshot"
+                          label={t.autoSnapshotLabel}
+                          source={
+                            detail.autoSnapshotHours == null ? "" : String(detail.autoSnapshotHours)
+                          }
+                          unit={t.hoursUnit}
+                          disabled={!canOperate || !hydrated}
+                          onCommit={async (value) => {
+                            const trimmed = value.trim();
+                            const parsed = trimmed === "" ? null : Number(trimmed);
+                            if (parsed != null && (!Number.isFinite(parsed) || parsed < 0)) {
+                              throw new Error(t.actionFailed);
                             }
-                            unit={t.hoursUnit}
-                            disabled={!canOperate || !hydrated}
-                            onCommit={async (value) => {
-                              const trimmed = value.trim();
-                              const parsed = trimmed === "" ? null : Number(trimmed);
-                              if (parsed != null && (!Number.isFinite(parsed) || parsed < 0)) {
-                                throw new Error(t.actionFailed);
-                              }
-                              await updateValue({ autoSnapshotHours: parsed });
-                            }}
-                          />
-                          <NumberFieldRow
-                            t={t}
-                            id="detail-idle-stop"
-                            label={t.idleStopLabel}
-                            source={
-                              detail.idleStopMinutes == null ? "" : String(detail.idleStopMinutes)
-                            }
-                            unit={t.minutesUnit}
-                            disabled={!canOperate || !hydrated}
-                            onCommit={async (value) => {
-                              const trimmed = value.trim();
-                              const parsed = trimmed === "" ? null : Number(trimmed);
-                              if (parsed != null && (!Number.isFinite(parsed) || parsed < 0)) {
-                                throw new Error(t.actionFailed);
-                              }
-                              await updateValue({ idleStopMinutes: parsed });
-                            }}
-                          />
-                        </>
+                            await updateValue({ autoSnapshotHours: parsed });
+                          }}
+                        />
                       )}
                       <Row
                         label={t.logsDisk}
@@ -3369,31 +3421,6 @@ export function BrowserDetail({
                           {diskSummary == null ? "—" : `${diskSummary.totalMb} MB`}
                         </span>
                       </Row>
-                      {engineSupportsCdp(detail.engine) && (
-                        <Row
-                          label={t.cdpEndpoint}
-                          action={<IconCopyButton t={t} value={cdpEndpoint} />}
-                        />
-                      )}
-                      {engineSupportsPlaywright(detail.engine) && playwrightEndpoint && (
-                        <Row
-                          label={t.playwrightEndpoint}
-                          action={<IconCopyButton t={t} value={playwrightEndpoint} />}
-                        >
-                          <span className="flex min-w-0 flex-col gap-0.5">
-                            <span className="block truncate font-mono text-xs">
-                              {playwrightEndpoint}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {t.playwrightClientNote}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {t.playwrightSecurityNote}
-                            </span>
-                          </span>
-                        </Row>
-                      )}
-                      <Row label={t.mcpTitle} action={<IconCopyButton t={t} value={mcpConfig} />} />
                     </Section>
                   </>
                 )}
@@ -3412,16 +3439,34 @@ export function BrowserDetail({
                   </Button>
                 )}
                 {canOperate && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 flex-1 gap-1 px-2 text-[11px] font-medium text-destructive hover:bg-destructive-muted/40 hover:text-destructive"
-                    disabled={locked || running}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    {t.deleteBrowser}
-                  </Button>
+                  <DropdownMenu>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            size="icon-sm"
+                            variant="outline"
+                            aria-label={t.more}
+                            disabled={locked}
+                            className="size-7 shrink-0 rounded-md border-border bg-card text-muted-foreground hover:text-foreground"
+                          >
+                            <MoreVertical />
+                          </Button>
+                        </DropdownMenuTrigger>
+                      </TooltipTrigger>
+                      <TooltipContent>{t.more}</TooltipContent>
+                    </Tooltip>
+                    <DropdownMenuContent align="end" className="w-44">
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={locked || running}
+                        onClick={() => setConfirmDelete(true)}
+                      >
+                        <Trash2 /> {t.deleteBrowser}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
               </div>
             </aside>

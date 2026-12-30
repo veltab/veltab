@@ -177,6 +177,7 @@ export const de: Messages = {
     "Wer diese URL und Ihren API-Key besitzt, kontrolliert diesen Browser vollständig und kann seine Anmeldedaten exportieren. Widerrufen Sie den Key bei einem Leck sofort.",
   mcpEndpoint: "MCP-Endpunkt",
   browserSettings: "Browser-Einstellungen",
+  stopToEditHint: "Zum Ändern den Browser stoppen.",
   stopFirstHint:
     "Zeitzone, Sprache und System können im laufenden Betrieb nicht geändert werden — bitte zuerst stoppen. Der Proxy kann bearbeitet werden und wird beim nächsten Start angewendet.",
   saveAndRestart: "Speichern & neu starten",
@@ -811,6 +812,8 @@ export const de: Messages = {
   batchFailedSummary: (n, details, action) =>
     `${n} nicht ${action === "stop" ? "gestoppt" : "gestartet"}: ${details}`,
   sectionIdentity: "Identität & Status",
+  sectionAssets: "Assets",
+  sectionLifecycle: "Lebenszyklus",
   addTag: "Tag hinzufügen",
   restricted: "Eingeschränkt",
   protocol: "Protokoll",
@@ -904,7 +907,7 @@ export const de: Messages = {
   themeDark: "Dunkel",
   tabRuntime: "Betrieb",
   tabFingerprint: "Fingerprint",
-  tabAssets: "Assets",
+  tabAccess: "Zugriff",
   colInstance: "Instanz",
   colRegion: "Region",
   colFormFactor: "Formfaktor",

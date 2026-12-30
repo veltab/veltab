@@ -39,9 +39,7 @@ const catalog: Record<Locale, Messages> = {
 
 export function initialLocale(): Locale {
   if (typeof window === "undefined") return "en";
-  const saved =
-    localStorage.getItem("veltab-locale") ??
-    localStorage.getItem("veltab-lang");
+  const saved = localStorage.getItem("veltab-locale") ?? localStorage.getItem("veltab-lang");
   if (isLocale(saved)) return saved;
   if (saved === "zh") return "zh-CN";
   if (saved === "en") return "en";

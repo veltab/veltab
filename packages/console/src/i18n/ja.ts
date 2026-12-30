@@ -175,6 +175,7 @@ export const ja: Messages = {
     "この URL と API キーを持つ人は、このブラウザを完全に操作し、ログイン状態を書き出せます。漏れたら直ちにキーを失効してください。",
   mcpEndpoint: "MCP エンドポイント",
   browserSettings: "ブラウザ設定",
+  stopToEditHint: "変更するにはブラウザを停止してください。",
   stopFirstHint:
     "稼働中はタイムゾーン・言語・OSを変更できません。先に停止してください。プロキシは編集でき、次回起動時に適用されます。",
   saveAndRestart: "保存して再起動",
@@ -796,6 +797,8 @@ export const ja: Messages = {
   batchFailedSummary: (n, details, action) =>
     `${n} 件が${action === "stop" ? "停止" : "起動"}できませんでした：${details}`,
   sectionIdentity: "ID と状態",
+  sectionAssets: "アセット",
+  sectionLifecycle: "ライフサイクル",
   addTag: "タグを追加",
   restricted: "制限あり",
   protocol: "プロトコル",
@@ -888,7 +891,7 @@ export const ja: Messages = {
   themeDark: "ダーク",
   tabRuntime: "実行",
   tabFingerprint: "フィンガープリント",
-  tabAssets: "アセット",
+  tabAccess: "アクセス",
   colInstance: "インスタンス",
   colRegion: "国 / 地域",
   colFormFactor: "デバイス形態",
