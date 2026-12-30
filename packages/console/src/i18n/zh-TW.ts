@@ -482,7 +482,7 @@ export const zhTW: Messages = {
   updateAvailable: "有新版本",
   selectedCount: (n) => `已選 ${n} 項`,
   backupResult: (restored, skipped) => `已還原 ${restored} 個，跳過 ${skipped} 個`,
-  tagline: "一頁一世界，彼此零關聯",
+  tagline: "多身份，零關聯",
   username: "使用者名稱",
   signInFailed: "登入失敗",
   backupDownloaded: "備份已下載",

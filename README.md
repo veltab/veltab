@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/veltab/veltab?filter=v*)](https://github.com/veltab/veltab/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
-**Every tab, a world apart. 一页一世界，彼此零关联。**
+**Every tab, a world apart. 多身份，零关联。**
 
 Veltab is a fingerprint-browser profile manager: each profile is an
 isolated browser identity (engine, seed-derived fingerprint, proxy,
