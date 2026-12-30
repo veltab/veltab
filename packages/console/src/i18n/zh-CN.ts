@@ -482,7 +482,7 @@ export const zhCN: Messages = {
   updateAvailable: "有新版本",
   selectedCount: (n) => `已选 ${n} 项`,
   backupResult: (restored, skipped) => `已恢复 ${restored} 个，跳过 ${skipped} 个`,
-  tagline: "一页一世界，彼此零关联",
+  tagline: "多身份，零关联",
   username: "用户名",
   signInFailed: "登录失败",
   backupDownloaded: "备份已下载",
