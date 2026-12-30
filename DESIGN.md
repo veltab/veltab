@@ -1,7 +1,7 @@
 # Veltab — Design
 
 
-**Every tab, a world apart. 一页一世界，彼此零关联。**
+**Every tab, a world apart. 多身份，零关联。**
 
 ## Components
 
