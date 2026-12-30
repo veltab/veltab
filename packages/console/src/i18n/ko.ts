@@ -175,6 +175,7 @@ export const ko: Messages = {
     "이 URL과 API 키를 가진 사람은 이 브라우저를 완전히 제어하고 로그인 상태를 내보낼 수 있습니다. 유출되면 즉시 키를 폐지하세요.",
   mcpEndpoint: "MCP 엔드포인트",
   browserSettings: "브라우저 설정",
+  stopToEditHint: "변경하려면 브라우저를 중지하세요.",
   stopFirstHint:
     "실행 중에는 시간대, 언어, 플랫폼을 변경할 수 없습니다. 먼저 중지하세요. 프록시는 편집할 수 있으며 다음 시작 시 적용됩니다.",
   saveAndRestart: "저장하고 다시 시작",
@@ -788,6 +789,8 @@ export const ko: Messages = {
   batchFailedSummary: (n, details, action) =>
     `${n}개가 ${action === "stop" ? "중지" : "시작"}되지 않았습니다: ${details}`,
   sectionIdentity: "ID 및 상태",
+  sectionAssets: "자산",
+  sectionLifecycle: "수명 주기",
   addTag: "태그 추가",
   restricted: "제한됨",
   protocol: "프로토콜",
@@ -876,7 +879,7 @@ export const ko: Messages = {
   themeDark: "다크",
   tabRuntime: "실행",
   tabFingerprint: "지문",
-  tabAssets: "자산",
+  tabAccess: "액세스",
   colInstance: "인스턴스",
   colRegion: "국가 / 지역",
   colFormFactor: "기기 형태",

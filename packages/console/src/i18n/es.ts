@@ -177,6 +177,7 @@ export const es: Messages = {
     "Quien tenga esta URL y tu clave API controla por completo este navegador y puede exportar sus sesiones. Revoca la clave de inmediato si se filtra.",
   mcpEndpoint: "Endpoint MCP",
   browserSettings: "Ajustes del navegador",
+  stopToEditHint: "Detén el navegador para cambiar estos ajustes.",
   stopFirstHint:
     "La zona horaria, el idioma y el sistema no se pueden cambiar mientras está en ejecución: deténlo primero. El proxy sí se puede editar y se aplicará en el próximo inicio.",
   saveAndRestart: "Guardar y reiniciar",
@@ -811,6 +812,8 @@ export const es: Messages = {
   batchFailedSummary: (n, details, action) =>
     `${n} no se ${action === "stop" ? "detuvieron" : "iniciaron"}: ${details}`,
   sectionIdentity: "Identidad y estado",
+  sectionAssets: "Recursos",
+  sectionLifecycle: "Ciclo de vida",
   addTag: "Añadir etiqueta",
   restricted: "Restringido",
   protocol: "Protocolo",
@@ -903,7 +906,7 @@ export const es: Messages = {
   themeDark: "Oscuro",
   tabRuntime: "Ejecución",
   tabFingerprint: "Huella",
-  tabAssets: "Recursos",
+  tabAccess: "Acceso",
   colInstance: "Instancia",
   colRegion: "Región",
   colFormFactor: "Formato",

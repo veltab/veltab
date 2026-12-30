@@ -176,6 +176,7 @@ export const en: Messages = {
     "Anyone with this URL and your API key fully controls this browser and can export its sign-ins. Revoke the key at once if it leaks.",
   mcpEndpoint: "MCP endpoint",
   browserSettings: "Browser settings",
+  stopToEditHint: "Stop the browser to change these.",
   stopFirstHint:
     "Timezone, language and platform can't change while running — stop first. The proxy can be edited and applies at the next start.",
   saveAndRestart: "Save & restart",
@@ -797,6 +798,8 @@ export const en: Messages = {
   batchFailedSummary: (n, details, action) =>
     `${n} failed to ${action === "stop" ? "stop" : "start"}: ${details}`,
   sectionIdentity: "Identity & status",
+  sectionAssets: "Assets",
+  sectionLifecycle: "Lifecycle",
   addTag: "Add tag",
   restricted: "Restricted",
   protocol: "Protocol",
@@ -884,7 +887,7 @@ export const en: Messages = {
   themeDark: "Dark",
   tabRuntime: "Runtime",
   tabFingerprint: "Fingerprint",
-  tabAssets: "Assets",
+  tabAccess: "Access",
   colInstance: "Instance",
   colRegion: "Region",
   colFormFactor: "Form factor",

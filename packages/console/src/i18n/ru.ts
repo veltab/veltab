@@ -175,6 +175,7 @@ export const ru: Messages = {
     "Владелец этого URL и API-ключа полностью управляет этим браузером и может экспортировать его сессии. При утечке немедленно отзовите ключ.",
   mcpEndpoint: "Адрес MCP",
   browserSettings: "Настройки браузера",
+  stopToEditHint: "Чтобы изменить, остановите браузер.",
   stopFirstHint:
     "Часовой пояс, язык и платформу нельзя изменить во время работы — сначала остановите. Прокси можно редактировать, он применится при следующем запуске.",
   saveAndRestart: "Сохранить и перезапустить",
@@ -800,6 +801,8 @@ export const ru: Messages = {
   batchFailedSummary: (n, details, action) =>
     `${n} не ${action === "stop" ? "остановлено" : "запущено"}: ${details}`,
   sectionIdentity: "Идентичность и статус",
+  sectionAssets: "Ресурсы",
+  sectionLifecycle: "Жизненный цикл",
   addTag: "Добавить тег",
   restricted: "Ограничено",
   protocol: "Протокол",
@@ -891,7 +894,7 @@ export const ru: Messages = {
   themeDark: "Тёмная",
   tabRuntime: "Запуск",
   tabFingerprint: "Отпечаток",
-  tabAssets: "Ресурсы",
+  tabAccess: "Доступ",
   colInstance: "Экземпляр",
   colRegion: "Регион",
   colFormFactor: "Форм-фактор",

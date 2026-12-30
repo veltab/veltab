@@ -18,19 +18,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@veltab/ui/components/ui/dropdown-menu";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@veltab/ui/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@veltab/ui/components/ui/popover";
 import { cn } from "@veltab/ui/lib/utils";
 import { Check, ChevronsUpDown, Globe } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-  getLanguageOptions,
-  getTimezoneOptions,
-  type SelectOption,
-} from "./locale-options";
+import { getLanguageOptions, getTimezoneOptions, type SelectOption } from "./locale-options";
 import { LOCALE_OPTIONS, messages, type Locale } from "./i18n/index";
 
 function SearchableDropdown({
@@ -55,10 +47,7 @@ function SearchableDropdown({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const selected = useMemo(
-    () => options.find((opt) => opt.value === value),
-    [options, value],
-  );
+  const selected = useMemo(() => options.find((opt) => opt.value === value), [options, value]);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -70,25 +59,25 @@ function SearchableDropdown({
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
-          className={cn(
-            "h-9 w-full justify-between font-normal",
-            triggerClassName,
-          )}
+          className={cn("h-9 w-full min-w-0 justify-between gap-2 font-normal", triggerClassName)}
         >
-          <span className="flex min-w-0 items-baseline gap-2">
+          {/* One truncating text unit: the label and its meta share a
+              single line that ellipsizes at the right edge, and the
+              chevron keeps reserved space outside that flow — the
+              value can never run under the chevron or a neighbouring
+              row action in a narrow rail. */}
+          <span className="min-w-0 flex-1 truncate text-left">
             {selected ? (
               <>
-                <span className="truncate">{selected.label}</span>
+                {selected.label}
                 {selected.meta && selected.meta !== selected.label && (
-                  <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                    {selected.value === "auto"
-                      ? `· ${selected.meta}`
-                      : selected.meta}
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {` ${selected.value === "auto" ? "· " : ""}${selected.meta}`}
                   </span>
                 )}
               </>
             ) : value ? (
-              <span className="truncate font-mono text-xs">{value}</span>
+              <span className="font-mono text-xs">{value}</span>
             ) : (
               <span className="text-muted-foreground">{placeholder}</span>
             )}
@@ -96,10 +85,7 @@ function SearchableDropdown({
           <ChevronsUpDown className="shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent
-        className="w-[var(--radix-popover-trigger-width)] min-w-64 p-0"
-        align="start"
-      >
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-64 p-0" align="start">
         <Command>
           <CommandInput placeholder={searchPlaceholder} />
           <CommandList>
@@ -115,10 +101,7 @@ function SearchableDropdown({
                   }}
                 >
                   <Check
-                    className={cn(
-                      "shrink-0",
-                      opt.value === value ? "opacity-100" : "opacity-0",
-                    )}
+                    className={cn("shrink-0", opt.value === value ? "opacity-100" : "opacity-0")}
                   />
                   <span className="min-w-0 flex-1 truncate">{opt.label}</span>
                   {opt.meta && opt.meta !== opt.label && (
@@ -219,8 +202,7 @@ export function LocaleSwitcher({
   locale: Locale;
   onChange: (next: Locale) => void;
 }) {
-  const current =
-    LOCALE_OPTIONS.find((opt) => opt.code === locale) ?? LOCALE_OPTIONS[0]!;
+  const current = LOCALE_OPTIONS.find((opt) => opt.code === locale) ?? LOCALE_OPTIONS[0]!;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
