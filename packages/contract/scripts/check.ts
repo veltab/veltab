@@ -309,6 +309,7 @@ if (!cloudOnly) {
     pin: { feature: "profile-pin" },
     vault: { feature: "secure-store" },
     proxies: { feature: "proxy-library" },
+    proxyUriCheck: { feature: "proxy-check", unless: true },
     cameraPassthrough: { feature: "camera-passthrough" },
     insights: { feature: "runtime-insights" },
     instanceTypes: { feature: "cloud-phones" },
