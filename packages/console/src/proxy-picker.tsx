@@ -73,7 +73,10 @@ export function ProxyPicker({
   const caps = adapter.capabilities;
   const libraryAvailable = Boolean(caps.proxies && adapter.listProxies);
   const canCheckUri = Boolean(caps.proxyUriCheck && adapter.proxyCheckUri);
-  const canSaveToLibrary = Boolean(adapter.createProxy);
+  // Saving to the library only makes sense where the library is
+  // actually reachable; without it the switch (and its copy) would
+  // promise a mode the picker cannot offer.
+  const canSaveToLibrary = libraryAvailable && Boolean(adapter.createProxy);
   const [query, setQuery] = useState("");
   const [uriTouched, setUriTouched] = useState(false);
   const [check, setCheck] = useState<ProxyUriCheckState>(IDLE_PROXY_CHECK);
@@ -338,11 +341,12 @@ export function ProxyPicker({
               )}
             </div>
           ) : (
-            parts && (
-              <p className="text-[11px] text-muted-foreground">
-                {t.proxyPickerAutoNote}
-              </p>
-            )
+            // No pre-check in this edition: the auto-detect note is
+            // a property of the mode, not of the typed URI, so it
+            // shows even before anything is pasted.
+            <p className="text-[11px] text-muted-foreground">
+              {t.proxyPickerAutoNote}
+            </p>
           )}
 
           {canSaveToLibrary && (

@@ -123,4 +123,27 @@ describe("ProxyPicker", () => {
     expect(html).toContain("Paste link");
     expect(html).toContain("Direct");
   });
+
+  test("manual mode without the library never offers save-to-library, even though the adapter has createProxy", () => {
+    // Cloud shape: the shared http-adapter always implements
+    // createProxy, but the proxies capability is off, so the
+    // library is unreachable and the switch must not render.
+    const html = render(
+      {
+        kind: "manual",
+        uri: "socks5://proxy.example.com:1080",
+        saveToLibrary: false,
+      },
+      {},
+    );
+    expect(html).not.toContain("Also save to the proxy library");
+  });
+
+  test("auto-detect note shows in manual mode before anything is pasted", () => {
+    const html = render(
+      { kind: "manual", uri: "", saveToLibrary: false },
+      { proxies: true },
+    );
+    expect(html).toContain("detected automatically when the browser is created");
+  });
 });
