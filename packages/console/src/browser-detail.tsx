@@ -117,6 +117,7 @@ import { CloneBrowserDialog } from "./clone-browser-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { messages, type Locale, type Messages } from "./i18n/index";
 import { LanguageSelect, TimezoneSelect } from "./locale-select";
+import { recordedExit } from "./proxy-selection";
 import {
   composeProxyUri,
   defaultProxyPort,
@@ -2292,6 +2293,12 @@ export function BrowserDetail({
       : running
         ? t.selfcheckNotRun
         : t.selfcheckNeedsRun;
+
+  // Recorded exit (library entry's detected exit, else the
+  // profile region) fills the row until a fresh check succeeds;
+  // it is not a live result, so it never wears the connected
+  // badge.
+  const recorded = proxyResult?.ok ? null : recordedExit(detail, libraryProxies);
   const proxyExitValue =
     proxyResult?.ok && proxyResult.geo ? (
       <>
@@ -2303,7 +2310,7 @@ export function BrowserDetail({
         <span className="text-xs text-[var(--vt-status-running)]">{t.proxyConnected}</span>
       </>
     ) : (
-      <span className="truncate">{detail.region || "—"}</span>
+      <span className="truncate">{recorded?.place || "—"}</span>
     );
   const proxyDetailParts = proxyResult?.ok
     ? ([
@@ -2311,7 +2318,7 @@ export function BrowserDetail({
         proxyResult.geo?.timezone,
         proxyResult.latencyMs !== undefined ? `${proxyResult.latencyMs} ms` : null,
       ].filter(Boolean) as string[])
-    : [];
+    : (recorded?.parts ?? []);
 
   const runtimeText = running && runtimeSeconds != null ? formatRuntime(t, runtimeSeconds) : null;
   const metaItems: { key: string; text: string; className?: string }[] = [];
@@ -2999,9 +3006,9 @@ export function BrowserDetail({
                       >
                         <span className="block truncate">{proxyExitValue}</span>
                       </Row>
-                      {proxyResult && (
+                      {(proxyResult || proxyDetailParts.length > 0) && (
                         <div className="py-1 pl-[calc(5rem+0.75rem)]">
-                          {proxyResult.ok ? (
+                          {!proxyResult || proxyResult.ok ? (
                             proxyDetailParts.length > 0 && (
                               <p className="truncate font-mono text-xs text-muted-foreground">
                                 {proxyDetailParts.join(" · ")}

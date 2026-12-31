@@ -6,6 +6,7 @@ import {
   proxyCheckGate,
   proxyExitPlace,
   proxyInputFromUri,
+  recordedExit,
   resolveCreateProxy,
   IDLE_PROXY_CHECK,
   type ProxyUriCheckState,
@@ -76,6 +77,73 @@ describe("proxyExitPlace", () => {
     expect(
       proxyExitPlace({ ...proxyRow, exitCountry: null, exitCity: null, region: null }),
     ).toBeNull();
+  });
+});
+
+describe("recordedExit", () => {
+  const uncheckedRow: ProxyInfo = {
+    ...proxyRow,
+    exitIp: null,
+    exitCountry: null,
+    exitCity: null,
+    exitTimezone: null,
+    exitLanguage: null,
+  };
+
+  test("bound entry with a recorded exit yields its place and parts", () => {
+    expect(recordedExit({ proxyId: "prx_1", region: "US" }, [proxyRow])).toEqual({
+      place: "United States · New York",
+      parts: ["203.0.113.7", "America/New_York"],
+    });
+  });
+
+  test("bound entry without a recorded exit falls back to the profile region", () => {
+    expect(recordedExit({ proxyId: "prx_1", region: "US · LA" }, [uncheckedRow])).toEqual({
+      place: "US · LA",
+      parts: [],
+    });
+    expect(recordedExit({ proxyId: "prx_1" }, [uncheckedRow])).toBeNull();
+  });
+
+  test("unbound profile yields its region alone, or null without one", () => {
+    expect(recordedExit({ proxyId: null, region: "DE · Berlin" }, [proxyRow])).toEqual({
+      place: "DE · Berlin",
+      parts: [],
+    });
+    expect(recordedExit({ region: "DE · Berlin" }, [])).toEqual({
+      place: "DE · Berlin",
+      parts: [],
+    });
+    expect(recordedExit({}, [proxyRow])).toBeNull();
+  });
+
+  test("an id missing from the library is treated as unbound", () => {
+    expect(recordedExit({ proxyId: "prx_gone", region: "US" }, [proxyRow])).toEqual({
+      place: "US",
+      parts: [],
+    });
+    expect(recordedExit({ proxyId: "prx_gone" }, [proxyRow])).toBeNull();
+  });
+
+  test("partial exits: place falls back to the entry region, then the profile region", () => {
+    expect(
+      recordedExit({ proxyId: "prx_1", region: "US" }, [
+        { ...proxyRow, exitCountry: null, exitCity: null, region: "US · LA" },
+      ]),
+    ).toEqual({ place: "US · LA", parts: ["203.0.113.7", "America/New_York"] });
+    expect(
+      recordedExit({ proxyId: "prx_1", region: "US" }, [
+        { ...proxyRow, exitCountry: null, exitCity: null, region: null },
+      ]),
+    ).toEqual({ place: "US", parts: ["203.0.113.7", "America/New_York"] });
+  });
+
+  test("missing ip/timezone are left out of the parts", () => {
+    expect(
+      recordedExit({ proxyId: "prx_1" }, [
+        { ...proxyRow, exitIp: null, exitTimezone: null },
+      ]),
+    ).toEqual({ place: "United States · New York", parts: [] });
   });
 });
 
