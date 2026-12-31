@@ -60,6 +60,46 @@ export function proxyExitPlace(proxy: ProxyInfo): string | null {
   return place || proxy.region || null;
 }
 
+/** True when a library entry carries any detected exit at all. */
+function hasRecordedExit(proxy: ProxyInfo): boolean {
+  return Boolean(
+    proxy.exitIp ||
+      proxy.exitCountry ||
+      proxy.exitRegion ||
+      proxy.exitCity ||
+      proxy.exitTimezone ||
+      proxy.exitLanguage,
+  );
+}
+
+/**
+ * The exit already on record for a profile, before any manual
+ * check: the bound library entry's detected exit (place plus the
+ * ip/timezone parts), else the profile's own region as a bare
+ * place. Null when nothing is known — the row keeps its em dash.
+ * This is recorded data, not a live check: callers must not
+ * present it as "connected".
+ */
+export function recordedExit(
+  detail: { proxyId?: string | null; region?: string | null },
+  libraryProxies: ProxyInfo[],
+): { place: string; parts: string[] } | null {
+  const bound = detail.proxyId
+    ? libraryProxies.find((row) => row.id === detail.proxyId)
+    : undefined;
+  if (bound && hasRecordedExit(bound)) {
+    const place =
+      [bound.exitCountry, bound.exitCity].filter(Boolean).join(" · ") ||
+      bound.region ||
+      detail.region;
+    if (place) {
+      const parts = [bound.exitIp, bound.exitTimezone].filter(Boolean) as string[];
+      return { place, parts };
+    }
+  }
+  return detail.region ? { place: detail.region, parts: [] } : null;
+}
+
 /**
  * The timezone/language a new profile will calibrate to for this
  * value, when already known: a library entry's recorded exit, or
