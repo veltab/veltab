@@ -386,7 +386,8 @@ function AuditHost() {
 
 /** Proxies page driven by the ConsoleApp context. */
 function ProxiesHost() {
-  const { adapter, locale, toast, canOperate, bumpReload } = useConsoleApp();
+  const { adapter, locale, toast, canOperate, bumpReload, openCreateWithProxy } =
+    useConsoleApp();
   return (
     <ProxiesPage
       adapter={adapter}
@@ -394,6 +395,7 @@ function ProxiesHost() {
       toast={toast}
       canOperate={canOperate}
       onBindingsChange={bumpReload}
+      onCreateWithProxy={(proxy) => openCreateWithProxy(proxy.id)}
     />
   );
 }

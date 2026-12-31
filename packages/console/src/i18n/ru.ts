@@ -957,6 +957,23 @@ export const ru: Messages = {
   proxyLibLoadFailed: "Не удалось загрузить прокси",
   proxyLibFromLibrary: "Библиотека прокси",
   proxyLibManual: "Ввести вручную",
+  sectionExit: "Выход",
+  createAndStart: "Создать и запустить",
+  createOnly: "Только создать",
+  createAnyway: "Всё равно создать",
+  proxyPickerPaste: "Вставить ссылку",
+  proxyPickerEmpty: "Библиотека пока пуста — переключитесь на «Вставить ссылку», чтобы ввести прокси вручную.",
+  proxyPickerAutoNote: "Предварительной проверки нет — выход определится автоматически при создании браузера.",
+  proxyPickerSaveToLibrary: "Также сохранить в библиотеку прокси",
+  proxyPickerDirectNote:
+    "Без прокси: трафик идёт через собственный выход сервера, а часовой пояс и язык подстроятся под реальный выход.",
+  proxyPickerConsequence: (timezone, language) =>
+    `Часовой пояс и язык подстроятся под этот выход: ${timezone} · ${language}`,
+  proxyPickerCheckWarn:
+    "Проверка выхода не пройдена — прокси может быть недоступен. Повторная отправка всё равно создаст браузер.",
+  proxyPickerCheckFailed: "Проверка не пройдена",
+  proxyPickerCurrentMasked: (masked) => `Текущий прокси: ${masked} — вставьте новую ссылку, чтобы заменить.`,
+  proxyLibCreateBrowser: "Новый браузер с этим прокси",
   cloudBrowser: "Облачный браузер",
   cloudPhone: "Облачный телефон",
   instanceTypeLabel: "Тип экземпляра",

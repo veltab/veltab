@@ -104,6 +104,7 @@ export function ProxiesPage({
   toast,
   canOperate = true,
   onBindingsChange,
+  onCreateWithProxy,
 }: {
   adapter: BrowserAdapter;
   locale: Locale;
@@ -111,6 +112,8 @@ export function ProxiesPage({
   canOperate?: boolean;
   /** Called after bind/unbind/delete so hosts can refresh their browser list. */
   onBindingsChange?: () => void;
+  /** Opens the create-browser flow with this proxy preselected. */
+  onCreateWithProxy?: (proxy: ProxyInfo) => void;
 }) {
   const t = messages(locale);
   const [proxies, setProxies] = useState<ProxyInfo[] | null>(null);
@@ -636,6 +639,23 @@ export function ProxiesPage({
                         <TableCell className="px-3 py-2.5 text-right">
                           {canOperate && (
                             <span className="inline-flex items-center gap-1">
+                              {onCreateWithProxy && (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="icon-sm"
+                                      aria-label={t.proxyLibCreateBrowser}
+                                      className="size-7 rounded-md border-border bg-card"
+                                      onClick={() => onCreateWithProxy(item)}
+                                    >
+                                      <Plus className="size-3.5" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>{t.proxyLibCreateBrowser}</TooltipContent>
+                                </Tooltip>
+                              )}
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <Button

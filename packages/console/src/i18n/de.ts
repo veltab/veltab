@@ -969,6 +969,25 @@ export const de: Messages = {
   proxyLibLoadFailed: "Proxys konnten nicht geladen werden",
   proxyLibFromLibrary: "Proxy-Bibliothek",
   proxyLibManual: "Manuell eingeben",
+  sectionExit: "Ausgang",
+  createAndStart: "Erstellen & starten",
+  createOnly: "Nur erstellen",
+  createAnyway: "Trotzdem erstellen",
+  proxyPickerPaste: "Link einfügen",
+  proxyPickerEmpty:
+    "Die Bibliothek ist noch leer – wechsle zu „Link einfügen“, um direkt einen Proxy einzugeben.",
+  proxyPickerAutoNote:
+    "Keine Vorabprüfung – der Ausgang wird beim Erstellen des Browsers automatisch erkannt.",
+  proxyPickerSaveToLibrary: "Auch in der Proxy-Bibliothek speichern",
+  proxyPickerDirectNote:
+    "Kein Proxy: Der Datenverkehr nutzt den eigenen Ausgang des Servers; Zeitzone und Sprache werden an diesen tatsächlichen Ausgang angepasst.",
+  proxyPickerConsequence: (timezone, language) =>
+    `Zeitzone und Sprache folgen diesem Ausgang: ${timezone} · ${language}`,
+  proxyPickerCheckWarn:
+    "Die Ausgangsprüfung ist fehlgeschlagen – dieser Proxy ist möglicherweise nicht erreichbar. Erneutes Absenden erstellt den Browser trotzdem.",
+  proxyPickerCheckFailed: "Prüfung fehlgeschlagen",
+  proxyPickerCurrentMasked: (masked) => `Aktueller Proxy: ${masked} – füge einen neuen Link ein, um ihn zu ersetzen.`,
+  proxyLibCreateBrowser: "Neuer Browser mit diesem Proxy",
   cloudBrowser: "Cloud-Browser",
   cloudPhone: "Cloud-Telefon",
   instanceTypeLabel: "Instanztyp",

@@ -147,4 +147,35 @@ describe("http adapter proxy library", () => {
     expect(profile.proxyId).toBe("prx_1");
     expect(profile.hasProxy).toBe(true);
   });
+
+  test("proxyCheckUri probes /v1/geo with the encoded URI and maps the geo", async () => {
+    const { adapter, calls } = recordingAdapter(() =>
+      jsonResponse({
+        geo: {
+          ip: "203.0.113.7",
+          country: "United States",
+          city: "New York",
+          timezone: "America/New_York",
+          lang: "en-US",
+        },
+      }),
+    );
+    const result = await adapter.proxyCheckUri!("socks5://alice:s3cret@proxy.example.com:1080");
+    expect(calls[0]?.method).toBe("GET");
+    expect(calls[0]?.url).toBe(
+      "/v1/geo?proxy=socks5%3A%2F%2Falice%3As3cret%40proxy.example.com%3A1080&force",
+    );
+    expect(result.ok).toBe(true);
+    expect(result.geo?.timezone).toBe("America/New_York");
+    expect(typeof result.latencyMs).toBe("number");
+  });
+
+  test("proxyCheckUri returns ok:false instead of throwing when the probe fails", async () => {
+    const { adapter } = recordingAdapter(() =>
+      jsonResponse({ error: { message: "geo detection failed" } }, 503),
+    );
+    const result = await adapter.proxyCheckUri!("socks5://dead.example.com:1080");
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("geo detection failed");
+  });
 });

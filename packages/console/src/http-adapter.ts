@@ -466,6 +466,27 @@ export function createHttpAdapter(options: HttpAdapterOptions): BrowserAdapter {
 
     proxyCheck: (id) => post<ProxyCheckResult>(`/v1/profiles/${encodeURIComponent(id)}:proxyCheck`),
 
+    // Stateless pre-creation exit check: the gateway's /v1/geo
+    // probes through the given proxy and returns its geo; latency
+    // is the client-measured round trip. A failed probe is a
+    // result, not a throw — callers render ok:false inline like a
+    // profile proxyCheck failure. Editions without the route omit
+    // the proxyUriCheck capability and never call this.
+    proxyCheckUri: async (proxyUri: string): Promise<ProxyCheckResult> => {
+      const startedAt = Date.now();
+      try {
+        const body = await json<{ geo?: ProxyCheckResult["geo"] }>(
+          `/v1/geo?proxy=${encodeURIComponent(proxyUri)}&force`,
+        );
+        return { ok: true, latencyMs: Date.now() - startedAt, geo: body.geo };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+
     calibrate: (id) =>
       mutate(() =>
         post<{ changed: boolean; geo?: ProxyCheckResult["geo"] }>(

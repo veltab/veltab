@@ -969,6 +969,24 @@ export const es: Messages = {
   proxyLibLoadFailed: "No se pudieron cargar los proxies",
   proxyLibFromLibrary: "Biblioteca de proxies",
   proxyLibManual: "Introducir manualmente",
+  sectionExit: "Salida",
+  createAndStart: "Crear e iniciar",
+  createOnly: "Solo crear",
+  createAnyway: "Crear de todos modos",
+  proxyPickerPaste: "Pegar enlace",
+  proxyPickerEmpty:
+    "La biblioteca aún no tiene proxies: cambia a «Pegar enlace» para introducir uno directamente.",
+  proxyPickerAutoNote: "Sin comprobación previa: la salida se detecta automáticamente al crear el navegador.",
+  proxyPickerSaveToLibrary: "Guardar también en la biblioteca de proxies",
+  proxyPickerDirectNote:
+    "Sin proxy: el tráfico usa la salida del propio servidor y la zona horaria y el idioma se calibran con esa salida real.",
+  proxyPickerConsequence: (timezone, language) =>
+    `La zona horaria y el idioma seguirán esta salida: ${timezone} · ${language}`,
+  proxyPickerCheckWarn:
+    "La comprobación de salida falló: puede que este proxy no sea alcanzable. Al enviar de nuevo, el navegador se creará igualmente.",
+  proxyPickerCheckFailed: "Comprobación fallida",
+  proxyPickerCurrentMasked: (masked) => `Proxy actual: ${masked}: pega un enlace nuevo para reemplazarlo.`,
+  proxyLibCreateBrowser: "Nuevo navegador con este proxy",
   cloudBrowser: "Navegador Cloud",
   cloudPhone: "Teléfono Cloud",
   instanceTypeLabel: "Tipo de instancia",

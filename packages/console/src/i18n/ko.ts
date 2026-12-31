@@ -940,6 +940,23 @@ export const ko: Messages = {
   proxyLibLoadFailed: "프록시를 불러오지 못했습니다",
   proxyLibFromLibrary: "프록시 라이브러리",
   proxyLibManual: "직접 입력",
+  sectionExit: "출구",
+  createAndStart: "만들고 시작",
+  createOnly: "만들기만",
+  createAnyway: "그래도 만들기",
+  proxyPickerPaste: "링크 붙여넣기",
+  proxyPickerEmpty: "라이브러리에 아직 프록시가 없습니다. '링크 붙여넣기'로 전환해 직접 입력하세요.",
+  proxyPickerAutoNote: "여기서는 사전 확인을 하지 않습니다. 브라우저를 만들 때 출구가 자동으로 감지됩니다.",
+  proxyPickerSaveToLibrary: "프록시 라이브러리에도 저장",
+  proxyPickerDirectNote:
+    "프록시 없음: 트래픽은 서버 자체 출구를 사용하고, 시간대와 언어는 실제 출구에 맞춰 자동 조정됩니다.",
+  proxyPickerConsequence: (timezone, language) =>
+    `시간대와 언어가 이 출구에 맞춰 ${timezone} · ${language}(으)로 자동 설정됩니다`,
+  proxyPickerCheckWarn:
+    "출구 확인에 실패했습니다. 이 프록시에 연결할 수 없을 수 있습니다. 다시 클릭하면 그대로 생성합니다.",
+  proxyPickerCheckFailed: "확인 실패",
+  proxyPickerCurrentMasked: (masked) => `현재 프록시: ${masked} — 새 링크를 붙여넣으면 교체됩니다.`,
+  proxyLibCreateBrowser: "이 프록시로 새 브라우저",
   cloudBrowser: "클라우드 브라우저",
   cloudPhone: "클라우드 폰",
   instanceTypeLabel: "인스턴스 유형",

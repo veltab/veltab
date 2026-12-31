@@ -948,6 +948,23 @@ export const en: Messages = {
   proxyLibLoadFailed: "Could not load proxies",
   proxyLibFromLibrary: "Proxy library",
   proxyLibManual: "Enter manually",
+  sectionExit: "Exit",
+  createAndStart: "Create & start",
+  createOnly: "Create only",
+  createAnyway: "Create anyway",
+  proxyPickerPaste: "Paste link",
+  proxyPickerEmpty: "No proxies in the library yet — switch to Paste link to enter one directly.",
+  proxyPickerAutoNote: "No pre-check here — the exit is detected automatically when the browser is created.",
+  proxyPickerSaveToLibrary: "Also save to the proxy library",
+  proxyPickerDirectNote:
+    "No proxy: traffic uses the server's own exit, and timezone & language calibrate to that real exit.",
+  proxyPickerConsequence: (timezone, language) =>
+    `Timezone & language will follow this exit: ${timezone} · ${language}`,
+  proxyPickerCheckWarn:
+    "The exit check failed — this proxy may be unreachable. Submitting again will create the browser anyway.",
+  proxyPickerCheckFailed: "Check failed",
+  proxyPickerCurrentMasked: (masked) => `Current proxy: ${masked} — paste a new link to replace it.`,
+  proxyLibCreateBrowser: "New browser with this proxy",
   cloudBrowser: "Cloud Browser",
   cloudPhone: "Cloud Phone",
   instanceTypeLabel: "Instance type",

@@ -1,20 +1,21 @@
 /**
- * Create-browser dialog (@veltab/console): grouped Field layout —
- * basic (name, tag chips), fingerprint (engine choice with
- * capability labels from the contract catalog, screen; the
- * fingerprint platform is fixed to Windows (ADR-0048);
- * timezone/language are not chosen here — creation always
- * sends "auto" and the server calibrates them to the exit IP),
- * collapsed advanced (proxy, start URL) — plus a
- * start-immediately switch. Full-screen on mobile, fixed
- * header/footer with a scrolling body on desktop.
+ * Create-browser dialog (@veltab/console): sections ordered by
+ * decision weight — name, exit (the ProxyPicker: library / paste /
+ * direct, a first-class section since the proxy exit is half of a
+ * profile's identity), fingerprint (compact engine choice + screen;
+ * the platform is fixed to Windows, ADR-0048; timezone/language
+ * are not chosen here — creation always sends "auto" and the
+ * server calibrates them to the exit IP), and a collapsed "more"
+ * section (tags, start URL, placement, region, camera). The footer
+ * carries the start-immediately switch on the left and a submit
+ * button that names its outcome (Create & start / Create only).
+ * Full-screen on mobile, fixed header/footer with a scrolling
+ * body on desktop.
  *
- * Proxy testing is not wired here: BrowserAdapter.proxyCheck takes
- * an existing profile id, so it cannot run before creation. The
- * proxy field validates format inline instead (scheme + host,
- * mirroring the server rules); egress checks stay in browser detail.
+ * A pasted proxy whose pre-check failed soft-intercepts the first
+ * submit: the warning shows and the button becomes "Create
+ * anyway"; a second submit goes through (proxyCheckGate).
  */
-import { Badge } from "@veltab/ui/components/ui/badge";
 import { Button } from "@veltab/ui/components/ui/button";
 import {
   Dialog,
@@ -25,11 +26,9 @@ import {
 } from "@veltab/ui/components/ui/dialog";
 import {
   Field,
-  FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
-  FieldTitle,
 } from "@veltab/ui/components/ui/field";
 import {
   InputGroup,
@@ -50,7 +49,6 @@ import {
 } from "@veltab/ui/components/ui/select";
 import { Separator } from "@veltab/ui/components/ui/separator";
 import { Switch } from "@veltab/ui/components/ui/switch";
-import { cn } from "@veltab/ui/lib/utils";
 import { Check, Loader2, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
@@ -63,9 +61,7 @@ import { apiErrorText } from "./api-error";
 import {
   engineCapabilityLabels,
   engineLabel,
-  engineNote,
   engineSupportsCamera,
-  isValidProxy,
   PLACEMENT_REGION_IDS,
   placementRegionLabel,
   SCREEN_OPTIONS,
@@ -82,6 +78,19 @@ import {
 } from "./placement-selection";
 import { AdvancedSection, TagInput } from "./form-controls";
 import { messages, type Locale } from "./i18n/index";
+import {
+  ProxyPicker,
+  type ProxyPickerValue,
+  type ProxyUriCheckState,
+} from "./proxy-picker";
+import {
+  IDLE_PROXY_CHECK,
+  defaultProxyPickerValue,
+  proxyCheckGate,
+  proxyInputFromUri,
+  resolveCreateProxy,
+} from "./proxy-selection";
+import { isValidProxy } from "./proxy-uri";
 import type { ToastFn } from "./toast";
 
 function isValidStartUrl(value: string): boolean {
@@ -94,16 +103,6 @@ function isValidStartUrl(value: string): boolean {
     );
   } catch {
     return false;
-  }
-}
-
-/** scheme://host:port for the collapsed summary — never credentials. */
-function proxySummary(value: string): string {
-  try {
-    const url = new URL(value);
-    return `${url.protocol}//${url.host}`;
-  } catch {
-    return "";
   }
 }
 
@@ -128,6 +127,11 @@ function SectionHeading({ children }: { children: ReactNode }) {
   );
 }
 
+/** Pre-filled name so creating takes one click; freely editable. */
+function autoBrowserName(): string {
+  return `browser-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
 export function CreateBrowserDialog({
   adapter,
   locale,
@@ -135,6 +139,7 @@ export function CreateBrowserDialog({
   toast,
   onClose,
   onCreated,
+  initialProxyId = null,
 }: {
   adapter: BrowserAdapter;
   locale: Locale;
@@ -142,19 +147,24 @@ export function CreateBrowserDialog({
   toast?: ToastFn;
   onClose: () => void;
   onCreated: () => Promise<void> | void;
+  /** Library proxy to preselect (e.g. "new browser with this proxy"). */
+  initialProxyId?: string | null;
 }) {
   const t = messages(locale);
   const caps = adapter.capabilities;
   const [busy, setBusy] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
-  const [proxyUri, setProxyUri] = useState("");
-  const [proxyTouched, setProxyTouched] = useState(false);
-  // Proxy-library picker (capability: proxies): "manual" keeps the
-  // direct URI field; any other value is a library entry id whose
-  // URI the server resolves at creation.
+  const [proxyValue, setProxyValue] = useState<ProxyPickerValue>({
+    kind: "manual",
+    uri: "",
+    saveToLibrary: false,
+  });
+  const [proxyCheck, setProxyCheck] =
+    useState<ProxyUriCheckState>(IDLE_PROXY_CHECK);
+  // URI whose failed check the user has already been warned about.
+  const [checkWarnedUri, setCheckWarnedUri] = useState<string | null>(null);
   const [libraryProxies, setLibraryProxies] = useState<ProxyInfo[]>([]);
-  const [proxyChoice, setProxyChoice] = useState("manual");
   const [startUrl, setStartUrl] = useState("");
   const [startUrlTouched, setStartUrlTouched] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -172,7 +182,6 @@ export function CreateBrowserDialog({
   // "auto" sends nothing and keeps automatic placement.
   const [placementRegion, setPlacementRegion] = useState(PLACEMENT_AUTO);
   const nameRef = useRef<HTMLInputElement>(null);
-  const proxyRef = useRef<HTMLInputElement>(null);
   const startUrlRef = useRef<HTMLInputElement>(null);
 
   // Engine choice: the picker displays the engine the new profile
@@ -227,18 +236,37 @@ export function CreateBrowserDialog({
     };
   }, [open, adapter, caps.nodes]);
 
+  // Fresh form on every open: auto name, and the exit picker
+  // defaulting to the library when it has entries (or to the
+  // entry the caller preselected).
   useEffect(() => {
     if (!open) return;
-    setProxyChoice("manual");
+    setDisplayName(autoBrowserName());
+    setNameTouched(false);
+    setProxyCheck(IDLE_PROXY_CHECK);
+    setCheckWarnedUri(null);
+    setError("");
     if (!caps.proxies || !adapter.listProxies) {
       setLibraryProxies([]);
+      setProxyValue(
+        defaultProxyPickerValue({ libraryAvailable: false, libraryCount: 0 }),
+      );
       return;
     }
     let cancelled = false;
     adapter
       .listProxies()
       .then((rows) => {
-        if (!cancelled) setLibraryProxies(rows);
+        if (cancelled) return;
+        setLibraryProxies(rows);
+        setProxyValue(
+          defaultProxyPickerValue({
+            libraryAvailable: true,
+            libraryCount: rows.length,
+            preselectedProxyId: initialProxyId,
+            firstProxyId: rows[0]?.id ?? null,
+          }),
+        );
       })
       .catch(() => {
         if (!cancelled) setLibraryProxies([]);
@@ -246,12 +274,7 @@ export function CreateBrowserDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, adapter, caps.proxies]);
-
-  const chosenProxy =
-    proxyChoice !== "manual"
-      ? (libraryProxies.find((proxy) => proxy.id === proxyChoice) ?? null)
-      : null;
+  }, [open, adapter, caps.proxies, initialProxyId]);
 
   const usableNodes = useMemo(
     () => usablePlaceableNodes(nodes, shownEngine),
@@ -272,43 +295,46 @@ export function CreateBrowserDialog({
       : "cloud";
 
   const nameInvalid = nameTouched && !displayName.trim();
-  const proxyInvalid =
-    !chosenProxy &&
-    proxyTouched &&
-    proxyUri.trim() !== "" &&
-    !isValidProxy(proxyUri.trim());
+  const manualUri =
+    proxyValue.kind === "manual" ? proxyValue.uri.trim() : "";
+  const proxyInvalid = manualUri !== "" && !isValidProxy(manualUri);
   const startUrlInvalid =
     startUrlTouched &&
     startUrl.trim() !== "" &&
     !isValidStartUrl(startUrl.trim());
   const showScreen = Boolean(caps.platformScreen);
 
+  const gate = proxyCheckGate({
+    value: proxyValue,
+    check: proxyCheck,
+    warnedUri: checkWarnedUri,
+  });
+  const checkWarningShown = gate.failedUri !== null && !gate.blocked;
+
   const advancedSummary = [
-    chosenProxy
-      ? `${chosenProxy.protocol}://${chosenProxy.address}`
-      : proxyUri.trim() && isValidProxy(proxyUri.trim())
-        ? proxySummary(proxyUri.trim())
-        : "",
-    startUrl.trim() && isValidStartUrl(startUrl.trim())
-      ? startUrl.trim()
-      : "",
+    tags.length > 0 ? tags.join(" · ") : "",
+    startUrl.trim() && isValidStartUrl(startUrl.trim()) ? startUrl.trim() : "",
   ]
     .filter(Boolean)
     .join(" · ");
 
   const submit = async () => {
-    // Field errors live inline; expanding advanced + focusing the
+    // Field errors live inline; expanding "more" + focusing the
     // first invalid field is the feedback, no summary duplicate.
-    if (!chosenProxy && proxyUri.trim() && !isValidProxy(proxyUri.trim())) {
-      setProxyTouched(true);
-      setAdvancedOpen(true);
-      requestAnimationFrame(() => proxyRef.current?.focus());
+    if (proxyInvalid) {
+      document.getElementById("proxy-picker-uri")?.focus();
       return;
     }
     if (startUrl.trim() && !isValidStartUrl(startUrl.trim())) {
       setStartUrlTouched(true);
       setAdvancedOpen(true);
       requestAnimationFrame(() => startUrlRef.current?.focus());
+      return;
+    }
+    // Soft intercept: a failed pre-check warns once per URI before
+    // the create goes through.
+    if (gate.blocked && gate.failedUri) {
+      setCheckWarnedUri(gate.failedUri);
       return;
     }
     setBusy(true);
@@ -326,17 +352,31 @@ export function CreateBrowserDialog({
       selectedPlacement,
       placementRegion,
     });
+    // Paste + save-to-library with an unparseable URI: flag the
+    // field instead of surfacing a generic create failure.
+    if (
+      proxyValue.kind === "manual" &&
+      proxyValue.saveToLibrary &&
+      manualUri &&
+      adapter.createProxy &&
+      !proxyInputFromUri(manualUri, displayName.trim())
+    ) {
+      setError(t.proxyInvalid);
+      setBusy(false);
+      return;
+    }
     try {
+      const { proxyId, proxyUri } = await resolveCreateProxy(
+        proxyValue,
+        adapter.createProxy,
+        displayName.trim(),
+      );
       await adapter.create({
         displayName: displayName.trim(),
         ...(sendEngine ? { engine: sendEngine } : {}),
         timezone: "auto",
         language: "auto",
-        ...(chosenProxy
-          ? { proxyId: chosenProxy.id }
-          : proxyUri.trim()
-            ? { proxyUri: proxyUri.trim() }
-            : {}),
+        ...(proxyId ? { proxyId } : proxyUri ? { proxyUri } : {}),
         ...(startUrl.trim() ? { startUrl: startUrl.trim() } : {}),
         ...(showScreen ? { screen } : {}),
         ...(caps.nodes && selectedPlacement.startsWith("node:")
@@ -354,12 +394,12 @@ export function CreateBrowserDialog({
       setPlacement("cloud");
       setPlacementRegion(PLACEMENT_AUTO);
       setCameraPassthrough(false);
-      setProxyUri("");
-      setProxyChoice("manual");
+      setProxyValue({ kind: "manual", uri: "", saveToLibrary: false });
+      setProxyCheck(IDLE_PROXY_CHECK);
+      setCheckWarnedUri(null);
       setStartUrl("");
       setTags([]);
       setNameTouched(false);
-      setProxyTouched(false);
       setStartUrlTouched(false);
       setAdvancedOpen(false);
       toast?.(t.browserCreated, "success");
@@ -372,10 +412,18 @@ export function CreateBrowserDialog({
     }
   };
 
+  const submitLabel = busy
+    ? t.creating
+    : checkWarningShown
+      ? t.createAnyway
+      : startNow
+        ? t.createAndStart
+        : t.createOnly;
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent
-        className="top-0 left-0 flex h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[92dvh] sm:max-w-xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl"
+        className="top-0 left-0 flex h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[92dvh] sm:max-w-[720px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl"
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           nameRef.current?.focus();
@@ -393,7 +441,6 @@ export function CreateBrowserDialog({
         >
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
             <section className="space-y-3.5">
-              <SectionHeading>{t.sectionBasic}</SectionHeading>
               <Field
                 data-invalid={nameInvalid || undefined}
                 className="gap-1.5"
@@ -413,6 +460,98 @@ export function CreateBrowserDialog({
                   <FieldError className="text-xs">{t.nameRequired}</FieldError>
                 )}
               </Field>
+            </section>
+
+            <Separator />
+
+            <section className="space-y-3.5">
+              <SectionHeading>{t.sectionExit}</SectionHeading>
+              <ProxyPicker
+                adapter={adapter}
+                locale={locale}
+                value={proxyValue}
+                onChange={setProxyValue}
+                libraryProxies={libraryProxies}
+                disabled={busy}
+                onCheckStateChange={setProxyCheck}
+              />
+              {checkWarningShown && (
+                <p role="alert" className="text-xs text-destructive">
+                  {t.proxyPickerCheckWarn}
+                </p>
+              )}
+            </section>
+
+            <Separator />
+
+            <section className="space-y-3.5">
+              <SectionHeading>{t.sectionFingerprint}</SectionHeading>
+              <div
+                className={
+                  showScreen
+                    ? "grid gap-3.5 sm:grid-cols-2"
+                    : "grid gap-3.5"
+                }
+              >
+                <Field className="gap-1.5">
+                  <FieldLabel>{t.engine}</FieldLabel>
+                  <RadioGroup
+                    aria-label={t.engine}
+                    value={shownEngine}
+                    onValueChange={(value) => {
+                      engineTouched.current = true;
+                      setEngine(value as ProfileEngineId);
+                    }}
+                    className="flex flex-wrap gap-x-5 gap-y-2 pt-1.5"
+                  >
+                    {ENGINE_IDS.map((id) => (
+                      <label
+                        key={id}
+                        className="flex cursor-pointer items-center gap-2 text-[13px] font-medium"
+                      >
+                        <RadioGroupItem value={id} />
+                        {engineLabel(id) ?? id}
+                        {id === defaultEngine && (
+                          <span className="text-[11px] font-normal text-muted-foreground">
+                            {t.engineDefaultBadge}
+                          </span>
+                        )}
+                      </label>
+                    ))}
+                  </RadioGroup>
+                </Field>
+                {showScreen && (
+                  <Field className="gap-1.5">
+                    <FieldLabel>{t.screenLabel}</FieldLabel>
+                    <Select value={screen} onValueChange={setScreen}>
+                      <SelectTrigger className="h-9 w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SCREEN_OPTIONS.map((value) => (
+                          <SelectItem key={value} value={value}>
+                            {screenLabel(value)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                )}
+              </div>
+              <FieldDescription className="text-xs">
+                {engineCapabilityLabels(t, shownEngine).join(" · ")}
+              </FieldDescription>
+            </section>
+
+            <Separator />
+
+            <AdvancedSection
+              label={t.advancedSettings}
+              open={advancedOpen}
+              onOpenChange={setAdvancedOpen}
+              summary={advancedSummary}
+              error={startUrlInvalid}
+            >
               <Field className="gap-1.5">
                 <FieldLabel htmlFor="create-tags">
                   {t.tags}
@@ -431,56 +570,34 @@ export function CreateBrowserDialog({
                   {t.tagsHint}
                 </FieldDescription>
               </Field>
-            </section>
-
-            <Separator />
-
-            <section className="space-y-3.5">
-              <SectionHeading>{t.sectionFingerprint}</SectionHeading>
-              <Field className="gap-1.5">
-                <FieldLabel>{t.engine}</FieldLabel>
-                <RadioGroup
-                  aria-label={t.engine}
-                  value={shownEngine}
-                  onValueChange={(value) => {
-                    engineTouched.current = true;
-                    setEngine(value as ProfileEngineId);
-                  }}
-                  className="grid grid-cols-2 gap-2"
-                >
-                  {ENGINE_IDS.map((id) => (
-                    <label
-                      key={id}
-                      className={cn(
-                        "flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 transition-colors",
-                        shownEngine === id
-                          ? "border-primary bg-muted/40"
-                          : "border-border hover:border-input",
-                      )}
-                    >
-                      <RadioGroupItem value={id} className="mt-0.5" />
-                      <span className="grid min-w-0 gap-0.5">
-                        <span className="flex items-center gap-1.5 text-[12px] leading-[18px] font-medium">
-                          {engineLabel(id) ?? id}
-                          {id === defaultEngine && (
-                            <Badge
-                              variant="secondary"
-                              className="px-1.5 py-0 text-[10px]"
-                            >
-                              {t.engineDefaultBadge}
-                            </Badge>
-                          )}
-                        </span>
-                        <span className="text-[10px] leading-4 text-muted-foreground">
-                          {engineNote(t, id)}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                </RadioGroup>
-                <FieldDescription className="text-xs">
-                  {engineCapabilityLabels(t, shownEngine).join(" · ")}
-                </FieldDescription>
+              <Field
+                data-invalid={startUrlInvalid || undefined}
+                className="gap-1.5"
+              >
+                <FieldLabel htmlFor="create-start-url">
+                  {t.startUrlOptional}
+                </FieldLabel>
+                <InputGroup className="h-9">
+                  <InputGroupInput
+                    id="create-start-url"
+                    ref={startUrlRef}
+                    className="font-mono text-xs"
+                    value={startUrl}
+                    aria-invalid={startUrlInvalid}
+                    onBlur={() => setStartUrlTouched(true)}
+                    onChange={(e) => setStartUrl(e.target.value)}
+                  />
+                  {startUrl.trim() && isValidStartUrl(startUrl.trim()) && (
+                    <InputGroupAddon align="inline-end">
+                      <Check aria-hidden className="size-4" />
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
+                {startUrlInvalid && (
+                  <FieldError className="text-xs">
+                    {t.startUrlInvalid}
+                  </FieldError>
+                )}
               </Field>
               {caps.nodes && (
                 <Field className="gap-1.5">
@@ -514,7 +631,9 @@ export function CreateBrowserDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={PLACEMENT_AUTO}>{t.regionAuto}</SelectItem>
+                      <SelectItem value={PLACEMENT_AUTO}>
+                        {t.regionAuto}
+                      </SelectItem>
                       {PLACEMENT_REGION_IDS.map((id) => (
                         <SelectItem key={id} value={id}>
                           {placementRegionLabel(t, id)}
@@ -527,158 +646,24 @@ export function CreateBrowserDialog({
                   </FieldDescription>
                 </Field>
               )}
-              {showScreen && (
-                <div className="grid gap-3.5 sm:grid-cols-[11rem]">
-                  <Field className="gap-1.5">
-                    <FieldLabel>{t.screenLabel}</FieldLabel>
-                    <Select
-                      value={screen}
-                      onValueChange={setScreen}
-                    >
-                      <SelectTrigger className="h-9 w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {SCREEN_OPTIONS.map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {screenLabel(value)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                </div>
-              )}
-            </section>
-
-            <Separator />
-
-            <AdvancedSection
-              label={t.advancedSettings}
-              open={advancedOpen}
-              onOpenChange={setAdvancedOpen}
-              summary={advancedSummary}
-              error={proxyInvalid || startUrlInvalid}
-            >
-              {caps.proxies && libraryProxies.length > 0 && (
+              {caps.cameraPassthrough && engineSupportsCamera(shownEngine) && (
                 <Field className="gap-1.5">
-                  <FieldLabel htmlFor="create-proxy-source">
-                    {t.proxyLibFromLibrary}
-                  </FieldLabel>
-                  <Select value={proxyChoice} onValueChange={setProxyChoice}>
-                    <SelectTrigger id="create-proxy-source" className="h-9 w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="manual">{t.proxyLibManual}</SelectItem>
-                      {libraryProxies.map((proxy) => (
-                        <SelectItem key={proxy.id} value={proxy.id}>
-                          {proxy.displayName} · {proxy.protocol}://{proxy.address}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              )}
-              {!chosenProxy && (
-              <Field
-                data-invalid={proxyInvalid || undefined}
-                className="gap-1.5"
-              >
-                <FieldLabel htmlFor="create-proxy">{t.proxy}</FieldLabel>
-                <InputGroup className="h-9">
-                  <InputGroupInput
-                    id="create-proxy"
-                    ref={proxyRef}
-                    className="font-mono text-xs"
-                    value={proxyUri}
-                    placeholder="socks5://user:pass@host:1080"
-                    aria-invalid={proxyInvalid}
-                    onBlur={() => setProxyTouched(true)}
-                    onChange={(e) => setProxyUri(e.target.value)}
-                  />
-                  {proxyUri.trim() && isValidProxy(proxyUri.trim()) && (
-                    <InputGroupAddon align="inline-end">
-                      <Check aria-hidden className="size-4" />
-                    </InputGroupAddon>
-                  )}
-                </InputGroup>
-                {proxyInvalid && (
-                  <FieldError className="text-xs">{t.proxyInvalid}</FieldError>
-                )}
-              </Field>
-              )}
-              <Field
-                data-invalid={startUrlInvalid || undefined}
-                className="gap-1.5"
-              >
-                <FieldLabel htmlFor="create-start-url">
-                  {t.startUrlOptional}
-                </FieldLabel>
-                <InputGroup className="h-9">
-                  <InputGroupInput
-                    id="create-start-url"
-                    ref={startUrlRef}
-                    className="font-mono text-xs"
-                    value={startUrl}
-                    aria-invalid={startUrlInvalid}
-                    onBlur={() => setStartUrlTouched(true)}
-                    onChange={(e) => setStartUrl(e.target.value)}
-                  />
-                  {startUrl.trim() && isValidStartUrl(startUrl.trim()) && (
-                    <InputGroupAddon align="inline-end">
-                      <Check aria-hidden className="size-4" />
-                    </InputGroupAddon>
-                  )}
-                </InputGroup>
-                {startUrlInvalid && (
-                  <FieldError className="text-xs">
-                    {t.startUrlInvalid}
-                  </FieldError>
-                )}
-              </Field>
-            </AdvancedSection>
-
-            <FieldLabel
-              htmlFor="create-start-now"
-              className="w-full cursor-pointer"
-            >
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldTitle>{t.startImmediately}</FieldTitle>
+                  <span className="flex items-center justify-between gap-3">
+                    <FieldLabel htmlFor="create-camera">
+                      {t.cameraPassthrough}
+                    </FieldLabel>
+                    <Switch
+                      id="create-camera"
+                      checked={cameraPassthrough}
+                      onCheckedChange={setCameraPassthrough}
+                    />
+                  </span>
                   <FieldDescription className="text-xs">
-                    {t.startImmediatelyHint}
+                    {t.cameraPassthroughHint}
                   </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="create-start-now"
-                  checked={startNow}
-                  onCheckedChange={setStartNow}
-                />
-              </Field>
-            </FieldLabel>
-
-            {caps.cameraPassthrough &&
-              engineSupportsCamera(shownEngine) && (
-              <FieldLabel
-                htmlFor="create-camera"
-                className="w-full cursor-pointer"
-              >
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldTitle>{t.cameraPassthrough}</FieldTitle>
-                    <FieldDescription className="text-xs">
-                      {t.cameraPassthroughHint}
-                    </FieldDescription>
-                  </FieldContent>
-                  <Switch
-                    id="create-camera"
-                    checked={cameraPassthrough}
-                    onCheckedChange={setCameraPassthrough}
-                  />
                 </Field>
-              </FieldLabel>
-            )}
+              )}
+            </AdvancedSection>
           </div>
 
           {error && (
@@ -689,11 +674,24 @@ export function CreateBrowserDialog({
               {error}
             </p>
           )}
-          <DialogFooter className="mx-0 mt-0 mb-0 shrink-0 flex-row px-5 py-3.5">
+          <DialogFooter className="mx-0 mt-0 mb-0 shrink-0 flex-row items-center px-5 py-3.5">
+            <label
+              htmlFor="create-start-now"
+              className="flex flex-1 cursor-pointer items-center gap-2"
+            >
+              <Switch
+                id="create-start-now"
+                checked={startNow}
+                disabled={busy}
+                onCheckedChange={setStartNow}
+              />
+              <span className="truncate text-[13px] font-medium">
+                {t.startImmediately}
+              </span>
+            </label>
             <Button
               type="button"
               variant="ghost"
-              className="flex-1 sm:flex-none"
               disabled={busy}
               onClick={onClose}
             >
@@ -701,12 +699,11 @@ export function CreateBrowserDialog({
             </Button>
             <Button
               type="submit"
-              className="flex-[2] sm:flex-none"
               disabled={busy || !displayName.trim()}
               aria-busy={busy}
             >
               {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-              {busy ? t.creating : t.create}
+              {submitLabel}
             </Button>
           </DialogFooter>
         </form>

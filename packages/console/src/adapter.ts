@@ -222,6 +222,14 @@ export interface BrowserCapabilities {
    */
   proxies?: boolean;
   /**
+   * Adapter implements proxyCheckUri (stateless exit check for a
+   * raw proxy URI via /v1/geo). Default false when omitted:
+   * editions whose backend refuses arbitrary-proxy probing keep
+   * the create form's pre-check hidden. Both editions share the
+   * http-adapter, so this flag — not method presence — is the gate.
+   */
+  proxyUriCheck?: boolean;
+  /**
    * Adapter supports the cameraPassthrough profile setting and
    * the player's camera channel (default false when omitted).
    */
@@ -715,6 +723,13 @@ export interface BrowserAdapter {
     watcherId?: string,
   ): Promise<unknown>;
   proxyCheck(id: string): Promise<ProxyCheckResult>;
+  /**
+   * Stateless exit check for a raw proxy URI, before any profile
+   * exists (capability: proxyUriCheck). Editions whose backend
+   * refuses arbitrary-proxy probing omit the capability and the UI
+   * hides the pre-check; creation still detects the exit server-side.
+   */
+  proxyCheckUri?(proxyUri: string): Promise<ProxyCheckResult>;
   calibrate(id: string): Promise<{ changed: boolean; geo?: ProxyCheckResult["geo"] }>;
   selfcheck(id: string): Promise<{ checks: SelfcheckItem[] }>;
   listSnapshots(id: string): Promise<BrowserSnapshot[]>;
