@@ -1,5 +1,0 @@
----
-"@veltab/console": patch
----
-
-Promote the proxy to a first-class "Exit" section in the create-browser dialog and unify proxy editing on one shared ProxyPicker (library / paste a link / direct) used by both the create dialog and the browser list's proxy editor. The picker shows each library entry's recorded exit and calibration consequence, supports a stateless pre-creation check via the new optional `BrowserAdapter.proxyCheckUri` (http-adapter: `GET /v1/geo`, gated by the new `proxyUriCheck` capability), and can save a pasted proxy to the library at creation. The create dialog also gains an auto-generated editable name, a compact engine choice, a wider 720px layout, and a footer whose submit button names its outcome (Create & start / Create only), with a soft warning intercept when a pasted proxy's pre-check failed. The proxies page gains a "New browser with this proxy" row action, wired through a new `openCreateWithProxy` console context entry. New copy is translated in all 8 locales.
