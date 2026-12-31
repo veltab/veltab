@@ -16,7 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@veltab/ui/components/ui/dialog";
-import { Label } from "@veltab/ui/components/ui/label";
 import { Skeleton } from "@veltab/ui/components/ui/skeleton";
 import {
   Table,
@@ -63,6 +62,7 @@ import type {
   BrowserController,
   BrowserProfile,
   BrowserState,
+  ProxyInfo,
   UsageSummary,
 } from "./adapter";
 import { apiErrorText, errorReason } from "./api-error";
@@ -84,6 +84,8 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { CreateBrowserDialog } from "./create-browser-dialog";
 import { messages, type Locale, type Messages } from "./i18n/index";
 import { PageHeader } from "./page-header";
+import { ProxyPicker, type ProxyPickerValue } from "./proxy-picker";
+import { proxyInputFromUri } from "./proxy-selection";
 import { QuotaHoursDialog, useQuotaBuyAction, useQuotaGate } from "./quota-gate";
 import { isValidProxy } from "./proxy-uri";
 import { SnapshotsDialog } from "./snapshots-dialog";
@@ -500,50 +502,95 @@ function NameEditor({
  * inactive state reveals on hover and stays visible on small
  * (touch) viewports — the fullscreen icon's reveal rule.
  */
+/**
+ * Proxy editor for one browser, built on the shared ProxyPicker
+ * (library / paste / direct) — the same control the create dialog
+ * uses, so the list no longer limits users to a hand-typed URI.
+ * The masked stored URI is never prefilled or resent: manual mode
+ * starts empty, and leaving it empty keeps the current proxy.
+ */
 function ProxyEditorDialog({
+  adapter,
+  locale,
   t,
   profile,
   running,
   onClose,
   onSave,
 }: {
+  adapter: BrowserAdapter;
+  locale: Locale;
   t: Messages;
   profile: BrowserProfile | null;
   running: boolean;
   onClose: () => void;
-  onSave: (proxyUri: string | null) => Promise<void>;
+  onSave: (value: ProxyPickerValue) => Promise<void>;
 }) {
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState<ProxyPickerValue>({
+    kind: "manual",
+    uri: "",
+    saveToLibrary: false,
+  });
+  const [libraryProxies, setLibraryProxies] = useState<ProxyInfo[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const initialRef = useRef("");
 
   useEffect(() => {
     if (!profile) return;
-    const initial = profile.proxyUriMasked ?? "";
-    initialRef.current = initial;
-    setValue(initial);
     setError("");
     setSaving(false);
-  }, [profile]);
+    if (profile.proxyId) {
+      setValue({ kind: "library", proxyId: profile.proxyId });
+    } else {
+      setValue({ kind: "manual", uri: "", saveToLibrary: false });
+    }
+    if (!adapter.listProxies) {
+      setLibraryProxies([]);
+      return;
+    }
+    let cancelled = false;
+    adapter
+      .listProxies()
+      .then((rows) => {
+        if (!cancelled) setLibraryProxies(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setLibraryProxies([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile, adapter]);
 
   if (!profile) return null;
 
+  const changed =
+    value.kind === "library"
+      ? value.proxyId !== (profile.proxyId ?? null)
+      : value.kind === "manual"
+        ? value.uri.trim() !== ""
+        : Boolean(profile.proxyId) || Boolean(profile.proxyUriMasked);
+  const invalid =
+    value.kind === "manual" &&
+    value.uri.trim() !== "" &&
+    !isValidProxy(value.uri.trim());
+  const saveDisabled =
+    saving || invalid || (value.kind === "library" && !value.proxyId);
+
   const submit = async () => {
     if (saving) return;
-    const trimmed = value.trim();
-    if (trimmed === initialRef.current.trim()) {
+    if (!changed) {
       onClose();
       return;
     }
-    if (trimmed && !isValidProxy(trimmed)) {
+    if (invalid) {
       setError(t.proxyInvalid);
       return;
     }
     setSaving(true);
     setError("");
     try {
-      await onSave(trimmed === "" ? null : trimmed);
+      await onSave(value);
       onClose();
     } catch (e) {
       setError(apiErrorText(e, t, t.actionFailed));
@@ -559,35 +606,29 @@ function ProxyEditorDialog({
         if (!open && !saving) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t.proxyOfName(profile.displayName)}</DialogTitle>
         </DialogHeader>
-        <div className="grid gap-1.5">
-          <Label htmlFor="list-proxy-input">{t.address}</Label>
-          <Input
-            id="list-proxy-input"
+        <div className="grid gap-2">
+          <ProxyPicker
+            adapter={adapter}
+            locale={locale}
             value={value}
-            onChange={(e) => {
-              setValue(e.target.value);
+            onChange={(next) => {
+              setValue(next);
               setError("");
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void submit();
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                onClose();
-              }
-            }}
-            placeholder={t.proxyPlaceholder}
-            aria-label={t.proxy}
-            spellCheck={false}
+            libraryProxies={libraryProxies}
             disabled={saving}
-            className="h-8 font-mono text-xs"
           />
-          <p className="text-[11px] text-muted-foreground">{t.proxyHint}</p>
+          {value.kind === "manual" &&
+            !profile.proxyId &&
+            profile.proxyUriMasked && (
+              <p className="text-[11px] text-muted-foreground">
+                {t.proxyPickerCurrentMasked(profile.proxyUriMasked)}
+              </p>
+            )}
           {running && (
             <p className="text-[11px] text-muted-foreground">{t.proxyAppliesNextStart}</p>
           )}
@@ -597,7 +638,7 @@ function ProxyEditorDialog({
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
             {t.cancel}
           </Button>
-          <Button type="button" disabled={saving} onClick={() => void submit()}>
+          <Button type="button" disabled={saveDisabled} onClick={() => void submit()}>
             {saving && <Loader2 className="animate-spin" />}
             {t.saveProxy}
           </Button>
@@ -1157,9 +1198,45 @@ export function BrowserList({
     }
   };
 
-  const saveProxy = async (profile: BrowserProfile, proxyUri: string | null) => {
+  /**
+   * Apply a ProxyPicker value to one profile. The picker is one
+   * exclusive choice, so switching modes first releases the old
+   * source: a library pick binds (and unbinds any previous entry
+   * server-side), a pasted URI unbinds any library entry before it
+   * is stored, and Direct clears both. Paste + save-to-library
+   * creates the entry and binds it instead of storing a raw URI.
+   */
+  const saveProxy = async (profile: BrowserProfile, value: ProxyPickerValue) => {
     clearRowError(profile.id);
-    await adapter.update(profile.id, { proxyUri });
+    if (value.kind === "library") {
+      if (value.proxyId && value.proxyId !== profile.proxyId) {
+        await adapter.bindProxy?.(value.proxyId, profile.id);
+      }
+    } else if (value.kind === "manual") {
+      const uri = value.uri.trim();
+      if (uri) {
+        if (value.saveToLibrary && adapter.createProxy && adapter.bindProxy) {
+          const input = proxyInputFromUri(uri, profile.displayName);
+          if (!input) throw new Error(t.proxyInvalid);
+          const created = await adapter.createProxy(input);
+          await adapter.bindProxy(created.id, profile.id);
+        } else {
+          if (profile.proxyId) {
+            await adapter.unbindProxy?.(profile.proxyId, profile.id);
+          }
+          await adapter.update(profile.id, { proxyUri: uri });
+        }
+      }
+      // Empty manual input keeps the stored proxy: the masked
+      // value is never resent.
+    } else {
+      if (profile.proxyId) {
+        await adapter.unbindProxy?.(profile.proxyId, profile.id);
+      }
+      if (profile.proxyUriMasked) {
+        await adapter.update(profile.id, { proxyUri: null });
+      }
+    }
     await mergeSingle(profile.id);
   };
 
@@ -2376,13 +2453,15 @@ export function BrowserList({
           />
         )}
         <ProxyEditorDialog
+          adapter={adapter}
+          locale={locale}
           t={t}
           profile={proxyFor}
           running={proxyFor?.state === "running"}
           onClose={() => setProxyFor(null)}
-          onSave={async (proxyUri) => {
+          onSave={async (value) => {
             if (!proxyFor) return;
-            await saveProxy(proxyFor, proxyUri);
+            await saveProxy(proxyFor, value);
           }}
         />
       </section>

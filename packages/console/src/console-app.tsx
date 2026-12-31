@@ -33,6 +33,8 @@ export interface ConsoleAppContextValue {
   reloadKey: number;
   bumpReload: () => void;
   openCreate: () => void;
+  /** Open the create dialog with a library proxy preselected. */
+  openCreateWithProxy: (proxyId: string) => void;
   /** True when the current identity may mutate (operator and above). */
   canOperate: boolean;
   /** Host routing helpers shared by shell widgets (activity center). */
@@ -124,6 +126,7 @@ export function ConsoleApp({
   const { toast } = useToast();
   const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
   const [creating, setCreating] = useState(false);
+  const [createProxyId, setCreateProxyId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   const bumpReload = useMemo(() => () => setReloadKey((n) => n + 1), []);
@@ -131,7 +134,20 @@ export function ConsoleApp({
     () => (next: BrowserProfile[]) => setProfiles(next),
     [],
   );
-  const openCreate = useMemo(() => () => setCreating(true), []);
+  const openCreate = useMemo(
+    () => () => {
+      setCreateProxyId(null);
+      setCreating(true);
+    },
+    [],
+  );
+  const openCreateWithProxy = useMemo(
+    () => (proxyId: string) => {
+      setCreateProxyId(proxyId);
+      setCreating(true);
+    },
+    [],
+  );
 
   const context = useMemo<ConsoleAppContextValue>(
     () => ({
@@ -144,11 +160,12 @@ export function ConsoleApp({
       reloadKey,
       bumpReload,
       openCreate,
+      openCreateWithProxy,
       canOperate,
       onOpenBrowser,
       onNavigate,
     }),
-    [t, locale, toast, adapter, profiles, onProfilesChange, reloadKey, bumpReload, openCreate, canOperate, onOpenBrowser, onNavigate],
+    [t, locale, toast, adapter, profiles, onProfilesChange, reloadKey, bumpReload, openCreate, openCreateWithProxy, canOperate, onOpenBrowser, onNavigate],
   );
 
   const flatNav: ShellNavItem[] = navGroups
@@ -230,6 +247,7 @@ export function ConsoleApp({
         locale={locale}
         open={creating}
         toast={toast}
+        initialProxyId={createProxyId}
         onClose={() => setCreating(false)}
         onCreated={bumpReload}
       />

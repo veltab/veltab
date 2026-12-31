@@ -26,6 +26,9 @@ export const browserAdapter: BrowserAdapter = createHttpAdapter({
     insights: true,
     vault: true,
     proxies: true,
+    // The local gateway serves /v1/geo (arbitrary-proxy exit
+    // detection), so the create form may pre-check a pasted proxy.
+    proxyUriCheck: true,
   },
   // The local server serves /v1/account/events: passing the
   // WebSocket factory turns on the adapter's subscribeEvents, so

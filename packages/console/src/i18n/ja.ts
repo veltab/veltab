@@ -951,6 +951,23 @@ export const ja: Messages = {
   proxyLibLoadFailed: "プロキシを読み込めませんでした",
   proxyLibFromLibrary: "プロキシライブラリ",
   proxyLibManual: "手動で入力",
+  sectionExit: "出口",
+  createAndStart: "作成して起動",
+  createOnly: "作成のみ",
+  createAnyway: "それでも作成",
+  proxyPickerPaste: "リンクを貼り付け",
+  proxyPickerEmpty: "ライブラリにプロキシがまだありません。「リンクを貼り付け」に切り替えて直接入力してください。",
+  proxyPickerAutoNote: "ここでは事前チェックしません。ブラウザ作成時に出口が自動検出されます。",
+  proxyPickerSaveToLibrary: "プロキシライブラリにも保存",
+  proxyPickerDirectNote:
+    "プロキシなし：通信はサーバー自体の出口を使い、タイムゾーンと言語は実際の出口に合わせて自動調整されます。",
+  proxyPickerConsequence: (timezone, language) =>
+    `タイムゾーンと言語はこの出口に合わせ ${timezone} · ${language} に自動設定されます`,
+  proxyPickerCheckWarn:
+    "出口チェックに失敗しました。このプロキシには接続できない可能性があります。再度クリックするとそのまま作成します。",
+  proxyPickerCheckFailed: "チェック失敗",
+  proxyPickerCurrentMasked: (masked) => `現在のプロキシ: ${masked} — 新しいリンクを貼ると置き換わります。`,
+  proxyLibCreateBrowser: "このプロキシで新規ブラウザ",
   cloudBrowser: "クラウドブラウザ",
   cloudPhone: "クラウドスマホ",
   instanceTypeLabel: "インスタンスタイプ",
