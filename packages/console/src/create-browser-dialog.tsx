@@ -671,300 +671,306 @@ export function CreateBrowserDialog({
             </div>
           )}
           {/* One fieldset for the whole form: disabling it locks every
-              control while a create is in flight. */}
-          <fieldset
-            disabled={busy}
+              control while a create is in flight. It is only a wrapper
+              inside the scrolling div — a fieldset's content sits in an
+              anonymous box that neither overflow nor a flex/grid
+              display turns into a scroll container. No display utility
+              on the div either: the hidden attribute alone must still
+              drop the form when the batch summary shows. */}
+          <div
             hidden={batchSummary !== null}
-            className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto px-5 py-4"
+            className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
           >
-            <section className="space-y-3.5">
-              <div className="flex items-start gap-3">
-                <Field
-                  data-invalid={nameInvalid || baseTooLong || undefined}
-                  className="min-w-0 flex-1 gap-1.5"
-                >
-                  <FieldLabel htmlFor="create-name">{t.name}</FieldLabel>
-                  <Input
-                    id="create-name"
-                    ref={nameRef}
-                    maxLength={numbered ? BATCH_BASE_MAX_LENGTH : NAME_MAX_LENGTH}
-                    placeholder="us-shop-01"
-                    value={displayName}
-                    aria-invalid={nameInvalid || baseTooLong}
-                    onBlur={() => setNameTouched(true)}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                  />
-                  {nameInvalid && (
-                    <FieldError className="text-xs">{t.nameRequired}</FieldError>
-                  )}
-                  {baseTooLong && (
-                    <FieldError className="text-xs">
-                      {t.batchNameTooLong(BATCH_BASE_MAX_LENGTH)}
-                    </FieldError>
-                  )}
-                  {numbered && base && !baseTooLong && (
-                    <FieldDescription className="text-xs">
-                      {t.batchNamePreview(nameRange.first, nameRange.last)}
-                    </FieldDescription>
-                  )}
-                </Field>
-                <Field className="w-auto shrink-0 gap-1.5">
-                  <FieldLabel htmlFor="create-quantity">
-                    {t.batchQuantity}
-                  </FieldLabel>
-                  <InputGroup className="w-28">
-                    <InputGroupAddon align="inline-start">
-                      <InputGroupButton
-                        size="icon-xs"
-                        aria-label={t.batchQuantityLess}
-                        title={t.batchQuantityLess}
-                        aria-disabled={quantity <= 1 || undefined}
-                        className="aria-disabled:opacity-50"
-                        onClick={() => setQuantity(quantity - 1)}
-                      >
-                        <Minus />
-                      </InputGroupButton>
-                    </InputGroupAddon>
-                    <InputGroupInput
-                      id="create-quantity"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      className="px-0 text-center tabular-nums"
-                      value={quantityText}
-                      onChange={(e) => onQuantityChange(e.target.value)}
-                      onBlur={() => setQuantityText(String(quantity))}
-                      onKeyDown={(e) => {
-                        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                          e.preventDefault();
-                          setQuantity(quantity + (e.key === "ArrowUp" ? 1 : -1));
-                        }
-                      }}
+            <fieldset disabled={busy} className="min-w-0 space-y-5">
+              <section className="space-y-3.5">
+                <div className="flex items-start gap-3">
+                  <Field
+                    data-invalid={nameInvalid || baseTooLong || undefined}
+                    className="min-w-0 flex-1 gap-1.5"
+                  >
+                    <FieldLabel htmlFor="create-name">{t.name}</FieldLabel>
+                    <Input
+                      id="create-name"
+                      ref={nameRef}
+                      maxLength={numbered ? BATCH_BASE_MAX_LENGTH : NAME_MAX_LENGTH}
+                      placeholder="us-shop-01"
+                      value={displayName}
+                      aria-invalid={nameInvalid || baseTooLong}
+                      onBlur={() => setNameTouched(true)}
+                      onChange={(e) => setDisplayName(e.target.value)}
                     />
-                    <InputGroupAddon align="inline-end">
-                      <InputGroupButton
-                        size="icon-xs"
-                        aria-label={t.batchQuantityMore}
-                        title={t.batchQuantityMore}
-                        aria-disabled={quantity >= maxQuantity || undefined}
-                        className="aria-disabled:opacity-50"
-                        onClick={() => setQuantity(quantity + 1)}
-                      >
-                        <Plus />
-                      </InputGroupButton>
-                    </InputGroupAddon>
-                  </InputGroup>
-                </Field>
-              </div>
-              {planFull && (
-                <p role="alert" className="text-xs text-destructive">
-                  {t.batchPlanLimitNote}
-                </p>
-              )}
-            </section>
+                    {nameInvalid && (
+                      <FieldError className="text-xs">{t.nameRequired}</FieldError>
+                    )}
+                    {baseTooLong && (
+                      <FieldError className="text-xs">
+                        {t.batchNameTooLong(BATCH_BASE_MAX_LENGTH)}
+                      </FieldError>
+                    )}
+                    {numbered && base && !baseTooLong && (
+                      <FieldDescription className="text-xs">
+                        {t.batchNamePreview(nameRange.first, nameRange.last)}
+                      </FieldDescription>
+                    )}
+                  </Field>
+                  <Field className="w-auto shrink-0 gap-1.5">
+                    <FieldLabel htmlFor="create-quantity">
+                      {t.batchQuantity}
+                    </FieldLabel>
+                    <InputGroup className="w-28">
+                      <InputGroupAddon align="inline-start">
+                        <InputGroupButton
+                          size="icon-xs"
+                          aria-label={t.batchQuantityLess}
+                          title={t.batchQuantityLess}
+                          aria-disabled={quantity <= 1 || undefined}
+                          className="aria-disabled:opacity-50"
+                          onClick={() => setQuantity(quantity - 1)}
+                        >
+                          <Minus />
+                        </InputGroupButton>
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        id="create-quantity"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        className="px-0 text-center tabular-nums"
+                        value={quantityText}
+                        onChange={(e) => onQuantityChange(e.target.value)}
+                        onBlur={() => setQuantityText(String(quantity))}
+                        onKeyDown={(e) => {
+                          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                            e.preventDefault();
+                            setQuantity(quantity + (e.key === "ArrowUp" ? 1 : -1));
+                          }
+                        }}
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupButton
+                          size="icon-xs"
+                          aria-label={t.batchQuantityMore}
+                          title={t.batchQuantityMore}
+                          aria-disabled={quantity >= maxQuantity || undefined}
+                          className="aria-disabled:opacity-50"
+                          onClick={() => setQuantity(quantity + 1)}
+                        >
+                          <Plus />
+                        </InputGroupButton>
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
+                </div>
+                {planFull && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {t.batchPlanLimitNote}
+                  </p>
+                )}
+              </section>
 
-            <Separator />
+              <Separator />
 
-            <section className="space-y-3.5">
-              <SectionHeading>{t.sectionExit}</SectionHeading>
-              <ProxyPicker
-                adapter={adapter}
-                locale={locale}
-                value={proxyValue}
-                onChange={setProxyValue}
-                libraryProxies={libraryProxies}
-                disabled={busy}
-                onCheckStateChange={setProxyCheck}
-              />
-              {checkWarningShown && (
-                <p role="alert" className="text-xs text-destructive">
-                  {t.proxyPickerCheckWarn}
-                </p>
-              )}
-            </section>
+              <section className="space-y-3.5">
+                <SectionHeading>{t.sectionExit}</SectionHeading>
+                <ProxyPicker
+                  adapter={adapter}
+                  locale={locale}
+                  value={proxyValue}
+                  onChange={setProxyValue}
+                  libraryProxies={libraryProxies}
+                  disabled={busy}
+                  onCheckStateChange={setProxyCheck}
+                />
+                {checkWarningShown && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {t.proxyPickerCheckWarn}
+                  </p>
+                )}
+              </section>
 
-            <Separator />
+              <Separator />
 
-            <section className="space-y-3.5">
-              <SectionHeading>{t.sectionFingerprint}</SectionHeading>
-              <div
-                className={
-                  showScreen
-                    ? "grid gap-3.5 sm:grid-cols-2"
-                    : "grid gap-3.5"
-                }
+              <section className="space-y-3.5">
+                <SectionHeading>{t.sectionFingerprint}</SectionHeading>
+                <div
+                  className={
+                    showScreen
+                      ? "grid gap-3.5 sm:grid-cols-2"
+                      : "grid gap-3.5"
+                  }
+                >
+                  <Field className="gap-1.5">
+                    <FieldLabel>{t.engine}</FieldLabel>
+                    <RadioGroup
+                      aria-label={t.engine}
+                      value={shownEngine}
+                      onValueChange={(value) => {
+                        engineTouched.current = true;
+                        setEngine(value as ProfileEngineId);
+                      }}
+                      className="flex flex-wrap gap-x-5 gap-y-2 pt-1.5"
+                    >
+                      {ENGINE_IDS.map((id) => (
+                        <label
+                          key={id}
+                          className="flex cursor-pointer items-center gap-2 text-[13px] font-medium"
+                        >
+                          <RadioGroupItem value={id} />
+                          {engineLabel(id) ?? id}
+                          {id === defaultEngine && (
+                            <span className="text-[11px] font-normal text-muted-foreground">
+                              {t.engineDefaultBadge}
+                            </span>
+                          )}
+                        </label>
+                      ))}
+                    </RadioGroup>
+                  </Field>
+                  {showScreen && (
+                    <Field className="gap-1.5">
+                      <FieldLabel>{t.screenLabel}</FieldLabel>
+                      <Select value={screen} onValueChange={setScreen}>
+                        <SelectTrigger className="h-9 w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SCREEN_OPTIONS.map((value) => (
+                            <SelectItem key={value} value={value}>
+                              {screenLabel(value)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  )}
+                </div>
+                <FieldDescription className="text-xs">
+                  {engineCapabilityLabels(t, shownEngine).join(" · ")}
+                </FieldDescription>
+              </section>
+
+              <Separator />
+
+              <AdvancedSection
+                label={t.advancedSettings}
+                open={advancedOpen}
+                onOpenChange={setAdvancedOpen}
+                summary={advancedSummary}
+                error={startUrlInvalid}
               >
                 <Field className="gap-1.5">
-                  <FieldLabel>{t.engine}</FieldLabel>
-                  <RadioGroup
-                    aria-label={t.engine}
-                    value={shownEngine}
-                    onValueChange={(value) => {
-                      engineTouched.current = true;
-                      setEngine(value as ProfileEngineId);
-                    }}
-                    className="flex flex-wrap gap-x-5 gap-y-2 pt-1.5"
-                  >
-                    {ENGINE_IDS.map((id) => (
-                      <label
-                        key={id}
-                        className="flex cursor-pointer items-center gap-2 text-[13px] font-medium"
-                      >
-                        <RadioGroupItem value={id} />
-                        {engineLabel(id) ?? id}
-                        {id === defaultEngine && (
-                          <span className="text-[11px] font-normal text-muted-foreground">
-                            {t.engineDefaultBadge}
-                          </span>
-                        )}
-                      </label>
-                    ))}
-                  </RadioGroup>
+                  <FieldLabel htmlFor="create-tags">
+                    {t.tags}
+                    <span className="font-normal text-muted-foreground">
+                      · {t.optional}
+                    </span>
+                  </FieldLabel>
+                  <TagInput
+                    id="create-tags"
+                    value={tags}
+                    onChange={setTags}
+                    placeholder="amazon"
+                    locale={locale}
+                  />
+                  <FieldDescription className="text-xs">
+                    {t.tagsHint}
+                  </FieldDescription>
                 </Field>
-                {showScreen && (
+                <Field
+                  data-invalid={startUrlInvalid || undefined}
+                  className="gap-1.5"
+                >
+                  <FieldLabel htmlFor="create-start-url">
+                    {t.startUrlOptional}
+                  </FieldLabel>
+                  <InputGroup className="h-9">
+                    <InputGroupInput
+                      id="create-start-url"
+                      ref={startUrlRef}
+                      className="font-mono text-xs"
+                      value={startUrl}
+                      aria-invalid={startUrlInvalid}
+                      onBlur={() => setStartUrlTouched(true)}
+                      onChange={(e) => setStartUrl(e.target.value)}
+                    />
+                    {startUrl.trim() && isValidStartUrl(startUrl.trim()) && (
+                      <InputGroupAddon align="inline-end">
+                        <Check aria-hidden className="size-4" />
+                      </InputGroupAddon>
+                    )}
+                  </InputGroup>
+                  {startUrlInvalid && (
+                    <FieldError className="text-xs">
+                      {t.startUrlInvalid}
+                    </FieldError>
+                  )}
+                </Field>
+                {caps.nodes && (
                   <Field className="gap-1.5">
-                    <FieldLabel>{t.screenLabel}</FieldLabel>
-                    <Select value={screen} onValueChange={setScreen}>
+                    <FieldLabel>{t.placement}</FieldLabel>
+                    <Select
+                      value={selectedPlacement}
+                      onValueChange={setPlacement}
+                    >
                       <SelectTrigger className="h-9 w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {SCREEN_OPTIONS.map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {screenLabel(value)}
+                        <SelectItem value="cloud">{t.hostingCloud}</SelectItem>
+                        {usableNodes.map((node) => (
+                          <SelectItem key={node.id} value={`node:${node.id}`}>
+                            {node.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </Field>
                 )}
-              </div>
-              <FieldDescription className="text-xs">
-                {engineCapabilityLabels(t, shownEngine).join(" · ")}
-              </FieldDescription>
-            </section>
-
-            <Separator />
-
-            <AdvancedSection
-              label={t.advancedSettings}
-              open={advancedOpen}
-              onOpenChange={setAdvancedOpen}
-              summary={advancedSummary}
-              error={startUrlInvalid}
-            >
-              <Field className="gap-1.5">
-                <FieldLabel htmlFor="create-tags">
-                  {t.tags}
-                  <span className="font-normal text-muted-foreground">
-                    · {t.optional}
-                  </span>
-                </FieldLabel>
-                <TagInput
-                  id="create-tags"
-                  value={tags}
-                  onChange={setTags}
-                  placeholder="amazon"
-                  locale={locale}
-                />
-                <FieldDescription className="text-xs">
-                  {t.tagsHint}
-                </FieldDescription>
-              </Field>
-              <Field
-                data-invalid={startUrlInvalid || undefined}
-                className="gap-1.5"
-              >
-                <FieldLabel htmlFor="create-start-url">
-                  {t.startUrlOptional}
-                </FieldLabel>
-                <InputGroup className="h-9">
-                  <InputGroupInput
-                    id="create-start-url"
-                    ref={startUrlRef}
-                    className="font-mono text-xs"
-                    value={startUrl}
-                    aria-invalid={startUrlInvalid}
-                    onBlur={() => setStartUrlTouched(true)}
-                    onChange={(e) => setStartUrl(e.target.value)}
-                  />
-                  {startUrl.trim() && isValidStartUrl(startUrl.trim()) && (
-                    <InputGroupAddon align="inline-end">
-                      <Check aria-hidden className="size-4" />
-                    </InputGroupAddon>
-                  )}
-                </InputGroup>
-                {startUrlInvalid && (
-                  <FieldError className="text-xs">
-                    {t.startUrlInvalid}
-                  </FieldError>
+                {caps.placementRegions && selectedPlacement === "cloud" && (
+                  <Field className="gap-1.5">
+                    <FieldLabel>{t.placementRegion}</FieldLabel>
+                    <Select
+                      value={placementRegion}
+                      onValueChange={setPlacementRegion}
+                    >
+                      <SelectTrigger className="h-9 w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={PLACEMENT_AUTO}>
+                          {t.regionAuto}
+                        </SelectItem>
+                        {PLACEMENT_REGION_IDS.map((id) => (
+                          <SelectItem key={id} value={id}>
+                            {placementRegionLabel(t, id)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FieldDescription className="text-xs">
+                      {t.placementRegionHint}
+                    </FieldDescription>
+                  </Field>
                 )}
-              </Field>
-              {caps.nodes && (
-                <Field className="gap-1.5">
-                  <FieldLabel>{t.placement}</FieldLabel>
-                  <Select
-                    value={selectedPlacement}
-                    onValueChange={setPlacement}
-                  >
-                    <SelectTrigger className="h-9 w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="cloud">{t.hostingCloud}</SelectItem>
-                      {usableNodes.map((node) => (
-                        <SelectItem key={node.id} value={`node:${node.id}`}>
-                          {node.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              )}
-              {caps.placementRegions && selectedPlacement === "cloud" && (
-                <Field className="gap-1.5">
-                  <FieldLabel>{t.placementRegion}</FieldLabel>
-                  <Select
-                    value={placementRegion}
-                    onValueChange={setPlacementRegion}
-                  >
-                    <SelectTrigger className="h-9 w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={PLACEMENT_AUTO}>
-                        {t.regionAuto}
-                      </SelectItem>
-                      {PLACEMENT_REGION_IDS.map((id) => (
-                        <SelectItem key={id} value={id}>
-                          {placementRegionLabel(t, id)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FieldDescription className="text-xs">
-                    {t.placementRegionHint}
-                  </FieldDescription>
-                </Field>
-              )}
-              {caps.cameraPassthrough && engineSupportsCamera(shownEngine) && (
-                <Field className="gap-1.5">
-                  <span className="flex items-center justify-between gap-3">
-                    <FieldLabel htmlFor="create-camera">
-                      {t.cameraPassthrough}
-                    </FieldLabel>
-                    <Switch
-                      id="create-camera"
-                      checked={cameraPassthrough}
-                      onCheckedChange={setCameraPassthrough}
-                    />
-                  </span>
-                  <FieldDescription className="text-xs">
-                    {t.cameraPassthroughHint}
-                  </FieldDescription>
-                </Field>
-              )}
-            </AdvancedSection>
-          </fieldset>
+                {caps.cameraPassthrough && engineSupportsCamera(shownEngine) && (
+                  <Field className="gap-1.5">
+                    <span className="flex items-center justify-between gap-3">
+                      <FieldLabel htmlFor="create-camera">
+                        {t.cameraPassthrough}
+                      </FieldLabel>
+                      <Switch
+                        id="create-camera"
+                        checked={cameraPassthrough}
+                        onCheckedChange={setCameraPassthrough}
+                      />
+                    </span>
+                    <FieldDescription className="text-xs">
+                      {t.cameraPassthroughHint}
+                    </FieldDescription>
+                  </Field>
+                )}
+              </AdvancedSection>
+            </fieldset>
+          </div>
 
           {error && (
             <p
