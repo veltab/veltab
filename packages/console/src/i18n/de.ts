@@ -1029,4 +1029,20 @@ export const de: Messages = {
   nodeOffline: "Knoten offline",
   failoverNote: "Knoten offline – auf Cloud-Hosting umgezogen",
   dataAsOf: (when) => `Stand ${when}`,
+  close: "Schließen",
+  batchQuantity: "Anzahl",
+  batchQuantityLess: "Weniger",
+  batchQuantityMore: "Mehr",
+  batchNamePreview: (first, last) => `${first} … ${last}`,
+  batchNameTooLong: (limit) =>
+    `Zu lang für nummerierte Namen – höchstens ${limit} Zeichen`,
+  batchPlanLimitNote:
+    "Das Browser-Limit deines Tarifs ist erreicht. Upgrade, um mehr hinzuzufügen.",
+  batchProgress: (done, total) => `${done} von ${total} wird erstellt…`,
+  batchStop: "Erstellen stoppen",
+  batchSummaryCreated: (created, total) => `${created} von ${total} erstellt`,
+  batchStoppedByUser: "Von dir gestoppt",
+  batchStoppedPlanLimit: "Am Tarif-Limit gestoppt",
+  batchNotCreated: "Nicht erstellt",
+  batchNotStarted: (n) => `${n} erstellt, aber nicht gestartet`,
 };

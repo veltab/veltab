@@ -15,6 +15,12 @@
  * A pasted proxy whose pre-check failed soft-intercepts the first
  * submit: the warning shows and the button becomes "Create
  * anyway"; a second submit goes through (proxyCheckGate).
+ *
+ * A quantity above 1 makes the name a base name: the dialog
+ * creates `${base}-01` … one after another (batch-create.ts) off a
+ * single exit resolution, shows its progress with a Stop button,
+ * and stays open on a summary at the end. Quantity 1 is the plain
+ * single create.
  */
 import { Button } from "@veltab/ui/components/ui/button";
 import {
@@ -33,6 +39,7 @@ import {
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
 } from "@veltab/ui/components/ui/input-group";
 import { Input } from "@veltab/ui/components/ui/input";
@@ -49,15 +56,30 @@ import {
 } from "@veltab/ui/components/ui/select";
 import { Separator } from "@veltab/ui/components/ui/separator";
 import { Switch } from "@veltab/ui/components/ui/switch";
-import { Check, Loader2, Plus } from "lucide-react";
+import { Check, Loader2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
   BrowserAdapter,
+  CreateBrowserInput,
   PlaceableNode,
   ProfileEngineId,
   ProxyInfo,
 } from "./adapter";
 import { apiErrorText } from "./api-error";
+import {
+  BATCH_BASE_MAX_LENGTH,
+  BATCH_MAX_QUANTITY,
+  NAME_MAX_LENGTH,
+  batchBaseFits,
+  batchNameRange,
+  batchNames,
+  clampQuantity,
+  effectiveMaxQuantity,
+  isPlanLimitError,
+  parseQuantity,
+  runCreateBatch,
+  type BatchStopReason,
+} from "./batch-create";
 import {
   engineCapabilityLabels,
   engineLabel,
@@ -132,6 +154,20 @@ function autoBrowserName(): string {
   return `browser-${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
+/** What the dialog stays open on after a batch run. */
+interface BatchSummary {
+  created: number;
+  total: number;
+  /** Why the run ended before its last item. */
+  stopped: BatchStopReason | null;
+  /** Items the server refused, each with its localized reason. */
+  failed: { name: string; error: string }[];
+  /** Created without a start because the create result carried no id. */
+  notStarted: number;
+  /** Localized reason the created browsers could not all start. */
+  startFailure: string | null;
+}
+
 export function CreateBrowserDialog({
   adapter,
   locale,
@@ -181,8 +217,21 @@ export function CreateBrowserDialog({
   // Cloud placement region (capability: placementRegions);
   // "auto" sends nothing and keeps automatic placement.
   const [placementRegion, setPlacementRegion] = useState(PLACEMENT_AUTO);
+  // Quantity stepper. The text is what the user typed — it may sit
+  // empty mid-edit — while the batch reads the clamped number.
+  const [quantityText, setQuantityText] = useState("1");
+  // The stepper's ceiling: the per-batch one, until usage says the
+  // plan has less room. Zero means the plan is full.
+  const [maxQuantity, setMaxQuantity] = useState(BATCH_MAX_QUANTITY);
+  // Item in flight, 1-based; zero while no batch is running.
+  const [batchProgress, setBatchProgress] = useState(0);
+  const [stopPending, setStopPending] = useState(false);
+  const [batchSummary, setBatchSummary] = useState<BatchSummary | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const startUrlRef = useRef<HTMLInputElement>(null);
+  // Read at every item boundary, so a stop waits for the item in flight.
+  const stopRequested = useRef(false);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   // Engine choice: the picker displays the engine the new profile
   // will run — the user's pick, pre-filled with the edition
@@ -236,9 +285,10 @@ export function CreateBrowserDialog({
     };
   }, [open, adapter, caps.nodes]);
 
-  // Fresh form on every open: auto name, and the exit picker
-  // defaulting to the library when it has entries (or to the
-  // entry the caller preselected).
+  // Fresh form on every open: auto name, quantity back to 1, no
+  // leftover batch summary, and the exit picker defaulting to the
+  // library when it has entries (or to the entry the caller
+  // preselected).
   useEffect(() => {
     if (!open) return;
     setDisplayName(autoBrowserName());
@@ -246,6 +296,11 @@ export function CreateBrowserDialog({
     setProxyCheck(IDLE_PROXY_CHECK);
     setCheckWarnedUri(null);
     setError("");
+    setQuantityText("1");
+    setBatchProgress(0);
+    setStopPending(false);
+    setBatchSummary(null);
+    stopRequested.current = false;
     if (!caps.proxies || !adapter.listProxies) {
       setLibraryProxies([]);
       setProxyValue(
@@ -276,6 +331,43 @@ export function CreateBrowserDialog({
     };
   }, [open, adapter, caps.proxies, initialProxyId]);
 
+  // Plan quota: the stepper never offers more browsers than the plan
+  // has room for. An edition that reports no limit (self-hosted)
+  // keeps the per-batch ceiling.
+  useEffect(() => {
+    if (!open || !adapter.usage) return;
+    let cancelled = false;
+    adapter
+      .usage()
+      .then((summary) => {
+        if (!cancelled) setMaxQuantity(effectiveMaxQuantity(summary));
+      })
+      .catch(() => {
+        // No usage route or no answer: the ceiling stays.
+        if (!cancelled) setMaxQuantity(BATCH_MAX_QUANTITY);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, adapter]);
+
+  // A quota answer that arrives late, or a lower one, narrows a
+  // quantity already chosen.
+  useEffect(() => {
+    setQuantityText((text) => {
+      const parsed = parseQuantity(text);
+      return parsed === null
+        ? text
+        : String(clampQuantity(parsed, maxQuantity));
+    });
+  }, [maxQuantity]);
+
+  // The summary replaces the form, taking the focus with it: land on
+  // the way out.
+  useEffect(() => {
+    if (batchSummary) closeButtonRef.current?.focus();
+  }, [batchSummary]);
+
   const usableNodes = useMemo(
     () => usablePlaceableNodes(nodes, shownEngine),
     [nodes, shownEngine],
@@ -294,7 +386,20 @@ export function CreateBrowserDialog({
       ? placement
       : "cloud";
 
-  const nameInvalid = nameTouched && !displayName.trim();
+  const base = displayName.trim();
+  const nameInvalid = nameTouched && !base;
+  const quantity = clampQuantity(
+    parseQuantity(quantityText) ?? 1,
+    maxQuantity,
+  );
+  // Numbered names spend three characters on their "-01" suffix.
+  const numbered = quantity > 1;
+  const baseTooLong = numbered && !batchBaseFits(base);
+  const nameRange = batchNameRange(base, quantity);
+  const planFull = maxQuantity < 1;
+  // Submit needs a name, a plan with room, and names that fit.
+  const canSubmit = base !== "" && !planFull && !baseTooLong;
+  const running = busy && batchProgress > 0;
   const manualUri =
     proxyValue.kind === "manual" ? proxyValue.uri.trim() : "";
   const proxyInvalid = manualUri !== "" && !isValidProxy(manualUri);
@@ -317,6 +422,27 @@ export function CreateBrowserDialog({
   ]
     .filter(Boolean)
     .join(" · ");
+
+  const setQuantity = (next: number) =>
+    setQuantityText(String(clampQuantity(next, maxQuantity)));
+  // Digits only. An emptied field stays empty until blur, so the user
+  // can retype; the last quantity stays in force meanwhile.
+  const onQuantityChange = (text: string) => {
+    const parsed = parseQuantity(text);
+    setQuantityText(
+      parsed === null ? "" : String(clampQuantity(parsed, maxQuantity)),
+    );
+  };
+  // The Stop button only flags the wish; the run reads the flag once
+  // the item in flight has settled.
+  const requestStop = () => {
+    stopRequested.current = true;
+    setStopPending(true);
+  };
+  const closeSummary = () => {
+    setBatchSummary(null);
+    onClose();
+  };
 
   const submit = async () => {
     // Field errors live inline; expanding "more" + focusing the
@@ -359,20 +485,26 @@ export function CreateBrowserDialog({
       proxyValue.saveToLibrary &&
       manualUri &&
       adapter.createProxy &&
-      !proxyInputFromUri(manualUri, displayName.trim())
+      !proxyInputFromUri(manualUri, base)
     ) {
       setError(t.proxyInvalid);
       setBusy(false);
       return;
     }
     try {
+      // One exit resolution for the whole submit: a batch shares it,
+      // so paste + save-to-library adds a single library entry named
+      // after the base.
       const { proxyId, proxyUri } = await resolveCreateProxy(
         proxyValue,
         adapter.createProxy,
-        displayName.trim(),
+        base,
       );
-      await adapter.create({
-        displayName: displayName.trim(),
+      const createInput = (
+        name: string,
+        startImmediately: boolean,
+      ): CreateBrowserInput => ({
+        displayName: name,
         ...(sendEngine ? { engine: sendEngine } : {}),
         timezone: "auto",
         language: "auto",
@@ -386,24 +518,83 @@ export function CreateBrowserDialog({
           ? { placementRegion: sendPlacementRegion }
           : {}),
         tags,
-        startImmediately: startNow,
+        startImmediately,
         ...(caps.cameraPassthrough ? { cameraPassthrough } : {}),
       });
-      setDisplayName("");
-      setEngine(defaultEngine);
-      setPlacement("cloud");
-      setPlacementRegion(PLACEMENT_AUTO);
-      setCameraPassthrough(false);
-      setProxyValue({ kind: "manual", uri: "", saveToLibrary: false });
-      setProxyCheck(IDLE_PROXY_CHECK);
-      setCheckWarnedUri(null);
-      setStartUrl("");
-      setTags([]);
-      setNameTouched(false);
-      setStartUrlTouched(false);
-      setAdvancedOpen(false);
-      toast?.(t.browserCreated, "success");
-      onClose();
+      if (quantity === 1) {
+        await adapter.create(createInput(base, startNow));
+        setDisplayName("");
+        setEngine(defaultEngine);
+        setPlacement("cloud");
+        setPlacementRegion(PLACEMENT_AUTO);
+        setCameraPassthrough(false);
+        setProxyValue({ kind: "manual", uri: "", saveToLibrary: false });
+        setProxyCheck(IDLE_PROXY_CHECK);
+        setCheckWarnedUri(null);
+        setStartUrl("");
+        setTags([]);
+        setNameTouched(false);
+        setStartUrlTouched(false);
+        setAdvancedOpen(false);
+        toast?.(t.browserCreated, "success");
+        onClose();
+        await onCreated();
+        return;
+      }
+      // Quantity > 1: one sequential run. Created profiles are kept
+      // whatever happens — nothing is rolled back.
+      const names = batchNames(base, quantity);
+      stopRequested.current = false;
+      setStopPending(false);
+      const run = await runCreateBatch({
+        names,
+        startNow,
+        create: (name, startImmediately) =>
+          adapter.create(createInput(name, startImmediately)),
+        stopRequested: () => stopRequested.current,
+        onProgress: (position) => setBatchProgress(position),
+      });
+      setBatchProgress(0);
+      // "Start immediately" covers whatever the run created, a batch
+      // stopped early included: one batch start for them all.
+      let startFailure: string | null = null;
+      if (startNow && run.createdIds.length > 0) {
+        try {
+          const { results } = await adapter.batch("start", run.createdIds);
+          const notStarted = (results ?? []).filter((item) => !item.ok);
+          if (notStarted.length > 0) {
+            const details = notStarted
+              .map((item) => item.error ?? t.actionFailed)
+              .join("; ");
+            startFailure = t.batchFailedSummary(
+              notStarted.length,
+              details,
+              "start",
+            );
+          }
+        } catch (e) {
+          startFailure = t.batchFailedSummary(
+            run.createdIds.length,
+            apiErrorText(e, t, t.actionFailed),
+            "start",
+          );
+        }
+      }
+      setBatchSummary({
+        created: run.created,
+        total: names.length,
+        stopped: run.stopReason,
+        failed: run.failed.map((item) => ({
+          name: item.name,
+          // The plan-limit refusal has no catalog copy of its own
+          // (api-error.ts), so it reads as the plan-limit note.
+          error: isPlanLimitError(item.error)
+            ? t.batchPlanLimitNote
+            : apiErrorText(item.error, t, t.createFailed),
+        })),
+        notStarted: run.notStarted,
+        startFailure,
+      });
       await onCreated();
     } catch (e) {
       setError(apiErrorText(e, t, t.createFailed));
@@ -436,30 +627,139 @@ export function CreateBrowserDialog({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
-            if (displayName.trim() && !busy) void submit();
+            if (canSubmit && !busy) void submit();
           }}
         >
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          {batchSummary && (
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              <p className="text-sm font-medium tabular-nums">
+                {t.batchSummaryCreated(batchSummary.created, batchSummary.total)}
+              </p>
+              {batchSummary.stopped === "plan-limit" && (
+                <p className="text-[13px]">{t.batchStoppedPlanLimit}</p>
+              )}
+              {batchSummary.stopped === "user" && (
+                <p className="text-[13px]">{t.batchStoppedByUser}</p>
+              )}
+              {batchSummary.notStarted > 0 && (
+                <p className="text-[13px]">
+                  {t.batchNotStarted(batchSummary.notStarted)}
+                </p>
+              )}
+              {batchSummary.startFailure && (
+                <p role="alert" className="text-[13px] text-destructive">
+                  {batchSummary.startFailure}
+                </p>
+              )}
+              {batchSummary.failed.length > 0 && (
+                <section className="space-y-1.5">
+                  <SectionHeading>{t.batchNotCreated}</SectionHeading>
+                  <ul className="space-y-2">
+                    {batchSummary.failed.map((item) => (
+                      <li key={item.name} className="grid gap-0.5">
+                        <span className="truncate text-[13px] font-medium">
+                          {item.name}
+                        </span>
+                        <span className="text-xs break-words text-destructive">
+                          {item.error}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          )}
+          {/* One fieldset for the whole form: disabling it locks every
+              control while a create is in flight. */}
+          <fieldset
+            disabled={busy}
+            hidden={batchSummary !== null}
+            className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto px-5 py-4"
+          >
             <section className="space-y-3.5">
-              <Field
-                data-invalid={nameInvalid || undefined}
-                className="gap-1.5"
-              >
-                <FieldLabel htmlFor="create-name">{t.name}</FieldLabel>
-                <Input
-                  id="create-name"
-                  ref={nameRef}
-                  maxLength={64}
-                  placeholder="us-shop-01"
-                  value={displayName}
-                  aria-invalid={nameInvalid}
-                  onBlur={() => setNameTouched(true)}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                />
-                {nameInvalid && (
-                  <FieldError className="text-xs">{t.nameRequired}</FieldError>
-                )}
-              </Field>
+              <div className="flex items-start gap-3">
+                <Field
+                  data-invalid={nameInvalid || baseTooLong || undefined}
+                  className="min-w-0 flex-1 gap-1.5"
+                >
+                  <FieldLabel htmlFor="create-name">{t.name}</FieldLabel>
+                  <Input
+                    id="create-name"
+                    ref={nameRef}
+                    maxLength={numbered ? BATCH_BASE_MAX_LENGTH : NAME_MAX_LENGTH}
+                    placeholder="us-shop-01"
+                    value={displayName}
+                    aria-invalid={nameInvalid || baseTooLong}
+                    onBlur={() => setNameTouched(true)}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                  />
+                  {nameInvalid && (
+                    <FieldError className="text-xs">{t.nameRequired}</FieldError>
+                  )}
+                  {baseTooLong && (
+                    <FieldError className="text-xs">
+                      {t.batchNameTooLong(BATCH_BASE_MAX_LENGTH)}
+                    </FieldError>
+                  )}
+                  {numbered && base && !baseTooLong && (
+                    <FieldDescription className="text-xs">
+                      {t.batchNamePreview(nameRange.first, nameRange.last)}
+                    </FieldDescription>
+                  )}
+                </Field>
+                <Field className="w-auto shrink-0 gap-1.5">
+                  <FieldLabel htmlFor="create-quantity">
+                    {t.batchQuantity}
+                  </FieldLabel>
+                  <InputGroup className="w-28">
+                    <InputGroupAddon align="inline-start">
+                      <InputGroupButton
+                        size="icon-xs"
+                        aria-label={t.batchQuantityLess}
+                        title={t.batchQuantityLess}
+                        aria-disabled={quantity <= 1 || undefined}
+                        className="aria-disabled:opacity-50"
+                        onClick={() => setQuantity(quantity - 1)}
+                      >
+                        <Minus />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      id="create-quantity"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      className="px-0 text-center tabular-nums"
+                      value={quantityText}
+                      onChange={(e) => onQuantityChange(e.target.value)}
+                      onBlur={() => setQuantityText(String(quantity))}
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                          e.preventDefault();
+                          setQuantity(quantity + (e.key === "ArrowUp" ? 1 : -1));
+                        }
+                      }}
+                    />
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        size="icon-xs"
+                        aria-label={t.batchQuantityMore}
+                        title={t.batchQuantityMore}
+                        aria-disabled={quantity >= maxQuantity || undefined}
+                        className="aria-disabled:opacity-50"
+                        onClick={() => setQuantity(quantity + 1)}
+                      >
+                        <Plus />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
+                </Field>
+              </div>
+              {planFull && (
+                <p role="alert" className="text-xs text-destructive">
+                  {t.batchPlanLimitNote}
+                </p>
+              )}
             </section>
 
             <Separator />
@@ -664,7 +964,7 @@ export function CreateBrowserDialog({
                 </Field>
               )}
             </AdvancedSection>
-          </div>
+          </fieldset>
 
           {error && (
             <p
@@ -674,37 +974,78 @@ export function CreateBrowserDialog({
               {error}
             </p>
           )}
-          <DialogFooter className="mx-0 mt-0 mb-0 shrink-0 flex-row items-center px-5 py-3.5">
-            <label
-              htmlFor="create-start-now"
-              className="flex flex-1 cursor-pointer items-center gap-2"
+          {running && (
+            <p
+              aria-hidden
+              className="flex shrink-0 items-center gap-2 px-5 pt-3 text-[13px] text-muted-foreground"
             >
-              <Switch
-                id="create-start-now"
-                checked={startNow}
-                disabled={busy}
-                onCheckedChange={setStartNow}
-              />
-              <span className="truncate text-[13px] font-medium">
-                {t.startImmediately}
+              <Loader2 className="size-3.5 animate-spin" />
+              <span className="tabular-nums">
+                {t.batchProgress(batchProgress, quantity)}
               </span>
-            </label>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={onClose}
-            >
-              {t.cancel}
-            </Button>
-            <Button
-              type="submit"
-              disabled={busy || !displayName.trim()}
-              aria-busy={busy}
-            >
-              {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-              {submitLabel}
-            </Button>
+            </p>
+          )}
+          {/* Screen readers follow the run from this one live region. */}
+          <p role="status" className="sr-only">
+            {running
+              ? t.batchProgress(batchProgress, quantity)
+              : batchSummary
+                ? t.batchSummaryCreated(
+                    batchSummary.created,
+                    batchSummary.total,
+                  )
+                : ""}
+          </p>
+          <DialogFooter className="mx-0 mt-0 mb-0 shrink-0 flex-row items-center justify-end px-5 py-3.5">
+            {batchSummary ? (
+              <Button type="button" ref={closeButtonRef} onClick={closeSummary}>
+                {t.close}
+              </Button>
+            ) : (
+              <>
+                <label
+                  htmlFor="create-start-now"
+                  className="flex flex-1 cursor-pointer items-center gap-2"
+                >
+                  <Switch
+                    id="create-start-now"
+                    checked={startNow}
+                    disabled={busy}
+                    onCheckedChange={setStartNow}
+                  />
+                  <span className="truncate text-[13px] font-medium">
+                    {t.startImmediately}
+                  </span>
+                </label>
+                {running ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={stopPending}
+                    onClick={requestStop}
+                  >
+                    {stopPending ? t.stopping : t.batchStop}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={onClose}
+                  >
+                    {t.cancel}
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  disabled={busy || !canSubmit}
+                  aria-busy={busy}
+                >
+                  {busy ? <Loader2 className="animate-spin" /> : <Plus />}
+                  {submitLabel}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
