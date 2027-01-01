@@ -998,4 +998,19 @@ export interface Messages {
   readonly nodeOffline: string;
   readonly failoverNote: string;
   readonly dataAsOf: (when: string) => string;
+  // Batch create (the create dialog's quantity stepper)
+  readonly close: string;
+  readonly batchQuantity: string;
+  readonly batchQuantityLess: string;
+  readonly batchQuantityMore: string;
+  readonly batchNamePreview: (first: string, last: string) => string;
+  readonly batchNameTooLong: (limit: number) => string;
+  readonly batchPlanLimitNote: string;
+  readonly batchProgress: (done: number, total: number) => string;
+  readonly batchStop: string;
+  readonly batchSummaryCreated: (created: number, total: number) => string;
+  readonly batchStoppedByUser: string;
+  readonly batchStoppedPlanLimit: string;
+  readonly batchNotCreated: string;
+  readonly batchNotStarted: (n: number) => string;
 }

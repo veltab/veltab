@@ -1007,4 +1007,21 @@ export const ja: Messages = {
   nodeOffline: "ノードがオフラインです",
   failoverNote: "ノードがオフラインのためクラウドへ移行しました",
   dataAsOf: (when) => `データ基準時刻 ${when}`,
+  close: "閉じる",
+  batchQuantity: "作成数",
+  batchQuantityLess: "減らす",
+  batchQuantityMore: "増やす",
+  batchNamePreview: (first, last) => `${first} … ${last}`,
+  batchNameTooLong: (limit) =>
+    `連番付きの名前にするには${limit}文字以内にしてください`,
+  batchPlanLimitNote:
+    "プランのブラウザ数の上限に達しました。追加するにはアップグレードしてください。",
+  batchProgress: (done, total) => `${total} 件中 ${done} 件目を作成中…`,
+  batchStop: "作成を停止",
+  batchSummaryCreated: (created, total) =>
+    `${total} 件中 ${created} 件を作成しました`,
+  batchStoppedByUser: "手動で停止しました",
+  batchStoppedPlanLimit: "プランの上限に達したため停止しました",
+  batchNotCreated: "未作成",
+  batchNotStarted: (n) => `${n} 件は作成されましたが起動していません`,
 };

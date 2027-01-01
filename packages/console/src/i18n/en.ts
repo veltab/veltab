@@ -1004,4 +1004,20 @@ export const en: Messages = {
   nodeOffline: "Node offline",
   failoverNote: "Node offline — moved to cloud hosting",
   dataAsOf: (when) => `Data as of ${when}`,
+  close: "Close",
+  batchQuantity: "Quantity",
+  batchQuantityLess: "Fewer",
+  batchQuantityMore: "More",
+  batchNamePreview: (first, last) => `${first} … ${last}`,
+  batchNameTooLong: (limit) =>
+    `Too long for numbered names — use up to ${limit} characters`,
+  batchPlanLimitNote:
+    "Your plan's browser limit is reached. Upgrade to add more browsers.",
+  batchProgress: (done, total) => `Creating ${done} of ${total}…`,
+  batchStop: "Stop creating",
+  batchSummaryCreated: (created, total) => `Created ${created} of ${total}`,
+  batchStoppedByUser: "Stopped by you",
+  batchStoppedPlanLimit: "Stopped at the plan limit",
+  batchNotCreated: "Not created",
+  batchNotStarted: (n) => `${n} created but not started`,
 };

@@ -996,4 +996,20 @@ export const ko: Messages = {
   nodeOffline: "노드 오프라인",
   failoverNote: "노드가 오프라인이어서 클라우드로 이동했습니다",
   dataAsOf: (when) => `기준 시각 ${when}`,
+  close: "닫기",
+  batchQuantity: "생성 수량",
+  batchQuantityLess: "줄이기",
+  batchQuantityMore: "늘리기",
+  batchNamePreview: (first, last) => `${first} … ${last}`,
+  batchNameTooLong: (limit) =>
+    `번호를 붙인 이름은 최대 ${limit}자까지 가능합니다. 이름을 줄여 주세요`,
+  batchPlanLimitNote:
+    "플랜의 브라우저 수 한도에 도달했습니다. 더 추가하려면 업그레이드하세요.",
+  batchProgress: (done, total) => `${total}개 중 ${done}개 생성 중…`,
+  batchStop: "생성 중지",
+  batchSummaryCreated: (created, total) => `${total}개 중 ${created}개 생성됨`,
+  batchStoppedByUser: "사용자가 중지함",
+  batchStoppedPlanLimit: "플랜 한도로 중지됨",
+  batchNotCreated: "생성되지 않음",
+  batchNotStarted: (n) => `${n}개가 생성되었지만 시작되지 않음`,
 };

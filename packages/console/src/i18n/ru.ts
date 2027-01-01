@@ -1014,4 +1014,20 @@ export const ru: Messages = {
   nodeOffline: "Узел офлайн",
   failoverNote: "Узел офлайн — перенесено в облачный хостинг",
   dataAsOf: (when) => `Данные на ${when}`,
+  close: "Закрыть",
+  batchQuantity: "Количество",
+  batchQuantityLess: "Меньше",
+  batchQuantityMore: "Больше",
+  batchNamePreview: (first, last) => `${first} … ${last}`,
+  batchNameTooLong: (limit) =>
+    `Слишком длинное имя с номером — не более ${limit} символов`,
+  batchPlanLimitNote:
+    "Достигнут лимит браузеров вашего тарифа. Улучшите тариф, чтобы добавить ещё.",
+  batchProgress: (done, total) => `Создание ${done} из ${total}…`,
+  batchStop: "Остановить создание",
+  batchSummaryCreated: (created, total) => `Создано ${created} из ${total}`,
+  batchStoppedByUser: "Остановлено вами",
+  batchStoppedPlanLimit: "Остановлено: достигнут лимит тарифа",
+  batchNotCreated: "Не создано",
+  batchNotStarted: (n) => `${n} создано, но не запущено`,
 };
